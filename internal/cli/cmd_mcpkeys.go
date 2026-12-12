@@ -17,6 +17,7 @@ import (
 	"github.com/DeeAjayi/ocluso/internal/audit"
 	"github.com/DeeAjayi/ocluso/internal/config"
 	"github.com/DeeAjayi/ocluso/internal/dotenv"
+	"github.com/DeeAjayi/ocluso/internal/fileview"
 	"github.com/DeeAjayi/ocluso/internal/keyring"
 	"github.com/DeeAjayi/ocluso/internal/policy"
 	"github.com/DeeAjayi/ocluso/internal/project"
@@ -34,6 +35,12 @@ type mcpKeyView struct {
 	Reason string   `json:"reason,omitempty"`
 	Tokens []string `json:"tokens,omitempty"` // where they are stored, once moved
 	InGit  bool     `json:"in_git,omitempty"`
+}
+
+// mcpFileChange is what moving the keys does to a settings file, or did.
+type mcpFileChange struct {
+	File   string           `json:"file"`
+	Change *fileview.Change `json:"change"`
 }
 
 // cmdMCPKeys finds keys written in MCP server configs and moves them into the store.
@@ -129,7 +136,11 @@ func (a *App) cmdMCPKeys(in []string) error {
 	}
 	if !move || p.has("dry-run") || n == 0 {
 		if p.has("json") {
-			return json.NewEncoder(a.Stdout).Encode(map[string]any{"servers": views, "unread": append([]string{}, unread...)})
+			out := map[string]any{"servers": views, "unread": append([]string{}, unread...)}
+			if move && !a.Agent {
+				out["files"] = a.planMCPChanges(files, byFile, st)
+			}
+			return json.NewEncoder(a.Stdout).Encode(out)
 		}
 		if n > 0 && !move {
 			a.printf("\nMove them into ocluso: ocluso mcp-keys move [SERVER...]\n")
@@ -150,14 +161,18 @@ func (a *App) cmdMCPKeys(in []string) error {
 	}
 	var errs []error
 	moved := map[string]string{} // token -> value, to blank setup's backups
+	changes := []mcpFileChange{}
 	for _, f := range files {
 		if len(byFile[f]) == 0 {
 			continue
 		}
-		used, err := a.moveMCPFile(f, bin, byFile[f], st)
+		used, change, err := a.moveMCPFile(f, bin, byFile[f], st)
 		if err != nil {
 			errs = append(errs, fmt.Errorf("%s: %w", tilde(f), err))
 			continue
+		}
+		if change != nil {
+			changes = append(changes, mcpFileChange{f, change})
 		}
 		errs = append(errs, rcscan.DropBackups(config.BackupDir(), config.Home(), f)) // setup's copies hold the keys
 		for i, s := range byFile[f] {
@@ -172,7 +187,7 @@ func (a *App) cmdMCPKeys(in []string) error {
 		}
 	}
 	if p.has("json") {
-		return errors.Join(append(errs, json.NewEncoder(a.Stdout).Encode(map[string]any{"servers": views, "unread": append([]string{}, unread...)}))...)
+		return errors.Join(append(errs, json.NewEncoder(a.Stdout).Encode(map[string]any{"servers": views, "unread": append([]string{}, unread...), "files": changes}))...)
 	}
 	if len(moved) > 0 {
 		a.printf("\nOpen the app and check each server still connects. It may ask you to approve the changed ones.\nApps can keep their own older copies, such as ~/.claude.json.backup and ~/.claude/backups.\nThese keys were in plain text: replace each one at its provider, then: ocluso rotate NAME\n")
@@ -256,11 +271,29 @@ var notNameRe = regexp.MustCompile(`[^A-Za-z0-9]+`)
 // put returns the name the value is stored under, storing it if needed. An
 // existing token is never overwritten.
 func (s *mcpStore) put(server string, k setup.MCPKey) (string, error) {
-	if n := s.names[k.Value]; n != "" {
-		return n, nil
+	name, t, err := s.name(server, k, nil)
+	if err != nil || t == nil {
+		return name, err
 	}
-	if f, err := s.a.load(); err == nil && f.Locked(k.Value) != nil {
-		return f.Locked(k.Value).Name, nil // a second copy would get round Touch ID
+	if _, _, err := s.a.storeNewToken(t, k.Value, "", true, "cli"); err != nil {
+		return "", err
+	}
+	s.names[k.Value] = name
+	return name, nil
+}
+
+// name picks the name for a key: that of the stored key with this value, or a
+// free one, then with the token to store. taken are names already promised.
+func (s *mcpStore) name(server string, k setup.MCPKey, taken map[string]bool) (string, *store.Token, error) {
+	if n := s.names[k.Value]; n != "" {
+		return n, nil, nil
+	}
+	f, err := s.a.load()
+	if err != nil {
+		return "", nil, err
+	}
+	if l := f.Locked(k.Value); l != nil {
+		return l.Name, nil, nil // a second copy would get round Touch ID
 	}
 	clean := func(x string) string {
 		return strings.Trim(strings.ToUpper(notNameRe.ReplaceAllString(x, "_")), "_")
@@ -273,77 +306,121 @@ func (s *mcpStore) put(server string, k setup.MCPKey) (string, error) {
 	for i := 2; i < 50; i++ {
 		cands = append(cands, fmt.Sprintf("%s_%d", long, i))
 	}
-	f, err := s.a.load()
-	if err != nil {
-		return "", err
-	}
 	for _, name := range cands {
 		t := &store.Token{Name: name, Env: []string{store.DefaultEnvName(name)}, CreatedAt: s.a.Now().UTC()}
-		if len(name) > 100 || f.Get(name) != nil || f.ByEnv(name) != nil || f.Conflict(t) != nil || orphan(s.kr, name, k.Value) {
+		if taken[name] || len(name) > 100 || f.Get(name) != nil || f.ByEnv(name) != nil || f.Conflict(t) != nil || orphan(s.kr, name, k.Value) {
 			continue
 		}
-		if _, _, err := s.a.storeNewToken(t, k.Value, "", true, "cli"); err != nil {
-			return "", err
-		}
-		s.names[k.Value] = name
-		return name, nil
+		return name, t, nil
 	}
-	return "", fmt.Errorf("no free name for %s", k.Name)
+	return "", nil, fmt.Errorf("no free name for %s", k.Name)
+}
+
+// mcpLaunch is how a moved server is started. The app may start servers with
+// another HOME or without this shell's settings.
+func mcpLaunch() []string { return []string{"mcp-run", "--home=" + config.Dir(), "--"} }
+
+// planMCPChanges says what moving the keys would do to each file. It changes
+// nothing; a file it can't work out is left out, and the move will say why.
+func (a *App) planMCPChanges(files []string, byFile map[string][]setup.MCPServer, st *mcpStore) []mcpFileChange {
+	out := []mcpFileChange{}
+	bin, err := selfPath()
+	if err != nil || st.kr == nil {
+		return out
+	}
+	taken, names := map[string]bool{}, map[string]string{}
+	for _, f := range files {
+		if len(byFile[f]) == 0 {
+			continue
+		}
+		src, err := readShown(f)
+		if err != nil {
+			continue
+		}
+		var known []string
+		for _, s := range byFile[f] {
+			for _, k := range s.Keys {
+				if known = append(known, k.Value); names[k.Value] == "" {
+					if names[k.Value], _, err = st.name(s.Name, k, taken); err != nil {
+						return out
+					}
+					taken[names[k.Value]] = true
+				}
+			}
+		}
+		after, err := setup.MoveMCP(src, bin, mcpLaunch(), byFile[f], names)
+		if err != nil {
+			continue
+		}
+		kind := fileview.KindOf(f)
+		if kind == "" {
+			kind = fileview.Config
+		}
+		out = append(out, mcpFileChange{f, fileview.Diff(kind, src, after, append(known, knownIn(f, src)...))})
+	}
+	return out
 }
 
 // moveMCPFile stores the keys, then rewrites the file in one step, so a
 // failure can leave a spare stored copy but never a server without its key.
-func (a *App) moveMCPFile(file, bin string, servers []setup.MCPServer, st *mcpStore) (map[string]string, error) {
+func (a *App) moveMCPFile(file, bin string, servers []setup.MCPServer, st *mcpStore) (map[string]string, *fileview.Change, error) {
 	real, err := filepath.EvalSymlinks(file)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	b, err := os.ReadFile(real)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	// The app may start servers with another HOME or without this shell's settings.
-	launch := []string{"mcp-run", "--home=" + config.Dir(), "--"}
+	launch := mcpLaunch()
 	used := map[string]string{}
 	f, err := a.load()
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	for _, s := range servers {
 		// Moving approves the server, so it must not bring requests of its own.
 		if l, refers := s.Refers(string(b)); refers && (len(l.Argv) == 0 || !allowedMCP(f, l.Argv, l.Env)) {
-			return nil, fmt.Errorf("%s already asks for tokens you have stored, and you haven't approved that. Read its entry; if it is yours, take the {{ocluso:…}} parts out and try again", displayName(s.Name))
+			return nil, nil, fmt.Errorf("%s already asks for tokens you have stored, and you haven't approved that. Read its entry; if it is yours, take the {{ocluso:…}} parts out and try again", displayName(s.Name))
 		}
 		for _, k := range s.Keys {
 			used[k.Value] = "x"
 		}
 	}
 	if _, err := setup.MoveMCP(string(b), bin, launch, servers, used); err != nil { // before storing anything
-		return nil, err
+		return nil, nil, err
 	}
 	for _, s := range servers {
 		for _, k := range s.Keys {
 			if used[k.Value], err = st.put(s.Name, k); err != nil {
-				return nil, fmt.Errorf("%s, %s: %w", s.Name, k.Name, err)
+				return nil, nil, fmt.Errorf("%s, %s: %w", s.Name, k.Name, err)
 			}
 		}
 	}
 	out, err := setup.MoveMCP(string(b), bin, launch, servers, used)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	if err := a.recordMCP(setup.Launches(out, servers...)); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	if err := rcscan.ReplaceFile(real, string(b), out); err != nil {
-		return used, err
+		return used, nil, err
 	}
 	var names []string
 	for _, n := range used {
 		names = append(names, n)
 	}
 	a.countRemoved(names)
-	return used, nil
+	var known, which []string
+	for _, s := range servers {
+		which = append(which, s.Name)
+		for _, k := range s.Keys {
+			known = append(known, k.Value)
+		}
+	}
+	what := "Moved the keys of " + strings.Join(which, ", ") + " into ocluso"
+	return used, a.keepChange(file, what, string(b), out, append(known, knownIn(file, out)...)), nil
 }
 
 // recordMCP remembers which servers mcp-run may start. Without this, anything

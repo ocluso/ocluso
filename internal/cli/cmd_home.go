@@ -293,7 +293,7 @@ func (a *App) moveStartMCP(move []startMCP) (n int, err error) {
 		}
 		used := map[string]string{}
 		if err == nil {
-			used, err = a.moveMCPFile(file, bin, servers, st)
+			used, _, err = a.moveMCPFile(file, bin, servers, st)
 		}
 		if err != nil {
 			errs = append(errs, fmt.Errorf("%s was not changed: %w", tilde(file), err))

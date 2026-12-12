@@ -65,6 +65,9 @@ func SetupManifest() string { return filepath.Join(Dir(), "setup-manifest.json")
 // BackupDir holds pre-change copies of files touched by setup.
 func BackupDir() string { return filepath.Join(Dir(), "backups") }
 
+// ChangesDir remembers what ocluso changed in files, with the keys blanked out.
+func ChangesDir() string { return filepath.Join(Dir(), "changes") }
+
 // TrustedProjects records which repositories' .ocluso.toml files the user
 // has approved on this machine. Kept here, never in the repository.
 func TrustedProjects() string { return filepath.Join(Dir(), "trusted-projects.json") }

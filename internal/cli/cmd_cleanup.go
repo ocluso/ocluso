@@ -330,9 +330,17 @@ func (a *App) removeRC(lines []rcLine) (int, error) {
 			tokens = append(tokens, l.StoredAs)
 			at = append(at, fmt.Sprintf("%s (line %d)", l.Name, l.Line))
 		}
+		before, _ := readShown(file)
 		if err := rcscan.RemoveLines(file, rs); err != nil {
 			errs = append(errs, err)
 			continue
+		}
+		if after, err := readShown(file); err == nil && before != "" {
+			var known []string
+			for _, r := range rs {
+				known = append(known, r.Value)
+			}
+			a.keepChange(file, "Took "+plural(len(rs), "key")+" out", before, after, known)
 		}
 		n += len(rs)
 		for _, l := range byFile[file] {

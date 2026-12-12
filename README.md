@@ -415,6 +415,23 @@ Keys that came from a pipe, a file or the app are left as they are. `ocluso prot
 `ocluso protect NAME` does it for any other key. A key that asks for Touch ID doesn't work in jobs that run while you are
 away.
 
+### Reading a settings file without its keys
+
+```bash
+ocluso view .env                                   # every value that may be a key is dots
+ocluso view ~/.codex/config.toml --server github   # one MCP server's lines
+ocluso view ~/.cursor/mcp.json --changes           # what ocluso changed in it, before and after
+```
+
+It shows `.env` files, shell startup files, and settings in JSON, TOML or YAML, and refuses others, such as a file that is a
+key. It hides what may be a key by its name, its look or its place (an MCP server's `env` and `headers`), and rather too much
+than too little. A password under a name that doesn't say so, in an ordinary word, can still be missed: look before you share a
+screenshot. AI agents can't use it.
+
+The Mac app shows the same on the pages of MCP servers and folders, and from Clean up. Before a key moves out of a `.env` file
+or an MCP server, you see the file before, after, or only its changes. `--changes` and the app's *What changed* come from a
+record in `~/.config/ocluso/changes`: the last 10 changes of each file, with the keys as dots.
+
 ### Logins of gh, npm, aws, docker and terraform
 
 These programs keep a login of their own where any program can take it: in a file, or with `gh auth token`.

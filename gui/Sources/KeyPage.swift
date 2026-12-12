@@ -429,9 +429,20 @@ struct FolderPage: View {
                         .buttonStyle(.plain)
                     }
                 }
-                if !gone { envFiles }
+                if !gone { envFiles; projectFile }
             }
             .page()
+        }
+    }
+
+    /// What the folder asks for, if it says so in a file of its own.
+    @ViewBuilder private var projectFile: some View {
+        let path = Folder.full(folder) + "/.ocluso.toml"
+        if !Folder.isPrivate(folder), FileManager.default.fileExists(atPath: path) {
+            VStack(alignment: .leading, spacing: 8) {
+                Heading(text: ".ocluso.toml", detail: "names only")
+                FileCard(path: path)
+            }
         }
     }
 
@@ -442,19 +453,13 @@ struct FolderPage: View {
                 let plain = f.plain ?? [], refs = f.refs ?? []
                 VStack(alignment: .leading, spacing: 8) {
                     Heading(text: name, detail: plain.isEmpty ? (refs.isEmpty ? "no keys" : "no plain keys") : "\(Fmt.count(plain.count, "plain key"))")
-                    ForEach(plain, id: \.self) { p in
-                        HStack(alignment: .firstTextBaseline, spacing: 10) {
-                            Image(systemName: "eye").font(.ui(size: 10)).foregroundStyle(Theme.warn).frame(width: 16).accessibilityLabel("Plain text")
-                            Text(p.var).font(.ui(size: 12, design: .monospaced)).foregroundStyle(Theme.ink).lineLimit(1).truncationMode(.middle)
-                            Text([p.line.map { "line \($0)" }, p.reason.flatMap { $0.isEmpty ? nil : "stays: \($0)" }].compactMap { $0 }.joined(separator: ", ")).font(.ui(size: 12)).foregroundStyle(Theme.soft)
-                        }
+                    FileCard(path: Folder.full(f.file), looked: true).id(f.file)
+                    // The file says the rest itself; here only what it can't: why a key stays, and what is missing.
+                    ForEach(plain.filter { $0.reason?.isEmpty == false }, id: \.self) { p in
+                        Text("\(p.var) stays: \(p.reason ?? "")").font(.ui(size: 12)).foregroundStyle(Theme.soft).fixedSize(horizontal: false, vertical: true)
                     }
-                    ForEach(refs, id: \.self) { r in
-                        HStack(alignment: .firstTextBaseline, spacing: 10) {
-                            Image(systemName: r.stored == false ? "questionmark" : "checkmark").font(.ui(size: 10, weight: .bold)).foregroundStyle(r.stored == false ? Theme.warn : Theme.good).frame(width: 16).accessibilityHidden(true)
-                            Text(r.var).font(.ui(size: 12, design: .monospaced)).foregroundStyle(Theme.ink).lineLimit(1).truncationMode(.middle)
-                            Text(r.stored == false ? "\(r.token ?? r.var) is not in Ocluso yet" : "comes from Ocluso").font(.ui(size: 12)).foregroundStyle(Theme.soft)
-                        }
+                    ForEach(refs.filter { $0.stored == false }, id: \.self) { r in
+                        Text("\(r.token ?? r.var) is not in Ocluso yet").font(.ui(size: 12)).foregroundStyle(Theme.warn)
                     }
                     if plain.contains(where: { ($0.reason ?? "").isEmpty }) {
                         if store.canConvert {
