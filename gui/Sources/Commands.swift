@@ -21,6 +21,7 @@ struct AppCommands: Commands {
             Button("Import from Shell Files…") { store.show(sheet: .importRC) }.disabled(noCLI || inSheet)
             Divider()
             Button("Connect Terminal & AI Agents…") { store.show(sheet: .agents) }.disabled(noCLI || inSheet)
+            Button("Send Activity to a Log Tool…") { store.show(sheet: .sendLog) }.disabled(noCLI || inSheet || store.logTo == nil)
             Button("Set Up This Mac…") { store.show(sheet: .start) }.disabled(noCLI || inSheet)
         }
         CommandGroup(after: .textEditing) {

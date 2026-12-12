@@ -277,6 +277,15 @@ enum LogProduct: String, CaseIterable, Identifiable {
         case .syslog: nil
         }
     }
+    /// What to know before you hand over the token.
+    var warning: String? { self == .datadog ? "This key isn't limited to logs: it can add any kind of data to your Datadog." : nil }
+    /// The kind an address names itself, as "loki+https://…" does. nil for a plain one, which fits several.
+    static func pasted(_ s: String) -> LogProduct? {
+        let t = s.trimmingCharacters(in: .whitespacesAndNewlines)
+        return allCases.first { $0 != .https && t.hasPrefix($0.scheme) }
+    }
+    /// http:// without the s, also as in "loki+http://".
+    static func isPlain(_ s: String) -> Bool { s.trimmingCharacters(in: .whitespacesAndNewlines).range(of: "^([a-z]+\\+)?http://", options: [.regularExpression, .caseInsensitive]) != nil }
     static func of(_ to: String) -> LogProduct {
         if to.hasPrefix("syslog") { return .syslog }
         let kind = to.components(separatedBy: "+https://").first ?? ""

@@ -1,5 +1,16 @@
 import SwiftUI
 
+/// Beside the range above Activity, until the log goes somewhere: then `LogCard` says where.
+struct SendLogButton: View {
+    @EnvironmentObject var store: TokenStore
+    var body: some View {
+        if let l = store.logTo, l.places.isEmpty {
+            Button { store.sheet = .sendLog } label: { Label("Send to…", systemImage: "paperplane") }.buttonStyle(MainButton(strong: false))
+                .help("Send a copy of this log to Grafana, Splunk, Datadog or another log tool. It stays on this Mac until you do")
+        }
+    }
+}
+
 /// Where your activity goes: one tile for your company's log tool, one for your own.
 struct LogCard: View {
     let log: LogToResponse
@@ -161,10 +172,12 @@ struct SendLogView: View {
             Choices(title: "Kind of server", options: LogProduct.allCases.map { ($0, $0.name) }, selection: $product)
             VStack(alignment: .leading, spacing: 8) {
                 TextField("Address", text: $address, prompt: Text(product.hint)).focused($typing).modifier(FieldLook(on: typing)).accessibilityLabel("Address")
+                    .onChange(of: address) { _, s in typed(s) }
                 if let t = product.token {
                     SecureField("Token", text: $token, prompt: Text(old != nil && old?.product == product ? "Unchanged" : t)).modifier(FieldLook()).accessibilityLabel(t)
                         .help("Kept in your keychain. Only sent to this address")
                 }
+                if let w = product.warning { Text(w).font(.ui(size: 12)).foregroundStyle(Theme.warn).fixedSize(horizontal: false, vertical: true) }
             }
             .disabled(working)
             VStack(alignment: .leading, spacing: 8) {
@@ -199,7 +212,14 @@ struct SendLogView: View {
         .task(id: level) { line = await Self.preview(level) }
     }
 
+    /// An address pasted as the docs and `ocluso log --to` have it also says which kind of server it is.
+    private func typed(_ s: String) {
+        error = nil
+        if let p = LogProduct.pasted(s) { product = p; address = LogProduct.address(of: s.trimmingCharacters(in: .whitespacesAndNewlines)) }
+    }
+
     private func save() async {
+        guard !LogProduct.isPlain(address) else { error = "The address must start with https://, or anybody on the way could read along."; return }
         working = true; error = nil
         defer { working = false }
         var args = ["log", "--to", url, "--level", level, "--yes"]

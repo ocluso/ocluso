@@ -96,7 +96,7 @@ struct ActivityView: View {
         ScrollViewReader { proxy in
             Scroll {
                 LazyVStack(alignment: .leading, spacing: 2) {
-                    PageTop(title: "Activity", text: "") { RangePicker() }.padding(.bottom, 14)
+                    PageTop(title: "Activity", text: "") { SendLogButton(); RangePicker() }.padding(.bottom, 14)
                         .help("Each session an agent or you worked in, and the keys it used. Keys themselves are never logged")
                     if let l = store.logTo, !l.places.isEmpty { LogCard(log: l).padding(.bottom, 16) }
                     if nav.loadedTasks != nil, !nav.olderFailed { ActivityBar().padding(.bottom, 16) }
@@ -145,12 +145,7 @@ struct ActivityView: View {
             if store.removedKeys > 0 {
                 Text("\(store.removedKeys) \(store.removedKeys == 1 ? "key" : "keys") taken out of plain-text files so far. This number stays on your Mac. To tell others, without names: ocluso report --share")
             }
-            if let l = store.logTo, l.places.isEmpty {
-                HStack(spacing: 6) {
-                    Text("This log stays on your Mac.")
-                    Button("Send it to a log tool too…") { store.sheet = .sendLog }.buttonStyle(LinkButton())
-                }
-            }
+            if let l = store.logTo, l.places.isEmpty { Text("This log stays on your Mac.") }
         }
         .font(.ui(size: 12)).foregroundStyle(Theme.faint).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
         .padding(.top, 22)
