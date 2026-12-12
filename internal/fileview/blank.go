@@ -160,6 +160,12 @@ func Blank(kind Kind, src string, known []string) string {
 			}
 			s2, e2 := unquote(src, s, e)
 			if hidden(src[m[4]:m[5]], src[s2:e2], inside(s)) {
+				if bad, ok := pieces(src[s2:e2]); ok && !secretName(src[m[4]:m[5]]) {
+					for _, b := range bad {
+						add(s2+b.start, s2+b.end)
+					}
+					continue // and judge the settings inside it by their names
+				}
 				add(s2, e2)
 				done = e
 			} // else look inside too: an alias or a command can set something
@@ -317,6 +323,12 @@ func lists(src string, strict []span, add func(s, e int)) {
 			if strings.HasPrefix(after, ":") || strings.HasPrefix(after, "=") {
 				continue // a name
 			}
+			if bad, ok := pieces(src[s:e]); ok {
+				for _, b := range bad {
+					add(s+b.start, s+b.end)
+				}
+				continue
+			}
 			if n, v, ok := strings.Cut(src[s:e], ":"); ok && !strings.HasPrefix(v, "//") { // "Name: value"
 				if hidden(strings.TrimSpace(n), strings.TrimSpace(v), true) {
 					add(e-len(v), e)
@@ -446,6 +458,62 @@ func hidden(name, v string, strict bool) bool {
 	return strict && !harmless(v)
 }
 
+// maxWords is how many plain words in a list are shown: twelve can be a wallet's
+// recovery phrase.
+const maxWords = 9
+
+var (
+	plainWordRe = regexp.MustCompile(`^[A-Za-z]?[a-z]{1,11}$`)
+	jsonNameRe  = regexp.MustCompile(`^[a-z]{1,11}(?:[A-Z][a-z]{1,11}|[_.\-][a-z]{1,11}){0,5}$`) // trustedServices, trusted_services
+)
+
+// pieces judges JSON inside a value part by part, and returns the parts to
+// hide. ok is false for what isn't JSON, or can't be judged that way: then all
+// of it is to be hidden. The names in it are for the caller to judge.
+func pieces(v string) (bad []span, ok bool) {
+	t := strings.TrimSpace(v)
+	if len(t) < 2 || t[0] != '[' && t[0] != '{' || strings.Contains(v, "\\") || !json.Valid([]byte(t)) {
+		return nil, false
+	}
+	words := 0
+	for at := 0; at < len(v); {
+		if strings.IndexByte("[]{},:\" \t\r\n", v[at]) >= 0 {
+			if v[at] != '"' {
+				at++
+				continue
+			}
+			end := at + 1 + strings.IndexByte(v[at+1:], '"') // nothing is escaped in it
+			s := v[at+1 : end]
+			if after := strings.TrimLeft(v[end+1:], " \t\r\n"); strings.HasPrefix(after, ":") {
+				if !harmless(s) && (opaque(s) || !jsonNameRe.MatchString(s)) {
+					bad = append(bad, span{at + 1, end}) // a key used as a name
+				}
+			} else {
+				if plainWordRe.MatchString(s) {
+					words++
+				}
+				if secretName(s) { // ["password", "…"]
+					return nil, false
+				}
+				if !harmless(s) {
+					bad = append(bad, span{at + 1, end})
+				}
+			}
+			at = end + 1
+			continue
+		}
+		end := at
+		for end < len(v) && strings.IndexByte("[]{},:\" \t\r\n", v[end]) < 0 {
+			end++
+		}
+		if !harmless(v[at:end]) {
+			bad = append(bad, span{at, end})
+		}
+		at = end
+	}
+	return bad, words <= maxWords
+}
+
 // harmless reports a value that is plainly not a key.
 func harmless(v string) bool {
 	if v == "" || isRef(v) || harmlessRe.MatchString(v) || varNameRe.MatchString(v) {
@@ -461,6 +529,14 @@ func harmless(v string) bool {
 		if opaque(w) {
 			return false
 		}
+	}
+	if list := strings.Split(v, ","); len(list) > 1 { // chrome,firefox
+		for _, x := range list {
+			if x = strings.TrimSpace(x); strings.Contains(x, " ") || secretName(x) || x != "" && !harmless(x) {
+				return false
+			}
+		}
+		return len(list) <= maxWords
 	}
 	switch {
 	case strings.HasPrefix(v, "/"), strings.HasPrefix(v, "~/"), strings.HasPrefix(v, "./"), strings.HasPrefix(v, "../"):

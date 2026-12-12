@@ -26,6 +26,7 @@ var hiding = map[Kind][]string{
 		"API_KEY=§", "export API_KEY='§'", `DB_PASS="§"`, "# OLD_TOKEN=§", "PLAIN=§", "SOMETHING = § # note",
 		"DATABASE_URL=postgres://app:§@db.example.com/app", "REDIS=redis://:§@cache:6379", "X=https://example.com/hook?sig=§",
 		"PEM=\"-----BEGIN PRIVATE KEY-----\n§\n-----END PRIVATE KEY-----\"", "MULTI=\"one\n§\nthree\"", "BROKEN=\"§\n§", "A: §", "§", "X=\"a\"§", "X='a' §", "X=a § b",
+		"LIST=chrome,§", "LIST=§,chrome", `J='["chrome","§"]'`, `J='{"a":{"b":"§"}}'`, `J='{"password":"§","x":1}'`, `J='["password","§"]'`, `J="{\\"token\\":\\"§\\"}"`, `J='{"a": "§'`,
 	},
 	Shell: {
 		"export GITHUB_TOKEN=§", "GITHUB_TOKEN=\"§\" gh pr list", "alias d='STRIPE_SECRET=§ deploy'", "curl -H 'Authorization: Bearer §' https://x.example", "#export OPENAI_API_KEY=§",
@@ -37,6 +38,7 @@ var hiding = map[Kind][]string{
 		"[mcp_servers.a.env]\nPLAIN = \"§\"\nB = '§'", "[mcp_servers.a]\nenv = { PLAIN = \"§\", B = \"x\" }", "[a]\nbearer_token = \"§\"", "[a]\nargs = [\"--key\", \"§\"]", "# api_key = \"§\"", "[a.http_headers]\n\"X-Y\" = \"§\"", "[a]\npassword = \"\"\"\n§\n\"\"\"",
 		"extensions:\n  a:\n    envs:\n      PLAIN: §\n      B: \"§\"\n    cmd: npx", "password: §", "- token: §", "env:\n  - PLAIN=§\n  - B=c", "//registry.npmjs.org/:_authToken=§", "_password = §", `// "token": "§"`, "slack: https://hooks.slack.com/services/§/§",
 		`api_keys = ["a", "§"]`, "{\"tokens\": [\n  \"§\"\n]}", "tokens:\n  - §\n  - b\nname: x", "credentials:\n  user: me\n  other: §", "password: |\n  §\nname: x", "env:\n  - §", "headers = [§, b]",
+		"[a.env]\nJ = '[{\"name\":\"mail\",\"key\":\"§\"}]'", "[a.env]\nJ = '[{\"name\":\"mail\",\"id\":\"§\"}]'", "[a.env]\nJ = \"a,§\"", "[a.env]\nJ = '{\"§\":1}'", "env:\n  A: chrome,§",
 		`{"authorization":"Basic §"}`, `{"mcpServers":{"a":{"env":{"A":"b","C":"§`,
 	},
 }
@@ -75,15 +77,33 @@ func TestBlankHides(t *testing.T) {
 
 func TestBlankShows(t *testing.T) {
 	for kind, lines := range map[Kind][]string{
-		Env:   {"PORT=3000", "DEBUG=true", "NODE_ENV=production", "API_KEY=ocluso://API_KEY", "HOST=localhost:8080", "# a comment about keys", "", "URL=https://api.example.com/v1", "DIR=/usr/local/bin", "B=$A", "MODE=\"dark blue\""},
+		Env:   {"PORT=3000", "DEBUG=true", "NODE_ENV=production", "API_KEY=ocluso://API_KEY", "HOST=localhost:8080", "# a comment about keys", "", "URL=https://api.example.com/v1", "DIR=/usr/local/bin", "B=$A", "BROWSERS=chrome,firefox", "X=a, b, c", "MODE=\"dark blue\""},
 		Shell: {"export PATH=\"$HOME/bin:$PATH\"", "alias ll='ls -la'", "plugins=(git docker)", "source ~/.config/ocluso/shell/init.sh", "export EDITOR=vim", "if [ -f ~/.fzf.zsh ]; then source ~/.fzf.zsh; fi", "export GITHUB_TOKEN=\"$X\"", "export GH_TOKEN=${OTHER}"},
-		Config: {`tokens = ["GITHUB_TOKEN", "STRIPE_KEY", "AWS_S3_KEY"]`, `env = ["LOG_LEVEL"]`, "permissions:", "  - read", "[mcp_servers.node_repl]", "command = \"node\"", "args = [\"repl.js\"]", "startup_timeout_sec = 120", "model = \"gpt-5-codex\"", `  "command": "npx",`, `  "args": ["-y", "@modelcontextprotocol/server-filesystem", "/Users/me/code"],`,
+		Config: {`tokens = ["GITHUB_TOKEN", "STRIPE_KEY", "AWS_S3_KEY"]`, `env = ["LOG_LEVEL"]`, "env = { BACKENDS = \"chrome,iab\" }", "env = { SERVICES = '[{\"name\":\"computer-use\",\"path\":\"/Applications/A.app\",\"on\":true,\"port\":4100}]' }", "permissions:", "  - read", "[mcp_servers.node_repl]", "command = \"node\"", "args = [\"repl.js\"]", "startup_timeout_sec = 120", "model = \"gpt-5-codex\"", `  "command": "npx",`, `  "args": ["-y", "@modelcontextprotocol/server-filesystem", "/Users/me/code"],`,
 			`  "env": {"LINEAR_API_KEY": "{{ocluso:LINEAR_API_KEY}}", "LOG_LEVEL": "info"}`, `"max_tokens": 4096,`, `"token_limit": 200000`, "approval_policy = \"on-request\"", "env:", "  LOG_LEVEL: debug", `"url": "https://mcp.linear.app/mcp"`, "args: [mcp-run, --, npx]",
 			`"headers": {"Authorization": "Bearer {{ocluso:LINEAR}}"}`, `"headers": {"Authorization": "Bearer ${TOKEN}"}`, `bearer_token_env_var = "GITHUB_TOKEN"`},
 	} {
 		for _, l := range lines {
 			if got := Blank(kind, l+"\n", nil); got != l+"\n" {
 				t.Errorf("%s: hid something in %q: %q", kind, l, got)
+			}
+		}
+	}
+}
+
+// What is an ordinary word can still be a secret where its place says so.
+func TestBlankPlainWords(t *testing.T) {
+	for _, src := range []string{
+		`J='{"password":"hunter"}'`, `J='["password","hunter"]'`, `J='["--token","hunter"]'`, `J='{"a":[{"secret":"hunter"}]}'`, `J="{\"password\":\"hunter\"}"`, "PASSWORD=hunter,two", "L=password,hunter",
+		"L=hunter,able,baker,candy,delta,eagle,fable,giant,habit,ideal,jolly,kiosk", `J='["hunter","able","baker","candy","delta","eagle","fable","giant","habit","ideal","jolly","kiosk"]'`,
+	} {
+		for _, k := range []Kind{Env, Config} {
+			s := src
+			if k == Config {
+				s = "[a.env]\n" + strings.Replace(src, "=", " = ", 1)
+			}
+			if got := Blank(k, s+"\n", nil); strings.Contains(got, "hunter") {
+				t.Errorf("%s: shown: %s", k, got)
 			}
 		}
 	}
