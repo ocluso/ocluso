@@ -186,6 +186,14 @@ struct LogToResponse: Codable, Equatable {
     var backlog: Int
     var dropped: Int
     var error: String
+    /// Each place it goes to: your company's, your own. Missing before ocluso 0.15, which had one.
+    var destinations: [LogPlace]?
+    var places: [LogPlace] {
+        if let d = destinations { return d }
+        return on ? [LogPlace(to: to, level: level, by: by, last_success: last_success, backlog: backlog, dropped: dropped, refused: nil, refused_why: nil, error: error)] : []
+    }
+    var own: LogPlace? { places.first { $0.by != "company" } }
+    var company: LogPlace? { places.first { $0.by == "company" } }
     var host: String { URLComponents(string: to)?.host ?? to }
     var text: String {
         let what = switch level {
@@ -196,6 +204,96 @@ struct LogToResponse: Codable, Equatable {
         let late = error.isEmpty ? "" : " Nothing is arriving there right now."
         return (by == "company" ? "Your company's policy sends this activity there: " : "You send this activity there: ") + what + ". Never a key." + late
     }
+}
+
+/// One place the activity goes to.
+struct LogPlace: Codable, Equatable, Identifiable {
+    var to: String
+    var level: String
+    var by: String // company | you
+    var last_success: Date?
+    var backlog: Int
+    var dropped: Int
+    var refused: Int?
+    var refused_why: String?
+    var error: String
+    var id: String { by }
+    var product: LogProduct { LogProduct.of(to) }
+    var address: String { LogProduct.address(of: to) }
+    /// Lines wait for longer than the sender normally takes.
+    var stuck: Bool { !error.isEmpty || backlog > 0 && (last_success.map { $0.timeIntervalSinceNow < -300 } ?? false) }
+}
+
+/// What kind of log server an address is for. The part before "+https" says so.
+enum LogProduct: String, CaseIterable, Identifiable {
+    case splunk, datadog, loki, elastic, otlp, https, syslog
+    var id: String { rawValue }
+    var name: String {
+        switch self {
+        case .splunk: "Splunk"
+        case .datadog: "Datadog"
+        case .loki: "Loki"
+        case .elastic: "Elastic"
+        case .otlp: "OTLP"
+        case .https: "HTTPS"
+        case .syslog: "Syslog"
+        }
+    }
+    /// Said where there is room.
+    var long: String {
+        switch self {
+        case .loki: "Grafana Loki"
+        case .elastic: "Elasticsearch"
+        case .otlp: "OpenTelemetry"
+        case .https: "Your own server"
+        default: name
+        }
+    }
+    var scheme: String {
+        switch self {
+        case .https: "https://"
+        case .syslog: "syslog+tls://"
+        default: rawValue + "+https://"
+        }
+    }
+    var hint: String {
+        switch self {
+        case .splunk: "http-inputs-acme.splunkcloud.com"
+        case .datadog: "http-intake.logs.datadoghq.eu"
+        case .loki: "logs-prod-012.grafana.net"
+        case .elastic: "es.example.com:9243/ocluso-activity"
+        case .otlp: "collector.example.com:4318"
+        case .https: "logs.example.com/ocluso"
+        case .syslog: "logs.example.com:6514"
+        }
+    }
+    /// What it takes to sign in, or nil if it has no sign-in.
+    var token: String? {
+        switch self {
+        case .splunk: "HEC token"
+        case .datadog: "API key"
+        case .loki: "USER:TOKEN, or empty for your own Loki"
+        case .elastic: "Encoded API key"
+        case .otlp: "TOKEN or USER:TOKEN"
+        case .https: "Token, if it wants one"
+        case .syslog: nil
+        }
+    }
+    /// What to know before you hand over the token.
+    var warning: String? { self == .datadog ? "This key isn't limited to logs: it can add any kind of data to your Datadog." : nil }
+    /// The kind an address names itself, as "loki+https://…" does. nil for a plain one, which fits several.
+    static func pasted(_ s: String) -> LogProduct? {
+        let t = s.trimmingCharacters(in: .whitespacesAndNewlines)
+        return allCases.first { $0 != .https && t.hasPrefix($0.scheme) }
+    }
+    /// http:// without the s, also as in "loki+http://".
+    static func isPlain(_ s: String) -> Bool { s.trimmingCharacters(in: .whitespacesAndNewlines).range(of: "^([a-z]+\\+)?http://", options: [.regularExpression, .caseInsensitive]) != nil }
+    static func of(_ to: String) -> LogProduct {
+        if to.hasPrefix("syslog") { return .syslog }
+        let kind = to.components(separatedBy: "+https://").first ?? ""
+        return to.hasPrefix("https://") ? .https : LogProduct(rawValue: kind) ?? .https
+    }
+    static func address(of to: String) -> String { to.range(of: "://").map { String(to[$0.upperBound...]) } ?? to }
 }
 
 /// Mirrors `ocluso dotenv --json`.
@@ -354,6 +452,12 @@ struct ActivityTask: Identifiable, Hashable {
         return t.isEmpty ? "a key" : (t.count <= 2 ? t.joined(separator: " and ") : Fmt.count(t.count, "key"))
     }
 
+    /// The host in "on: loki+https://logs.example.com (trace)".
+    private var logHost: String {
+        let to = entries[0].result?.dropFirst(4).split(separator: " ").first.map(String.init) ?? ""
+        return to.isEmpty ? "another place" : Outside.name(LogProduct.address(of: to), max: 60)
+    }
+
     /// "Claude Code in ~/api", or "You replaced NPM_TOKEN".
     var title: String {
         if isUse { return place.map { "\(who) in \($0)" } ?? who }
@@ -363,6 +467,7 @@ struct ActivityTask: Identifiable, Hashable {
         case "move": return "\(who) moved the list of keys between computers"
         case "copy": return "\(who) copied \(keys)"
         case "add": return "\(who) added \(keys)"
+        case "log-to": return entries[0].result?.hasPrefix("off") == true ? "\(who) stopped sending the log elsewhere" : "\(who) started sending the log to \(logHost)"
         case "rotate": return "\(who) replaced \(keys)"
         case "edit": return "\(who) changed \(keys)"
         case "remove": return "\(who) deleted \(keys)"

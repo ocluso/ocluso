@@ -445,6 +445,7 @@ final class Nav: ObservableObject {
             sheet("Import from Shell Files…", .importRC),
             sheet("Add an AWS Profile…", .awsProfile, enabled: !store.awsProfiles.isEmpty),
             sheet("Connect Terminal & AI Agents…", .agents),
+            sheet("Send Activity to a Log Tool…", .sendLog, enabled: store.logTo != nil),
             sheet("Set Up This Mac…", .start),
             MenuEntry(title: "Break-In: Revoke Keys…", enabled: ok) { [weak self] in self?.store.show(); self?.go(.breakIn) },
         ].compactMap { $0 }

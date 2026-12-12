@@ -607,7 +607,7 @@ func (a *App) logToStatus(p *args, ts []logTarget) error {
 			a.printf("  given up       %s, because the queue was full\n", plural(int(x.Dropped), "entry"))
 		}
 		if x.Refused > 0 {
-			a.printf("  refused        %s, set aside so that the rest arrives: %s\n", plural(int(x.Refused), "entry"), printable(firstNonEmpty(x.RefusedWhy, "no reason given")))
+			a.printf("  refused        %s in the last day, set aside so that the rest arrives: %s\n", plural(int(x.Refused), "entry"), printable(firstNonEmpty(x.RefusedWhy, "no reason given")))
 		}
 		if x.Error != "" {
 			a.printf("  problem        %s. It is tried again by itself; now: ocluso log --to --send\n", printable(x.Error))

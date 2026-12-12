@@ -88,6 +88,9 @@ address replaced theirs. Each place has its own queue, device id, numbers and le
 sees the other's id. `ocluso log --to` shows both, and `--json` lists them under `destinations` (its top-level fields are the company's, as
 before). `ocluso log --to off` switches off only the person's own; the company's can't be changed on the laptop.
 
+In the Mac app, the Activity page shows each address with when it last took lines, what is waiting and what went wrong, and "Send to your own too"
+sets one up: it shows one of your last uses as it would arrive at each level, and sends a test line before it switches on.
+
 ## Log products
 
 From ocluso 0.11, it speaks to these itself. The part before `+https` says which. Older versions refuse a policy with such an address, so
@@ -121,8 +124,8 @@ When does a line count as stored? Until then it stays in the queue, and all of a
 If a receiver refuses a request as wrong (400, 422, 413, or a product that names the lines it did not store), ocluso sends smaller
 batches until it has the line. Then it sends the lines after it, one by one: once one of them is stored, the refused line is set aside, so that
 it holds up nothing more, and the next heartbeat tells its number (`refused`, `refused_seq`). If none of the next five is stored, or there is no
-line after it yet, it counts as the receiver's problem and nothing is set aside. `ocluso log --to` and `ocluso doctor` show refused lines and
-what the receiver said. Before 0.15, a line that was always refused held up everything after it. After any other failure ocluso waits
+line after it yet, it counts as the receiver's problem and nothing is set aside. `ocluso log --to`, `ocluso doctor` and the
+app's Activity page show the lines refused in the last 24 hours and what the receiver said. Before 0.15, a line that was always refused held up everything after it. After any other failure ocluso waits
 one minute, then longer, up to an hour. A batch that is too large (413) is made smaller. Redirects are not followed.
 
 - Datadog and Loki refuse lines that are some hours or days old, and a laptop can be off for longer. So the date there is the time of arrival (Loki,

@@ -26,6 +26,10 @@ Ocluso writes a line every time a key is used: who, which key, which program, an
 
 ## Turn it on for yourself
 
+In the Mac app (from 0.15): **Activity**, then **Send to…**. Pick the kind of server, or paste a whole address such as `loki+https://…`, add the token, and see your last use of a key as it would arrive. After that the page says when lines were last sent and what is wrong, if anything.
+
+In a terminal:
+
 ```bash
 ocluso log --to --preview                                  # exactly what would be sent
 ocluso log --to splunk+https://splunk.example.com:8088     # asks whether it needs a token, then for the token, hidden

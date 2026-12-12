@@ -181,7 +181,13 @@ type state struct {
 	Refused    int64   `json:"refused,omitempty"`
 	RefusedSeq []int64 `json:"refused_seq,omitempty"`
 	RefusedWhy string  `json:"refused_why,omitempty"`
+	// For people, also after the receiver was told: how many, and when the last one was.
+	RefusedAll int64     `json:"refused_all,omitempty"`
+	RefusedAt  time.Time `json:"refused_at,omitzero"`
 }
+
+// showRefused is how long after the last refused line people are shown them.
+const showRefused = 24 * time.Hour
 
 // maxRefusedSeq is how many numbers of refused lines are kept to be told.
 const maxRefusedSeq = 10
@@ -542,7 +548,7 @@ func (q Queue) sent(b *batch) error {
 			s.Refused = max(0, s.Refused-r.Refused)
 			s.RefusedSeq = slices.DeleteFunc(s.RefusedSeq, func(n int64) bool { return slices.Contains(r.RefusedSeq, n) })
 			if s.Refused == 0 {
-				s.RefusedSeq, s.RefusedWhy = nil, ""
+				s.RefusedSeq = nil
 			}
 		}
 	}
@@ -573,7 +579,7 @@ type Info struct {
 	Seq        int64      `json:"seq"`
 	Backlog    int64      `json:"backlog"`
 	Dropped    int64      `json:"dropped"`
-	Refused    int64      `json:"refused"`               // set aside, not yet told
+	Refused    int64      `json:"refused"`               // set aside, the last one in the last 24 hours
 	RefusedWhy string     `json:"refused_why,omitempty"` // what the receiver said last
 	OK         *time.Time `json:"last_success"`
 	Error      string     `json:"error"`
@@ -600,7 +606,10 @@ func (q Queue) Check() (Info, error) {
 		m, _ := q.unsent(q.path("queue"), 0)
 		n += m
 	}
-	x := Info{Device: s.Device, Seq: s.Seq, Backlog: n, Dropped: s.Dropped, Refused: s.Refused, RefusedWhy: s.RefusedWhy, Error: s.Error}
+	x := Info{Device: s.Device, Seq: s.Seq, Backlog: n, Dropped: s.Dropped, Error: s.Error}
+	if !due(s.RefusedAt, showRefused) {
+		x.Refused, x.RefusedWhy = s.RefusedAll, s.RefusedWhy
+	}
 	if !s.OK.IsZero() {
 		x.OK = &s.OK
 	}

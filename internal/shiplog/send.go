@@ -350,15 +350,19 @@ func (q Queue) skip(b *batch, i int, why error) error {
 	if err != nil || inode(fi) != b.ino {
 		return nil // emptied meanwhile: they go again, which is better than lost
 	}
+	if due(s.RefusedAt, showRefused) {
+		s.RefusedAll = 0
+	}
 	for _, l := range b.lines[:i] {
 		var r Record
 		json.Unmarshal(l, &r)
 		s.Refused++
+		s.RefusedAll++
 		if r.Seq > 0 {
 			s.RefusedSeq = append(s.RefusedSeq, r.Seq)
 		}
 	}
-	s.RefusedWhy = why.Error()
+	s.RefusedWhy, s.RefusedAt = why.Error(), time.Now().UTC()
 	s.OK, s.Fails, s.Error = time.Now().UTC(), 0, ""
 	if s.Off = b.ends[i]; s.Off >= fi.Size() {
 		s.Off = 0
@@ -447,6 +451,7 @@ func (q Queue) Clear() error {
 	os.Remove(q.path("queue.old"))
 	os.Remove(q.path("queue"))
 	s.Off, s.Dropped, s.Fails, s.Error = 0, 0, 0, ""
+	s.Refused, s.RefusedSeq, s.RefusedWhy, s.RefusedAll, s.RefusedAt = 0, nil, "", 0, time.Time{}
 	return save(f, s)
 }
 

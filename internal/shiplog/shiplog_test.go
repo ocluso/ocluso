@@ -636,7 +636,7 @@ func TestRefusedLineDoesNotBlock(t *testing.T) {
 			beat = g
 		}
 	}
-	if got[5] != 0 || len(got) != int(x.Seq)-1 || beat.Refused != 1 || !slices.Equal(beat.RefusedSeq, []int64{5}) || x.Refused != 0 || x.Backlog != 0 { // 1 is the device's line
+	if got[5] != 0 || len(got) != int(x.Seq)-1 || beat.Refused != 1 || !slices.Equal(beat.RefusedSeq, []int64{5}) || x.Refused != 1 || x.RefusedWhy == "" || x.Backlog != 0 { // 1 is the device's line
 		t.Fatalf("got %v, heartbeat %+v, %+v", got, beat, x)
 	}
 
@@ -645,7 +645,7 @@ func TestRefusedLineDoesNotBlock(t *testing.T) {
 	if err := run(q, r.dest()); err == nil {
 		t.Fatal("counted as delivered")
 	}
-	if x, _ = q.Info(); x.Backlog != 1 || x.Refused != 0 {
+	if x, _ = q.Info(); x.Backlog != 1 || x.Refused != 1 {
 		t.Fatalf("%+v", x)
 	}
 	q.Beat()
@@ -653,7 +653,7 @@ func TestRefusedLineDoesNotBlock(t *testing.T) {
 	if err := run(q, r.dest()); err != nil {
 		t.Fatal(err)
 	}
-	if x, _ = q.Info(); x.Backlog != 0 || x.Refused != 0 {
+	if x, _ = q.Info(); x.Backlog != 0 || x.Refused != 2 {
 		t.Fatalf("%+v", x)
 	}
 
@@ -666,7 +666,7 @@ func TestRefusedLineDoesNotBlock(t *testing.T) {
 	if err := run(q, r.dest()); err == nil {
 		t.Fatal("counted as delivered")
 	}
-	if x, _ = q.Info(); x.Backlog < 3 || x.Refused != 0 {
+	if x, _ = q.Info(); x.Backlog < 3 || x.Refused != 2 {
 		t.Fatalf("%+v", x)
 	}
 }

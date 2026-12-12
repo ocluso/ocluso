@@ -394,7 +394,7 @@ struct ImportResponse: Codable {
 struct BackendResponse: Codable { var `default`: String }
 
 enum SheetKind: Identifiable {
-    case add, edit(Token), rotate(Token), agents, connect(IntegrationsResponse.Tool), importRC, awsProfile, importFile(URL), start, moveMCP(IntegrationsResponse.Server), convert(URL), addFor(name: String, file: URL), keep(path: String, replacing: Token?), cleanUp(trash: Bool), newSSH(old: String?, name: String?, resume: String?), sendKube(Token), file(path: String, server: String?)
+    case add, edit(Token), rotate(Token), agents, connect(IntegrationsResponse.Tool), importRC, awsProfile, importFile(URL), start, moveMCP(IntegrationsResponse.Server), convert(URL), addFor(name: String, file: URL), keep(path: String, replacing: Token?), cleanUp(trash: Bool), newSSH(old: String?, name: String?, resume: String?), sendKube(Token), file(path: String, server: String?), sendLog
     var id: String {
         switch self {
         case .add: return "add"
@@ -411,6 +411,7 @@ enum SheetKind: Identifiable {
         case .moveMCP(let s): return "mcp-\(s.id)"
         case .keep(let p, _): return "keep-\(p)"
         case .sendKube(let t): return "k8s-\(t.name)"
+        case .sendLog: return "send-log"
         case .newSSH(let o, _, let r): return "ssh-\(o ?? r ?? "new")"
         case .cleanUp(let trash): return trash ? "clean-trash" : "clean-keep"
         case .file(let p, let s): return "file-\(p)-\(s ?? "")"

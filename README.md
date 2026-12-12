@@ -1202,7 +1202,8 @@ and its middle line turns mint while an agent uses a key.
   time, and your keys: whether each works, where it goes, who used it last and when it runs out.
 - **Clean up** lists every place that still holds a key as plain text, each with its own button.
 - **Activity** groups the log by task: "Claude Code in ~/api: 3 commands, 1 blocked". Choose who,
-  what and when above the chart; click a bar to see only that hour or day.
+  what and when above the chart; click a bar to see only that hour or day. **Send to…** sends a copy to
+  Grafana Loki, Splunk, Datadog or another log tool.
 - **Agents** shows each agent's last 24 hours, whether it is connected, and which keys it can use.
   MCP servers with a plain key are there too, each with its fix.
 - Drop a `.env` file on the window (or ⌘O) to convert it.
