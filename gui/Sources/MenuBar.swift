@@ -6,7 +6,7 @@ struct MenuBarLabel: View {
 
     var body: some View {
         let n = store.attentionCount
-        let live = store.agentDays.contains { $0.live && !$0.isYou }
+        let live = store.agentLive
         HStack(spacing: 3) {
             (store.clipboard != nil ? Image(systemName: "doc.on.clipboard.fill") : Image(nsImage: Brand.menuBar(live: live, dot: n > 0)))
                 .accessibilityLabel("Ocluso" + (n == 1 && store.asks.isEmpty ? ", 1 thing needs you" : "") + (live ? ", an agent is using a key" : ""))

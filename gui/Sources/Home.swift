@@ -30,7 +30,8 @@ struct AgentDay: Identifiable {
     var id: String { actor }
     var isYou: Bool { actor == "human" }
     var last: Date? { (uses.first?.time).flatMap { u in blocked.first.map { max(u, $0.time) } ?? u } ?? blocked.first?.time }
-    var live: Bool { last.map { Date().timeIntervalSince($0) < 150 } ?? false }
+    var live: Bool { last.map { Date().timeIntervalSince($0) < Self.recent } ?? false }
+    static let recent: TimeInterval = 150
     var label: String {
         if isYou { return "You" }
         if actor.hasPrefix("mcp"), let c = client, !c.isEmpty { return Outside.name(c, max: 30) }
@@ -59,9 +60,9 @@ extension TokenStore {
     var agentDays: [AgentDay] {
         var days: [String: AgentDay] = [:]
         for e in activity where e.event == "access" || e.event == "denied" { // newest first
-            var d = days[e.actor] ?? AgentDay(actor: e.actor, client: e.client)
-            if e.event == "access" { d.uses.append(e) } else { d.blocked.append(e) }
-            days[e.actor] = d
+            // In place: taking the day out and putting it back copies its whole list for every entry.
+            let new = AgentDay(actor: e.actor, client: e.client)
+            if e.event == "access" { days[e.actor, default: new].uses.append(e) } else { days[e.actor, default: new].blocked.append(e) }
         }
         for t in tools where t.id != "shell" && t.status != "not_installed" {
             let a = Agents.actor(tool: t.id)
@@ -77,6 +78,12 @@ extension TokenStore {
         }
     }
 
+    /// Whether an agent is using keys now. The menu bar icon asks this on every change, so only the newest entries are looked at.
+    var agentLive: Bool {
+        let from = Date().addingTimeInterval(-AgentDay.recent)
+        return activity.prefix { $0.time > from }.contains { $0.isAgent && ($0.event == "access" || $0.event == "denied") }
+    }
+
     /// Keys still readable by any program, by where they are.
     var plainKeys: (shell: Int, env: Int, mcp: Int, files: Int) {
         let env = envFiles.values.flatMap { $0 }.reduce(0) { $0 + ($1.plain?.count ?? 0) }
@@ -90,7 +97,7 @@ extension TokenStore {
 extension TokenStore {
     /// When a key was last used and by whom ("human", "claude-code"…), as far as the log goes back.
     func lastUse(of name: String) -> (when: Date, who: String?)? {
-        if let e = activity.first(where: { $0.event == "access" && $0.tokens?.contains(name) == true }) { return (e.time, e.actor) }
+        if let use = lastUses[name] { return use }
         let places = self.places?.tokens.first { $0.name == name }?.places ?? []
         guard let p = places.filter({ $0.last != nil }).max(by: { $0.last! < $1.last! }), let when = p.last else { return nil }
         return (when, p.agents?.first)
