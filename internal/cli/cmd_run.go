@@ -383,7 +383,7 @@ func (a *App) cmdShimExec(in []string) (int, error) {
 		if filepath.Base(cmd) == "gh" {
 			a.noteGHSignIn(f, in[1:])
 		}
-		sel = applyUses(f, ".", filepath.Base(cmd), names, aliases, false, false)
+		sel = a.ghOwnLogin(f, cmd, in[1:], applyUses(f, ".", filepath.Base(cmd), names, aliases, false, false))
 		names, aliases = sel.names, sel.aliases
 		if msg := gate.openMsg(); msg != "" && gate.proj.AppliesTo(filepath.Base(cmd)) {
 			a.eprintf("ocluso: warning: %s\n", msg)

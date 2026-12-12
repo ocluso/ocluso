@@ -65,6 +65,9 @@ func SetupManifest() string { return filepath.Join(Dir(), "setup-manifest.json")
 // BackupDir holds pre-change copies of files touched by setup.
 func BackupDir() string { return filepath.Join(Dir(), "backups") }
 
+// ChangesDir remembers what ocluso changed in files, with the keys blanked out.
+func ChangesDir() string { return filepath.Join(Dir(), "changes") }
+
 // TrustedProjects records which repositories' .ocluso.toml files the user
 // has approved on this machine. Kept here, never in the repository.
 func TrustedProjects() string { return filepath.Join(Dir(), "trusted-projects.json") }
@@ -72,6 +75,10 @@ func TrustedProjects() string { return filepath.Join(Dir(), "trusted-projects.js
 // ScrubFile lists variable NAMES removed from shell files by `ocluso
 // cleanup`, one per line. Open terminals unset them at their next prompt.
 func ScrubFile() string { return filepath.Join(Dir(), "shell", "scrub") }
+
+// ScrubHistory is the line in ScrubFile that tells open terminals to load their
+// history again. It is no variable name, so hooks from before 0.15 skip it.
+const ScrubHistory = "@history"
 
 // ClipboardMarker records (without the value) until when a token is on the clipboard.
 func ClipboardMarker() string { return filepath.Join(Dir(), "clipboard.json") }

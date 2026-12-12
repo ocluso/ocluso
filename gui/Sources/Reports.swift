@@ -158,7 +158,9 @@ struct MCPKeysResponse: Codable {
         var tokens: [String]?
         var in_git: Bool?
     }
+    struct File: Codable { var file: String; var change: FileChange }
     var servers: [Server]
+    var files: [File]? // with move: what it does to each settings file, or did
 }
 
 /// Mirrors `ocluso doctor --json`.

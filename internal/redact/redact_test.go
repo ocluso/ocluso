@@ -9,6 +9,7 @@ import (
 	"regexp"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -217,5 +218,102 @@ func TestMoreEncodings(t *testing.T) {
 	}
 	if n := len(Forms(s[0])); n > 24 {
 		t.Fatalf("%d forms: too many to search large files for", n)
+	}
+}
+
+// Nothing of an encoded value may show but the character it shares with what
+// is before it, whatever its length, its place, and how the output arrives.
+func TestEncodedToTheLastCharacter(t *testing.T) {
+	const long = "kE7/d~?>9hZ_qW2xR5tY8u"
+	encs := []struct {
+		name         string
+		bits, before int
+		encode       func([]byte) string
+	}{
+		{"base64", 6, 3, base64.StdEncoding.EncodeToString},
+		{"base64 unpadded", 6, 3, base64.RawStdEncoding.EncodeToString},
+		{"base64 url", 6, 3, base64.URLEncoding.EncodeToString},
+		{"base64 url unpadded", 6, 3, base64.RawURLEncoding.EncodeToString},
+		{"base32", 5, 5, base32.StdEncoding.EncodeToString},
+		{"base32 unpadded", 5, 5, base32.StdEncoding.WithPadding(base32.NoPadding).EncodeToString},
+	}
+	up := func(n, by int) int { return (n + by - 1) / by }
+	for _, e := range encs {
+		for size := MinSecretLen; size <= len(long); size++ {
+			v := long[:size]
+			s := []Secret{{"K", v}}
+			for before := range e.before {
+				for _, after := range []string{"", "\n", "~~", "abc", "\x00\xff\x00\xff\x00"} {
+					enc := e.encode([]byte(strings.Repeat("x", before) + v + after))
+					from, to := up(before*8, e.bits), up((before+size)*8, e.bits)
+					text := "key: " + enc + " end\n"
+					from, to = from+5, to+5
+					want := text[:from] + "[REDACTED:K]" + text[to:]
+					if out := String(text, s); out != want {
+						t.Fatalf("%s, %d bytes after %d, then %q: %q, want %q", e.name, size, before, after, out, want)
+					}
+					for i := from; i <= to+1; i++ {
+						for _, pause := range []bool{false, true} {
+							var b bytes.Buffer
+							var hidden atomic.Int64
+							w := NewWriter(&b, s, time.Hour)
+							w.Hidden = &hidden
+							w.Write([]byte(text[:i]))
+							if pause {
+								w.Flush()
+							}
+							w.Write([]byte(text[i:]))
+							w.Close()
+							out := b.String()
+							// A pause may let the first few characters out, as with any value.
+							ok := out == want || pause && i-from <= RawFlushLimit && out == text[:i]+"[REDACTED:K]"+text[to:] ||
+								pause && out == text[:from]+"[REDACTED:K][REDACTED:K]"+text[to:]
+							if !ok || hidden.Load() != 1 {
+								t.Fatalf("%s, %d bytes after %d, then %q, split at %d (pause %v): %q, counted %d", e.name, size, before, after, i-from, pause, out, hidden.Load())
+							}
+						}
+					}
+				}
+			}
+		}
+	}
+}
+
+// A key that starts with another key must not show its end when the output
+// stops for a moment between the two.
+func TestOneKeyStartsAnother(t *testing.T) {
+	s := []Secret{{"SHORT", "abcdef123456"}, {"LONG", "abcdef123456-and-more"}}
+	for in, want := range map[string]string{
+		"abcdef123456-and-more.": "[REDACTED:LONG].",
+		"abcdef123456-and-less.": "[REDACTED:SHORT]-and-less.",
+		"abcdef123456":           "[REDACTED:SHORT]",
+	} {
+		for i := 0; i <= len(in); i++ {
+			var b bytes.Buffer
+			w := NewWriter(&b, s, time.Hour)
+			w.Write([]byte(in[:i]))
+			w.Write([]byte(in[i:]))
+			w.Close()
+			if b.String() != want {
+				t.Fatalf("%q split at %d: %q, want %q", in, i, b.String(), want)
+			}
+		}
+	}
+}
+
+// Letters typed one by one must show at once, unless they start a value.
+func TestTypingIsNotHeldBack(t *testing.T) {
+	held := 0
+	for c := byte(' '); c <= '~'; c++ {
+		var b syncBuf
+		w := NewWriter(&b, secrets, time.Hour)
+		w.Write([]byte{c})
+		if b.String() == "" {
+			held++
+		}
+		w.Close()
+	}
+	if held > 14 {
+		t.Fatalf("%d of 95 characters are held back", held)
 	}
 }

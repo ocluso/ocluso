@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"runtime"
+	"slices"
 	"strings"
 	"sync"
 	"syscall"
@@ -637,14 +638,61 @@ const ghAgain = "ocluso logins drop gh, then ocluso logins move gh"
 
 // ghSignsIn reports whether a gh command changes gh's own login. gh refuses
 // those while $GH_TOKEN is set.
-func ghSignsIn(args []string) bool {
+func ghSignsIn(args []string) bool { return ghAuth(args, "login", "refresh", "logout", "switch") }
+
+// ghAuth reports whether args are one of these `gh auth` commands.
+func ghAuth(args []string, subs ...string) bool {
 	var words []string
 	for _, w := range args {
 		if !strings.HasPrefix(w, "-") {
 			words = append(words, w)
 		}
 	}
-	return len(words) > 1 && words[0] == "auth" && contains([]string{"login", "refresh", "logout", "switch"}, words[1])
+	return len(words) > 1 && words[0] == "auth" && contains(subs, words[1])
+}
+
+// ghOwnLogin leaves out the GitHub keys linked to gh where a `gh auth` command
+// is about the login gh keeps itself. gh refuses to sign in while it is given a
+// key, and programs that ask it for its login (the Claude app does, each minute)
+// would get the key's masked value and take themselves for signed out.
+//
+// `gh auth token` still gets the key, so prints it masked, for an AI agent, for
+// a login that moved into ocluso, where the folder has a key of its own, and
+// when gh has no login.
+func (a *App) ghOwnLogin(f *store.File, cmd string, args []string, sel selection) selection {
+	if filepath.Base(cmd) != "gh" {
+		return sel
+	}
+	moved := func(n string) bool { t := f.Get(n); return t != nil && t.Login == loginGH }
+	signsIn := ghSignsIn(args)
+	if !signsIn && (!ghAuth(args, "token", "git-credential") || a.Agent || len(sel.must) > 0 || slices.ContainsFunc(sel.names, moved) ||
+		os.Getenv("GH_TOKEN") != "" || os.Getenv("GITHUB_TOKEN") != "" || len(ghAccounts()) == 0) {
+		return sel
+	}
+	out := selection{aliases: map[string]string{}, clear: sel.clear}
+	aliased := map[string]bool{}
+	for k, v := range sel.aliases {
+		if k == "GH_TOKEN" || k == "GITHUB_TOKEN" {
+			aliased[v] = true
+			continue
+		}
+		out.aliases[k] = v
+	}
+	var left []string
+	for _, n := range sel.names {
+		t := findToken(f, n)
+		if aliased[n] || t != nil && (contains(t.EnvFor("gh"), "GH_TOKEN") || contains(t.EnvFor("gh"), "GITHUB_TOKEN")) {
+			if t != nil && !contains(left, t.Name) {
+				left = append(left, t.Name)
+			}
+			continue
+		}
+		out.names = append(out.names, n)
+	}
+	if signsIn && len(left) > 0 && !ghAuth(args, "logout") {
+		a.eprintf("ocluso: this is gh's own login. Other gh commands keep using %s, which is linked to gh.\n", strings.Join(left, ", "))
+	}
+	return out
 }
 
 // ghSignedIn reports a login that gh has itself, after ocluso took over the one

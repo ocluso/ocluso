@@ -135,3 +135,124 @@ func TestCleanupUnsetsInOpenTerminals(t *testing.T) {
 		})
 	}
 }
+
+// An open terminal forgets deleted history entries at its next prompt, so
+// Ctrl-R can't bring them back, and keeps everything else it had.
+func TestCleanupReloadsHistoryInOpenTerminals(t *testing.T) {
+	for _, sh := range []struct{ bin, rc, list string }{{"zsh", ".zshrc", "fc -l 1"}, {"bash", ".bashrc", "history"}} {
+		for _, kind := range []string{"plain", "window", "unsaved"} {
+			t.Run(sh.bin+"/"+kind, func(t *testing.T) {
+				bin, err := exec.LookPath(sh.bin)
+				if err != nil {
+					t.Skip(sh.bin + " not installed")
+				}
+				s := newSandbox(t)
+				v := randomToken("ts_", 32)
+				env := s.env("SHELL="+bin, "TERM=dumb", "PS1=$ ")
+				hist := filepath.Join(s.home, "."+sh.bin+"_history")
+				os.WriteFile(hist, []byte("echo old-one\nexport TW_HIST_KEY="+v+"\necho old-two\n"), 0o600)
+				rc := "set -u\nHISTFILE=" + hist + "\nHISTSIZE=500\nSAVEHIST=500\n"
+				fresh := hist
+				switch kind {
+				case "window": // what macOS Terminal does for each window
+					fresh = filepath.Join(s.home, "."+sh.bin+"_sessions", "W.historynew")
+					os.Mkdir(filepath.Dir(fresh), 0o700)
+					os.WriteFile(fresh, nil, 0o600)
+					read := "history -r"
+					if sh.bin == "zsh" {
+						read = "fc -R"
+					}
+					rc += "SHELL_SESSION_HISTFILE=" + s.home + "/none\nSHELL_SESSION_HISTFILE_SHARED=$HISTFILE\nSHELL_SESSION_HISTFILE_NEW=" + fresh +
+						"\n" + read + " $HISTFILE\nHISTFILE=$SHELL_SESSION_HISTFILE_NEW\n"
+				case "unsaved":
+					rc += "unset HISTFILE\n"
+				}
+				os.WriteFile(filepath.Join(s.home, sh.rc), []byte(rc), 0o644)
+				s.run(s.home, v, env, twBin, "add", "TW_HIST_KEY")
+				_, errb, code := s.run(s.home, "", env, twBin, "setup", "--yes", "--only", "shell")
+				must(t, code == 0, "setup: %s", errb)
+
+				cmd := exec.Command(bin, "-i")
+				cmd.Dir, cmd.Env = s.home, env
+				tty, err := pty.Start(cmd)
+				must(t, err == nil, "pty: %v", err)
+				defer func() { tty.Close(); cmd.Process.Kill(); cmd.Wait() }()
+				got := make(chan string, 64)
+				go func() {
+					defer close(got)
+					b := make([]byte, 4096)
+					for {
+						n, err := tty.Read(b)
+						got <- string(b[:n])
+						if err != nil {
+							return
+						}
+					}
+				}()
+				// ask types a line and waits for want in what comes after it.
+				ask := func(in, want string) {
+					t.Helper()
+					io.WriteString(tty, in+"\n")
+					seen, deadline := "", time.After(10*time.Second)
+					for !strings.Contains(seen, want) {
+						select {
+						case l, ok := <-got:
+							if !ok {
+								t.Fatalf("exited waiting for %q: %q", want, strings.ReplaceAll(seen, v, "<value>"))
+							}
+							seen += l
+						case <-deadline:
+							t.Fatalf("no %q: %q", want, strings.ReplaceAll(seen, v, "<value>"))
+						}
+					}
+				}
+				count := func(tag, pattern, want string) {
+					t.Helper()
+					ask(`echo "`+tag+`:$(`+sh.list+` | grep -c "`+pattern+`"):"`, tag+":"+want+":")
+				}
+				clean := func() {
+					t.Helper()
+					_, errb, code := s.run(s.home, "", env, twBin, "cleanup", "--yes")
+					must(t, code == 0, "cleanup: %s", errb)
+				}
+				if kind == "unsaved" { // it can't load what was never saved: say so
+					clean()
+					ask("true", "close this terminal")
+					return
+				}
+				count("a", "TW_HIST[_]KEY", "1")
+				ask("echo typed-here", "typed-here")
+				clean()
+				ask(`sh -c "exit 7"`, "reloaded the history") // not (exit 7): that saves the history too
+				ask(`echo "rc=$?"`, "rc=7")
+				count("b", "TW_HIST[_]KEY", "0")
+				count("c", "echo [o]ld-", "2")
+				count("d", "echo [t]yped-here", "1")
+
+				// Typed in this terminal, as the last command before cleanup.
+				f, _ := os.OpenFile(hist, os.O_APPEND|os.O_WRONLY, 0o600)
+				f.WriteString("export TW_HIST_KEY=" + v + "\n")
+				f.Close()
+				ask("export TW_HIST_KEY="+v+"; echo done-$((1+1))", "done-2")
+				clean()
+				ask("", "reloaded the history")
+				clean() // the first reload saved it, as closing the terminal would have
+				ask("", "reloaded the history")
+				count("e", "TW_HIST[_]KEY", "0")
+				count("f", "echo [o]ld-", "2")
+
+				io.WriteString(tty, "exit\n")
+				for range got {
+				}
+				for _, p := range []string{hist, fresh} {
+					b, _ := os.ReadFile(p)
+					must(t, !bytes.Contains(b, []byte(v)), "closing the terminal wrote the value back to %s", filepath.Base(p))
+				}
+				b, _ := os.ReadFile(hist)
+				must(t, bytes.Count(b, []byte("echo old-one")) == 1, "old entries must stay, once")
+				b, _ = os.ReadFile(fresh)
+				must(t, bytes.Count(b, []byte("echo typed-here")) == 1, "commands typed here must be saved, once")
+			})
+		}
+	}
+}

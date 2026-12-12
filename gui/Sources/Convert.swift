@@ -23,6 +23,7 @@ struct ConvertResponse: Codable {
         var hazards: [String]?
         var trust: String? // "trusted" once its references may be used
         var notes: [String]?
+        var change: FileChange? // what happens to the file, or did
     }
     var files: [File]
     var start: String? // how the app is started, if that is certain
@@ -42,6 +43,7 @@ struct ConvertView: View {
     @State private var error: String?
     @State private var working = false
     @State private var done = false
+    @State private var change: FileChange? // for what is ticked
 
     private var file: ConvertResponse.File? { plan?.files.first }
     private var changes: [ConvertResponse.Change] {
@@ -62,6 +64,7 @@ struct ConvertView: View {
                 }
                 if !done { hazards }
                 if !changes.isEmpty { list }
+                if let c = change, !c.lines.isEmpty { ChangeView(path: url.path, change: c, maxHeight: 220) }
                 if !done, let s = plan?.shim, !s.isEmpty, changes.contains(where: \.ready) {
                     Toggle(isOn: $link) {
                         VStack(alignment: .leading, spacing: 1) {
@@ -88,9 +91,21 @@ struct ConvertView: View {
             .controlSize(.large)
         }
         .font(.ui(size: 13)).foregroundStyle(Theme.ink)
-        .padding(22).frame(width: 560).fixedSize(horizontal: false, vertical: true).background(Theme.paper)
+        .padding(22).frame(width: 660).fixedSize(horizontal: false, vertical: true).background(Theme.paper)
         .interactiveDismissDisabled(working)
         .task { await load() }
+        .task(id: chosen) { await preview() }
+    }
+
+    /// The file as it will be with what is ticked now.
+    private func preview() async {
+        guard plan != nil, !done, !working else { return }
+        guard !chosen.isEmpty else { change = nil; return }
+        try? await Task.sleep(for: .milliseconds(150)) // several ticks in a row are one question
+        guard !Task.isCancelled else { return }
+        let r = await CLI.run(["convert", url.path, "--only", chosen.sorted().joined(separator: ","), "--dry-run", "--json"])
+        guard !Task.isCancelled, !done, !working, let d = decode(r) else { return }
+        change = d.files.first?.change
     }
 
     /// What converting could break, before anything is done.
@@ -116,7 +131,7 @@ struct ConvertView: View {
             VStack(alignment: .leading, spacing: 10) { ForEach(changes) { row($0) } }
                 .padding(14).frame(maxWidth: .infinity, alignment: .leading)
         }
-        .frame(height: min(CGFloat(changes.count) * 44 + 20, 284))
+        .frame(height: min(CGFloat(changes.count) * 44 + 20, change == nil ? 284 : 196))
         .background(Theme.raised, in: Theme.shape)
         .overlay(Theme.shape.strokeBorder(Theme.line))
     }
@@ -201,6 +216,7 @@ struct ConvertView: View {
         let untouched = (file?.changes ?? []).filter { !chosen.contains($0.var) }.map { c in var c = c; if c.ready { c.action = "keep"; c.reason = "you left it out" }; return c }
         plan = after
         plan?.files[0].changes = (after.files.first?.changes ?? []) + untouched
+        change = after.files.first?.change ?? change
         done = true
         store.addedFor[url.path] = nil
         await store.refreshReports()

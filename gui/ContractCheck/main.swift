@@ -29,6 +29,7 @@ do {
             let r = try d.decode(ProvidersResponse.self, from: data)
             guard r.providers.contains(where: { $0.check != nil }) else { print("providers: no capabilities"); exit(1) }
             print("decoded providers:", r.providers.count)
+        case "view": let r = try d.decode(FileShown.self, from: data); print("decoded view:", r.lines.count, "lines,", r.changes?.count ?? 0, "changes")
         case "impact": let r = try d.decode(ImpactResponse.self, from: data); print("decoded impact:", r.name, r.places.count, "places,", r.steps.count, "steps")
         default: print("unknown report \(args[1])"); exit(2)
         }

@@ -158,6 +158,9 @@ func (a *App) cmdCleanup(in []string) error {
 			}
 		}
 	}
+	if histDone > 0 {
+		errs = append(errs, appendScrub([]string{config.ScrubHistory}))
+	}
 	if rcDone > 0 || doBackups {
 		n, err = rcscan.ScrubBackups(config.BackupDir(), config.Home(), blank, false)
 		errs = append(errs, err)
@@ -177,7 +180,12 @@ func (a *App) cmdCleanup(in []string) error {
 		}
 	}
 	if histDone > 0 {
-		a.printf("Open terminals can write their own history back when they close. Close them, then run this again to check.\n")
+		if b, _ := os.ReadFile(config.ShellInit()); strings.Contains(string(b), "_ocluso_history") {
+			a.printf("Ctrl-R still finds them in open terminals. zsh and bash terminals opened since your last `ocluso setup` load their history again at their next prompt. Close the others.\n")
+		} else {
+			a.printf("Ctrl-R still finds them in terminals that are open now. Close those.\n")
+		}
+		a.printf("A terminal can write keys typed in it back to the file, so then run this again to check.\n")
 	}
 	if rcDone+histDone > 0 {
 		a.printf("These values were in plain text. Replace each one at its provider, then: ocluso rotate NAME\n")
@@ -322,9 +330,17 @@ func (a *App) removeRC(lines []rcLine) (int, error) {
 			tokens = append(tokens, l.StoredAs)
 			at = append(at, fmt.Sprintf("%s (line %d)", l.Name, l.Line))
 		}
+		before, _ := readShown(file)
 		if err := rcscan.RemoveLines(file, rs); err != nil {
 			errs = append(errs, err)
 			continue
+		}
+		if after, err := readShown(file); err == nil && before != "" {
+			var known []string
+			for _, r := range rs {
+				known = append(known, r.Value)
+			}
+			a.keepChange(file, "Took "+plural(len(rs), "key")+" out", before, after, known)
 		}
 		n += len(rs)
 		for _, l := range byFile[file] {

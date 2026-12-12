@@ -172,7 +172,10 @@ ocluso cleanup ~/.zshrc:19        # just this line
   your other secrets.
 - **Shell history** (zsh, bash, fish): entries containing a stored value are deleted for good.
   Only long, distinctive values are searched for, so a password like `postgres` is skipped.
-  An open terminal can write its own history back when it closes, so run it again afterwards.
+  An open terminal keeps its own copy, which Ctrl-R still finds. zsh and bash load the cleaned
+  files again at their next prompt, if they were opened after an `ocluso setup` that includes this
+  feature. Close the others. A key typed in an open terminal can be written to the file after the
+  cleanup, so run it again to check.
 - **Setup's backups** of files it edited are blanked too.
 - **Open terminals** (zsh, bash) unset the variable at their next prompt, if they were opened
   after an `ocluso setup` that includes this feature. Close older ones.
@@ -412,6 +415,23 @@ Keys that came from a pipe, a file or the app are left as they are. `ocluso prot
 `ocluso protect NAME` does it for any other key. A key that asks for Touch ID doesn't work in jobs that run while you are
 away.
 
+### Reading a settings file without its keys
+
+```bash
+ocluso view .env                                   # every value that may be a key is dots
+ocluso view ~/.codex/config.toml --server github   # one MCP server's lines
+ocluso view ~/.cursor/mcp.json --changes           # what ocluso changed in it, before and after
+```
+
+It shows `.env` files, shell startup files, and settings in JSON, TOML or YAML, and refuses others, such as a file that is a
+key. It hides what may be a key by its name, its look or its place (an MCP server's `env` and `headers`), and rather too much
+than too little. A password under a name that doesn't say so, in an ordinary word, can still be missed: look before you share a
+screenshot. AI agents can't use it.
+
+The Mac app shows the same on the pages of MCP servers and folders, and from Clean up. Before a key moves out of a `.env` file
+or an MCP server, you see the file before, after, or only its changes. `--changes` and the app's *What changed* come from a
+record in `~/.config/ocluso/changes`: the last 10 changes of each file, with the keys as dots.
+
 ### Logins of gh, npm, aws, docker and terraform
 
 These programs keep a login of their own where any program can take it: in a file, or with `gh auth token`.
@@ -430,6 +450,11 @@ ocluso logins restore gh       # undo
 | aws | every AWS tool and library gets a temporary key for an hour | temporary keys can't use IAM, and regions you have to switch on first may refuse them. For those: `ocluso run -t AWS_ACCESS_KEY_ID -t AWS_SECRET_ACCESS_KEY -- …` |
 | docker | docker, podman, skopeo, crane and the like ask ocluso, each for the registry it talks to | programs in Python, Node or Java that read docker's file themselves, and apps that don't know your PATH, are signed out of these registries. A new `docker login -u NAME` for such a registry is kept in ocluso too. `docker logout` doesn't delete it: `ocluso logins drop docker:ghcr.io` does |
 | terraform, tofu | ask ocluso, each for the host it talks to | `terraform login` keeps new logins in ocluso, `terraform logout` doesn't delete them: `ocluso logins drop terraform:HOST` does. The `tfe` provider doesn't ask: `ocluso run -e TFE_TOKEN=TERRAFORM_LOGIN_APP_TERRAFORM_IO -- terraform apply` |
+
+A GitHub key of your own that you linked with `--for gh` is something else: gh keeps its own login next to it. Every gh
+command gets your key and is in the log, except the ones about that login. `gh auth login`, `refresh`, `logout` and
+`switch` run without your key, because gh refuses them otherwise. `gh auth token` and `gh auth git-credential` give gh's own
+login to the programs that ask for it, such as the Claude app; an AI agent gets `[REDACTED]`.
 
 These logins stay in this computer's keychain, also if your other keys are in 1Password, and `ocluso move` doesn't take
 them along. Left alone, with the reason: several gh accounts, GitHub Enterprise, company npm registries, temporary AWS keys, and AWS
