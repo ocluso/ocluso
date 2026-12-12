@@ -409,10 +409,22 @@ func (a *App) printCleanup(plan cleanupPlan) {
 	if plan.Backups > 0 {
 		a.printf("\nSetup backups: %s kept by ocluso will have the values blanked.\n", plural(plan.Backups, "file"))
 	}
+	shells := a.printRunning(plan.Running)
+	if shells > 0 && len(plan.RC) > 0 {
+		a.printf("\nOpen terminals that may still have them: %d. Closing them is the sure way to clear it.\n", shells)
+	}
+	if len(plan.Skipped) > 0 {
+		a.printf("\nNot checked:\n  %s\n", strings.Join(plan.Skipped, "\n  "))
+	}
+	a.printf("\nNot covered: terminal scrollback (clear it with Cmd-K) and programs the system hides from inspection.\n")
+}
+
+// printRunning lists the programs that were started with one of the variables,
+// and returns how many shells are open.
+func (a *App) printRunning(running []procscan.Proc) (shells int) {
 	// One line per program: its helpers usually restart with it.
-	shells := 0
 	count, vars := map[string]int{}, map[string]map[string]bool{}
-	for _, r := range plan.Running {
+	for _, r := range running {
 		if r.Shell {
 			shells++
 		}
@@ -439,13 +451,7 @@ func (a *App) printCleanup(plan cleanupPlan) {
 			a.printf("  %-18s %-12s %s\n", n, plural(count[n], "process"), strings.Join(keys(vars[n]), ", "))
 		}
 	}
-	if shells > 0 && len(plan.RC) > 0 {
-		a.printf("\nOpen terminals that may still have them: %d. Closing them is the sure way to clear it.\n", shells)
-	}
-	if len(plan.Skipped) > 0 {
-		a.printf("\nNot checked:\n  %s\n", strings.Join(plan.Skipped, "\n  "))
-	}
-	a.printf("\nNot covered: terminal scrollback (clear it with Cmd-K) and programs the system hides from inspection.\n")
+	return shells
 }
 
 func summarise(files []string) string {

@@ -22,7 +22,7 @@ func TestCompletion(t *testing.T) {
 	os.WriteFile(filepath.Join(odd, ".ocluso.toml"), []byte("tokens = [\"GITHUB_TOKEN\"]\n"), 0o644)
 	s.run(odd, "", s.env(), twBin, "trust", "--yes")
 	for _, c := range []struct{ words, want, not string }{
-		{"", "commit-check", "shim-exec"}, {"ro", "rotate", "list"}, {"l", "list", "logs"}, {"unse", "unsetup", ""}, {"rotate|", "other.key-2", "--auto"}, {"rotate|git", "GITHUB_TOKEN", "other.key-2"},
+		{"", "commit-check", "shim-exec"}, {"ro", "rotate", "list"}, {"l", "list", "logs"}, {"unse", "unset", "unsetup"}, {"unsetu", "unsetup", ""}, {"unset|GITHUB", "GITHUB_TOKEN", "other.key-2"}, {"rotate|", "other.key-2", "--auto"}, {"rotate|git", "GITHUB_TOKEN", "other.key-2"},
 		{"rotate|GITHUB_TOKEN|", "--check", "other.key-2"}, {"rotate|--", "--check", "GITHUB_TOKEN"}, {"run|-t|", "GITHUB_TOKEN", ""}, {"run|-t|GITHUB_TOKEN,o", "GITHUB_TOKEN,other.key-2", ""},
 		{"run|-e|GH_TOKEN=G", "GH_TOKEN=GITHUB_TOKEN", ""}, {"edit|--r", "--rotate-every", "--rotate"}, {"completion|", "fish", ""}, {"commit-check|", "--install", ""},
 		{"run|--|", ":nested 4", "GITHUB_TOKEN"}, {"run|-t|GITHUB_TOKEN|--|gh|pr|l", ":nested 6", ""}, {"run|gh|", ":nested 3", ""}, {"run|g", ":nested 3", ""},

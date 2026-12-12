@@ -79,9 +79,10 @@ case "${PATH}:" in
   SHIMDIR:*) ;;
   *) PATH=SHIMDIR":${PATH}"; export PATH ;;
 esac
-# When ` + "`ocluso cleanup`" + ` removes a variable from your shell files, unset it in
-# terminals that are already open, at their next prompt. The file holds names only,
-# and @history when entries were deleted from your history files.
+# When ` + "`ocluso cleanup`" + ` removes a variable from your shell files, or you
+# name one in ` + "`ocluso unset`" + `, unset it in terminals that are already open, at
+# their next prompt. The file holds names only, and @history when entries were
+# deleted from your history files.
 _ocluso_scrubfile=SCRUBFILE
 case $- in *i*) if [ -n "${BASH_VERSION:-}${ZSH_VERSION:-}" ]; then
   eval '
@@ -122,7 +123,7 @@ case $- in *i*) if [ -n "${BASH_VERSION:-}${ZSH_VERSION:-}" ]; then
         [ "$tw_name" != @history ] || tw_hist=1
         case "$tw_name" in ""|[0-9]*|*[!A-Za-z0-9_]*) continue ;; esac
         if eval "[ -n \"\${$tw_name+x}\" ]" && unset "$tw_name" 2>/dev/null; then
-          echo "ocluso: unset $tw_name in this terminal (it was removed from your shell files)" >&2
+          echo "ocluso: unset $tw_name in this terminal (ocluso keeps the key now)" >&2
         fi
       done < "$_ocluso_scrubfile"
       [ "$tw_hist" = 1 ] || return 0

@@ -177,6 +177,8 @@ func (a *App) Run(argv []string) int {
 		err = a.cmdMCPKeys(rest)
 	case "cleanup":
 		err = a.cmdCleanup(rest)
+	case "unset":
+		err = a.cmdUnset(rest)
 	case "trust":
 		err = a.cmdTrust(rest)
 	case "untrust":

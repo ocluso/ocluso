@@ -73,7 +73,7 @@ func ChangesDir() string { return filepath.Join(Dir(), "changes") }
 func TrustedProjects() string { return filepath.Join(Dir(), "trusted-projects.json") }
 
 // ScrubFile lists variable NAMES removed from shell files by `ocluso
-// cleanup`, one per line. Open terminals unset them at their next prompt.
+// cleanup` or named in `ocluso unset`, one per line. Open terminals unset them at their next prompt.
 func ScrubFile() string { return filepath.Join(Dir(), "shell", "scrub") }
 
 // ScrubHistory is the line in ScrubFile that tells open terminals to load their

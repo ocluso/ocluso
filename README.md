@@ -142,6 +142,7 @@ secret managers, SSH keys, version managers, scripts and cron, and log tools:
 | `protect [NAME…]` | Make production and admin keys ask before they are used. Humans only. See [below](#production-and-admin-keys) |
 | `scan-rc` | Report tokens exported in shell rc files (never edits them) |
 | `cleanup [FILE:LINE…] [--dry-run] [--yes] [--json]` | Remove shell-file lines and history entries whose value ocluso already stores. Asks first. Humans only |
+| `unset NAME…` | Unset a key's variable in every open zsh and bash terminal, at its next prompt. For a key you exported by hand. Humans only |
 | `integrations [--json]` | Which tools and MCP servers are connected, and which are missing |
 | `where [NAME…] [--json]` | Which folders use each token |
 | `impact NAME [--json]` | What replacing a key touches, and the steps |
@@ -179,6 +180,7 @@ ocluso cleanup ~/.zshrc:19        # just this line
 - **Setup's backups** of files it edited are blanked too.
 - **Open terminals** (zsh, bash) unset the variable at their next prompt, if they were opened
   after an `ocluso setup` that includes this feature. Close older ones.
+  For a variable you exported by hand, type `ocluso unset NAME`.
 - **Running programs** keep their copy until restarted. The list shows names only, and macOS
   hides system programs from it.
 - Terminal scrollback can't be reached: clear it yourself (Cmd-K).

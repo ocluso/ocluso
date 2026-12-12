@@ -172,40 +172,8 @@ func TestCleanupReloadsHistoryInOpenTerminals(t *testing.T) {
 				_, errb, code := s.run(s.home, "", env, twBin, "setup", "--yes", "--only", "shell")
 				must(t, code == 0, "setup: %s", errb)
 
-				cmd := exec.Command(bin, "-i")
-				cmd.Dir, cmd.Env = s.home, env
-				tty, err := pty.Start(cmd)
-				must(t, err == nil, "pty: %v", err)
-				defer func() { tty.Close(); cmd.Process.Kill(); cmd.Wait() }()
-				got := make(chan string, 64)
-				go func() {
-					defer close(got)
-					b := make([]byte, 4096)
-					for {
-						n, err := tty.Read(b)
-						got <- string(b[:n])
-						if err != nil {
-							return
-						}
-					}
-				}()
-				// ask types a line and waits for want in what comes after it.
-				ask := func(in, want string) {
-					t.Helper()
-					io.WriteString(tty, in+"\n")
-					seen, deadline := "", time.After(10*time.Second)
-					for !strings.Contains(seen, want) {
-						select {
-						case l, ok := <-got:
-							if !ok {
-								t.Fatalf("exited waiting for %q: %q", want, strings.ReplaceAll(seen, v, "<value>"))
-							}
-							seen += l
-						case <-deadline:
-							t.Fatalf("no %q: %q", want, strings.ReplaceAll(seen, v, "<value>"))
-						}
-					}
-				}
+				term := openTerminal(t, s, bin, env, v)
+				ask := term.ask
 				count := func(tag, pattern, want string) {
 					t.Helper()
 					ask(`echo "`+tag+`:$(`+sh.list+` | grep -c "`+pattern+`"):"`, tag+":"+want+":")
@@ -241,9 +209,7 @@ func TestCleanupReloadsHistoryInOpenTerminals(t *testing.T) {
 				count("e", "TW_HIST[_]KEY", "0")
 				count("f", "echo [o]ld-", "2")
 
-				io.WriteString(tty, "exit\n")
-				for range got {
-				}
+				term.exit()
 				for _, p := range []string{hist, fresh} {
 					b, _ := os.ReadFile(p)
 					must(t, !bytes.Contains(b, []byte(v)), "closing the terminal wrote the value back to %s", filepath.Base(p))
@@ -254,5 +220,120 @@ func TestCleanupReloadsHistoryInOpenTerminals(t *testing.T) {
 				must(t, bytes.Count(b, []byte("echo typed-here")) == 1, "commands typed here must be saved, once")
 			})
 		}
+	}
+}
+
+// terminal is an interactive shell that stays open during a test.
+type terminal struct {
+	t      *testing.T
+	tty    *os.File
+	got    chan string
+	secret string // left out of failure messages
+}
+
+func openTerminal(t *testing.T, s *sandbox, bin string, env []string, secret string) *terminal {
+	t.Helper()
+	cmd := exec.Command(bin, "-i")
+	cmd.Dir, cmd.Env = s.home, env
+	tty, err := pty.Start(cmd)
+	must(t, err == nil, "pty: %v", err)
+	t.Cleanup(func() { tty.Close(); cmd.Process.Kill(); cmd.Wait() })
+	x := &terminal{t, tty, make(chan string, 64), secret}
+	go func() {
+		defer close(x.got)
+		b := make([]byte, 4096)
+		for {
+			n, err := tty.Read(b)
+			x.got <- string(b[:n])
+			if err != nil {
+				return
+			}
+		}
+	}()
+	return x
+}
+
+// ask types a line, waits for want in what comes after it, and returns that.
+func (x *terminal) ask(in, want string) string {
+	x.t.Helper()
+	io.WriteString(x.tty, in+"\n")
+	seen, deadline := "", time.After(10*time.Second)
+	for !strings.Contains(seen, want) {
+		select {
+		case l, ok := <-x.got:
+			if !ok {
+				x.t.Fatalf("exited waiting for %q: %q", want, strings.ReplaceAll(seen, x.secret, "<value>"))
+			}
+			seen += l
+		case <-deadline:
+			x.t.Fatalf("no %q: %q", want, strings.ReplaceAll(seen, x.secret, "<value>"))
+		}
+	}
+	return seen
+}
+
+func (x *terminal) exit() {
+	io.WriteString(x.tty, "exit\n")
+	for range x.got {
+	}
+}
+
+// A key exported by hand goes from every open terminal, and nothing else does.
+func TestUnset(t *testing.T) {
+	for _, sh := range []struct{ bin, rc string }{{"zsh", ".zshrc"}, {"bash", ".bashrc"}} {
+		t.Run(sh.bin, func(t *testing.T) {
+			bin, err := exec.LookPath(sh.bin)
+			if err != nil {
+				t.Skip(sh.bin + " not installed")
+			}
+			s := newSandbox(t)
+			v := randomToken("ts_", 32)
+			env := s.env("SHELL="+bin, "TERM=dumb", "PS1=$ ")
+			rc := filepath.Join(s.home, sh.rc)
+			os.WriteFile(rc, []byte("set -u\n"), 0o644)
+			unset := func(names ...string) (string, string, int) {
+				return s.run(s.home, "", env, twBin, append([]string{"unset"}, names...)...)
+			}
+			s.run(s.home, v, env, twBin, "add", "TW_HAND_KEY", "--env", "TW_HAND_KEY,TW_HAND_API_KEY")
+			_, errb, code := unset("TW_HAND_KEY")
+			must(t, code != 0 && strings.Contains(errb, "ocluso setup --only shell"), "before setup: %d %s", code, errb)
+			_, errb, code = s.run(s.home, "", env, twBin, "setup", "--yes", "--only", "shell")
+			must(t, code == 0, "setup: %s", errb)
+
+			one, two, without := openTerminal(t, s, bin, env, v), openTerminal(t, s, bin, env, v), openTerminal(t, s, bin, env, v)
+			for _, x := range []*terminal{one, two} {
+				x.ask("export TW_HAND_KEY="+v+" TW_HAND_API_KEY="+v+" TW_MINE=stays; echo set-$((1+1))", "set-2")
+			}
+			without.ask("echo open-$((1+1))", "open-2")
+
+			// Nothing but a stored key's variables, and not for agents.
+			for _, n := range []string{"PATH", "TW_MINE"} {
+				_, errb, code = unset(n)
+				must(t, code != 0 && strings.Contains(errb, "unknown token"), "%s: %d %s", n, code, errb)
+			}
+			_, errb, code = s.run(s.home, "", append(env, "CLAUDECODE=1"), twBin, "unset", "TW_HAND_KEY")
+			must(t, code != 0 && strings.Contains(errb, "not available to AI agents"), "agent: %d %s", code, errb)
+			one.ask(`echo "a:${TW_HAND_KEY:+set}:"`, "a:set:")
+
+			out, errb, code := unset("TW_HAND_KEY")
+			must(t, code == 0 && strings.Contains(out, "$TW_HAND_API_KEY, $TW_HAND_KEY") && !strings.Contains(out, "get it again"), "unset: %s %s", out, errb)
+			for _, x := range []*terminal{one, two} {
+				x.ask("", "unset TW_HAND_KEY in this terminal")
+				x.ask(`echo "b:${TW_HAND_KEY:+set}:${TW_HAND_API_KEY:+set}:${TW_MINE}:"`, "b:::stays:")
+			}
+			got := without.ask("", "") + without.ask("echo quiet-$((1+1))", "quiet-2")
+			must(t, !strings.Contains(got, "ocluso:"), "a terminal without it must say nothing: %q", got)
+
+			// Again, by variable: only that one. A shell file that sets it is named.
+			one.ask("export TW_HAND_KEY="+v+" TW_HAND_API_KEY="+v+"; echo again-$((1+1))", "again-2")
+			b, _ := os.ReadFile(rc)
+			os.WriteFile(rc, append(b, []byte("export TW_HAND_API_KEY="+v+"\n")...), 0o644)
+			out, errb, code = unset("$TW_HAND_API_KEY")
+			must(t, code == 0 && strings.Contains(out, "New terminals get it again from ~/"+sh.rc), "by variable: %s %s", out, errb)
+			one.ask("", "unset TW_HAND_API_KEY in this terminal")
+			one.ask(`echo "c:${TW_HAND_KEY:+set}:${TW_HAND_API_KEY:+set}:"`, "c:set::")
+			out, _, _ = s.run(s.home, "", env, twBin, "log", "--event", "cleanup")
+			must(t, strings.Contains(out, "TW_HAND_KEY"), "log: %s", out)
+		})
 	}
 }
