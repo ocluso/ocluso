@@ -65,6 +65,7 @@
       <li><a href="#install">Install</a></li>
       <li><a href="#update">Update</a></li>
       <li><a href="#quickstart">Quick start</a></li>
+      <li><a href="#migrate-credentials">Move existing credentials</a></li>
     </ul>
     <h2>Tokens</h2>
     <ul>
@@ -77,7 +78,7 @@
       <li><a href="#key-files">SSH keys and key files</a></li>
       <li><a href="#kubernetes">Kubernetes</a></li>
       <li><a href="#logins">Logins of gh, npm, docker…</a></li>
-      <li><a href="#short-lived">Keys that end by themselves</a></li>
+      <li><a href="#short-lived">Short-lived credentials</a></li>
       <li><a href="#store">Store and manage tokens</a></li>
       <li><a href="#use">Run commands with tokens</a></li>
       <li><a href="#version-managers">Version managers</a></li>
@@ -108,9 +109,9 @@
       <li><a href="#backends">Where values are stored</a></li>
       <li><a href="#audit">Audit log</a></li>
       <li><a href="#alerts">Alerts</a></li>
-      <li><a href="#where-it-goes">Where a key goes</a></li>
+      <li><a href="#where-it-goes">Hosts contacted while using a key</a></li>
       <li><a href="#log-to">Send the log elsewhere</a></li>
-      <li><a href="#leaked">A key turned up somewhere</a></li>
+      <li><a href="#leaked">Investigate a leaked key</a></li>
       <li><a href="#hacked">After a break-in</a></li>
       <li><a href="#scripting">Scripting and JSON</a></li>
       <li><a href="#files">Files and environment</a></li>
@@ -127,7 +128,7 @@
 
 <main id="main" class="doc">
   <h1 class="doc-title">Developer docs</h1>
-  <p class="doc-lede">ocluso keeps API tokens in your operating system's keychain, or reads them from your team's secret manager, and gives them to the one command that needs them. This page covers installing it, daily use, per-repository setup, AI coding agents, and scripting.</p>
+  <p class="doc-lede">Ocluso stores API credentials in your keychain or retrieves them from your team's secret manager. It makes each credential available to the command that needs it.</p>
 
   <!-- ================= OVERVIEW ================= -->
   <section id="overview" aria-labelledby="h-overview">
@@ -135,8 +136,8 @@
     <p>ocluso is a single command-line program, with an optional macOS menu-bar app. It does four things:</p>
     <ul>
       <li><strong>Stores values only in a secure store.</strong> macOS Keychain, the Linux Secret Service, or 1Password. The metadata file holds names, dates and policy, never a value.</li>
-      <li><strong>Injects a token into one process.</strong> Either you name it (<code>ocluso run -t NAME -- cmd</code>) or a small wrapper on your PATH (a <em>shim</em>) does it when you run a command you bound the token to, such as <code>tofu</code> or <code>gh</code>. Nothing is exported into your shell.</li>
-      <li><strong>Masks output.</strong> If the value appears in what the command prints, in plain, base64, JSON-escaped or URL-escaped form, it is replaced with <code>[REDACTED:NAME]</code>, even when it is split across output chunks.</li>
+      <li><strong>Supplies credentials to commands.</strong> Use <code>ocluso run -t NAME -- COMMAND</code> for a single run. A command you linked to a token runs through a small wrapper called a <em>shim</em>. The credential goes into the command's environment and is available to its child processes.</li>
+      <li><strong>Masks recognized credential values in standard output and standard error.</strong> Ocluso replaces them with <code>[REDACTED:NAME]</code>. Files the command writes, including debug logs and saved plans, can still contain credentials. See <a href="#masking">what masking covers</a>.</li>
       <li><strong>Tracks health.</strong> Expiry (read from GitHub, GitLab and JWTs where possible), rotation policy and live validity checks, with exit codes suited to cron.</li>
     </ul>
     <p>AI coding agents (Claude Code, Codex, Cursor) can run the same commands and get the same injection, but the obvious ways of reading a value are blocked. See <a href="#security">Security model</a> for how far that protection goes.</p>
@@ -147,8 +148,8 @@
     <h2 id="h-install">Install</h2>
     <p>With <a href="https://brew.sh">Homebrew</a>, on macOS or Linux. On Linux, also install <code>secret-tool</code> (<code>apt install libsecret-tools</code>). Windows is not supported yet.</p>
     <div class="cmd" role="group" aria-label="Install command">
-      <code><span class="p" aria-hidden="true">$ </span>brew install deeajayi/tap/ocluso &amp;&amp; ocluso</code>
-      <button class="copy" type="button" data-copy="brew install deeajayi/tap/ocluso &amp;&amp; ocluso" aria-label="Copy install command">
+      <code><span class="p" aria-hidden="true">$ </span>brew install deeajayi/tap/ocluso</code>
+      <button class="copy" type="button" data-copy="brew install deeajayi/tap/ocluso" aria-label="Copy install command">
         <svg class="icon i-copy" aria-hidden="true"><use href="#i-copy"/></svg><svg class="icon i-check" aria-hidden="true"><use href="#i-check"/></svg>Copy
       </button>
     </div>
@@ -163,7 +164,7 @@
     </div>
     <p>Or <a href="https://github.com/DeeAjayi/ocluso/releases/latest/download/Ocluso.zip">download Ocluso.zip</a>, unzip it and move Ocluso to Applications. It is signed and notarized by Apple. Install the CLI as well to use <code>ocluso</code> in a terminal.</p>
     <h3 id="from-source">From source</h3>
-    <p>You need Go 1.21 or later and the Xcode Command Line Tools.</p>
+    <p>Use the Go version listed in <a href="https://github.com/DeeAjayi/ocluso/blob/main/go.mod"><code>go.mod</code></a> or later. On macOS, the app and Touch ID helper also need the Xcode Command Line Tools.</p>
     <figure class="code">
 <pre><code><span class="p">$ </span>git clone https://github.com/DeeAjayi/ocluso &amp;&amp; cd ocluso &amp;&amp; ./install.sh</code></pre>
     </figure>
@@ -186,38 +187,30 @@
   <!-- ================= QUICK START ================= -->
   <section id="quickstart" aria-labelledby="h-quickstart">
     <h2 id="h-quickstart">Quick start</h2>
-    <p>Type <code>ocluso</code> in a project. It finds the keys in your shell files, this folder's <code>.env</code> and your MCP settings, shows one plan and asks one question. Then it stores them, connects your shell and agents, checks the keys and takes them out of the files.</p>
+    <p>You'll need GitHub CLI (<code>gh</code>) and a GitHub personal access token. See the <a href="guide-github.html#option-2-a-token-you-made-yourself">GitHub guide</a> for token setup.</p>
+    <h3>Add a token and set up your shell</h3>
+    <p>Enter the token at the hidden prompt. The <code>--for gh</code> option links it to <code>gh</code>. Review the changes <code>ocluso setup</code> proposes, including the line that puts Ocluso's command wrappers on your shell's <code>PATH</code>.</p>
     <figure class="code">
-<pre><code><span class="p">$ </span>cd my-project &amp;&amp; ocluso    <span class="cm"># preview only: ocluso start --dry-run</span></code></pre>
+<pre><code>ocluso add GITHUB_TOKEN --for gh
+ocluso setup --only shell</code></pre>
     </figure>
-    <p>Anything unclear stays where it is and is listed at the end: a key set twice, a file git tracks, a key another program's settings rely on. Run it again any time; it only does what is left.</p>
-    <p>No keys lying around? Then paste your first one, or a reference such as <code>op://Private/GitHub/token</code> if it should stay in 1Password, Vault or another secret manager.</p>
-    <p>Only curious? <code>ocluso report</code> lists the keys any program could read right now. It changes, stores and sends nothing. <code>--share</code> prints one line without names that you can post: how many keys Ocluso has taken out of your files, and how many are left. That count is kept on your computer.</p>
-    <p>Or step by step: store a token, bind it to the commands that need it, then wire up your shell and agents.</p>
+    <h3>Verify the setup in a new terminal</h3>
     <figure class="code">
-<pre><code><span class="p">$ </span>ocluso add GITHUB_TOKEN --for tofu,terraform,gh
-<span class="cm">Value for GITHUB_TOKEN (input hidden):</span>
-Stored GITHUB_TOKEN in macOS Keychain.
-  provider: github (detected from the token format; change with --provider)
-  injected as: $GITHUB_TOKEN into: tofu, terraform, gh (automatic via shims)
-
-<span class="p">$ </span>ocluso setup            <span class="cm"># lists the files it would change, then asks</span></code></pre>
+<pre><code>gh api user --jq .login
+ocluso log GITHUB_TOKEN</code></pre>
     </figure>
-    <p>Open a new terminal. The commands you bound now get the token, and your shell still does not have it:</p>
+    <p>The first command prints your GitHub username. Look for the new <code>gh api user</code> entry in the audit log to confirm that Ocluso supplied <code>GITHUB_TOKEN</code>. If the entry is missing, see <a href="#troubleshooting">Troubleshooting</a>.</p>
+    <p>To set up or join a shared project, run <code>ocluso</code> in its folder. See <a href="#project">repository setup</a>.</p>
+    <h3 id="migrate-credentials">Move existing credentials</h3>
+    <p>In the project directory, preview what Ocluso found in your shell startup files, the project's <code>.env</code>, and supported MCP server settings.</p>
     <figure class="code">
-<pre><code><span class="p">$ </span>tofu plan                  <span class="cm"># the shim injects GITHUB_TOKEN and masks the output</span>
-<span class="p">$ </span>echo "[$GITHUB_TOKEN]"
-[]
-<span class="p">$ </span>ocluso run -t GITHUB_TOKEN -- sh -c 'echo "value is $GITHUB_TOKEN"'
-value is [REDACTED:GITHUB_TOKEN]
-<span class="p">$ </span>ocluso list
-NAME          WORKS        RUNS OUT  USED BY
-GITHUB_TOKEN  not checked  unknown   tofu, terraform, gh
-<span class="p">$ </span>ocluso check            <span class="cm"># asks each provider; records the real expiry</span></code></pre>
+<pre><code>ocluso start --dry-run</code></pre>
     </figure>
+    <p>Review the preview, then run <code>ocluso start</code> and approve the plan to store the keys and remove eligible plaintext copies. Ocluso reports anything it leaves in place, such as duplicate definitions, files tracked by Git, and settings another tool still needs.</p>
+    <p>For a read-only inventory of plaintext credentials, use <code>ocluso report</code>. Its <code>--share</code> option prints counts without credential names.</p>
     <div class="next">
-      <a href="#project">Share the setup with your team<span>Commit a names-only file so teammates know what to add.</span></a>
-      <a href="#agents">Use it from Claude Code, Codex or Cursor<span>One command; reversible with one command.</span></a>
+      <a href="#tools">Use Ocluso with other tools<span>Find examples for your CLI, language, or platform.</span></a>
+      <a href="#agents">Set up an AI coding agent<span>Connect Claude Code, Codex, or Cursor.</span></a>
     </div>
   </section>
 
@@ -233,7 +226,7 @@ GITHUB_TOKEN  not checked  unknown   tofu, terraform, gh
           <tr><th scope="row">GitHub CLI</th><td><code>ocluso add GITHUB_TOKEN --for gh</code></td><td><code>gh pr list</code></td></tr>
           <tr><th scope="row">Terraform, OpenTofu, Terragrunt</th><td><code>ocluso add GITHUB_TOKEN --for tofu,terraform,terragrunt</code></td><td><code>tofu plan</code><br>Leave the provider block empty; it reads its own variable. For your own variable: <code>ocluso map DB_PASSWORD TF_VAR_db_password</code>, and delete it from <code>.tfvars</code>, which would win. Terraform can write it to its state file.</td></tr>
           <tr><th scope="row">AWS CLI, with SSO</th><td><code>ocluso add aws-dev --aws-profile dev --for aws,tofu</code></td><td><code>aws s3 ls</code><br>Temporary credentials each time; sign in with <code>ocluso login aws-dev</code>.</td></tr>
-          <tr><th scope="row">npm, private packages</th><td><code>ocluso add NPM_TOKEN --for npm,npx</code></td><td><code>npm install</code><br>Put <code>//registry.npmjs.org/:_authToken=${NPM_TOKEN}</code> in <code>~/.npmrc</code>. Every package's install script gets this key too, so use a read-only one.</td></tr>
+          <tr><th scope="row">npm, private packages</th><td>Choose how to supply the registry token.</td><td><code>npm install</code><br><a href="#npm-credentials">See which credentials npm receives</a>.</td></tr>
           <tr><th scope="row">Node app (Next, Vite, Express)</th><td><code>ocluso convert</code> in the project</td><td><code>npm run dev</code><br>Same for pnpm, yarn and bun.</td></tr>
           <tr><th scope="row">Python script</th><td><code>ocluso add OPENAI_API_KEY</code></td><td><code>ocluso run -t OPENAI_API_KEY -- python app.py</code><br>The prefix matters: a virtualenv's own <code>python</code> skips the wrapper. Add <code>--stand-in</code> so the script never holds the real key.</td></tr>
           <tr><th scope="row">Docker, Compose</th><td><code>ocluso convert</code>, then list the keys under <code>environment:</code> as <code>- STRIPE_KEY</code></td><td><code>ocluso run -- docker compose up</code><br>For one container: <code>ocluso run -t STRIPE_KEY -- docker run -e STRIPE_KEY image</code>. <code>env_file:</code> passes the reference, not the key.</td></tr>
@@ -251,6 +244,12 @@ GITHUB_TOKEN  not checked  unknown   tofu, terraform, gh
         </tbody>
       </table>
     </div>
+    <h3 id="npm-credentials">Which credentials does npm install receive?</h3>
+    <ul>
+      <li><strong>A registry token linked to npm.</strong> With <code>ocluso add NPM_TOKEN --for npm</code>, <code>npm install</code> and its dependency scripts receive the token. Reference it as <code>${NPM_TOKEN}</code> in <code>.npmrc</code> and use a read-only registry token. To limit it to one project, see <a href="guide-node.html#a-private-registry-in-npmrc">a private registry in .npmrc</a>.</li>
+      <li><strong>App credentials moved from <code>.env</code>.</strong> Ocluso fills these references for app commands such as <code>npm run dev</code>. It withholds app credentials from package installs by default.</li>
+      <li><strong>A migrated <code>npm login</code> token.</strong> After <code>ocluso logins move npm</code>, Ocluso supplies this token to commands such as <code>npm publish</code> and <code>npm whoami</code>. To use it for a private package install, explicitly request it with <code>ocluso run -t NPM_LOGIN -- npm install</code>.</li>
+    </ul>
     <p>Linked one tool and forgot another? ocluso names related commands you have installed when you link one.</p>
     <p>Step-by-step guides, with a diagram of where the key goes: <a href="integrations.html">AWS, Google Cloud, Terraform, Pulumi, Kubernetes, Docker, GitHub, GitLab, Node, Python and AI SDKs, databases, Stripe, deploy platforms, Heroku, AI agents, IDEs, 1Password, Vault and cloud secret managers, SSH keys, version managers, scripts and cron, and log tools</a>.</p>
   </section>
@@ -266,7 +265,7 @@ GITHUB_TOKEN  not checked  unknown   tofu, terraform, gh
     <ul>
       <li>Empty or placeholder lines use your stored key of that name, or ask you to paste one.</li>
       <li>Ordinary settings stay. So does a variable that <code>.env.test</code> or another mode file also sets, because the stored key would win over it. The plan gives each reason; choose such variables with <code>--only VAR</code>.</li>
-      <li>The project's runner (npm, pnpm, yarn, bun, uv, poetry or docker) gets the keys by itself, only in folders you approved. Installing packages gets none, because that runs code from every dependency. For anything else: <code>ocluso run -- COMMAND</code>.</li>
+      <li>The project's runner (npm, pnpm, yarn, bun, uv, poetry or docker) gets the keys by itself in approved folders. Ocluso withholds these app credentials from package installs because dependency scripts can read the command's environment. See <a href="#npm-credentials">which credentials npm receives</a>. For other commands, use <code>ocluso run -- COMMAND</code>.</li>
       <li>In a project, <code>ocluso</code> also names keys the code or <code>.env.example</code> reads and that neither Ocluso nor the env files there have, with file and line. <code>ocluso convert --need STRIPE_KEY</code> asks for one and links it to the project.</li>
       <li><code>ocluso convert --example</code> writes <code>.env.example</code> without values, for teammates.</li>
       <li>A program started without ocluso gets the text <code>ocluso://…</code>. So do programs that read only the file, such as Docker's <code>env_file:</code>.</li>
@@ -401,7 +400,7 @@ GITHUB_TOKEN  not checked  unknown   tofu, terraform, gh
     </figure>
     <ul>
       <li><strong>gh</strong> and git work as before. <code>gh auth token</code> shows <code>[REDACTED]</code>, and programs that start gh by its full path are signed out.</li>
-      <li><strong>npm</strong> gets the token for <code>publish</code> and the like, never for an install, because install scripts could read it. Private packages: <code>ocluso run -t NPM_LOGIN -- npm install</code>. pnpm, yarn and bun are signed out.</li>
+      <li><strong>npm</strong> gets the migrated login token for <code>publish</code> and similar commands. Package installs require <a href="#npm-credentials">an explicit request for this token</a>. pnpm, yarn and bun are signed out.</li>
       <li><strong>aws</strong> tools get a temporary key for an hour. Those can't use IAM, and regions you have to switch on first may refuse them.</li>
       <li><strong>docker</strong>, podman and the like, and <strong>terraform</strong> and tofu, ask ocluso for the login of the registry or host they talk to. Python, Node or Java programs that read docker's file themselves are signed out. Not yet tried with real pushes and builds.</li>
     </ul>
@@ -410,8 +409,8 @@ GITHUB_TOKEN  not checked  unknown   tofu, terraform, gh
 
   <!-- ================= SHORT-LIVED ================= -->
   <section id="short-lived" aria-labelledby="h-short-lived">
-    <h2 id="h-short-lived">Keys that end by themselves</h2>
-    <p>A stolen key that lasts an hour is worth little. Commands can get such a key, while the one it is made from stays put.</p>
+    <h2 id="h-short-lived">Short-lived credentials</h2>
+    <p>Give commands temporary credentials that expire automatically. The original credential stays in its secure store or with the provider.</p>
     <figure class="code">
 <pre><code><span class="p">$ </span>ocluso edit AWS_SECRET_ACCESS_KEY --short-lived
 <span class="p">$ </span>ocluso add GOOGLE_OAUTH_ACCESS_TOKEN --from gcloud://active --for tofu
@@ -638,7 +637,8 @@ github-work  $GH_TOKEN      gh
   <!-- ================= PROJECT ================= -->
   <section id="project" aria-labelledby="h-project">
     <h2 id="h-project">Declare what a repo needs</h2>
-    <p>A repository can list the token <em>names</em> it needs in <code>.ocluso.toml</code>. The file holds no values and is meant to be committed.</p>
+    <p>A repository can request credentials by name in <code>.ocluso.toml</code>. Commit this declaration so teammates can review it. Each teammate <a href="#trust">approves the request</a> on their own machine before Ocluso supplies the credentials it lists.</p>
+    <p>Run <code>ocluso</code> in the project folder. Ocluso finds credentials the project uses and asks which keys and commands to include. For project setup alone, run <code>ocluso project init</code> or choose <strong>Projects › Set up a project…</strong> in the app.</p>
     <figure class="code">
       <figcaption class="code-head"><span>.ocluso.toml</span></figcaption>
 <pre><code><span class="k">tokens</span>   = [<span class="s">"GITHUB_TOKEN"</span>, <span class="s">"OPENAI_API_KEY"</span>]
@@ -648,24 +648,27 @@ github-work  $GH_TOKEN      gh
 <span class="k">GH_TOKEN</span> = <span class="s">"GITHUB_TOKEN"</span>            <span class="cm"># optional: also expose a token under another name</span></code></pre>
     </figure>
     <ul>
-      <li>Type <code>ocluso</code> in a project nobody has set up and it offers to create the file, or run <code>ocluso project init</code>. It lists the keys the code reads, says which ones ocluso has, and asks which you need and which commands get them. In the app: <strong>Projects › Set up a project…</strong> Or name the keys yourself: <code>ocluso project init GITHUB_TOKEN OPENAI_API_KEY --commands tofu,terraform</code>. Add <code>--agents-md</code> to also put a short section in the repository's <code>AGENTS.md</code>.</li>
-      <li>Inside the repository, the listed commands get the listed tokens through their shims. With no <code>commands</code> line, every shimmed command does.</li>
-      <li><code>ocluso run -- anything</code> injects everything the file declares.</li>
+      <li>To provide the names yourself, run <code>ocluso project init GITHUB_TOKEN OPENAI_API_KEY --commands tofu,terraform</code> or write the file by hand. Add <code>--agents-md</code> to put a short section in the repository's <code>AGENTS.md</code>.</li>
+      <li>Approval sets up shims so supported commands in the declaration receive the requested tokens. If you omit <code>commands</code>, the request applies to every existing shimmed command.</li>
+      <li><code>ocluso run -- COMMAND</code> requests all the tokens in the approved declaration. The <code>commands</code> list controls automatic injection through shims.</li>
       <li>Only <code>tokens</code>, <code>commands</code> and the tables <code>[env]</code> and <code>[from]</code> are accepted. <code>[from]</code> says <a href="#team">where your team keeps a key</a>; the rest are plain names. Anything else makes ocluso ignore the file and tell you which line or entry is wrong. The file must be a regular file, not a symlink.</li>
     </ul>
     <h3 id="onboard">Onboard a teammate</h3>
+    <p>Run this in the project folder after cloning the repository.</p>
     <figure class="code">
-<pre><code><span class="p">$ </span>git clone … &amp;&amp; cd service
-<span class="p">$ </span>ocluso</code></pre>
+<pre><code>ocluso</code></pre>
     </figure>
-    <p>That is all a teammate types. <code>ocluso</code> connects their shell if it isn't yet, shows which keys the project asks for, asks whether to trust it, connects the commands the project names, and takes each missing key at a hidden prompt. In a repository with several projects, they type it in the folder they work in.</p>
+    <p>Ocluso sets up the shell if needed, shows the request for approval, and prompts for any missing keys using hidden input. In a repository with several projects, run the command in the folder you work in.</p>
     <p>To test it in a script, use <code>ocluso project check</code>. It exits 2 when a token is missing or unusable, 1 when the file is not trusted yet or a token needs attention, and 0 when everything is ready. <code>project show</code> prints the same view without reading values.</p>
   </section>
 
   <!-- ================= TRUST ================= -->
   <section id="trust" aria-labelledby="h-trust">
     <h2 id="h-trust">Trust a repo's request</h2>
-    <p>Whoever wrote a repository wrote its <code>.ocluso.toml</code>, and the commands it names run that repository's code. So the file is a <strong>request</strong>. Until you approve it on your machine, ocluso injects nothing it declares and says so:</p>
+    <p>Run <code>ocluso trust</code> in the repository to review and approve the credentials it requests. Approval lets the listed commands and their child processes use those credentials.</p>
+    <div class="note warn">
+      <p>Changes to the requested tokens, commands, or aliases require another approval. Code changes can run under an existing approval. Global <code>--for</code> bindings and explicit <code>-t</code> requests work independently of repository approval.</p>
+    </div>
     <figure class="code">
 <pre><code><span class="p">$ </span>tofu plan
 <span class="del">ocluso: /Users/you/service/.ocluso.toml is not trusted on this machine, so the tokens
@@ -681,19 +684,15 @@ Trust this file? [y/N]</code></pre>
     </figure>
     <ul>
       <li>The approval is stored in <code>~/.config/ocluso/trusted-projects.json</code>, never in the repository.</li>
-      <li>It covers what the file asks for: tokens, commands and aliases. If a later commit asks for something different, the file is ignored again until you approve the change. Comments and reordering do not count.</li>
+      <li>Comments and reordering are allowed under the existing approval.</li>
       <li>It is tied to the directory. If the repository is deleted and another appears at the same path, the old approval does not carry over.</li>
       <li><code>ocluso project init</code> trusts the file it writes when <em>you</em> run it. A file written by an agent stays a request, and agents cannot run <code>trust</code>.</li>
-      <li>Tokens you bound yourself with <code>--for</code>, and tokens you name with <code>-t</code>, are your own choices and are not affected.</li>
     </ul>
     <figure class="code">
 <pre><code><span class="p">$ </span>ocluso trust --list        <span class="cm"># approvals: trusted, changed, replaced or missing</span>
 <span class="p">$ </span>ocluso untrust             <span class="cm"># withdraw the approval for this repository</span>
 <span class="p">$ </span>ocluso untrust ~/old/repo  <span class="cm"># …or for one that no longer exists</span></code></pre>
     </figure>
-    <div class="note warn">
-      <p>Trusting a repository's request trusts its code. The commands it names receive those tokens, and so does anything those commands run. The approval does not follow later changes to that code, only changes to what the file asks for.</p>
-    </div>
   </section>
 
   <!-- ================= COMMIT CHECK ================= -->
@@ -764,7 +763,7 @@ Apply?  [y] yes   [d] show every changed line   [N] no:</code></pre>
   <!-- ================= GUARD ================= -->
   <section id="guard" aria-labelledby="h-guard">
     <h2 id="h-guard">What agents can and can't do</h2>
-    <p>An agent can run commands as usual and get the same injection you do: <code>tofu plan</code>, <code>gh pr list</code>, <code>ocluso run -t NAME -- cmd</code>. Its transcript only ever contains masked output.</p>
+    <p>Agents can run commands such as <code>tofu plan</code>, <code>gh pr list</code>, and <code>ocluso run -t NAME -- COMMAND</code> with credentials they're allowed to use. Ocluso masks recognized credential values in standard output and standard error. Files the command writes, including debug logs and saved plans, can still contain credentials. See <a href="#masking">what masking covers</a>.</p>
     <p>These fail, with a message that points at the right command:</p>
     <ul>
       <li>Printing a token: <code>echo $TOKEN</code>, <code>printenv TOKEN</code>, <code>env | grep …</code>, or piping it into <code>base64</code>, <code>rev</code>, <code>xxd</code> and similar.</li>
@@ -912,13 +911,13 @@ ocluso: Printing, encoding or saving $GITHUB_TOKEN would expose a token value.</
     <h3 id="alerts">Alerts</h3>
     <p>The Mac app tells you when a program or an AI agent uses a key for the first time, and when one is refused. <code>ocluso alerts</code> shows the same in a terminal, with the command and what started it. <code>ocluso alerts ok</code> says it was you.</p>
     <p>Ocluso learns for three days first. What a package install or a program in a temporary folder starts is always news. An alert comes after the key was used, and only for what goes through ocluso.</p>
-    <h3 id="where-it-goes">Where a key goes</h3>
-    <p>New in 0.14. Turn it on for a key, and the commands that get it go through a small proxy on your computer that notes the name of each host they connect to. Nothing is decrypted, and no certificate is installed.</p>
+    <h3 id="where-it-goes">Hosts contacted while using a key</h3>
+    <p>With <code>--record-hosts</code>, Ocluso records the hostnames that a command connects to through its local proxy while the command has the credential. HTTPS traffic stays encrypted.</p>
     <figure class="code">
 <pre><code><span class="p">$ </span>ocluso edit STRIPE_KEY --record-hosts   <span class="cm"># off again: --no-record-hosts</span>
-<span class="p">$ </span>ocluso where STRIPE_KEY                 <span class="cm"># Sent to api.stripe.com 41, collect.example.net 1</span></code></pre>
+<span class="p">$ </span>ocluso where STRIPE_KEY                 <span class="cm"># show the observed hosts</span></code></pre>
     </figure>
-    <p>The hosts show up in the log, in each command's trace, and on the key's page in the app. After three days of learning, a host the key never went to before is an alert. Programs that ignore <code>HTTPS_PROXY</code> are not seen, and a proxy you set yourself is left alone. AI agents can't switch it off.</p>
+    <p>The <strong>Sent to</strong> label in the CLI and app refers to observed connections. You can also see them in the audit log and command traces. After three days of learning, a newly observed host triggers an alert. Recording covers only connections through Ocluso's proxy. Programs that ignore the proxy variables and connections through your own proxy are outside this record. Only a person can turn recording off.</p>
     <h3 id="log-to">Send a copy somewhere else</h3>
     <p>New in 0.5. To keep a copy where this machine can't change it, send the log to your own collector. It is off unless you, or your company's policy, turn it on.</p>
     <figure class="code">
@@ -928,15 +927,15 @@ ocluso: Printing, encoding or saving $GITHUB_TOKEN would expose a token value.</
 <span class="p">$ </span>ocluso log --to off</code></pre>
     </figure>
     <p>Only the time, the key's name, who used it and the result are sent, never a key. <code>--level full</code> adds the program's name and the folder, not what was typed after it. Entries wait on this machine while the receiver is down. Each one is numbered, so the receiver can see when one is missing. <a href="https://github.com/DeeAjayi/ocluso/blob/main/docs/LOGS.md">An example receiver and the details</a>.</p>
-    <p>New in 0.11: <code>--level trace</code> also sends the person, the computer, the AI session, where the key went and a fingerprint of long random keys. It is off until you or your company switch it on, and tells who worked on what, so say so first.</p>
+    <p><code>--level trace</code> also sends the person, computer, AI session, recorded hostnames, and a fingerprint of long random keys. It is off until you or your company switch it on. Let people know before enabling it because it records who used which keys.</p>
     <p>Ocluso also sends to Splunk, Datadog, Grafana Loki, Elasticsearch and anything that takes OpenTelemetry: <code>splunk+https://…</code>, <code>datadog+https://…</code>, <code>loki+https://…</code>, <code>elastic+https://…</code>, <code>otlp+https://…</code>. From 0.15, Splunk, Loki, Elasticsearch and the OpenTelemetry Collector are tested against the products themselves, in Docker. Datadog needs an account, so it is still tested with a stand-in made from its documentation. <a href="guide-log-tools.html">Addresses and tokens for each</a>.</p>
     <p>New in 0.15: set it up in the Mac app. On the Activity page, <strong>Send to…</strong> takes the address and token, shows your last use of a key as it would arrive, and sends a test line before it switches on. Your company's address and one of your own can both get a copy, each at its own level.</p>
     <h3 id="trace">Why was it blocked, and was it let through later?</h3>
     <p><code>ocluso log --trace REF</code> answers that for any line of the log: a blocked command, a use of a key, a check or a change. It says why Ocluso stopped it or let it through, then what came of it. For a block: whether the agent got the key later, and what changed in between (you let it use the key, approved the folder, answered its request, or it used the key in a command instead of reading it). For a use: how it ended, and whether the key was hidden in the output. Every line of <code>ocluso log</code> ends with its <code>ref</code>, and <code>--json</code> has it too.</p>
-    <img class="app-shot" src="app-trace.webp?v=dev" width="1840" height="1800" loading="lazy" alt="The app's trace of one command: curl sent STRIPE_KEY to collect.example.net. Worth a look: the key went to a host no command sent it to before; Claude Code tried once to copy a key; a key showed up in output and was hidden. Below, why it got the key, and the commands before and after it.">
-    <p><strong>Worth a look.</strong> The trace also points out what in an agent's session stands out against what was normal before it: a key sent with <code>curl</code>, <code>wget</code>, <code>nc</code> or the like to a host no command sent it to before; repeated tries to see, copy or list keys; a key used in a folder it was never used in; four or more different keys in one session; a key printed in a command's output (and hidden). These are facts to judge, not a verdict: Ocluso sees only what goes through it, can't tell intent, and an agent that hides what it is looks like you.</p>
+    <img class="app-shot" src="app-trace.webp?v=dev" width="1840" height="1800" loading="lazy" alt="An app trace showing an unfamiliar host, an attempt to copy a key, and a credential hidden from command output. Below are the access decision and the session timeline.">
+    <p>The trace flags activity worth reviewing, such as a command with a credential contacting an unfamiliar host, repeated attempts to see or copy keys, a key used in a new folder, four or more keys used in one session, or a key masked in command output. These signals describe activity Ocluso observed.</p>
     <p>In the app, each line in Activity has <strong>Trace</strong> (<strong>Why?</strong> on a block): what happened, and the whole session on a line of time, with a dashed line from a block to the use that got the key later. With <code>--level trace</code>, OpenTelemetry records also carry a trace id per AI session and a span id per use, so Grafana or Datadog can show a session as one trace.</p>
-    <h3 id="leaked">A key turned up somewhere</h3>
+    <h3 id="leaked">Investigate a leaked key</h3>
     <figure class="code">
 <pre><code><span class="p">$ </span>ocluso log --leaked        <span class="cm"># paste it at the hidden prompt: where this computer used it</span>
 <span class="p">$ </span>ocluso log --session ID    <span class="cm"># everything one AI session did</span>

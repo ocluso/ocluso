@@ -19,8 +19,9 @@
   });
 
   // The current section is the last one whose top has passed just below the sticky header.
-  var sections = links.map(function (a) { return document.getElementById(a.getAttribute('href').slice(1)); })
-    .filter(Boolean);
+  var sections = Array.prototype.filter.call(document.querySelectorAll('main.doc [id]'), function (section) {
+    return Object.prototype.hasOwnProperty.call(byId, section.id);
+  });
   function mark() {
     var current = sections[0];
     for (var i = 0; i < sections.length; i++) {
@@ -30,8 +31,6 @@
     if (atEnd) current = sections[sections.length - 1];
     links.forEach(function (a) { a.classList.toggle('on', current && a === byId[current.id]); });
   }
-  // Twenty-odd rectangle reads per scroll event is cheap, and unlike
-  // requestAnimationFrame it also runs while the tab is in the background.
   window.addEventListener('scroll', mark, { passive: true });
   window.addEventListener('resize', mark);
   mark();
