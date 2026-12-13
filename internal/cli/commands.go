@@ -298,7 +298,7 @@ var commands = []*command{
 		ex: [][2]string{{"A .env file", "ocluso view .env"}, {"One server", "ocluso view ~/.codex/config.toml --server github"}, {"What moving a key changed", "ocluso view ~/.cursor/mcp.json --changes"}}, see: "integrations, convert"},
 	{name: "scan-rc", group: gSafety, short: "keys still set in your shell files (changes nothing)", usage: []string{"scan-rc [--json]"}, opts: []option{oJSON, {"no-compare", "", "", "don't compare them with your stored keys", ""}}, also: "scan scanrc",
 		ex: [][2]string{{"Look", "ocluso scan-rc"}, {"Then take them out", "ocluso cleanup"}}, see: "cleanup"},
-	{name: "cleanup", group: gSafety, short: "take stored keys out of shell files, history and terminals", usage: []string{"cleanup [FILE:LINE...] [options]"}, human: true, takes: "files", opts: []option{oDry, oYes, {"json", "", "", "print JSON (with --dry-run or --yes)", ""}}, also: "clean purge scrub",
+	{name: "cleanup", group: gSafety, short: "take keys out of shell files, history and Claude Code's settings", usage: []string{"cleanup [FILE:LINE...] [options]"}, human: true, takes: "files", opts: []option{oDry, oYes, {"json", "", "", "print JSON (with --dry-run or --yes)", ""}}, also: "clean purge scrub",
 		ex: [][2]string{{"See what would go", "ocluso cleanup --dry-run"}, {"Just one line", "ocluso cleanup ~/.zshrc:19"}}, see: "scan-rc, unset"},
 	{name: "unset", group: gSafety, short: "unset a key's variable in every open terminal", usage: []string{"unset NAME..."}, human: true, takes: "names", also: "unexport forget",
 		long: "For a key you exported by hand. zsh and bash do it at their next prompt. The key stays in ocluso.",

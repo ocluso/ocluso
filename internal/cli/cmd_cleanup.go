@@ -35,7 +35,8 @@ type rcLine struct {
 type cleanupPlan struct {
 	RC      []rcLine            `json:"rc"`
 	History []rcscan.HistoryHit `json:"history"`
-	Backups int                 `json:"backups"` // ocluso's own copies of config files that hold a value
+	Saved   []savedCmd          `json:"saved_commands"` // in Claude Code's settings
+	Backups int                 `json:"backups"`        // ocluso's own copies of config files that hold a value
 	Running []procscan.Proc     `json:"running"`
 	Skipped []string            `json:"skipped"` // what could not be checked
 	Checked []string            `json:"checked"` // history files read; empty when only named lines were asked for
@@ -60,7 +61,7 @@ func (a *App) cmdCleanup(in []string) error {
 	if err != nil {
 		return err
 	}
-	plan := cleanupPlan{RC: []rcLine{}, History: []rcscan.HistoryHit{}, Running: []procscan.Proc{}, Skipped: []string{}, Checked: []string{}}
+	plan := cleanupPlan{RC: []rcLine{}, History: []rcscan.HistoryHit{}, Saved: []savedCmd{}, Running: []procscan.Proc{}, Skipped: []string{}, Checked: []string{}}
 	// In a terminal, or for lines picked in the app, a person is waiting. Then
 	// values that may need an approval count too.
 	person := a.stdinTTY() || len(p.pos) > 0
@@ -82,6 +83,7 @@ func (a *App) cmdCleanup(in []string) error {
 		plan.Checked = append(plan.Checked, rcscan.HistoryFiles(config.Home())...)
 		hits, unread := rcscan.ScanHistory(plan.Checked, stored)
 		plan.History = append(plan.History, hits...)
+		a.planSaved(f, stored, &plan, person)
 		for _, u := range unread {
 			plan.Skipped = append(plan.Skipped, u+" could not be read")
 		}
@@ -144,19 +146,26 @@ func (a *App) cmdCleanup(in []string) error {
 			return fmt.Errorf("%s:%d was not removed: %s", l.File, l.Line, l.Reason)
 		}
 	}
+	saved := map[string]int{}
+	for _, c := range plan.Saved {
+		saved[c.Action]++
+	}
 	doRC, doHistory, doBackups, doUnset := remove > 0, len(plan.History) > 0, plan.Backups > 0, len(plan.unset) > 0
-	if !p.has("yes") && (doRC || doHistory || doBackups) {
+	doSaved, doOther := saved["remove"] > 0, false // a key that is nowhere else is never deleted unasked
+	if !p.has("yes") && (doRC || doHistory || doBackups || len(plan.Saved) > 0) {
 		if !a.stdinTTY() {
 			return errors.New("nothing changed: review with `ocluso cleanup --dry-run`, then re-run with --yes")
 		}
 		doRC = doRC && a.confirm(fmt.Sprintf("\nRemove %s from your shell files?", plural(remove, "value")))
 		doHistory = doHistory && a.confirm("\nDelete those history entries? This can't be undone.")
 		doUnset = doUnset && doHistory && a.confirm(fmt.Sprintf("Also unset $%s in your open terminals?", strings.Join(plan.unset, ", $")))
+		doSaved = doSaved && a.confirm(fmt.Sprintf("\nRemove %s from Claude Code's settings? It asks again the next time.", plural(saved["remove"], "saved command")))
+		doOther = saved["ask"] > 0 && a.confirm(fmt.Sprintf("\nAlso remove %s with a key that is not in ocluso? No copy is kept. To keep the key, say no and first: ocluso add NAME", plural(saved["ask"], "saved command")))
 		doBackups = doBackups && !doRC && a.confirm("\nBlank the values in ocluso's setup backups?")
 	}
 	// One file failing must not stop the rest.
 	var errs []error
-	rcDone, histDone, n := 0, 0, 0
+	rcDone, histDone, savedDone, n := 0, 0, 0, 0
 	if doRC {
 		rcDone, err = a.removeRC(plan.RC)
 		errs = append(errs, err)
@@ -184,11 +193,24 @@ func (a *App) cmdCleanup(in []string) error {
 			a.printf("Deleted %s from your history.\n", plural(histDone, "entry"))
 		}
 	}
+	for _, x := range []struct {
+		action string
+		do     bool
+	}{{"remove", doSaved}, {"ask", doOther}} {
+		if x.do {
+			k, err := a.removeSaved(plan.Saved, x.action)
+			savedDone += k
+			errs = append(errs, err)
+		}
+	}
+	if savedDone > 0 && !p.has("json") {
+		a.printf("Removed %s from Claude Code's settings.\n", plural(savedDone, "saved command"))
+	}
 	if rcDone > 0 || doBackups {
 		n, err = rcscan.ScrubBackups(config.BackupDir(), config.Home(), blank, false)
 		errs = append(errs, err)
 	}
-	plan.Applied = rcDone+histDone+n > 0
+	plan.Applied = rcDone+histDone+savedDone+n > 0
 	if p.has("json") {
 		return errors.Join(append(errs, json.NewEncoder(a.Stdout).Encode(plan))...)
 	}
@@ -201,6 +223,8 @@ func (a *App) cmdCleanup(in []string) error {
 		} else {
 			a.printf("\nClose your open terminals, which still have them. Then run this again to check.\n")
 		}
+	}
+	if rcDone+histDone+savedDone > 0 {
 		a.printf("These keys were in plain text: replace each at its provider, then ocluso rotate NAME\n")
 	}
 	return errors.Join(errs...)
@@ -409,8 +433,8 @@ func appendScrub(names []string) error {
 }
 
 func (a *App) printCleanup(plan cleanupPlan) {
-	if len(plan.RC)+len(plan.History)+plan.Backups == 0 {
-		a.printf("No stored keys in your shell files or history.\n")
+	if len(plan.RC)+len(plan.History)+len(plan.Saved)+plan.Backups == 0 {
+		a.printf("No stored keys in your shell files or history, or in commands Claude Code saved.\n")
 	}
 	if len(plan.RC) > 0 {
 		a.printf("Shell files:\n")
@@ -438,6 +462,7 @@ func (a *App) printCleanup(plan cleanupPlan) {
 	for _, h := range plan.History {
 		a.printf("  delete  %s from %s  (%s)\n", plural(h.Entries, "entry"), tilde(h.File), strings.Join(h.Tokens, ", "))
 	}
+	a.printSaved(plan.Saved)
 	if plan.Backups > 0 {
 		a.printf("Backups from setup: blanked in %s\n", plural(plan.Backups, "file"))
 	}
