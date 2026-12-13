@@ -67,7 +67,7 @@ var staticRules = []rule{
 		"Reading passwords from the macOS keychain is blocked for agents."},
 	{"keychain-dump", regexp.MustCompile(cmdPos + `security\s+(-i|dump-keychain|export|find-key|unlock-keychain)\b`),
 		"Dumping/exporting keychain contents is blocked for agents."},
-	{"1password-cli", regexp.MustCompile(cmdPos + `op\s+(read|inject)\b|` + cmdPos + `op\s+item\s+(get|show)\b[^|;&\n]*(--reveal|--fields|--format|--otp)|` + cmdPos + `op\s+run\b[^|;&\n]*--no-masking|` + cmdPos + `op\s+document\s+get\b`),
+	{"1password-cli", opRead,
 		"Reading secrets with the 1Password CLI is blocked for agents."},
 	{"secret-tool", regexp.MustCompile(cmdPos + `secret-tool\s+(lookup|search)\b`),
 		"Reading secrets from the Secret Service is blocked for agents."},

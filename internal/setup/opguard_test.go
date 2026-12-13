@@ -1,0 +1,101 @@
+package setup
+
+import (
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+// The op() function of the shell integration, in each shell that loads it,
+// with a stand-in op that only says it ran.
+func TestShellOpGuard(t *testing.T) {
+	dir := t.TempDir()
+	initsh, bin := filepath.Join(dir, "init.sh"), filepath.Join(dir, "bin")
+	if err := os.MkdirAll(bin, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for p, c := range map[string]string{
+		initsh:                   shellInit(filepath.Join(dir, "shims")),
+		filepath.Join(bin, "op"): "#!/bin/sh\necho \"RAN $*\"\n",
+	} {
+		if err := os.WriteFile(p, []byte(c), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	deny := []string{
+		`op read op://v/i/f`,
+		`op inject -i tpl`,
+		`op run --no-masking -- env`,
+		`op run --no-masking=true -- env`,
+		`OP_RUN_NO_MASKING=true op run -- env`,
+		`op document get X`,
+		`op documents get X`,
+		`op item get X --reveal`,
+		`op item get X --reveal=true`,
+		`op item get X --fields credential`,
+		`op item get X --fields=credential`,
+		`op item get X --otp`,
+		`op item get X --otp=true`,
+		`op item get X --format json`,
+		`op item get X --format=json`,
+		`op item get X --format json | cat`,
+		`echo X | op item get - --format json`,
+		`op item show X --format json`,
+		`op items get X --format json`,
+		`op --format json item get X`,
+		`op --format=json --vault V item get X`,
+		`op item --format json get X`,
+		`OP_FORMAT=json op item get X`,
+		`OP_FORMAT=JSON op item get X`,
+		`export OP_FORMAT=json; op item get X`,
+	}
+	allow := []string{
+		`op whoami`,
+		`op item get X`,
+		`op item get X | cat`,
+		`op item get X --vault V`,
+		`op item list --format json`,
+		`op item list --format=json`,
+		`op item list --tags get --format json`,
+		`op item template get Login --format json`,
+		`op vault list --format json`,
+		`op account list --format json`,
+		`OP_FORMAT=json op item list`,
+		`OP_FORMAT=human-readable op item get X`,
+		`OP_RUN_NO_MASKING=false op run -- env`,
+		`op run -- tofu plan`,
+		`op run -- gcloud list --fields=name`,
+	}
+	for _, sh := range []string{"bash", "zsh"} {
+		path, err := exec.LookPath(sh)
+		if err != nil {
+			t.Logf("no %s here", sh)
+			continue
+		}
+		run := func(cmd string, agent bool) (string, bool) {
+			// eval, so that the function is there when the line is read.
+			c := exec.Command(path, "-c", `set -eu; . "$1"; eval "$2"`, sh, initsh, cmd)
+			c.Env = []string{"HOME=" + dir, "ZDOTDIR=" + dir, "PATH=" + bin + ":/usr/bin:/bin"}
+			if agent {
+				c.Env = append(c.Env, "CLAUDECODE=1")
+			}
+			out, err := c.CombinedOutput()
+			return string(out), err == nil
+		}
+		for _, cmd := range deny {
+			if out, _ := run(cmd, true); strings.Contains(out, "RAN") || !strings.Contains(out, "blocked in agent shells") {
+				t.Errorf("%s: should refuse: %s\n%s", sh, cmd, out)
+			}
+		}
+		for _, cmd := range allow {
+			if out, ok := run(cmd, true); !ok || !strings.HasPrefix(out, "RAN ") {
+				t.Errorf("%s: should run: %s\n%s", sh, cmd, out)
+			}
+		}
+		if out, ok := run(`op item get X --format json`, false); !ok || out != "RAN item get X --format json\n" {
+			t.Errorf("%s: outside an agent op is left alone: %q", sh, out)
+		}
+	}
+}
