@@ -202,6 +202,14 @@ In increasing order of strength and friction:
    - a program running as you from deleting the key.
 
    Combine it with `--stand-in` where the API allows it, so that the command never has the key.
+
+   If you choose a time when it asks, or with `--every 15m` or `ocluso lock FOLDER`, one approval lasts for a window. An ocluso process then keeps
+   the approval, and the values of the Touch ID keys it opened, in memory. It answers only processes of the
+   same user, and works out for itself which terminal or agent conversation is asking (terminal and session id,
+   read from the process; an agent's conversation id is self-reported). A program that passes for that
+   terminal or agent gets the keys until the window ends, so a window is weaker than asking at every use. Windows end
+   when the screen locks or the Mac sleeps, and on `ocluso lock`. For keys in the plain keychain the folder setting
+   is only a question: a program that reads the keychain itself isn't stopped.
 2. **A broker process, not your user.** Run a daemon as a separate macOS user (or in the
    GUI app with a hardened runtime) that holds the Keychain items. The agent then asks it to
    *perform* an action, like an HTTP request with an auth header or a git push, and the

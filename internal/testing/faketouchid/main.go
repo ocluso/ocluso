@@ -12,9 +12,12 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
+	"time"
 )
 
 func main() {
@@ -22,8 +25,14 @@ func main() {
 	var r struct {
 		Do, Reason string
 		Blob, Eph  []byte
+		Items      []struct{ Blob, Eph []byte }
+		Ask        *struct {
+			Usual  float64
+			Preset bool
+		}
 	}
-	json.NewDecoder(os.Stdin).Decode(&r)
+	raw, _ := io.ReadAll(os.Stdin)
+	json.Unmarshal(raw, &r)
 	out := func(m map[string]any) { json.NewEncoder(os.Stdout).Encode(m); os.Exit(0) }
 	b, _ := os.ReadFile(filepath.Join(dir, "answer"))
 	say := strings.TrimSpace(string(b))
@@ -37,13 +46,21 @@ func main() {
 		rand.Read(id)
 		os.WriteFile(filepath.Join(dir, hex.EncodeToString(id[:8])), k.Bytes(), 0o600)
 		out(map[string]any{"blob": id, "pub": k.PublicKey().Bytes()})
-	case "open":
+	case "open", "confirm":
 		if person != "" {
 			out(map[string]any{"error": "nobody", "detail": person})
 		}
-		raw, err := os.ReadFile(filepath.Join(dir, hex.EncodeToString(r.Blob[:8])))
-		if err != nil {
-			out(map[string]any{"error": "other-mac"})
+		items := r.Items
+		if r.Do == "open" && items == nil {
+			items = append(items, struct{ Blob, Eph []byte }{r.Blob, r.Eph})
+		}
+		var raws [][]byte
+		for _, it := range items {
+			raw, err := os.ReadFile(filepath.Join(dir, hex.EncodeToString(it.Blob[:8])))
+			if err != nil {
+				out(map[string]any{"error": "other-mac"})
+			}
+			raws = append(raws, raw)
 		}
 		f, _ := os.OpenFile(filepath.Join(dir, "prompts"), os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600)
 		fmt.Fprintln(f, strings.ReplaceAll(r.Reason, "\n", " ")) // one prompt per line
@@ -51,13 +68,45 @@ func main() {
 		if say == "cancelled" || say == "timeout" {
 			out(map[string]any{"error": say})
 		}
-		k, _ := ecdh.P256().NewPrivateKey(raw)
-		e, _ := ecdh.P256().NewPublicKey(r.Eph)
-		s, _ := k.ECDH(e)
-		key, _ := hkdf.Key(sha256.New, s, r.Eph, "ocluso-touch-id-1", 32)
-		if say == "wrong" {
-			key[0] ^= 1
+		// The file "for" chooses how long: "long", "once" or seconds. Without it, what the window has chosen already.
+		lasts := 0.0
+		if q := r.Ask; q != nil {
+			os.WriteFile(filepath.Join(dir, "ask"), raw, 0o600)
+			b, _ := os.ReadFile(filepath.Join(dir, "for"))
+			if c := strings.TrimSpace(string(b)); c == "long" || c == "" && q.Preset {
+				lasts = q.Usual
+			} else if n, err := strconv.ParseFloat(c, 64); err == nil {
+				lasts = n
+			}
 		}
-		out(map[string]any{"secret": key})
+		if r.Do == "confirm" {
+			out(map[string]any{"ok": true, "for": lasts})
+		}
+		var keys [][]byte
+		for i, raw := range raws {
+			k, _ := ecdh.P256().NewPrivateKey(raw)
+			e, _ := ecdh.P256().NewPublicKey(items[i].Eph)
+			s, _ := k.ECDH(e)
+			key, _ := hkdf.Key(sha256.New, s, items[i].Eph, "ocluso-touch-id-1", 32)
+			if say == "wrong" {
+				key[0] ^= 1
+			}
+			keys = append(keys, key)
+		}
+		if r.Items == nil {
+			out(map[string]any{"secret": keys[0], "for": lasts})
+		}
+		out(map[string]any{"secrets": keys, "for": lasts})
+	case "watch": // the file "screen" holding "locked" locks it
+		if b, _ := os.ReadFile(filepath.Join(dir, "screen")); strings.TrimSpace(string(b)) == "locked" {
+			out(map[string]any{"event": "locked"})
+		}
+		json.NewEncoder(os.Stdout).Encode(map[string]any{"event": "watching"})
+		for {
+			if b, _ := os.ReadFile(filepath.Join(dir, "screen")); strings.TrimSpace(string(b)) == "locked" {
+				out(map[string]any{"event": "locked"})
+			}
+			time.Sleep(50 * time.Millisecond)
+		}
 	}
 }

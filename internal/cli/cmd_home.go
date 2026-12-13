@@ -96,7 +96,7 @@ func (a *App) cmdHome() error {
 		for _, line := range a.configKeys(f, dir) {
 			a.printf("\nThis folder: %s\n", line)
 		}
-		if offer && a.atTerminal() && !declined(pdir) {
+		if offer && a.atTerminal() && !declinedProject(pdir) {
 			return a.offerProject(pdir)
 		}
 		a.printMissing(f, pdir)

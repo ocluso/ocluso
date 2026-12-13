@@ -246,13 +246,23 @@ func (a *App) syncShims(f *store.File) {
 	}
 }
 
-func (a *App) cmdAdd(in []string) error {
+func (a *App) cmdAdd(in []string) (err error) {
 	p, err := parse(in, append(append([]spec{{"force", "f", kBool}, {"store", "", kString}, {"from-rc", "", kString}, {"aws-profile", "", kString}, {"from", "", kString}, {"field", "", kString}}, metaSpecs...), append(touchSpecs, valueSpecs...)...), false)
 	if err != nil {
 		return err
 	}
 	if len(p.pos) != 1 {
 		return usagef("usage: ocluso add NAME [--env VAR] [--provider P] [--for cmd,...] [--expires DATE] [--rotate-every 90d] [--no-agents] [--from-env[=VAR] | --from-rc FILE:LINE | --from REFERENCE | --stdin]")
+	}
+	if p.has("every") {
+		if !p.has("touch-id") {
+			return usagef("with add, --every goes with --touch-id")
+		}
+		defer func() {
+			if err == nil {
+				err = a.keyEvery(p.pos[0], p.str("every"))
+			}
+		}()
 	}
 	name := p.pos[0]
 	if f, err := a.load(); err == nil && f.Get(name) != nil && f.Get(name).KeyFile != nil {
@@ -500,6 +510,11 @@ func (a *App) cmdEdit(in []string) error {
 	if err := a.checkTouchOptions(p); err != nil {
 		return err
 	}
+	if p.has("every") && p.str("every") != "0" && !p.has("touch-id") {
+		if f, err := a.load(); err == nil && f.Get(name) != nil && !isTouch(f.Get(name)) {
+			return fmt.Errorf("%s doesn't ask for Touch ID, so there is nothing to ask less often. Both at once: ocluso edit %s --touch-id --every %s", name, name, p.str("every"))
+		}
+	}
 	if !p.has("from") && (p.has("force") && !touch || p.has("check") || p.has("field")) {
 		return usagef("--force, --check and --field only go with --from; to check a token: ocluso check %s", name)
 	}
@@ -581,6 +596,15 @@ func (a *App) cmdEdit(in []string) error {
 		return nil
 	}
 	a.audit(audit.Entry{Event: "edit", Via: "cli", Tokens: []string{out.Name}, Command: cmdline()})
+	if p.has("no-touch-id") {
+		if err := setKeyEvery(out.Name, ""); err != nil {
+			return err
+		}
+	} else if p.has("every") {
+		if err := a.keyEvery(out.Name, p.str("every")); err != nil {
+			return err
+		}
+	}
 	if moved != nil {
 		return a.finishFrom(p, out, moved)
 	}
@@ -801,7 +825,7 @@ func (a *App) recordCheck(t *store.Token, r checks.Result, now time.Time) {
 	a.audit(audit.Entry{Event: "check", Via: "check", Tokens: []string{t.Name}, Result: r.Status + ": " + r.Message})
 }
 
-func (a *App) cmdRemove(in []string) error {
+func (a *App) cmdRemove(in []string) (err error) {
 	if err := a.refuseAgent("deleting a token"); err != nil {
 		return err
 	}
@@ -812,6 +836,13 @@ func (a *App) cmdRemove(in []string) error {
 	if len(p.pos) != 1 {
 		return usagef("usage: ocluso rm NAME [--yes]")
 	}
+	defer func() {
+		if err == nil {
+			if f, e := a.load(); e == nil && f.Get(p.pos[0]) == nil {
+				_ = setKeyEvery(p.pos[0], "")
+			}
+		}
+	}()
 	name := p.pos[0]
 	f, err := a.load()
 	if err != nil {

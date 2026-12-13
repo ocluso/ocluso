@@ -60,6 +60,9 @@ type App struct {
 	more                   bool     // plain `ocluso` goes on with the project after `start`
 	end                    string   // what `start` would have said last
 	ready                  bool     // the user was told how to go on in this terminal
+	timed                  *timedState
+	asker                  func() (id, label string) // whom this process acts for, if not itself (the SSH agent)
+	noWindows              bool                      // callers can't be told apart, so no approval may last (the broker)
 }
 
 // NewApp builds an App from the real environment.
@@ -70,6 +73,7 @@ func NewApp() *App {
 	a.Agent, a.AgentName, a.parent = agent.DetectAll()
 	a.byParent = a.Agent && !marked
 	a.use.given = &approvals{}
+	a.timed = &timedState{}
 	audit.SetPath(filepath.Join(config.Dir(), "audit.log"))
 	audit.Ship = ship
 	return a
@@ -503,6 +507,11 @@ func (a *App) resolveTokens(f *store.File, names []string, aliases map[string]st
 	}
 	kr, err := a.keyring()
 	if err != nil {
+		return nil, err
+	}
+	// One Touch ID prompt for all the keys a timed folder covers. A key whose
+	// approval is declined is refused again where it is read.
+	if err := a.unlockNames(f, names, aliases); err != nil && explicit {
 		return nil, err
 	}
 	seen := map[string]bool{}

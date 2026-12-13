@@ -107,6 +107,10 @@ func (a *App) Run(argv []string) int {
 		return a.cmdSSHReady(rest)
 	case "_ssh-agent":
 		err = a.cmdSSHAgent()
+	case "_unlock":
+		err = a.cmdUnlockHolder()
+	case "lock":
+		err = a.cmdLock(rest)
 	case "kube":
 		err = a.cmdKube(rest)
 	case "kube-login":

@@ -137,6 +137,7 @@ func (a *App) brokerServe(in []string) error {
 	if keychain != "" { // the user's list of keys is out of sight
 		brokerHas = func(n string) bool { _, ok := pol.Tokens[n]; return ok }
 	}
+	a.noWindows = true
 	d := broker.New(notedKeys{kr, a}, pol, owner)
 	d.Log(func(e audit.Entry) {
 		b := *a // sessions run at the same time

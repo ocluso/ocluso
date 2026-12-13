@@ -47,3 +47,25 @@ func Ancestor(pid int, name string) int {
 	}
 	return 0
 }
+
+// Process returns the AI agent's own process at or above pid, or 0: the
+// program that asks the model, not a shell it started.
+func Process(pid int) int {
+	if ignoreParents() {
+		return 0
+	}
+	for range 40 {
+		if pid <= 1 {
+			return 0
+		}
+		p, ok := inspect(pid)
+		if !ok {
+			return 0
+		}
+		if agentName(p) != "" {
+			return pid
+		}
+		pid = p.parent
+	}
+	return 0
+}

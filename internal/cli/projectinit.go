@@ -433,7 +433,7 @@ func (a *App) offerProject(dir string) error {
 	return a.cmdProject([]string{"init"})
 }
 
-func declined(dir string) bool {
+func declinedProject(dir string) bool {
 	b, _ := os.ReadFile(config.DeclinedProjects())
 	return slices.Contains(strings.Split(string(b), "\n"), physical(dir))
 }
