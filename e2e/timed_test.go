@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -195,4 +196,126 @@ func TestTimedSSH(t *testing.T) {
 	must(t, !ssh(claude1...), "an AI agent used the key on a person's approval")
 	p := b.prompts()
 	must(t, len(p) == 1 && strings.Contains(p[0], "claude"), "prompts: %q", p)
+}
+
+// asked returns what ocluso's window was told to say last.
+func (x *timedBox) asked() (a struct {
+	Who, Title, Program, Command, Folder string
+	Keys                                 []string
+	Offers                               []float64
+	Usual                                float64
+	Preset                               bool
+}) {
+	x.t.Helper()
+	p := filepath.Join(x.mac, "ask")
+	raw, err := os.ReadFile(p)
+	must(x.t, err == nil, "the window was not used: %v", err)
+	os.Remove(p)
+	var r struct{ Ask any }
+	r.Ask = &a
+	must(x.t, json.Unmarshal(raw, &r) == nil, "%s", raw)
+	return a
+}
+
+func (x *timedBox) lasts(choice string) {
+	os.WriteFile(filepath.Join(x.mac, "for"), []byte(choice), 0o600)
+}
+
+// A key that asks at every use: the window offers an hour, for this once.
+func TestChooseHowLong(t *testing.T) {
+	x, _, _ := newTimedBox(t)
+
+	// Chosen by default: just this once.
+	out, got := x.uses(x.proj, claude1, "PROD")
+	must(t, got, "%s", out)
+	a := x.asked()
+	must(t, a.Who == "Claude Code" && a.Program == "sh" && slices.Equal(a.Offers, []float64{900, 3600, 14400, 28800}) && a.Usual == 3600 && !a.Preset && len(a.Keys) == 1 && a.Keys[0] == "PROD" && strings.HasSuffix(a.Folder, "/shop") && strings.HasPrefix(a.Command, "sh -c"), "the window says %+v", a)
+	_, got = x.uses(x.proj, claude1, "PROD")
+	must(t, got && len(x.prompts()) == 2, "an approval for one use was used again")
+
+	// An hour: only for whoever asked, in any folder, and no setting changes.
+	x.lasts("long")
+	out, got = x.uses(x.proj, claude1, "PROD")
+	must(t, got && strings.Contains(out, "PROD is open for claude-code"), "%s", out)
+	x.lasts("")
+	x.prompts()
+	out, got = x.uses(x.other, claude1, "PROD")
+	must(t, got && len(x.prompts()) == 0, "asked again inside the hour: %s", out)
+	_, got = x.uses(x.proj, claude2, "PROD")
+	must(t, got && len(x.prompts()) == 1, "another conversation used the first one's hour")
+	_, err := os.Stat(filepath.Join(x.conf, "timed.json"))
+	must(t, os.IsNotExist(err), "a choice for an hour became a setting")
+	out, _ = x.do("", "lock", "--list")
+	must(t, strings.Contains(out, "PROD") && strings.Contains(out, "claude-code"), "the open key is not listed: %s", out)
+	x.agent("lock")
+	_, got = x.uses(x.proj, claude1, "PROD")
+	must(t, got && len(x.prompts()) == 1, "open after ocluso lock")
+
+	// Another time from the menu; one that was not on it counts for this once.
+	x.lasts("14400")
+	out, got = x.uses(x.proj, claude1, "PROD")
+	must(t, got, "%s", out)
+	out, _ = x.do("", "lock", "--list")
+	must(t, strings.Contains(out, "4 hours left") || strings.Contains(out, "3 hours 59 minutes left"), "%s", out)
+	x.agent("lock")
+	x.lasts("86400")
+	x.uses(x.proj, claude1, "PROD")
+	x.lasts("")
+	x.prompts()
+	_, got = x.uses(x.proj, claude1, "PROD")
+	must(t, got && len(x.prompts()) == 1, "an approval lasts longer than any that was offered")
+
+	// Nothing to choose where no command gets the key, and a no is a no.
+	x.asked()
+	x.lasts("long")
+	out, code := x.do("", "edit", "PROD", "--no-touch-id")
+	must(t, code == 0, "%s", out)
+	a = x.asked()
+	must(t, len(a.Offers) == 0, "offered an hour for a setting: %+v", a)
+	out, code = x.do("", "edit", "PROD", "--touch-id")
+	must(t, code == 0, "%s", out)
+	a = x.asked()
+	must(t, len(a.Offers) == 0 && strings.Contains(a.Title, "Nothing is handed out"), "%+v", a)
+	x.person("cancelled")
+	_, got = x.uses(x.proj, nil, "PROD")
+	must(t, !got, "declined, and used")
+	x.person("yes")
+}
+
+// In a folder that asks once an hour, one use can be approved alone.
+func TestTimedFolderJustOnce(t *testing.T) {
+	x, _, _ := newTimedBox(t)
+	out, code := x.do("", "lock", x.proj, "--every", "15m")
+	must(t, code == 0, "%s", out)
+	x.lasts("once")
+	for range 2 {
+		out, got := x.uses(x.proj, claude1, "API_KEY", "PROD")
+		must(t, got && len(x.prompts()) == 1, "%s", out)
+		a := x.asked()
+		must(t, strings.Contains(a.Title, "Claude Code wants to use the keys in") && slices.Equal(a.Offers, []float64{900}) && a.Usual == 900 && a.Preset && len(a.Keys) == 2, "%+v", a)
+	}
+	out, _ = x.do("", "lock", "--list")
+	must(t, strings.Contains(out, "Nothing is open"), "%s", out)
+	x.lasts("")
+	_, got := x.uses(x.proj, claude1, "API_KEY")
+	must(t, got && len(x.prompts()) == 1, "did not ask")
+	// A locked key joins the window, which says how much of it is left.
+	_, got = x.uses(x.proj, claude1, "PROD")
+	a := x.asked()
+	must(t, got && len(a.Offers) == 1 && a.Usual > 800 && a.Usual <= 900 && a.Preset, "%+v", a)
+	x.prompts()
+	_, got = x.uses(x.proj, claude1, "PROD", "API_KEY")
+	must(t, got && len(x.prompts()) == 0, "asked again")
+}
+
+// What an agent wrote can't pass for something else in the window.
+func TestWindowText(t *testing.T) {
+	x, _, _ := newTimedBox(t)
+	typed := randomToken("ghp_", 36)
+	out, _ := x.do("", append([]string{"run", "-t", "PROD", "--", "echo", typed}, "a\nb‮", strings.Repeat("x", 400))...)
+	a := x.asked()
+	must(t, a.Program == "echo" && !strings.Contains(a.Command, typed) && !strings.ContainsAny(a.Command, "\n‮") && strings.HasSuffix(a.Command, "…") && len([]rune(a.Command)) == 341, "%+v %s", a, out)
+	x.run(x.proj, "", x.sandbox.env(append([]string{"OCLUSO_AGENT=Your bank\n"}, x.env...)...), twBin, "run", "-t", "PROD", "--", "true")
+	a = x.asked()
+	must(t, strings.HasPrefix(a.Who, "An AI agent calling itself “") && !strings.Contains(a.Who, "\n"), "%+v", a)
 }

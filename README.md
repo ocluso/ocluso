@@ -847,8 +847,8 @@ For the keys that could really hurt (production, billing), on a Mac:
 ocluso edit PROD_KEY --touch-id     # or: ocluso add PROD_KEY --touch-id
 ```
 
-From then on macOS asks for Touch ID or your password **every time** the key is used, and says who
-asks, for which command and in which folder. The value is encrypted with a key inside the Mac's
+From then on Ocluso asks for Touch ID or your password **every time** the key is used. Its window says who
+asks, for which command and in which folder, and lets you choose: just this once, or for 15 minutes to 8 hours. The value is encrypted with a key inside the Mac's
 Secure Enclave, so a script that reads your keychain gets only scrambled text. Ocluso removes the
 old copy only after you have opened the new lock once.
 
@@ -863,8 +863,10 @@ old copy only after you have opened the new lock once.
 
 ### Touch ID once an hour
 
-Being asked at every command gets old. In a project, or for one key, ocluso can ask once and then
-let the same terminal or AI agent conversation go on for a while:
+Being asked at every command gets old. Choose a time in the window instead of "Just this once", and the same
+terminal or AI agent conversation can go on using that key until the time is up. After that it asks again.
+
+To make it a setting, for a project or for one key:
 
 ```sh
 ocluso lock ~/client-repo --every 1h            # every key used in this folder (undo: --off)
@@ -876,11 +878,11 @@ ocluso lock --list                              # what asks, and what is open
 - **Who:** an approval covers only whoever asked: one terminal, or one AI agent conversation. Claude Code's approval doesn't
   let Codex or your other terminal in. Where there is neither, as in a script started by an app, it covers the program that
   started the command, so it may ask more often.
-- **How long:** 1 hour unless you say otherwise, 1 minute to 12 hours. It ends early when the screen locks, when the Mac sleeps, and
+- **How long:** 1 hour unless you say otherwise, 1 minute to 12 hours. In the window you can choose less than the setting, not more. It ends early when the screen locks, when the Mac sleeps, and
   with `ocluso lock`. One prompt opens all the keys a command needs.
 - **In a folder,** every key used there asks, also those in the plain macOS Keychain. For those it is a question, not
   encryption: a program that reads the keychain itself isn't stopped. Touch ID keys stay encrypted until you approve.
-- The choice stays on this Mac. A repository can't turn it off, and AI agents can't choose folders; anyone can close windows.
+- The choice stays on this Mac. A repository can't turn it off, and AI agents can't choose folders; anyone can close what is open.
 - **While a window is open,** a small ocluso process keeps the opened keys in memory, and a program running as you that
   passes for that terminal or agent can get them. For keys that should never be open without a question, keep asking at every use.
 

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -37,7 +38,7 @@ func (a *App) touchBackend() (keyring.Backend, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &touchid.Backend{Inner: inner, Locks: filepath.Join(config.Dir(), "touch-id.lock"), Reason: a.touchReason,
+	return &touchid.Backend{Inner: inner, Locks: filepath.Join(config.Dir(), "touch-id.lock"), Reason: a.touchReason, Ask: a.touchAsk, Kept: a.keepOpenKey,
 		Before: func(name string) error {
 			if fi, err := os.Stat(a.declinedFile()); a.Agent && err == nil && a.Now().Sub(fi.ModTime()) < agentPause {
 				return keyring.ErrNotRead{Store: "Touch ID", Why: "needs Touch ID, and the user declined a moment ago. Don't retry; ask them first"}
@@ -84,21 +85,85 @@ func (a *App) touchReason(name, what string) string {
 	} else if a.stdinTTY() {
 		who = "a terminal"
 	}
-	cmd, d := a.promptParts()
+	cmd, d := a.promptParts(100)
 	// Someone asked too often wants to know how to stop it, and this is where they look.
 	return fmt.Sprintf("use %s for %s, to run “%s” in “%s”.\n\nTo ask once an hour: ocluso edit %s --every 1h. To stop asking: Each use, on the key's page in Ocluso, or: ocluso edit %s --no-touch-id", name, who, cmd, d, name, name)
 }
 
+// touchAsk is the same for ocluso's own window, which also offers to let the
+// approval last when the key is for a command.
+func (a *App) touchAsk(name, what string) *touchid.Ask {
+	if what != "" {
+		return &touchid.Ask{Who: a.askerName(), Title: "Check that you can open " + name + ".\nNothing is handed out."}
+	}
+	q := a.windowAsk([]string{name})
+	if a.askFor != "" && a.timed != nil && !a.noWindows {
+		offer(q, 8*time.Hour, unlock.Default)
+	}
+	return q
+}
+
+func (a *App) windowAsk(keys []string) *touchid.Ask {
+	cmd, dir := a.promptParts(340) // what is cut off can't be judged, and the window has the room
+	return &touchid.Ask{Who: a.askerName(), Keys: keys, Program: startedBy(a.asked()), Command: cmd, Folder: dir}
+}
+
+// offer fills the window's menu: the usual time, and others up to most.
+func offer(q *touchid.Ask, most, usual time.Duration) {
+	times := []time.Duration{15 * time.Minute, time.Hour, 4 * time.Hour, 8 * time.Hour, usual}
+	slices.Sort(times)
+	for _, d := range slices.Compact(times) {
+		if d <= most {
+			q.Offers = append(q.Offers, d.Seconds())
+		}
+	}
+	q.Usual = usual.Seconds()
+}
+
+// startedBy names the program a command starts, or "" if that isn't plain to
+// see: "git to github.com" starts git, "a broker session" nothing.
+func startedBy(cmd string) string {
+	if strings.HasPrefix(cmd, "a ") || strings.HasPrefix(cmd, "an ") {
+		return ""
+	}
+	p := programOf(cmd)
+	if len(p) > 30 || audit.MaskCommand(p, nil) != p {
+		return ""
+	}
+	return p
+}
+
+var agentNames = map[string]string{"claude-code": "Claude Code", "codex": "Codex", "cursor": "Cursor", "claude-desktop": "Claude Desktop", "gemini-cli": "Gemini CLI",
+	"windsurf": "Windsurf", "devin": "Devin", "vscode": "VS Code", "copilot": "Copilot", "opencode": "opencode", "junie": "Junie", "zed": "Zed", "cline": "Cline", "amp": "Amp", "goose": "goose"}
+
+// askerName is who wants the key, at the start of a sentence. A name that a
+// program gave itself is shown as such.
+func (a *App) askerName() string {
+	switch {
+	case a.Agent && agentNames[a.AgentName] != "":
+		return agentNames[a.AgentName]
+	case a.Agent:
+		n := []rune(clientLabel(strings.TrimPrefix(a.AgentName, "mcp:")))
+		if len(n) > 34 {
+			n = append(n[:34], '…')
+		}
+		return "An AI agent calling itself “" + string(n) + "”"
+	case a.stdinTTY():
+		return "A terminal"
+	}
+	return "A program"
+}
+
 // promptParts are the command and its folder as a prompt shows them. They can
 // be an agent's text, so they are cut, quoted and free of control characters.
-func (a *App) promptParts() (cmd, dir string) {
+func (a *App) promptParts(most int) (cmd, dir string) {
 	clean := func(s string) string {
 		return strings.NewReplacer("“", `"`, "”", `"`).Replace(printable(strings.Join(strings.Fields(s), " ")))
 	}
 	// macOS keeps the text of every prompt in its system log.
 	c := []rune(clean(audit.MaskCommand(a.asked(), nil)))
-	if len(c) > 100 {
-		c = append(c[:100], '…')
+	if len(c) > most {
+		c = append(c[:most], '…')
 	}
 	d := []rune(clean(strings.TrimSuffix(tilde(a.workDir()), "/.")))
 	if len(d) > 60 {

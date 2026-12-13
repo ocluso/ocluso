@@ -203,7 +203,7 @@ In increasing order of strength and friction:
 
    Combine it with `--stand-in` where the API allows it, so that the command never has the key.
 
-   With `--every 15m` or `ocluso lock FOLDER`, one approval lasts for a window. An ocluso process then keeps
+   If you choose a time when it asks, or with `--every 15m` or `ocluso lock FOLDER`, one approval lasts for a window. An ocluso process then keeps
    the approval, and the values of the Touch ID keys it opened, in memory. It answers only processes of the
    same user, and works out for itself which terminal or agent conversation is asking (terminal and session id,
    read from the process; an agent's conversation id is self-reported). A program that passes for that

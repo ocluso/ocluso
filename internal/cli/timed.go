@@ -253,9 +253,7 @@ func (a *App) unlockTokens(toks []*store.Token) error {
 		scope, every, place := timedScope(ts, t, dir, a.noWindows)
 		if scope == "" { // it asks at every use, whatever was opened elsewhere
 			if isTouch(t) {
-				if b, err := a.touch(); err == nil {
-					b.Take(t.Name)
-				}
+				a.giveOpenKey(t.Name)
 			}
 			a.timed.allow(a.stateKey(dir), t.Name)
 			continue
@@ -300,7 +298,7 @@ func (a *App) openGroup(g *timedGroup) error {
 			return err
 		}
 	}
-	if _, held, err := unlock.Get(sock, a.holderScope(g.scope)); err == nil {
+	if until, held, err := unlock.Get(sock, a.holderScope(g.scope)); err == nil {
 		var missing []string
 		for _, n := range touches {
 			if k, ok := held[n]; ok {
@@ -310,11 +308,16 @@ func (a *App) openGroup(g *timedGroup) error {
 			}
 		}
 		if len(missing) > 0 { // opened in this window for the first time
-			values, sums, err := b.OpenAll(missing, strings.Join(missing, ", "), a.timedReason(g, missing, 0))
+			q := a.windowAsk(missing)
+			left := max(time.Minute, until.Sub(a.Now()).Round(time.Minute))
+			q.Offers, q.Usual, q.Preset = []float64{left.Seconds()}, left.Seconds(), true
+			values, sums, lasts, err := b.OpenAll(missing, strings.Join(missing, ", "), a.timedReason(g, missing, 0), q)
 			if err != nil {
 				return a.timedDeclined(g, err)
 			}
-			_ = unlock.Add(sock, a.holderScope(g.scope), keysOf(values, sums))
+			if lasts > 0 { // it ends with the window, whatever was shown
+				_ = unlock.Add(sock, a.holderScope(g.scope), keysOf(values, sums))
+			}
 		}
 		for _, n := range names {
 			a.timed.allow(dir, n)
@@ -330,15 +333,31 @@ func (a *App) openGroup(g *timedGroup) error {
 			return err
 		}
 	}
-	values, sums, err := b.OpenAll(touches, "the keys in "+g.place, a.timedReason(g, touches, g.every))
+	q := a.windowAsk(names)
+	offer(q, g.every, g.every) // shorter is fine; longer takes a change of the setting
+	q.Preset = true
+	if strings.HasPrefix(g.scope, "dir:") {
+		q.Title = q.Who + " wants to use the keys in\n" + g.place
+	}
+	values, sums, lasts, err := b.OpenAll(touches, "the keys in "+g.place, a.timedReason(g, touches, g.every), q)
 	if err != nil {
 		return a.timedDeclined(g, err)
 	}
-	until := a.Now().Add(g.every)
-	kept := a.startHolder() == nil && unlock.Put(sock, a.holderScope(g.scope), until, keysOf(values, sums)) == nil
 	for _, n := range names {
 		a.timed.allow(dir, n)
 	}
+	if lasts == 0 { // "Just this once"
+		a.audit(audit.Entry{Event: "unlock", Via: "touch-id", Tokens: names, Command: a.asked(), Result: "approved for this command only"})
+		return nil
+	}
+	a.keepWindow(g.scope, g.place, names, lasts, keysOf(values, sums))
+	return nil
+}
+
+// keepWindow has the holder remember an approval, and says so.
+func (a *App) keepWindow(scope, place string, names []string, every time.Duration, held map[string]unlock.Key) {
+	until := a.Now().Add(every)
+	kept := a.startHolder() == nil && unlock.Put(unlockSocket(), a.holderScope(scope), until, held) == nil
 	_, label := unlock.Who(os.Getpid())
 	if a.asker != nil {
 		_, label = a.asker()
@@ -346,19 +365,49 @@ func (a *App) openGroup(g *timedGroup) error {
 	if label == "a terminal" {
 		label = "this terminal"
 	}
-	result := fmt.Sprintf("open in %s for %s, for %s", g.place, label, unlock.Spoken(g.every))
+	result := fmt.Sprintf("open in %s for %s, for %s", place, label, unlock.Spoken(every))
 	if !kept {
 		result = "approved for this command only: ocluso could not keep the approval"
 	}
 	a.audit(audit.Entry{Event: "unlock", Via: "touch-id", Tokens: names, Command: a.asked(), Result: result})
 	if a.Agent || a.atTerminal() {
 		if kept {
-			a.eprintf("ocluso: keys in %s are open for %s, %s. They close early when the screen locks; to close them now: ocluso lock\n", g.place, label, until.Local().Format("until 15:04"))
+			what, they := "keys in "+place+" are", "They close"
+			if strings.HasPrefix(scope, "key:") {
+				what, they = place+" is", "It closes"
+			}
+			a.eprintf("ocluso: %s open for %s, %s. %s early when the screen locks; to close now: ocluso lock\n", what, label, until.Local().Format("until 15:04"), they)
 		} else {
 			a.eprintf("ocluso: approved for this command only; ocluso could not keep the approval, so it will ask again\n")
 		}
 	}
-	return nil
+}
+
+// keepOpenKey is told that the person let one key's approval last, though the
+// key asks at every use. It changes no setting: after the window it asks again.
+func (a *App) keepOpenKey(name, sum, value string, lasts time.Duration) {
+	if a.timed == nil || a.noWindows {
+		return
+	}
+	a.keepWindow("key:"+name, name, []string{name}, lasts, map[string]unlock.Key{name: {Value: value, Sum: sum}})
+}
+
+// giveOpenKey hands on a Touch ID key that this terminal or agent may use for
+// a while, or takes back what an approval that is over had given.
+func (a *App) giveOpenKey(name string) {
+	b, err := a.touch()
+	if err != nil {
+		return
+	}
+	if !a.noWindows {
+		if _, held, err := unlock.Get(unlockSocket(), a.holderScope("key:"+name)); err == nil {
+			if k, ok := held[name]; ok {
+				b.Give(name, k.Sum, k.Value)
+				return
+			}
+		}
+	}
+	b.Take(name)
 }
 
 func (a *App) timedDeclined(g *timedGroup, err error) error {
@@ -387,7 +436,7 @@ func (a *App) timedReason(g *timedGroup, touches []string, every time.Duration) 
 	} else if !a.stdinTTY() {
 		who = "this program"
 	}
-	cmd, _ := a.promptParts()
+	cmd, _ := a.promptParts(100)
 	if every == 0 {
 		return fmt.Sprintf("open %s for %s, to run “%s”, while the keys in %s are open", strings.Join(touches, ", "), who, cmd, g.place)
 	}
@@ -599,11 +648,10 @@ func (a *App) lockList(asJSON bool) error {
 	if terr != nil {
 		a.eprintf("ocluso: %v\n", terr)
 	}
-	if len(ts.Folders) == 0 && len(ts.Keys) == 0 {
+	if len(ts.Folders) == 0 && len(ts.Keys) == 0 && len(open) == 0 {
 		a.printf("No folder or key asks once per window. To start: ocluso lock FOLDER --every 1h\n")
 		return nil
 	}
-	a.printf("Ask for Touch ID once per window:\n")
 	var rows []string
 	for f, e := range ts.Folders {
 		rows = append(rows, fmt.Sprintf("  %-40s every %s", tilde(f), e))
@@ -612,12 +660,14 @@ func (a *App) lockList(asJSON bool) error {
 		rows = append(rows, fmt.Sprintf("  %-40s every %s", k, e))
 	}
 	sort.Strings(rows)
-	a.printf("%s\n", strings.Join(rows, "\n"))
+	if len(rows) > 0 {
+		a.printf("Ask for Touch ID once per window:\n%s\n\n", strings.Join(rows, "\n"))
+	}
 	if len(open) == 0 {
-		a.printf("\nNothing is open.\n")
+		a.printf("Nothing is open.\n")
 		return nil
 	}
-	a.printf("\nOpen now:\n")
+	a.printf("Open now:\n")
 	for _, w := range open {
 		scope, _, _ := strings.Cut(w.Scope, "\x1f")
 		place := strings.TrimPrefix(strings.TrimPrefix(scope, "dir:"), "key:")

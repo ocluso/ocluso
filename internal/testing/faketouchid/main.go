@@ -12,8 +12,10 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -24,8 +26,13 @@ func main() {
 		Do, Reason string
 		Blob, Eph  []byte
 		Items      []struct{ Blob, Eph []byte }
+		Ask        *struct {
+			Usual  float64
+			Preset bool
+		}
 	}
-	json.NewDecoder(os.Stdin).Decode(&r)
+	raw, _ := io.ReadAll(os.Stdin)
+	json.Unmarshal(raw, &r)
 	out := func(m map[string]any) { json.NewEncoder(os.Stdout).Encode(m); os.Exit(0) }
 	b, _ := os.ReadFile(filepath.Join(dir, "answer"))
 	say := strings.TrimSpace(string(b))
@@ -61,8 +68,19 @@ func main() {
 		if say == "cancelled" || say == "timeout" {
 			out(map[string]any{"error": say})
 		}
+		// The file "for" chooses how long: "long", "once" or seconds. Without it, what the window has chosen already.
+		lasts := 0.0
+		if q := r.Ask; q != nil {
+			os.WriteFile(filepath.Join(dir, "ask"), raw, 0o600)
+			b, _ := os.ReadFile(filepath.Join(dir, "for"))
+			if c := strings.TrimSpace(string(b)); c == "long" || c == "" && q.Preset {
+				lasts = q.Usual
+			} else if n, err := strconv.ParseFloat(c, 64); err == nil {
+				lasts = n
+			}
+		}
 		if r.Do == "confirm" {
-			out(map[string]any{"ok": true})
+			out(map[string]any{"ok": true, "for": lasts})
 		}
 		var keys [][]byte
 		for i, raw := range raws {
@@ -76,9 +94,9 @@ func main() {
 			keys = append(keys, key)
 		}
 		if r.Items == nil {
-			out(map[string]any{"secret": keys[0]})
+			out(map[string]any{"secret": keys[0], "for": lasts})
 		}
-		out(map[string]any{"secrets": keys})
+		out(map[string]any{"secrets": keys, "for": lasts})
 	case "watch": // the file "screen" holding "locked" locks it
 		if b, _ := os.ReadFile(filepath.Join(dir, "screen")); strings.TrimSpace(string(b)) == "locked" {
 			out(map[string]any{"event": "locked"})

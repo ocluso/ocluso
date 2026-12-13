@@ -8,6 +8,8 @@
 //   {"do":"open","blob":…,"eph":…,"reason":…,"wait":60} -> {"secret":…}   asks you
 //   {"do":"open","items":[{"blob":…,"eph":…},…],"reason":…} -> {"secrets":[…]}   asks once
 //   {"do":"confirm","reason":…,"wait":60}  -> {"ok":true}            asks you, opens nothing
+//   … with "ask":{…}                        -> … ,"for":3600          asks in ocluso's own window, see
+//                                              window.swift; "for": how long you chose, 0 for this once
 //   {"do":"watch"}                         -> {"event":"locked"}     when the screen locks
 //
 // The blob is the enclave's own encrypted form of a key that can't leave this
@@ -26,6 +28,7 @@ struct Request: Decodable {
     var `do`: String
     var blob, eph, reason: String?
     var items: [Item]?
+    var ask: Ask?
     var wait: Double?
     var quiet: Bool? // fail instead of asking (tests)
     var plain: Bool? // a key that never asks (test builds only)
@@ -78,8 +81,9 @@ case "open", "confirm":
         }
         if pairs.isEmpty { answer(["error": "bad request"]) }
     }
+    let reason = r.reason ?? "use a key"
     let context = LAContext()
-    context.localizedReason = r.reason ?? "use a key"
+    context.localizedReason = reason
     context.touchIDAuthenticationAllowableReuseDuration = 0 // unlocking the Mac a moment ago doesn't count
     if r.quiet == true {
         context.interactionNotAllowed = true
@@ -100,26 +104,41 @@ case "open", "confirm":
         if codes.contains(where: { $0.domain == LAError.errorDomain && no.contains($0.code) || $0.code == Int(errSecUserCanceled) }) { answer(["error": "cancelled"]) }
         answer(["error": "refused", "detail": "\(e.domain) \(e.code)"])
     }
+    func finish(_ context: LAContext, _ lasts: Double) -> Never {
+        if r.do == "confirm" { answer(["ok": true, "for": lasts]) }
+        var secrets: [String] = []
+        for (blob, eph) in pairs {
+            let key: EnclaveKey
+            do { key = try EnclaveKey(dataRepresentation: blob, authenticationContext: context) } catch { answer(["error": "other-mac", "detail": "\(error)"]) }
+            do { secrets.append(try secret(key, eph)) } catch { failed(error) }
+        }
+        if r.items == nil { answer(["secret": secrets[0], "for": lasts]) }
+        answer(["secrets": secrets, "for": lasts])
+    }
+    /// One question. The keys then use this context and ask no more.
+    func evaluate(_ c: LAContext, _ reply: @escaping (Error?) -> Void) {
+        let said = { (ok: Bool, e: Error?) in reply(ok ? nil : e ?? NSError(domain: LAError.errorDomain, code: LAError.authenticationFailed.rawValue)) }
+        if r.do == "open", let ac = SecAccessControlCreateWithFlags(nil, kSecAttrAccessibleWhenUnlockedThisDeviceOnly, [.privateKeyUsage, .userPresence], nil) {
+            c.evaluateAccessControl(ac, operation: .useKeyKeyExchange, localizedReason: reason, reply: said)
+        } else {
+            c.evaluatePolicy(.deviceOwnerAuthentication, localizedReason: reason, reply: said)
+        }
+    }
+    if let ask = r.ask, r.quiet != true {
+        for (blob, _) in pairs where (try? EnclaveKey(dataRepresentation: blob)) == nil { answer(["error": "other-mac", "detail": "unknown key"]) } // before anyone is asked
+        askInWindow(ask, reason: reason, evaluate: evaluate) { c, lasts, e in
+            if let e { failed(e) }
+            finish(c, lasts)
+        }
+    }
     if r.do == "confirm" || pairs.count > 1 {
-        // One prompt. The keys below then use this context and ask no more.
         let done = DispatchSemaphore(value: 0)
         var err: Error?
-        context.evaluatePolicy(.deviceOwnerAuthentication, localizedReason: r.reason ?? "use a key") { ok, e in
-            if !ok { err = e ?? NSError(domain: LAError.errorDomain, code: LAError.authenticationFailed.rawValue) }
-            done.signal()
-        }
+        evaluate(context) { err = $0; done.signal() }
         done.wait()
         if let e = err { failed(e) }
-        if r.do == "confirm" { answer(["ok": true]) }
     }
-    var secrets: [String] = []
-    for (blob, eph) in pairs {
-        let key: EnclaveKey
-        do { key = try EnclaveKey(dataRepresentation: blob, authenticationContext: context) } catch { answer(["error": "other-mac", "detail": "\(error)"]) }
-        do { secrets.append(try secret(key, eph)) } catch { failed(error) }
-    }
-    if r.items == nil { answer(["secret": secrets[0]]) }
-    answer(["secrets": secrets])
+    finish(context, 0)
 case "watch":
     // Says when the screen locks, then ends. Whoever started it forgets what
     // it was holding, also when this ends for any other reason.

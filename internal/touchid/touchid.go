@@ -25,6 +25,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"sync"
 	"syscall"
@@ -49,11 +50,14 @@ func (e ErrDeclined) Error() string { return e.Why }
 // Backend stores sealed values in the OS keychain.
 type Backend struct {
 	Inner  keyring.Backend                // holds the sealed text
-	Reason func(name, what string) string // the text in the prompt
-	Before func(name string) error        // may refuse before a prompt appears
-	Asking func(name string)              // the prompt is about to appear
-	After  func(name string, err error)   // told how a prompt ended
-	Locks  string                         // a file that makes prompts wait for each other
+	Reason func(name, what string) string // the text in the system's own prompt
+	Ask    func(name, what string) *Ask   // what ocluso's window says
+	// Kept is told of a value whose approval lasts, because the person chose so.
+	Kept   func(name, sum, value string, lasts time.Duration)
+	Before func(name string) error      // may refuse before a prompt appears
+	Asking func(name string)            // the prompt is about to appear
+	After  func(name string, err error) // told how a prompt ended
+	Locks  string                       // a file that makes prompts wait for each other
 	ready  map[string]*Lock
 	opened map[string]string // sealed texts this process saw open or made in a proven lock
 	given  map[string]given  // values opened earlier, in a window that is still open
@@ -125,8 +129,25 @@ type item struct {
 	Eph  []byte `json:"eph"`
 }
 
+// Ask is what ocluso's own window says (touchid/window.swift). An agent can
+// have written the command and the folder, so they must be cut and cleaned.
+type Ask struct {
+	Who     string   `json:"who"`
+	Keys    []string `json:"keys,omitempty"`
+	Title   string   `json:"title,omitempty"`   // instead of "WHO wants to give KEY to PROGRAM"
+	Program string   `json:"program,omitempty"` // what gets the key
+	Command string   `json:"command,omitempty"`
+	Folder  string   `json:"folder,omitempty"`
+	// How long an approval may last, in seconds, for the person to choose
+	// from. None: only this once.
+	Offers []float64 `json:"offers,omitempty"`
+	Usual  float64   `json:"usual,omitempty"`  // the one of them shown first
+	Preset bool      `json:"preset,omitempty"` // that is chosen already, as the settings say
+}
+
 type request struct {
 	Do     string  `json:"do"`
+	Ask    *Ask    `json:"ask,omitempty"`
 	Items  []item  `json:"items,omitempty"`
 	Blob   []byte  `json:"blob,omitempty"`
 	Eph    []byte  `json:"eph,omitempty"`
@@ -144,6 +165,7 @@ type reply struct {
 	Secret  []byte   `json:"secret"`
 	Secrets [][]byte `json:"secrets"`
 	OK      bool     `json:"ok"`
+	For     float64  `json:"for"` // seconds the approval lasts; 0: this once
 	Event   string   `json:"event"`
 	Error   string   `json:"error"`
 	Detail  string   `json:"detail"`
@@ -263,7 +285,7 @@ func (b *Backend) Prepare(name string) error {
 	if err != nil {
 		return err
 	}
-	got, err := b.ask(name, "check that you can open ", l.blob, l.eph)
+	got, _, err := b.ask(name, "check that you can open ", l.blob, l.eph)
 	if err != nil {
 		return err
 	}
@@ -278,15 +300,27 @@ func (b *Backend) Prepare(name string) error {
 }
 
 // ask shows the prompt. Prompts of several commands come one after another.
-func (b *Backend) ask(name, what string, blob, eph []byte) (secret []byte, err error) {
-	r, err := b.prompt([]string{name}, request{Do: "open", Blob: blob, Eph: eph, Reason: b.Reason(name, what), Wait: Wait.Seconds()})
+func (b *Backend) ask(name, what string, blob, eph []byte) (secret []byte, lasts time.Duration, err error) {
+	q := request{Do: "open", Blob: blob, Eph: eph, Reason: b.Reason(name, what), Wait: Wait.Seconds()}
+	if b.Ask != nil {
+		q.Ask = b.Ask(name, what)
+	}
+	r, err := b.prompt([]string{name}, q)
 	if err != nil {
-		return nil, err
+		return nil, 0, err
 	}
 	if len(r.Secret) != 32 {
-		return nil, errors.New("the Touch ID helper gave no usable answer")
+		return nil, 0, errors.New("the Touch ID helper gave no usable answer")
 	}
-	return r.Secret, nil
+	return r.Secret, chosen(q.Ask, r), nil
+}
+
+// chosen is how long the approval lasts: what was offered, or this once.
+func chosen(q *Ask, r *reply) time.Duration {
+	if q == nil || r.For <= 0 || !slices.Contains(q.Offers, r.For) {
+		return 0
+	}
+	return time.Duration(r.For * float64(time.Second))
 }
 
 // prompt asks the person about names, through the hooks.
@@ -329,20 +363,24 @@ func (b *Backend) prompt(names []string, r request) (*reply, error) {
 	return out, err
 }
 
-// OpenAll asks once, with reason as the prompt's text, and returns the values
-// of names, which are kept behind Touch ID, and the Sum of each sealed copy.
+// OpenAll asks once, with q in the window and reason in the system's prompt,
+// and returns the values of names, which are kept behind Touch ID, the Sum of
+// each sealed copy, and how long the approval lasts (0: this once).
 // With no names it only asks: then label says what for, in the hooks.
-func (b *Backend) OpenAll(names []string, label, reason string) (values, sums map[string]string, err error) {
+func (b *Backend) OpenAll(names []string, label, reason string, q *Ask) (values, sums map[string]string, lasts time.Duration, err error) {
 	if err := Ready(); err != nil {
-		return nil, nil, err
+		return nil, nil, 0, err
 	}
 	values, sums = map[string]string{}, map[string]string{}
 	if len(names) == 0 {
-		r, err := b.prompt([]string{label}, request{Do: "confirm", Reason: reason, Wait: Wait.Seconds()})
+		r, err := b.prompt([]string{label}, request{Do: "confirm", Ask: q, Reason: reason, Wait: Wait.Seconds()})
 		if err == nil && !r.OK {
 			err = errors.New("the Touch ID helper gave no usable answer")
 		}
-		return values, sums, err
+		if err != nil {
+			return nil, nil, 0, err
+		}
+		return values, sums, chosen(q, r), nil
 	}
 	sealed := make([]string, len(names))
 	boxes := make([][]byte, len(names))
@@ -350,32 +388,32 @@ func (b *Backend) OpenAll(names []string, label, reason string) (values, sums ma
 	for i, n := range names {
 		s, err := b.Inner.Get(n)
 		if err != nil {
-			return nil, nil, fmt.Errorf("%s: %w", n, err)
+			return nil, nil, 0, fmt.Errorf("%s: %w", n, err)
 		}
 		blob, eph, box, err := split(s)
 		if err != nil {
-			return nil, nil, fmt.Errorf("%s: %w", n, err)
+			return nil, nil, 0, fmt.Errorf("%s: %w", n, err)
 		}
 		sealed[i], boxes[i] = s, box
 		items = append(items, item{blob, eph})
 	}
-	r, err := b.prompt(names, request{Do: "open", Items: items, Reason: reason, Wait: Wait.Seconds()})
+	r, err := b.prompt(names, request{Do: "open", Items: items, Ask: q, Reason: reason, Wait: Wait.Seconds()})
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, 0, err
 	}
 	if len(r.Secrets) != len(names) {
-		return nil, nil, errors.New("the Touch ID helper gave no usable answer")
+		return nil, nil, 0, errors.New("the Touch ID helper gave no usable answer")
 	}
 	for i, n := range names {
 		v, err := unseal(r.Secrets[i], n, boxes[i])
 		if err != nil {
-			return nil, nil, err
+			return nil, nil, 0, err
 		}
 		b.note(n, sealed[i])
 		b.Give(n, Sum(sealed[i]), v)
 		values[n], sums[n] = v, Sum(sealed[i])
 	}
-	return values, sums, nil
+	return values, sums, chosen(q, r), nil
 }
 
 // Watch starts the helper's watcher. The channel closes when the screen locks
@@ -550,13 +588,17 @@ func (b *Backend) Get(name string) (string, error) {
 	if err := Ready(); err != nil {
 		return "", err
 	}
-	secret, err := b.ask(name, "", blob, eph)
+	secret, lasts, err := b.ask(name, "", blob, eph)
 	if err != nil {
 		return "", err
 	}
 	v, err := unseal(secret, name, box)
 	if err == nil {
 		b.note(name, s)
+		if lasts > 0 && b.Kept != nil {
+			b.Give(name, Sum(s), v)
+			b.Kept(name, Sum(s), v, lasts)
+		}
 	}
 	return v, err
 }
