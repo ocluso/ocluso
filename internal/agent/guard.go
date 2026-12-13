@@ -40,6 +40,7 @@ type rule struct {
 
 // cmdPos matches the start of a command word (start of line, after a shell
 // operator, quote, $( or backtick, sudo/exec, or an absolute path prefix).
+// Rules that use it are also tried at commandStarts, for the forms it misses.
 const cmdPos = `(?:^|[;&|({'"` + "`" + `]\s*|\$\(\s*|\bsudo\s+|\bexec\s+|\bxargs\s+|/)`
 
 // runPos is cmdPos without bare quotes, so that text which merely mentions
@@ -63,15 +64,15 @@ var trustListCmd = regexp.MustCompile(`\bocluso\s+trust\s+(?:--list|-l)\b`)
 const oclusoDir = `(?:\.config/ocluso|\$\{?XDG_CONFIG_HOME\}?/ocluso|\$\{?OCLUSO_HOME\}?)`
 
 var staticRules = []rule{
-	{"keychain-cli", regexp.MustCompile(cmdPos + `security\s+[^|;&\n]*\b(find-generic-password|find-internet-password)\b[^|;&\n]*(\s-[a-zA-Z]*[wg][a-zA-Z]*\b|ocluso)`),
+	{"keychain-cli", regexp.MustCompile(cmdPos + keychainRead),
 		"Reading passwords from the macOS keychain is blocked for agents."},
-	{"keychain-dump", regexp.MustCompile(cmdPos + `security\s+(-i|dump-keychain|export|find-key|unlock-keychain)\b`),
+	{"keychain-dump", regexp.MustCompile(cmdPos + keychainDump),
 		"Dumping/exporting keychain contents is blocked for agents."},
 	{"1password-cli", opRead,
 		"Reading secrets with the 1Password CLI is blocked for agents."},
-	{"secret-tool", regexp.MustCompile(cmdPos + `secret-tool\s+(lookup|search)\b`),
+	{"secret-tool", regexp.MustCompile(cmdPos + secretTool),
 		"Reading secrets from the Secret Service is blocked for agents."},
-	{"keyring-lib", regexp.MustCompile(`(` + cmdPos + `keyring\s+get\b|keyring\.get_password|SecItemCopyMatching|kSecReturnData|(?i:osascript[^\n]*keychain))`),
+	{"keyring-lib", regexp.MustCompile(`(` + cmdPos + keyringGet + `|keyring\.get_password|SecItemCopyMatching|kSecReturnData|(?i:osascript[^\n]*keychain))`),
 		"Reading the OS keychain programmatically is blocked for agents."},
 	{"ocluso-reveal", regexp.MustCompile(`\bocluso\s+(copy|get|show|reveal|export|print|cat|value)\b`),
 		"ocluso never reveals values to agents."},
@@ -122,12 +123,19 @@ var encoders = `(base64|xxd|od|hexdump|rev|tr|cut|fold|sed|awk|openssl|gzip|bzip
 
 // Evaluate inspects a shell command an agent wants to run.
 func Evaluate(command string, gc GuardContext) Decision {
+	var starts []int
+	if startWords.MatchString(command) {
+		starts = commandStarts(command)
+	}
+	// The shell drops a backslash and the newline after it. Same length, so
+	// that starts stays right.
+	joined := strings.ReplaceAll(command, "\\\n", "  ")
 	for _, r := range staticRules {
 		c := command
 		if r.id == "project-trust" {
 			c = trustListCmd.ReplaceAllString(c, "ocluso list")
 		}
-		if r.re.MatchString(c) {
+		if r.re.MatchString(c) || startMatch(r.id, joined, starts) {
 			return deny(r.id, r.msg)
 		}
 	}

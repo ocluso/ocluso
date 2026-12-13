@@ -163,9 +163,11 @@ case $- in *i*)
 esac
 # In AI-agent shells, make the obvious ways of reading a value fail with guidance.
 if [ -n "${OCLUSO_AGENT:-}${CLAUDECODE:-}${CODEX_SANDBOX:-}${CODEX_CI:-}${CODEX_THREAD_ID:-}${CODEX_MANAGED_BY_NPM:-}${CURSOR_AGENT:-}${GEMINI_CLI:-}" ]; then
+  # The hook has the same rules, in internal/agent/cmdstart.go. It lets a search
+  # without -w or -g through, which prints no password; this does not.
   security() {
     case " $* " in
-      *" find-generic-password "*|*" find-internet-password "*|*" dump-keychain "*|*" export "*)
+      *" find-generic-password "*|*" find-internet-password "*|*" dump-keychain "*|*" export "*|*" find-key "*|*" unlock-keychain "*|" -i "*|" -"[hlqv]*" -i "*)
         echo "ocluso: reading keychain values is blocked in agent shells." >&2
         echo "  Run the command that needs the token (shims inject it) or: ocluso run -t NAME -- <command>" >&2
         return 1 ;;
