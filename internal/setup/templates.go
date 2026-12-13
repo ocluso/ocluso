@@ -188,14 +188,20 @@ if [ -n "${OCLUSO_AGENT:-}${CLAUDECODE:-}${CODEX_SANDBOX:-}${CODEX_CI:-}${CODEX_
     esac
     command security "$@"
   }
-  # op item get conceals values in its own layout only: as JSON it prints them.
+  # op item get, create, edit and move conceal values in their own layout only:
+  # as JSON they print them.
   # The same rules are in internal/agent/opcli.go. All in one function, since
   # agents that copy the functions of a shell may leave out helpers.
   op() {
     if case " $* " in
       *" read "*|*" inject "*|*" --reveal "*|*" --reveal="*|*" --no-masking "*|*" --no-masking="*) ;;
       *" document get "*|*" documents get "*|*" document -"*" get "*|*" documents -"*" get "*) ;;
-      *" item get "*|*" items get "*|*" item show "*|*" items show "*|*" item -"*" get "*|*" items -"*" get "*|*" item -"*" show "*|*" items -"*" show "*)
+      *" item get "*|*" item -"*" get "*|*" items get "*|*" items -"*" get "*|\
+      *" item show "*|*" item -"*" show "*|*" items show "*|*" items -"*" show "*|\
+      *" item create "*|*" item -"*" create "*|*" items create "*|*" items -"*" create "*|\
+      *" item edit "*|*" item -"*" edit "*|*" items edit "*|*" items -"*" edit "*|\
+      *" item move "*|*" item -"*" move "*|*" items move "*|*" items -"*" move "*|\
+      *" item mv "*|*" item -"*" mv "*|*" items mv "*|*" items -"*" mv "*)
         case " $* " in
           *" --fields "*|*" --fields="*|*" --format "*|*" --format="*|*" --otp "*|*" --otp="*) ;;
           *) [ "${OP_FORMAT:-human-readable}" != human-readable ] ;;
@@ -205,7 +211,7 @@ if [ -n "${OCLUSO_AGENT:-}${CLAUDECODE:-}${CODEX_SANDBOX:-}${CODEX_CI:-}${CODEX_
       *) false ;;
     esac; then
       echo "ocluso: reading secrets with the 1Password CLI is blocked in agent shells." >&2
-      echo "  op item get prints values with --reveal, --fields, --otp, --format or OP_FORMAT=json. Without them it works." >&2
+      echo "  As JSON (--format or OP_FORMAT), op item get, create, edit and move print values. Without it, and without --reveal, --fields and --otp, they work." >&2
       echo "  Run the command that needs the token (shims inject it) or: ocluso run -t NAME -- <command>" >&2
       return 1
     fi
