@@ -278,6 +278,8 @@ func TestGuardKeychainCommandStart(t *testing.T) {
 		"cat <<EOF\n$(X=1 %s)\nEOF",
 		"cat > f <<'EOF'\ntext\nEOF\n%s",
 		"cat > f <<-EOF\n\ttext\n\tEOF\n%s",
+		"cat <<A <<-B\nB\nA\n\tA\n\tB\n%s",
+		"bash -c \"cat <<EOF\ntext\nEOF\nX=1 %s\"",
 		"# don't stop here\n%s",
 		"echo it\\'s\n%s",
 		"echo $'it\\'s'\n%s",
@@ -338,9 +340,11 @@ func TestCommandStartsOddText(t *testing.T) {
 			commandStarts(s[:i])
 		}
 	}
-	for _, s := range []string{`sh -c "$(`, `"$(`, `sh -c '`, "<<E\n", "eval \"", "`", "("} {
+	// 30 KB take about 0.2s on a laptop. When the time grows with the square of
+	// the length, they take 20s and more.
+	for _, s := range []string{`sh -c "$(`, `"$(`, `sh -c '`, "<<E\n", "<<E\nE\n", ";a <<E", "eval \"", "`", "(", "{a", "x/(", "(security ", "(X=1 "} {
 		began := time.Now()
-		Evaluate("security "+strings.Repeat(s, 2000), GuardContext{})
+		Evaluate("security "+strings.Repeat(s, 30000/len(s)), GuardContext{})
 		if d := time.Since(began); d > 5*time.Second {
 			t.Errorf("%q took %s", s, d)
 		}

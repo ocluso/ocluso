@@ -123,19 +123,18 @@ var encoders = `(base64|xxd|od|hexdump|rev|tr|cut|fold|sed|awk|openssl|gzip|bzip
 
 // Evaluate inspects a shell command an agent wants to run.
 func Evaluate(command string, gc GuardContext) Decision {
-	var starts []int
+	var marked string
 	if startWords.MatchString(command) {
-		starts = commandStarts(command)
+		// The shell drops a backslash and the newline after it. Same length,
+		// so that the starts stay right.
+		marked = markStarts(strings.ReplaceAll(command, "\\\n", "  "), commandStarts(command))
 	}
-	// The shell drops a backslash and the newline after it. Same length, so
-	// that starts stays right.
-	joined := strings.ReplaceAll(command, "\\\n", "  ")
 	for _, r := range staticRules {
 		c := command
 		if r.id == "project-trust" {
 			c = trustListCmd.ReplaceAllString(c, "ocluso list")
 		}
-		if r.re.MatchString(c) || startMatch(r.id, joined, starts) {
+		if r.re.MatchString(c) || startMatch(r.id, marked) {
 			return deny(r.id, r.msg)
 		}
 	}

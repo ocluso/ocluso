@@ -2,6 +2,7 @@ package agent
 
 import (
 	"regexp"
+	"slices"
 	"strings"
 )
 
@@ -10,8 +11,13 @@ import (
 // start a command: commandStarts finds those, outside quoted text, comments
 // and here-documents, and cmdPrefix skips what may come before the command.
 
+// startMark stands before each place where a command may start. With the marks
+// in the text one search finds a rule's match, in time that grows with the
+// length of the text. Trying the rule at every start took its square.
+const startMark = "\x00"
+
 // cmdPrefix matches assignments, keywords and programs that run another one.
-const cmdPrefix = `^\s*(?:(?:` +
+const cmdPrefix = startMark + `\s*(?:(?:` +
 	`\w+\+?=(?:"[^"]*"|'[^']*'|\$\([^()]*\)|[^\s"'|;&()])*` +
 	`|!|\{|if|then|elif|else|while|until|do` +
 	`|(?:\S*/)?(?:command|builtin|exec|sudo|env|nohup|time|xargs)(?:\s+-\S+(?:\s+[^\s|;&-]\S*)?)*` +
@@ -37,18 +43,24 @@ var (
 	startWords = regexp.MustCompile(`security|secret-tool|keyring`)
 )
 
+// markStarts returns s, whose starts are given, with a startMark before each.
+func markStarts(s string, starts []int) string {
+	slices.Sort(starts)
+	var b strings.Builder
+	b.Grow(len(s) + len(starts))
+	from := 0
+	for _, i := range slices.Compact(starts) {
+		b.WriteString(s[from:i] + startMark)
+		from = i
+	}
+	b.WriteString(s[from:])
+	return b.String()
+}
+
 // startMatch says whether a rule matches where a command starts.
-func startMatch(id, command string, starts []int) bool {
+func startMatch(id, marked string) bool {
 	re := startRules[id]
-	if re == nil {
-		return false
-	}
-	for _, i := range starts {
-		if re.MatchString(command[i:]) {
-			return true
-		}
-	}
-	return false
+	return re != nil && marked != "" && re.MatchString(marked)
 }
 
 var (
@@ -70,7 +82,8 @@ func commandStarts(s string) []int {
 type startScan struct {
 	s      string
 	starts []int
-	skip   bool // only looking for the end of some text
+	skip   bool                // only looking for the end of some text
+	lines  [2]map[string][]int // where each line starts, by its text; [1] without leading tabs
 }
 
 // code reads commands from i up to the closing character, or to end, and
@@ -151,9 +164,9 @@ func (p *startScan) code(i, end int, closing byte) int {
 			line := i
 			i++
 			for _, d := range docs {
-				body, next := hereBody(p.s[:end], i, d.delim, d.tabs)
+				body, next := p.hereBody(i, end, d.delim, d.tabs)
 				switch {
-				case next < 0 || shellReads.MatchString(p.s[d.line:line]): // commands: read on
+				case next < 0 || len(docs) > 50 || shellReads.MatchString(p.s[d.line:line]): // commands: read on
 					continue
 				case !d.data:
 					p.text(i, body, 0)
@@ -193,20 +206,35 @@ func (p *startScan) text(i, end int, closing byte) int {
 	return min(i, end)
 }
 
-// hereBody returns where a here-document's text ends and where the line after
-// its closing word starts, or -1 without a closing word.
-func hereBody(s string, i int, delim string, tabs bool) (body, next int) {
-	for i < len(s) {
-		line, _, _ := strings.Cut(s[i:], "\n")
-		word := line
-		if tabs {
-			word = strings.TrimLeft(line, "\t")
+// hereBody returns where the text of a here-document that starts at i ends and
+// where the line after its closing word starts, or -1 without a closing word.
+func (p *startScan) hereBody(i, end int, delim string, tabs bool) (body, next int) {
+	k, trim := 0, ""
+	if tabs {
+		k, trim = 1, "\t"
+	}
+	if p.lines[k] == nil {
+		p.lines[k] = map[string][]int{}
+		at := 0
+		for line := range strings.SplitSeq(p.s, "\n") {
+			word := strings.TrimLeft(line, trim)
+			p.lines[k][word] = append(p.lines[k][word], at)
+			at += len(line) + 1
 		}
-		after := min(i+len(line)+1, len(s))
-		if word == delim {
-			return i, after
+	}
+	at := p.lines[k][delim]
+	if n, _ := slices.BinarySearch(at, i); n < len(at) {
+		after := at[n] + len(delim)
+		for tabs && p.s[after-len(delim):after] != delim {
+			after++
 		}
-		i = after
+		if after <= end {
+			return at[n], min(after+1, end)
+		}
+	}
+	// Text in quotes may end in the middle of a line.
+	if last := strings.LastIndexByte(p.s[:end], '\n') + 1; last >= i && last < end && strings.TrimLeft(p.s[last:end], trim) == delim {
+		return last, end
 	}
 	return 0, -1
 }
