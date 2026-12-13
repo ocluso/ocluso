@@ -318,6 +318,13 @@ GITHUB_TOKEN  not checked  unknown   tofu, terraform, gh
       <li>The key works only on that Mac. If the Mac is lost, make a new key, or keep a spare with <code>--keep-in 1password</code>.</li>
       <li>It is refused over SSH, with the screen locked and when nobody is there.</li>
     </ul>
+    <h3 id="touch-id-window">Once an hour instead of every time</h3>
+    <figure class="code">
+<pre><code><span class="p">$ </span>ocluso lock ~/client-repo --every 1h         <span class="cm"># every key used in this folder</span>
+<span class="p">$ </span>ocluso edit PROD_KEY --touch-id --every 15m  <span class="cm"># one key, anywhere</span>
+<span class="p">$ </span>ocluso lock                                  <span class="cm"># close everything now</span></code></pre>
+    </figure>
+    <p>One approval then covers the terminal or AI agent conversation that asked, and nobody else, until the time is up, the screen locks or the Mac sleeps. In a folder, every key used there asks, also the ones in the plain keychain. While a window is open, a program running as you that passes for that terminal or agent can get those keys, so leave the most dangerous keys asking every time.</p>
     <h3 id="protect">Production and admin keys</h3>
     <p>When you type a live Stripe key, an OpenAI or Anthropic admin key, or a key with PROD, LIVE, ADMIN or ROOT in its name into <code>ocluso add</code>, it gets Touch ID by itself. Without Touch ID it gets a <a href="#stand-in">stand-in</a>, or is off-limits to AI agents. For the keys you already have, <code>ocluso protect</code> lists them and asks. Such a key doesn't work in jobs that run while you are away.</p>
   </section>
@@ -1088,6 +1095,7 @@ ocluso run -- make deploy</code></pre>
           <tr><td class="nw"><code>hacked [--cancel]</code></td><td>After a break-in: what to replace first, or revoke at once. People only.</td></tr>
           <tr><td class="nw"><code>alerts</code> / <code>alerts ok</code></td><td>Did something new use a key, or was anything refused? People only.</td></tr>
           <tr><td class="nw"><code>logins [move|restore]</code></td><td>Take over the logins gh, npm, aws, docker and terraform keep themselves. People only.</td></tr>
+          <tr><td class="nw"><code>lock</code> / <code>lock DIR --every 1h</code></td><td>Close what is open now, or make every key used in a folder ask for Touch ID once per window. <a href="#touch-id-window">More</a></td></tr>
           <tr><td class="nw"><code>protect [NAME…]</code></td><td>Make production and admin keys ask before they are used. People only.</td></tr>
           <tr><td class="nw"><code>doctor</code></td><td>Find what is broken, with the fix to type.</td></tr>
           <tr><td class="nw"><code>keep FILE…</code> / <code>ssh new</code></td><td>Take in an SSH key or another key that is a file, or make a new SSH key.</td></tr>

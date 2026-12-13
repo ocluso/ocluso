@@ -2,6 +2,7 @@
 # Try --touch-id with a made-up key. Takes two minutes and needs you at the Mac.
 # Nothing real is touched: a temporary home, a file instead of your keychain.
 # Only the Secure Enclave and the prompt are real.
+# "touchid/try.sh timed" tries approvals that last a while (ocluso lock) instead.
 set -u
 cd "$(dirname "$0")/.."
 T=$(mktemp -d) && T=$(cd "$T" && pwd -P)
@@ -13,7 +14,7 @@ H=${TRY_HELPER:-$T/ocluso-touch-id}
 [ -n "${TRY_HELPER:-}" ] || touchid/build.sh "$H" >/dev/null 2>&1 || { echo "could not build the helper (xcode-select --install)"; exit 1; }
 KEY="made_up_$(uuidgen | tr -d -)"
 o() { (cd "$T/home/shop" && env -i HOME="$T/home" PATH="$T:/usr/bin:/bin" TERM="${TERM:-}" OCLUSO_NO_SYSLOG=1 OCLUSO_KEYRING=testfile \
-  OCLUSO_TEST_KEYRING_DIR="$T/keys" OCLUSO_TEST_IGNORE_PARENTS=1 OCLUSO_TEST_TOUCHID="$H" FAKE_TOUCHID_DIR="${FAKE_TOUCHID_DIR:-}" ${AGENT:+CLAUDECODE=1} "$T/ocluso" "$@"); }
+  OCLUSO_TEST_KEYRING_DIR="$T/keys" OCLUSO_TEST_IGNORE_PARENTS=1 OCLUSO_TEST_TOUCHID="$H" ${OCLUSO_HOME:+OCLUSO_HOME="$OCLUSO_HOME"} FAKE_TOUCHID_DIR="${FAKE_TOUCHID_DIR:-}" ${AGENT:+CLAUDECODE=1} "$T/ocluso" "$@"); }
 bad=0
 ok() { if [ "$1" = 0 ]; then echo "   PASS  $2"; else echo "   FAIL  $2"; bad=1; fi; }
 step() { printf '\n%s\n' "$1"; [ -n "${TRY_HELPER:-}" ] || { printf '   Press Return when ready. '; read -r _; }; }
@@ -22,6 +23,25 @@ printf %s "$KEY" | o add PROD_KEY >/dev/null
 if [ -z "${TRY_HELPER:-}" ]; then # no prompt: a key that never asks, and one told to fail instead
   go test -count=1 -tags testkeyring ./internal/touchid -v >"$T/unit" 2>&1; r=$?; grep -q "^--- PASS" "$T/unit" || r=1
   ok $r "the Secure Enclave and ocluso agree"; [ $r = 0 ] || sed "s/^/   /" "$T/unit"
+fi
+
+if [ "${1:-}" = timed ]; then # two keys, one prompt, then none until `ocluso lock`
+  export OCLUSO_HOME=$(mktemp -d /tmp/octry.XXXXXX) # a socket's path must be short
+  trap 'o lock >/dev/null 2>&1; rm -rf "$T" "$OCLUSO_HOME"' EXIT
+  printf %s "$KEY" | o add PROD_KEY >/dev/null; printf %s "$KEY" | o add PLAIN_KEY >/dev/null
+  asked() { [ "$(grep -c '"event":"unlock"' "$OCLUSO_HOME/audit.log")" = "$1" ]; }
+  both='[ "$PROD_KEY" = "$1" ] && [ "$PLAIN_KEY" = "$1" ] && echo same'
+  step "1 of 4. Approve the prompt. It turns Touch ID on for a made-up key."
+  o edit PROD_KEY --touch-id >/dev/null; ok $? "turned on"
+  o lock "$T/home/shop" --every 1h >/dev/null; ok $? "the folder asks"
+  step "2 of 4. Approve ONE prompt. It should name ~/shop and say: for 1 hour. If a second one appears, cancel it."
+  [ "$(o run -t PROD_KEY -t PLAIN_KEY -- sh -c "$both" x "$KEY")" = same ] && asked 1; ok $? "one approval opened both keys"
+  step "3 of 4. No prompt should appear now."
+  [ "$(o run -t PROD_KEY -t PLAIN_KEY -- sh -c "$both" x "$KEY")" = same ] && asked 1; ok $? "used again without asking"
+  o lock >/dev/null; ok $? "closed"
+  step "4 of 4. A prompt should appear again. Approve it."
+  [ "$(o run -t PROD_KEY -t PLAIN_KEY -- sh -c "$both" x "$KEY")" = same ] && asked 2; ok $? "asked again after ocluso lock"
+  exit $bad
 fi
 
 if [ "${1:-}" = cancel ]; then # one prompt, answered with no

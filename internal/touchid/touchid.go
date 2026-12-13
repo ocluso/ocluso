@@ -26,6 +26,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"sync"
 	"syscall"
 	"time"
 
@@ -55,6 +56,38 @@ type Backend struct {
 	Locks  string                         // a file that makes prompts wait for each other
 	ready  map[string]*Lock
 	opened map[string]string // sealed texts this process saw open or made in a proven lock
+	given  map[string]given  // values opened earlier, in a window that is still open
+	mu     sync.Mutex        // the MCP server runs several commands at once
+}
+
+// given is a value opened earlier, and the sealed copy it came from.
+type given struct{ sum, value string }
+
+// Sum identifies a sealed copy, so that a value opened from it is not used
+// once the key has been replaced. It says nothing about the value.
+func Sum(sealed string) string {
+	h := sha256.Sum256([]byte(sealed))
+	return base64.RawStdEncoding.EncodeToString(h[:])
+}
+
+// Give hands this process a value that was opened earlier from the sealed
+// copy with the given Sum. Get returns it without asking while the keychain
+// still holds that copy. Whoever gives it must take it back (Take) when the
+// approval it came from is over.
+func (b *Backend) Give(name, sum, value string) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if b.given == nil {
+		b.given = map[string]given{}
+	}
+	b.given[name] = given{sum, value}
+}
+
+// Take forgets a given value.
+func (b *Backend) Take(name string) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	delete(b.given, name)
 }
 
 func (b *Backend) Description() string { return "Touch ID on this Mac" }
@@ -87,8 +120,14 @@ func Helper() (string, error) {
 	return "", errors.New("the Touch ID helper (ocluso-touch-id) is missing next to ocluso; reinstall ocluso. Your Touch ID keys are still there")
 }
 
+type item struct {
+	Blob []byte `json:"blob"`
+	Eph  []byte `json:"eph"`
+}
+
 type request struct {
 	Do     string  `json:"do"`
+	Items  []item  `json:"items,omitempty"`
 	Blob   []byte  `json:"blob,omitempty"`
 	Eph    []byte  `json:"eph,omitempty"`
 	Reason string  `json:"reason,omitempty"`
@@ -98,13 +137,16 @@ type request struct {
 }
 
 type reply struct {
-	Enclave bool   `json:"enclave"`
-	Person  string `json:"person"`
-	Blob    []byte `json:"blob"`
-	Pub     []byte `json:"pub"`
-	Secret  []byte `json:"secret"`
-	Error   string `json:"error"`
-	Detail  string `json:"detail"`
+	Enclave bool     `json:"enclave"`
+	Person  string   `json:"person"`
+	Blob    []byte   `json:"blob"`
+	Pub     []byte   `json:"pub"`
+	Secret  []byte   `json:"secret"`
+	Secrets [][]byte `json:"secrets"`
+	OK      bool     `json:"ok"`
+	Event   string   `json:"event"`
+	Error   string   `json:"error"`
+	Detail  string   `json:"detail"`
 }
 
 func call(r request, limit time.Duration) (*reply, error) {
@@ -237,6 +279,19 @@ func (b *Backend) Prepare(name string) error {
 
 // ask shows the prompt. Prompts of several commands come one after another.
 func (b *Backend) ask(name, what string, blob, eph []byte) (secret []byte, err error) {
+	r, err := b.prompt([]string{name}, request{Do: "open", Blob: blob, Eph: eph, Reason: b.Reason(name, what), Wait: Wait.Seconds()})
+	if err != nil {
+		return nil, err
+	}
+	if len(r.Secret) != 32 {
+		return nil, errors.New("the Touch ID helper gave no usable answer")
+	}
+	return r.Secret, nil
+}
+
+// prompt asks the person about names, through the hooks.
+func (b *Backend) prompt(names []string, r request) (*reply, error) {
+	name := strings.Join(names, ", ")
 	if b.Before != nil {
 		if err := b.Before(name); err != nil {
 			return nil, err
@@ -265,17 +320,107 @@ func (b *Backend) ask(name, what string, blob, eph []byte) (secret []byte, err e
 	if b.Asking != nil {
 		b.Asking(name)
 	}
-	r, err := call(request{Do: "open", Blob: blob, Eph: eph, Reason: b.Reason(name, what), Wait: Wait.Seconds()}, Wait+10*time.Second)
+	out, err := call(r, Wait+10*time.Second)
 	if b.After != nil {
-		b.After(name, err)
+		for _, n := range names {
+			b.After(n, err)
+		}
 	}
+	return out, err
+}
+
+// OpenAll asks once, with reason as the prompt's text, and returns the values
+// of names, which are kept behind Touch ID, and the Sum of each sealed copy.
+// With no names it only asks: then label says what for, in the hooks.
+func (b *Backend) OpenAll(names []string, label, reason string) (values, sums map[string]string, err error) {
+	if err := Ready(); err != nil {
+		return nil, nil, err
+	}
+	values, sums = map[string]string{}, map[string]string{}
+	if len(names) == 0 {
+		r, err := b.prompt([]string{label}, request{Do: "confirm", Reason: reason, Wait: Wait.Seconds()})
+		if err == nil && !r.OK {
+			err = errors.New("the Touch ID helper gave no usable answer")
+		}
+		return values, sums, err
+	}
+	sealed := make([]string, len(names))
+	boxes := make([][]byte, len(names))
+	var items []item
+	for i, n := range names {
+		s, err := b.Inner.Get(n)
+		if err != nil {
+			return nil, nil, fmt.Errorf("%s: %w", n, err)
+		}
+		blob, eph, box, err := split(s)
+		if err != nil {
+			return nil, nil, fmt.Errorf("%s: %w", n, err)
+		}
+		sealed[i], boxes[i] = s, box
+		items = append(items, item{blob, eph})
+	}
+	r, err := b.prompt(names, request{Do: "open", Items: items, Reason: reason, Wait: Wait.Seconds()})
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	if len(r.Secret) != 32 {
-		return nil, errors.New("the Touch ID helper gave no usable answer")
+	if len(r.Secrets) != len(names) {
+		return nil, nil, errors.New("the Touch ID helper gave no usable answer")
 	}
-	return r.Secret, nil
+	for i, n := range names {
+		v, err := unseal(r.Secrets[i], n, boxes[i])
+		if err != nil {
+			return nil, nil, err
+		}
+		b.note(n, sealed[i])
+		b.Give(n, Sum(sealed[i]), v)
+		values[n], sums[n] = v, Sum(sealed[i])
+	}
+	return values, sums, nil
+}
+
+// Watch starts the helper's watcher. The channel closes when the screen locks
+// or the watcher ends for any reason; stop ends it.
+func Watch() (locked <-chan struct{}, stop func(), err error) {
+	bin, err := Helper()
+	if err != nil {
+		return nil, nil, err
+	}
+	cmd := exec.Command(bin)
+	cmd.Env = helperEnv()
+	cmd.Stdin = strings.NewReader(`{"do":"watch"}`)
+	out, err := cmd.StdoutPipe()
+	if err != nil {
+		return nil, nil, err
+	}
+	if err := cmd.Start(); err != nil {
+		return nil, nil, err
+	}
+	ch := make(chan struct{})
+	ready := make(chan bool, 1)
+	go func() {
+		defer close(ch)
+		dec := json.NewDecoder(out)
+		var first reply
+		if dec.Decode(&first) != nil || first.Event != "watching" {
+			ready <- false
+			return
+		}
+		ready <- true
+		var r reply
+		_ = dec.Decode(&r) // anything, or the end, means: forget
+	}()
+	go func() { _ = cmd.Wait() }()
+	select {
+	case ok := <-ready:
+		if !ok {
+			_ = cmd.Process.Kill()
+			return nil, nil, errors.New("the screen is locked, or the Touch ID helper can't tell")
+		}
+	case <-time.After(10 * time.Second):
+		_ = cmd.Process.Kill()
+		return nil, nil, errors.New("the Touch ID helper did not start watching")
+	}
+	return ch, func() { _ = cmd.Process.Kill() }, nil
 }
 
 func gcm(secret []byte) (cipher.AEAD, error) {
@@ -368,6 +513,8 @@ func (b *Backend) Set(name, value string) error {
 }
 
 func (b *Backend) note(name, sealed string) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
 	if b.opened == nil {
 		b.opened = map[string]string{}
 	}
@@ -378,6 +525,8 @@ func (b *Backend) note(name, sealed string) {
 // process stored or opened. Check it before giving up any other copy.
 func (b *Backend) Proven(name string) bool {
 	s, err := b.Inner.Get(name)
+	b.mu.Lock()
+	defer b.mu.Unlock()
 	return err == nil && s != "" && b.opened[name] == s
 }
 
@@ -386,6 +535,13 @@ func (b *Backend) Get(name string) (string, error) {
 	s, err := b.Inner.Get(name)
 	if err != nil {
 		return "", err
+	}
+	b.mu.Lock()
+	g, ok := b.given[name]
+	b.mu.Unlock()
+	if ok && g.sum == Sum(s) {
+		b.note(name, s)
+		return g.value, nil
 	}
 	blob, eph, box, err := split(s)
 	if err != nil {

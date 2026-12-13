@@ -12,5 +12,5 @@ func testBin() string { return os.Getenv("OCLUSO_BIN") }
 
 // testEnv says which variables the sender of the log gets besides its own.
 func testEnv(k string) bool {
-	return strings.HasPrefix(k, "OCLUSO_TEST_") || k == "OCLUSO_KEYRING" || k == "OCLUSO_SERVICE" || k == "OCLUSO_NO_SYSLOG"
+	return strings.HasPrefix(k, "OCLUSO_TEST_") || k == "OCLUSO_KEYRING" || k == "OCLUSO_SERVICE" || k == "OCLUSO_NO_SYSLOG" || k == "FAKE_TOUCHID_DIR"
 }

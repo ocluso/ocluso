@@ -14,13 +14,14 @@ import (
 	"github.com/DeeAjayi/ocluso/internal/keyring"
 	"github.com/DeeAjayi/ocluso/internal/store"
 	"github.com/DeeAjayi/ocluso/internal/touchid"
+	"github.com/DeeAjayi/ocluso/internal/unlock"
 	"golang.org/x/term"
 )
 
 // Keys that ask for Touch ID (or the login password) every time they are
 // used. See package touchid for how the value is kept.
 
-var touchSpecs = []spec{{"touch-id", "", kBool}, {"no-touch-id", "", kBool}, {"keep-in", "", kString}}
+var touchSpecs = []spec{{"touch-id", "", kBool}, {"no-touch-id", "", kBool}, {"keep-in", "", kString}, {"every", "", kString}}
 
 // agentPause is how long agents are refused after you declined a prompt, so
 // that they can't ask until you give in.
@@ -83,24 +84,27 @@ func (a *App) touchReason(name, what string) string {
 	} else if a.stdinTTY() {
 		who = "a terminal"
 	}
+	cmd, d := a.promptParts()
+	// Someone asked too often wants to know how to stop it, and this is where they look.
+	return fmt.Sprintf("use %s for %s, to run “%s” in “%s”.\n\nTo ask once an hour: ocluso edit %s --every 1h. To stop asking: Each use, on the key's page in Ocluso, or: ocluso edit %s --no-touch-id", name, who, cmd, d, name, name)
+}
+
+// promptParts are the command and its folder as a prompt shows them. They can
+// be an agent's text, so they are cut, quoted and free of control characters.
+func (a *App) promptParts() (cmd, dir string) {
 	clean := func(s string) string {
 		return strings.NewReplacer("“", `"`, "”", `"`).Replace(printable(strings.Join(strings.Fields(s), " ")))
 	}
 	// macOS keeps the text of every prompt in its system log.
-	cmd := []rune(clean(audit.MaskCommand(a.asked(), nil)))
-	if len(cmd) > 100 {
-		cmd = append(cmd[:100], '…')
+	c := []rune(clean(audit.MaskCommand(a.asked(), nil)))
+	if len(c) > 100 {
+		c = append(c[:100], '…')
 	}
-	dir := a.askDir
-	if dir == "" {
-		dir, _ = os.Getwd()
-	}
-	d := []rune(clean(strings.TrimSuffix(tilde(dir), "/.")))
+	d := []rune(clean(strings.TrimSuffix(tilde(a.workDir()), "/.")))
 	if len(d) > 60 {
 		d = append([]rune{'…'}, d[len(d)-60:]...)
 	}
-	// Someone asked too often wants to know how to stop it, and this is where they look.
-	return fmt.Sprintf("use %s for %s, to run “%s” in “%s”.\n\nTo stop asking each time: Each use, on the key's page in Ocluso, or: ocluso edit %s --no-touch-id", name, who, string(cmd), string(d), name)
+	return string(c), string(d)
 }
 
 // lockGone stops a new value from going into the open when ocluso's settings
@@ -139,6 +143,19 @@ func (a *App) printTouchLoss(t *store.Token) {
 
 // checkTouchOptions validates the options together, before anything happens.
 func (a *App) checkTouchOptions(p *args) error {
+	if p.has("every") {
+		if err := a.refuseAgent("--every"); err != nil {
+			return err
+		}
+		if p.has("no-touch-id") {
+			return usagef("--every goes with Touch ID keys; --no-touch-id makes it ask never")
+		}
+		if e := p.str("every"); e != "0" {
+			if _, err := unlock.ParseEvery(e); err != nil {
+				return usagef("--every: %v (0: at every use)", err)
+			}
+		}
+	}
 	if !p.has("touch-id") && !p.has("no-touch-id") && !p.has("keep-in") {
 		return nil
 	}

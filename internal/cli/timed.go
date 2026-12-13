@@ -1,0 +1,670 @@
+package cli
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net"
+	"os"
+	"path/filepath"
+	"sort"
+	"strings"
+	"sync"
+	"syscall"
+	"time"
+
+	"github.com/DeeAjayi/ocluso/internal/audit"
+	"github.com/DeeAjayi/ocluso/internal/config"
+	"github.com/DeeAjayi/ocluso/internal/keyring"
+	"github.com/DeeAjayi/ocluso/internal/store"
+	"github.com/DeeAjayi/ocluso/internal/touchid"
+	"github.com/DeeAjayi/ocluso/internal/unlock"
+)
+
+// Timed access: in a folder the user chose, every key asks for Touch ID, once
+// for a while ("ask every hour"), and a Touch ID key can do the same on its
+// own. The approval belongs to whoever asked (one terminal, or one AI agent's
+// conversation) and ends early when the screen locks, the Mac sleeps, or
+// someone runs `ocluso lock`. See package unlock.
+//
+// The settings are the user's own and stay on this Mac, in a file of their
+// own: an older ocluso that rewrites tokens.json can't drop them, and no
+// repository can turn them off.
+
+func timedFile() string    { return filepath.Join(config.Dir(), "timed.json") }
+func unlockSocket() string { return filepath.Join(config.Dir(), "unlock.sock") }
+
+type timedSettings struct {
+	Folders map[string]string `json:"folders,omitempty"` // folder -> how long one approval lasts
+	Keys    map[string]string `json:"keys,omitempty"`    // Touch ID key -> the same
+}
+
+func readTimed() (timedSettings, error) {
+	var s timedSettings
+	b, err := os.ReadFile(timedFile())
+	if errors.Is(err, os.ErrNotExist) {
+		return s, nil
+	}
+	if err == nil {
+		err = json.Unmarshal(b, &s)
+	}
+	if err != nil {
+		// Unreadable: ask at every use rather than not at all.
+		return s, fmt.Errorf("can't read %s (%v); fix or delete it", tilde(timedFile()), err)
+	}
+	return s, nil
+}
+
+func writeTimed(s timedSettings) error {
+	if err := config.EnsureDir(); err != nil {
+		return err
+	}
+	b, _ := json.MarshalIndent(s, "", "  ")
+	tmp := timedFile() + ".tmp"
+	if err := os.WriteFile(tmp, append(b, '\n'), 0o600); err != nil {
+		return err
+	}
+	return os.Rename(tmp, timedFile())
+}
+
+// timedState is what this process knows: the keys it may read, and the
+// approvals that were declined, so that nobody is asked twice for one command.
+// The MCP server lives long and runs several commands at once, so nothing here
+// is believed for more than timedTrust: then the holder is asked again.
+type timedState struct {
+	mu       sync.Mutex
+	ok       map[string]time.Time // folder + key -> when it was allowed
+	declined map[string]declined  // scope
+}
+
+type declined struct {
+	err error
+	at  time.Time
+}
+
+const timedTrust = 2 * time.Second
+
+// askerID names the process a acts for, "" if it acts for itself: then the
+// holder finds out by itself who it is.
+func (a *App) askerID() string {
+	if a.asker == nil {
+		return ""
+	}
+	id, _ := a.asker()
+	return id
+}
+
+// stateKey is where a's approvals are remembered: never shared between the
+// callers of one SSH agent.
+func (a *App) stateKey(what string) string { return what + "\x00" + a.askerID() }
+
+// holderScope is scope as the holder knows it. The holder sees only this
+// process, so what it does for another is kept apart from the rest.
+func (a *App) holderScope(scope string) string {
+	if id := a.askerID(); id != "" {
+		return scope + "\x1f" + id
+	}
+	return scope
+}
+
+func (s *timedState) allowed(dir, name string) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	at, ok := s.ok[dir+"\x00"+name]
+	return ok && time.Since(at) < timedTrust
+}
+
+func (s *timedState) allow(dir, name string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.ok == nil {
+		s.ok = map[string]time.Time{}
+	}
+	s.ok[dir+"\x00"+name] = time.Now()
+}
+
+// refused is the last "no" for scope, if this command just got one.
+func (s *timedState) refused(scope string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if d, ok := s.declined[scope]; ok && time.Since(d.at) < 5*time.Second {
+		return d.err
+	}
+	return nil
+}
+
+func (s *timedState) refuse(scope string, err error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.declined == nil {
+		s.declined = map[string]declined{}
+	}
+	s.declined[scope] = declined{err, time.Now()}
+}
+
+// timedScope says where t's approval comes from when it is used in dir: a
+// folder of the user's, or the key itself. "" when it needs none. each: a
+// Touch ID key asks at every use, whatever its own setting says.
+func timedScope(ts timedSettings, t *store.Token, dir string, each bool) (scope string, every time.Duration, place string) {
+	best := ""
+	for _, d := range []string{physical(dir), repoRoot(dir)} {
+		for f := range ts.Folders {
+			if (d == f || strings.HasPrefix(d, f+string(filepath.Separator))) && len(f) > len(best) {
+				best = f
+			}
+		}
+	}
+	if best != "" {
+		every, err := unlock.ParseEvery(ts.Folders[best])
+		if err != nil {
+			every = unlock.Min // a damaged setting asks often rather than never
+		}
+		return "dir:" + best, every, tilde(best)
+	}
+	if e, ok := ts.Keys[t.Name]; ok && isTouch(t) && !each {
+		every, err := unlock.ParseEvery(e)
+		if err != nil {
+			every = unlock.Min
+		}
+		return "key:" + t.Name, every, t.Name
+	}
+	return "", 0, ""
+}
+
+func (a *App) workDir() string {
+	if a.askDir != "" {
+		return a.askDir
+	}
+	d, _ := os.Getwd()
+	return d
+}
+
+// timedGate is asked before a key is read. It asks for Touch ID if a timed
+// setting covers the key and no approval of this terminal or agent is open.
+func (a *App) timedGate(name string) error {
+	if a.timed == nil { // an App made by a test
+		return nil
+	}
+	if a.timed.allowed(a.stateKey(a.workDir()), name) {
+		return nil
+	}
+	f, err := a.load()
+	if err != nil {
+		return nil // the read itself will say what is wrong
+	}
+	t := f.Get(name)
+	if t == nil {
+		return nil
+	}
+	return a.unlockTokens([]*store.Token{t})
+}
+
+// unlockNames is timedGate for all the keys of one command, so that it asks
+// once.
+func (a *App) unlockNames(f *store.File, names []string, aliases map[string]string) error {
+	var toks []*store.Token
+	seen := map[string]bool{}
+	add := func(n string) {
+		t := f.Get(n)
+		if t == nil {
+			t = f.ByEnv(n)
+		}
+		if t != nil && !seen[t.Name] {
+			seen[t.Name] = true
+			toks = append(toks, t)
+		}
+	}
+	for _, n := range names {
+		add(n)
+	}
+	for _, n := range aliases {
+		add(n)
+	}
+	return a.unlockTokens(toks)
+}
+
+type timedGroup struct {
+	scope, place string
+	every        time.Duration
+	toks         []*store.Token
+}
+
+func (a *App) unlockTokens(toks []*store.Token) error {
+	if a.timed == nil {
+		return nil
+	}
+	dir := a.workDir()
+	var todo []*store.Token
+	for _, t := range toks {
+		if !a.timed.allowed(a.stateKey(dir), t.Name) {
+			todo = append(todo, t)
+		}
+	}
+	if len(todo) == 0 {
+		return nil
+	}
+	ts, err := readTimed()
+	if err != nil {
+		return err
+	}
+	groups := map[string]*timedGroup{}
+	var order []string
+	for _, t := range todo {
+		scope, every, place := timedScope(ts, t, dir, a.noWindows)
+		if scope == "" { // it asks at every use, whatever was opened elsewhere
+			if isTouch(t) {
+				if b, err := a.touch(); err == nil {
+					b.Take(t.Name)
+				}
+			}
+			a.timed.allow(a.stateKey(dir), t.Name)
+			continue
+		}
+		g := groups[scope]
+		if g == nil {
+			g = &timedGroup{scope: scope, place: place, every: every}
+			groups[scope] = g
+			order = append(order, scope)
+		}
+		g.toks = append(g.toks, t)
+	}
+	sort.Strings(order)
+	for _, s := range order {
+		if err := a.openGroup(groups[s]); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (a *App) openGroup(g *timedGroup) error {
+	if a.noWindows {
+		return keyring.ErrNotRead{Store: "Touch ID", Why: "asks for Touch ID in " + g.place + ", which works only for the command itself, not through the broker"}
+	}
+	if err := a.timed.refused(a.stateKey(g.scope)); err != nil {
+		return err
+	}
+	dir := a.stateKey(a.workDir())
+	var touches, names []string
+	for _, t := range g.toks {
+		names = append(names, t.Name)
+		if isTouch(t) {
+			touches = append(touches, t.Name)
+		}
+	}
+	sock := unlockSocket()
+	var b *touchid.Backend
+	if len(touches) > 0 {
+		var err error
+		if b, err = a.touch(); err != nil {
+			return err
+		}
+	}
+	if _, held, err := unlock.Get(sock, a.holderScope(g.scope)); err == nil {
+		var missing []string
+		for _, n := range touches {
+			if k, ok := held[n]; ok {
+				b.Give(n, k.Sum, k.Value)
+			} else {
+				missing = append(missing, n)
+			}
+		}
+		if len(missing) > 0 { // opened in this window for the first time
+			values, sums, err := b.OpenAll(missing, strings.Join(missing, ", "), a.timedReason(g, missing, 0))
+			if err != nil {
+				return a.timedDeclined(g, err)
+			}
+			_ = unlock.Add(sock, a.holderScope(g.scope), keysOf(values, sums))
+		}
+		for _, n := range names {
+			a.timed.allow(dir, n)
+		}
+		return nil
+	}
+	if a.kr != nil && a.kr.Background {
+		return keyring.ErrNotRead{Store: "Touch ID", Why: "asks for Touch ID in " + g.place + ", and nobody is asked in the background"}
+	}
+	if b == nil {
+		var err error
+		if b, err = a.touch(); err != nil {
+			return err
+		}
+	}
+	values, sums, err := b.OpenAll(touches, "the keys in "+g.place, a.timedReason(g, touches, g.every))
+	if err != nil {
+		return a.timedDeclined(g, err)
+	}
+	until := a.Now().Add(g.every)
+	kept := a.startHolder() == nil && unlock.Put(sock, a.holderScope(g.scope), until, keysOf(values, sums)) == nil
+	for _, n := range names {
+		a.timed.allow(dir, n)
+	}
+	_, label := unlock.Who(os.Getpid())
+	if a.asker != nil {
+		_, label = a.asker()
+	}
+	if label == "a terminal" {
+		label = "this terminal"
+	}
+	result := fmt.Sprintf("open in %s for %s, for %s", g.place, label, unlock.Spoken(g.every))
+	if !kept {
+		result = "approved for this command only: ocluso could not keep the approval"
+	}
+	a.audit(audit.Entry{Event: "unlock", Via: "touch-id", Tokens: names, Command: a.asked(), Result: result})
+	if a.Agent || a.atTerminal() {
+		if kept {
+			a.eprintf("ocluso: keys in %s are open for %s, %s. They close early when the screen locks; to close them now: ocluso lock\n", g.place, label, until.Local().Format("until 15:04"))
+		} else {
+			a.eprintf("ocluso: approved for this command only; ocluso could not keep the approval, so it will ask again\n")
+		}
+	}
+	return nil
+}
+
+func (a *App) timedDeclined(g *timedGroup, err error) error {
+	var no keyring.ErrNotRead
+	if !errors.As(err, &no) {
+		err = keyring.ErrNotRead{Store: "Touch ID", Why: "asks for Touch ID in " + g.place + ": " + err.Error()}
+	}
+	a.timed.refuse(a.stateKey(g.scope), err)
+	return err
+}
+
+func keysOf(values, sums map[string]string) map[string]unlock.Key {
+	out := map[string]unlock.Key{}
+	for n, v := range values {
+		out[n] = unlock.Key{Value: v, Sum: sums[n]}
+	}
+	return out
+}
+
+// timedReason completes the system's sentence "ocluso-touch-id is trying to …".
+// every is 0 when the window is open already and only more keys are opened.
+func (a *App) timedReason(g *timedGroup, touches []string, every time.Duration) string {
+	who := "this terminal"
+	if a.Agent {
+		who = "the AI agent " + printable(a.AgentName)
+	} else if !a.stdinTTY() {
+		who = "this program"
+	}
+	cmd, _ := a.promptParts()
+	if every == 0 {
+		return fmt.Sprintf("open %s for %s, to run “%s”, while the keys in %s are open", strings.Join(touches, ", "), who, cmd, g.place)
+	}
+	what := "the keys in “" + g.place + "”"
+	if strings.HasPrefix(g.scope, "key:") {
+		what = g.place
+	}
+	return fmt.Sprintf("open %s for %s for %s, to run “%s”.\n\nOcluso asks again after that, or when the screen locks. Close them sooner: ocluso lock", what, who, unlock.Spoken(every), cmd)
+}
+
+// startHolder makes sure the process that keeps approvals is running.
+func (a *App) startHolder() error {
+	if c, err := net.DialTimeout("unix", unlockSocket(), time.Second); err == nil {
+		c.Close()
+		return nil
+	}
+	self, err := os.Executable()
+	if err != nil {
+		return err
+	}
+	return startDetached(self, "_unlock", unlockSocket())
+}
+
+// holderIdle is how long the holder stays with nothing to hold.
+func holderIdle() time.Duration {
+	if testEnv("OCLUSO_TEST_UNLOCK_IDLE") { // never in a release
+		if d, err := time.ParseDuration(os.Getenv("OCLUSO_TEST_UNLOCK_IDLE")); err == nil {
+			return d
+		}
+	}
+	return 2 * time.Minute
+}
+
+// cmdUnlockHolder is the process that keeps approvals (`ocluso _unlock`).
+func (a *App) cmdUnlockHolder() error {
+	if err := config.EnsureDir(); err != nil {
+		return err
+	}
+	lock, err := os.OpenFile(filepath.Join(config.Dir(), "unlock.lock"), os.O_CREATE|os.O_RDWR, 0o600)
+	if err != nil {
+		return err
+	}
+	defer lock.Close()
+	for try := 0; syscall.Flock(int(lock.Fd()), syscall.LOCK_EX|syscall.LOCK_NB) != nil; try++ {
+		if try == 40 {
+			return nil
+		}
+		time.Sleep(25 * time.Millisecond)
+	}
+	// Without a way to see the screen lock it keeps nothing: every use asks.
+	locked, stop, err := touchid.Watch()
+	if err != nil {
+		return err
+	}
+	defer stop()
+	os.Remove(unlockSocket())
+	old := syscall.Umask(0o077)
+	l, err := net.ListenUnix("unix", &net.UnixAddr{Name: unlockSocket(), Net: "unix"})
+	syscall.Umask(old)
+	if err != nil {
+		return err
+	}
+	defer os.Remove(unlockSocket())
+	s := unlock.NewServer()
+	go func() { _ = s.Serve(l) }()
+	defer l.Close()
+	tick := time.NewTicker(2 * time.Second)
+	defer tick.Stop()
+	wall, mono := time.Now().Round(0), time.Now()
+	for {
+		select {
+		case <-locked: // gone with everything; the next approval starts another
+			s.Forget()
+			return nil
+		case <-tick.C:
+			// The monotonic clock stands still while the Mac sleeps; the wall
+			// clock doesn't. A gap between them means it slept.
+			now := time.Now()
+			if now.Round(0).Sub(wall)-now.Sub(mono) > 10*time.Second {
+				s.Forget()
+			}
+			wall, mono = now.Round(0), now
+			if s.Idle() > holderIdle() {
+				return nil
+			}
+		}
+	}
+}
+
+var lockSpecs = []spec{{"every", "", kString}, {"off", "", kBool}, {"list", "", kBool}, {"json", "", kBool}}
+
+// cmdLock: close what is open, show it, or choose folders that ask.
+func (a *App) cmdLock(in []string) error {
+	p, err := parse(in, lockSpecs, false)
+	if err != nil {
+		return err
+	}
+	if len(p.pos) > 1 {
+		return usagef("usage: ocluso lock [FOLDER] [--every 1h | --off]")
+	}
+	if len(p.pos) == 0 {
+		if p.has("every") || p.has("off") {
+			return usagef("name the folder: ocluso lock FOLDER --every 1h (a key: ocluso edit NAME --touch-id --every 15m)")
+		}
+		if p.has("list") || p.has("json") {
+			return a.lockList(p.has("json"))
+		}
+		n, err := unlock.Lock(unlockSocket())
+		if err != nil {
+			return err
+		}
+		a.audit(audit.Entry{Event: "lock", Via: "cli", Command: cmdline(), Result: fmt.Sprintf("closed %d", n)})
+		switch n {
+		case 0:
+			a.printf("Nothing was open.\n")
+		case 1:
+			a.printf("Closed. The next use of those keys asks for Touch ID again.\n")
+		default:
+			a.printf("Closed %d. The next use of those keys asks for Touch ID again.\n", n)
+		}
+		return nil
+	}
+	if p.has("list") || p.has("json") {
+		return usagef("--list goes alone: ocluso lock --list")
+	}
+	if err := a.refuseAgent("choosing what asks for Touch ID"); err != nil {
+		return err
+	}
+	dir := p.pos[0]
+	if strings.HasPrefix(dir, "~/") {
+		dir = filepath.Join(config.Home(), dir[2:])
+	}
+	if fi, err := os.Stat(dir); err != nil || !fi.IsDir() {
+		return fmt.Errorf("%s is not a folder", dir)
+	}
+	dir = repoRoot(dir)
+	ts, err := readTimed()
+	if err != nil && !p.has("off") {
+		return err
+	}
+	if p.has("off") {
+		if p.has("every") {
+			return usagef("choose --every or --off")
+		}
+		if _, ok := ts.Folders[dir]; !ok {
+			a.printf("%s doesn't ask for Touch ID.\n", tilde(dir))
+			return nil
+		}
+		delete(ts.Folders, dir)
+		if err := writeTimed(ts); err != nil {
+			return err
+		}
+		a.audit(audit.Entry{Event: "edit", Via: "cli", Command: cmdline(), Cwd: dir, Result: "keys here no longer ask for Touch ID"})
+		a.printf("Keys used in %s no longer ask for Touch ID. Windows already open stay open until they end; close them now: ocluso lock\n", tilde(dir))
+		return nil
+	}
+	every := unlock.Default
+	if p.has("every") {
+		if every, err = unlock.ParseEvery(p.str("every")); err != nil {
+			return usagef("%v", err)
+		}
+	}
+	if err := touchid.Ready(); err != nil {
+		return err
+	}
+	if ts.Folders == nil {
+		ts.Folders = map[string]string{}
+	}
+	ts.Folders[dir] = every.String()
+	if err := writeTimed(ts); err != nil {
+		return err
+	}
+	a.audit(audit.Entry{Event: "edit", Via: "cli", Command: cmdline(), Cwd: dir, Result: "keys here ask for Touch ID every " + unlock.Spoken(every)})
+	a.printf("Every key used in %s now asks for Touch ID, once per %s for each terminal or AI agent conversation.\n", tilde(dir), unlock.Spoken(every))
+	a.printf("It asks again when the screen locks or the Mac sleeps. Close it sooner: ocluso lock. Undo: ocluso lock %s --off\n", tilde(dir))
+	return nil
+}
+
+func (a *App) lockList(asJSON bool) error {
+	ts, terr := readTimed()
+	open, err := unlock.List(unlockSocket())
+	if err != nil {
+		return err
+	}
+	if asJSON {
+		type window struct {
+			Scope string    `json:"scope"`
+			Who   string    `json:"who"`
+			Until time.Time `json:"until"`
+			Keys  []string  `json:"keys,omitempty"`
+		}
+		out := struct {
+			Folders map[string]string `json:"folders"`
+			Keys    map[string]string `json:"keys"`
+			Open    []window          `json:"open"`
+		}{map[string]string{}, map[string]string{}, []window{}}
+		for f, e := range ts.Folders {
+			out.Folders[f] = e
+		}
+		for k, e := range ts.Keys {
+			out.Keys[k] = e
+		}
+		for _, w := range open {
+			scope, _, _ := strings.Cut(w.Scope, "\x1f")
+			out.Open = append(out.Open, window{scope, w.Label, w.Until, w.Keys})
+		}
+		return json.NewEncoder(a.Stdout).Encode(out)
+	}
+	if terr != nil {
+		a.eprintf("ocluso: %v\n", terr)
+	}
+	if len(ts.Folders) == 0 && len(ts.Keys) == 0 {
+		a.printf("No folder or key asks once per window. To start: ocluso lock FOLDER --every 1h\n")
+		return nil
+	}
+	a.printf("Ask for Touch ID once per window:\n")
+	var rows []string
+	for f, e := range ts.Folders {
+		rows = append(rows, fmt.Sprintf("  %-40s every %s", tilde(f), e))
+	}
+	for k, e := range ts.Keys {
+		rows = append(rows, fmt.Sprintf("  %-40s every %s", k, e))
+	}
+	sort.Strings(rows)
+	a.printf("%s\n", strings.Join(rows, "\n"))
+	if len(open) == 0 {
+		a.printf("\nNothing is open.\n")
+		return nil
+	}
+	a.printf("\nOpen now:\n")
+	for _, w := range open {
+		scope, _, _ := strings.Cut(w.Scope, "\x1f")
+		place := strings.TrimPrefix(strings.TrimPrefix(scope, "dir:"), "key:")
+		if strings.HasPrefix(w.Scope, "dir:") {
+			place = tilde(place)
+		}
+		a.printf("  %-40s %-16s %s left\n", place, w.Label, unlock.Spoken(time.Until(w.Until)))
+	}
+	a.printf("\nClose them now: ocluso lock\n")
+	return nil
+}
+
+// setKeyEvery records how often a Touch ID key asks: "" or "0" means at
+// every use.
+func setKeyEvery(name, every string) error {
+	ts, err := readTimed()
+	if err != nil {
+		return err
+	}
+	if every == "" || every == "0" {
+		if _, ok := ts.Keys[name]; !ok {
+			return nil
+		}
+		delete(ts.Keys, name)
+		return writeTimed(ts)
+	}
+	d, err := unlock.ParseEvery(every)
+	if err != nil {
+		return err
+	}
+	if ts.Keys == nil {
+		ts.Keys = map[string]string{}
+	}
+	ts.Keys[name] = d.String()
+	return writeTimed(ts)
+}
+
+// keyEvery records --every for a Touch ID key and says what it means.
+func (a *App) keyEvery(name, every string) error {
+	if err := setKeyEvery(name, every); err != nil {
+		return err
+	}
+	if every == "0" {
+		a.printf("%s asks for Touch ID at every use again.\n", name)
+		return nil
+	}
+	d, _ := unlock.ParseEvery(every)
+	a.printf("%s asks for Touch ID once per %s for each terminal or AI agent conversation, and again when the screen locks. Close it sooner: ocluso lock\n", name, unlock.Spoken(d))
+	return nil
+}

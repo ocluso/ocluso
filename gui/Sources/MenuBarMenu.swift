@@ -39,6 +39,8 @@ struct MenuBarMenu: View {
         Divider()
         Button("Find or Add a Key\u{2026}") { HotKey.shared.pressed() }
         Button("Check All Keys") { Task { await store.check() } }.disabled(store.busy || store.tokens.isEmpty || store.loadState == .cliMissing)
+        // Ends every Touch ID approval that lasts for a while (`ocluso lock`); the next use asks again.
+        Button("Lock Open Keys Now") { Task { _ = await CLI.run(["lock"]) } }.disabled(store.loadState == .cliMissing)
         Button("Open Ocluso") { store.show() }.keyboardShortcut("o")
         Divider()
         Button("Settings\u{2026}") {
