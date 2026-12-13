@@ -368,7 +368,8 @@ func TestCommandStartsOddText(t *testing.T) {
 	for _, s := range []string{`sh -c "$(`, `"$(`, `sh -c '`, "<<E\n", "eval \"", "`", "("} {
 		began := time.Now()
 		Evaluate("security "+strings.Repeat(s, 2000), GuardContext{})
-		if d := time.Since(began); d > 5*time.Second {
+		// Under 1s on a laptop; a busy CI machine needs over 5s.
+		if d := time.Since(began); d > 12*time.Second {
 			t.Errorf("%q took %s", s, d)
 		}
 	}
