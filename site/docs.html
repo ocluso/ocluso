@@ -515,11 +515,13 @@ GITHUB_TOKEN  not checked  unknown   tofu, terraform, gh
     </figure>
     <ul>
       <li>A shell-file line is removed only if it does nothing but set that variable to exactly the value ocluso stores, and nothing else in your startup files uses it. It becomes <code>: # NAME is now in ocluso</code>. Other lines are listed and left to you.</li>
-      <li>History entries (zsh, bash, fish) that contain a stored value are deleted for good. Only long, distinctive values are searched for. An open terminal can write its own history back when it closes, so run it again afterwards.</li>
-      <li>Open zsh and bash terminals unset the variable at their next prompt, if they were opened after an <code>ocluso setup</code> that includes this feature. Running programs keep their copy until you restart them.</li>
+      <li>History entries (zsh, bash, fish) that contain a stored value are deleted for good. Only long, distinctive values are searched for. Open terminals keep their own copy, which Ctrl-R still finds: zsh and bash load the cleaned history at their next prompt. A key typed in an open terminal can be saved after the cleanup, so run it again to check.</li>
+      <li>Open zsh and bash terminals unset the variable at their next prompt. If only a command in your history set it, <code>cleanup</code> asks first; <code>--yes</code> answers that too. Close fish terminals, and any opened before your last <code>ocluso setup</code>. Running programs keep their copy until you restart them.</li>
       <li>Terminal scrollback cannot be reached. Clear it yourself.</li>
     </ul>
     <p>Programs that relied on the export stop getting it, so bind them first with <code>ocluso edit NAME --for COMMAND</code>. Then rotate the value, because it was in plain text.</p>
+    <h3 id="unset">Unset a key in every open terminal</h3>
+    <p>If you exported a key by hand and only want it out of your terminals, type <code>ocluso unset NAME</code>, then press Enter in each one. Those that had it say so. Your history and shell files stay as they are, and the key stays in ocluso. Only variables of stored keys can be unset this way.</p>
   </section>
 
   <!-- ================= USE ================= -->
@@ -1004,7 +1006,7 @@ ocluso run -- make deploy</code></pre>
       <dt>trusted-projects.json</dt><dd>Repository files you have approved.</dd>
       <dt>audit.log</dt><dd>The audit trail.</dd>
       <dt>setup-manifest.json, backups/</dt><dd>What setup changed, and the originals, so teardown can undo it. An original is a plain copy, so it can hold a secret the file already held; <code>ocluso cleanup</code> blanks stored values there once the live file no longer has them.</dd>
-      <dt>shell/scrub</dt><dd>Names of variables that open terminals should unset after a cleanup.</dd>
+      <dt>shell/scrub</dt><dd>Names of variables that open terminals should unset after <code>cleanup</code> or <code>unset</code>, and a mark that tells them to load their history again.</dd>
     </dl>
     <h3 id="envvars">Environment variables</h3>
     <dl class="kv">
@@ -1130,6 +1132,7 @@ ocluso run -- make deploy</code></pre>
           <tr><td class="nw"><code>scan-rc</code></td><td>Report tokens exported in shell rc files. Never edits them.</td></tr>
           <tr><td class="nw"><code>cleanup [FILE:LINE…]</code></td><td>Remove shell-file lines and history entries whose value is already stored. Asks first. People only.</td></tr>
           <tr><td class="nw"><code>log [--verify]</code></td><td>Read the audit trail, or check that nothing was removed from it.</td></tr>
+          <tr><td class="nw"><code>unset NAME…</code></td><td>Unset a key's variable in every open zsh and bash terminal. People only.</td></tr>
           <tr><td class="nw"><code>guard -- 'CMD'</code></td><td>Show whether the agent guard would block a command.</td></tr>
           <tr><td class="nw"><code>mcp</code></td><td>Run the MCP server.</td></tr>
           <tr><td class="nw"><code>version</code> / <code>help</code></td><td>Version and usage.</td></tr>
