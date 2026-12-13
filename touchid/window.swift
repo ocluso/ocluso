@@ -19,6 +19,15 @@ struct Ask: Decodable {
     var preset: Bool?    // the longer one is chosen already, as the user's settings say
 }
 
+extension Ask {
+    /// The same in few words, for the system's password window: "ocluso-touch-id is trying to …".
+    func short(_ full: String) -> String {
+        guard let k = keys, !k.isEmpty else { return full }
+        let what = k.count > 2 ? "\(k.count) keys" : k.joined(separator: " and ")
+        return "let \(who.prefix(1).lowercased() == "a" && who.contains(" ") ? who.prefix(1).lowercased() + who.dropFirst() : who) give \(what) to \(program ?? "a program")"
+    }
+}
+
 private func dynamic(_ light: UInt32, _ dark: UInt32) -> Color {
     func ns(_ h: UInt32) -> NSColor { NSColor(srgbRed: CGFloat(h >> 16 & 0xFF) / 255, green: CGFloat(h >> 8 & 0xFF) / 255, blue: CGFloat(h & 0xFF) / 255, alpha: 1) }
     return Color(nsColor: NSColor(name: nil) { $0.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? ns(dark) : ns(light) })
@@ -92,15 +101,15 @@ struct AskWindow: View {
                 .padding(2).background(Look.field, in: corner(7)).overlay(corner(7).strokeBorder(Look.line)).disabled(state.waiting)
                 .accessibilityElement(children: .contain).accessibilityLabel("How long")
             }
-            HStack(spacing: 10) {
+            HStack(spacing: 9) {
                 Button(ask.command == nil ? "Cancel" : "Don't allow", action: cancel).buttonStyle(Plain()).keyboardShortcut(.cancelAction)
-                Spacer(minLength: 8)
+                Spacer(minLength: 0)
                 if state.password || finger == nil {
                     Button(state.waiting ? "Waiting…" : "Allow with password…", action: password).buttonStyle(Plain()).disabled(state.waiting)
                 } else {
-                    Button("Use password…", action: password).buttonStyle(.plain).font(.system(size: 12)).foregroundColor(Look.soft).disabled(state.waiting)
-                    Text("Allow with Touch ID").font(.system(size: 13.5)).foregroundColor(Look.ink)
-                    Finger(view: finger!).frame(width: 30, height: 30)
+                    Button("Use password…", action: password).buttonStyle(.plain).font(.system(size: 12)).foregroundColor(Look.soft).fixedSize().disabled(state.waiting)
+                    Text("Allow with Touch ID").font(.system(size: 13.5)).foregroundColor(Look.ink).fixedSize()
+                    Finger(view: finger!).frame(width: 32, height: 32)
                 }
             }
         }
@@ -189,7 +198,7 @@ private final class Panel: NSPanel {
 /// Shows the window and waits. `evaluate` starts the question on a context;
 /// `done` gets the context that was approved and how long for, or the error.
 /// It never returns: `done` ends the program.
-func askInWindow(_ ask: Ask, reason: String, evaluate: @escaping (LAContext, @escaping (Error?) -> Void) -> Void, done: @escaping (LAContext, Double, Error?) -> Never) -> Never {
+func askInWindow(_ ask: Ask, reason: String, evaluate: @escaping (LAContext, _ password: String?, @escaping (Error?) -> Void) -> Void, done: @escaping (LAContext, Double, Error?) -> Never) -> Never {
     let app = NSApplication.shared
     app.setActivationPolicy(.accessory) // no Dock icon, no menu bar
     let state = AskState()
@@ -199,8 +208,9 @@ func askInWindow(_ ask: Ask, reason: String, evaluate: @escaping (LAContext, @es
     let context = LAContext()
     context.touchIDAuthenticationAllowableReuseDuration = 0 // unlocking the Mac a moment ago doesn't count
     var current = context
-    let finger: NSView? = context.canEvaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, error: nil) ? LAAuthenticationView(context: context, controlSize: .regular) : nil
+    let finger: NSView? = context.canEvaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, error: nil) ? LAAuthenticationView(context: context, controlSize: .small) : nil
     var over = false
+    var panel: NSPanel?
     func end(_ c: LAContext, _ e: Error?) {
         guard !over else { return }
         over = true
@@ -212,15 +222,18 @@ func askInWindow(_ ask: Ask, reason: String, evaluate: @escaping (LAContext, @es
         // Another context without the view, so that the system shows its own window.
         let c = LAContext()
         c.touchIDAuthenticationAllowableReuseDuration = 0
-        c.localizedReason = reason
+        let text = ask.short(reason)
+        c.localizedReason = text
         current = c
         context.invalidate()
-        evaluate(c) { e in DispatchQueue.main.async { end(c, e) } }
+        panel?.orderOut(nil) // one window at a time
+        evaluate(c, text) { e in DispatchQueue.main.async { end(c, e) } }
     }
     let view = AskWindow(ask: ask, icon: startedFrom(), state: state, finger: finger,
                          cancel: { end(current, NSError(domain: LAError.errorDomain, code: LAError.userCancel.rawValue)) }, password: password)
     let host = NSHostingView(rootView: view)
     let p = Panel(contentRect: NSRect(origin: .zero, size: host.fittingSize), styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+    panel = p
     p.contentView = host
     p.isOpaque = false
     p.backgroundColor = .clear
@@ -250,7 +263,7 @@ func askInWindow(_ ask: Ask, reason: String, evaluate: @escaping (LAContext, @es
         app.activate(ignoringOtherApps: true)
         p.makeKeyAndOrderFront(nil)
         guard finger != nil else { state.password = true; return }
-        evaluate(context) { e in
+        evaluate(context, nil) { e in
             DispatchQueue.main.async {
                 guard !state.waiting else { return } // the password was chosen instead
                 let c = (e as NSError?).flatMap { $0.domain == LAError.errorDomain ? LAError.Code(rawValue: $0.code) : nil }

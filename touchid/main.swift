@@ -115,10 +115,13 @@ case "open", "confirm":
         if r.items == nil { answer(["secret": secrets[0], "for": lasts]) }
         answer(["secrets": secrets, "for": lasts])
     }
-    /// One question. The keys then use this context and ask no more.
-    func evaluate(_ c: LAContext, _ reply: @escaping (Error?) -> Void) {
+    /// One question. The keys then use this context and ask no more. With `password`,
+    /// the text of the system's window, it asks for the login password and nothing else.
+    func evaluate(_ c: LAContext, _ password: String?, _ reply: @escaping (Error?) -> Void) {
         let said = { (ok: Bool, e: Error?) in reply(ok ? nil : e ?? NSError(domain: LAError.errorDomain, code: LAError.authenticationFailed.rawValue)) }
-        if r.do == "open", let ac = SecAccessControlCreateWithFlags(nil, kSecAttrAccessibleWhenUnlockedThisDeviceOnly, [.privateKeyUsage, .userPresence], nil) {
+        if let password, let ac = SecAccessControlCreateWithFlags(nil, kSecAttrAccessibleWhenUnlockedThisDeviceOnly, [.privateKeyUsage, .devicePasscode], nil) {
+            c.evaluateAccessControl(ac, operation: .useKeyKeyExchange, localizedReason: password, reply: said)
+        } else if r.do == "open", let ac = SecAccessControlCreateWithFlags(nil, kSecAttrAccessibleWhenUnlockedThisDeviceOnly, [.privateKeyUsage, .userPresence], nil) {
             c.evaluateAccessControl(ac, operation: .useKeyKeyExchange, localizedReason: reason, reply: said)
         } else {
             c.evaluatePolicy(.deviceOwnerAuthentication, localizedReason: reason, reply: said)
@@ -134,7 +137,7 @@ case "open", "confirm":
     if r.do == "confirm" || pairs.count > 1 {
         let done = DispatchSemaphore(value: 0)
         var err: Error?
-        evaluate(context) { err = $0; done.signal() }
+        evaluate(context, nil) { err = $0; done.signal() }
         done.wait()
         if let e = err { failed(e) }
     }
