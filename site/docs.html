@@ -882,7 +882,7 @@ ocluso: Printing, encoding or saving $GITHUB_TOKEN would expose a token value.</
     </div>
     <figure class="code">
 <pre><code><span class="p">$ </span>ocluso backend                               <span class="cm"># where each token lives</span>
-<span class="p">$ </span>ocluso backend set 1password --vault Private <span class="cm"># new tokens go to 1Password</span>
+<span class="p">$ </span>ocluso backend set 1password                 <span class="cm"># new tokens go to 1Password</span>
 <span class="p">$ </span>ocluso migrate --to 1password                <span class="cm"># copy, verify, then remove the old copy</span>
 <span class="p">$ </span>ocluso migrate --to keychain GITHUB_TOKEN    <span class="cm"># move one back</span></code></pre>
     </figure>

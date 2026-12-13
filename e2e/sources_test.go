@@ -117,7 +117,7 @@ func TestKeyInAnotherManagerWholeLife(t *testing.T) {
 	out, errb, code := s.tw("", nil, "add", "GITHUB_TOKEN", "--from", ref, "--for", "tofu")
 	must(t, code == 0 && strings.Contains(out, "stays in HashiCorp Vault"), "add: %s %s", out, errb)
 	_, errb, code = s.tw("", nil, "add", "GITHUB_TOKEN", "--from", ref)
-	must(t, code != 0 && strings.Contains(errb, "ocluso edit GITHUB_TOKEN --from"), "second add: %s", errb)
+	must(t, code != 0 && strings.Contains(errb, "set up already"), "second add: %s", errb)
 
 	// Listing and everything else that nobody waits for reads nothing.
 	n := runs()

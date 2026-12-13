@@ -323,7 +323,7 @@ var commands = []*command{
 
 	{name: "backend", aliases: []string{"store"}, group: gStore, short: "where new keys are kept: your keychain or 1Password", usage: []string{"backend", "backend set keychain|1password [--vault NAME]"}, takes: "set|keychain|1password", also: "storage keychain",
 		opts: []option{{"vault", "", "NAME", "which 1Password vault", ""}, oJSON},
-		ex:   [][2]string{{"Where is each key?", "ocluso backend"}, {"New keys go to 1Password", "ocluso backend set 1password --vault Private"}}, see: "migrate, sources"},
+		ex:   [][2]string{{"Where is each key?", "ocluso backend"}, {"New keys go to 1Password", "ocluso backend set 1password"}}, see: "migrate, sources"},
 	{name: "move", group: gStore, short: "set up your keys on a new computer",
 		usage: []string{"move --save [FILE]", "move FILE [--dry-run]"}, human: true, takes: "files", also: "new-laptop new-mac backup restore switch",
 		long: "On the old computer, --save writes the names and settings of your keys to a file (ocluso-keys.json). No key is in it. On the new one, `ocluso move FILE` shows what it would do and asks first. " +

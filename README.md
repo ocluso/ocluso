@@ -818,7 +818,7 @@ Keychain. First, in the 1Password app, enable **Settings → Developer → Integ
 1Password CLI**. Then:
 
 ```bash
-ocluso backend set 1password --vault Private   # new tokens go to 1Password
+ocluso backend set 1password                   # new tokens go to 1Password (--vault NAME: not the default vault)
 ocluso migrate --to 1password                  # move existing tokens (copies, verifies, then removes the Keychain copy)
 ocluso backend                                 # where each token lives
 ```
