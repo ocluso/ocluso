@@ -123,14 +123,14 @@ case $- in *i*) if [ -n "${BASH_VERSION:-}${ZSH_VERSION:-}" ]; then
         [ "$tw_name" != @history ] || tw_hist=1
         case "$tw_name" in ""|[0-9]*|*[!A-Za-z0-9_]*) continue ;; esac
         if eval "[ -n \"\${$tw_name+x}\" ]" && unset "$tw_name" 2>/dev/null; then
-          echo "ocluso: unset $tw_name in this terminal (ocluso keeps the key now)" >&2
+          echo "ocluso: unset $tw_name in this terminal" >&2
         fi
       done < "$_ocluso_scrubfile"
       [ "$tw_hist" = 1 ] || return 0
       if _ocluso_history 2>/dev/null; then
-        echo "ocluso: reloaded the history of this terminal (entries with stored keys were deleted)" >&2
+        echo "ocluso: reloaded the history of this terminal" >&2
       else
-        echo "ocluso: close this terminal: its history may still have the entries ocluso deleted" >&2
+        echo "ocluso: close this terminal: its history may still have deleted entries" >&2
       fi
       return 0
     }
