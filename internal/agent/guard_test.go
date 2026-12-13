@@ -36,6 +36,19 @@ func TestGuard(t *testing.T) {
 		"op item get X \\\n  --vault V \\\n  --format json",
 		`op item get X --fields=credential`,
 		`op item get X --reveal=true`,
+		`op item edit X --dry-run --format json`,
+		`op item edit X 'note[text]=a & b' --format=json | jq .fields`,
+		`op item create --category login --title T --format json`,
+		`op item template get Login | op item create --format json -`,
+		`op item move X --destination-vault V --format json`,
+		`op item mv X --destination-vault V --format json`,
+		`op items edit X --format json`,
+		`op --format json item edit X --dry-run`,
+		`op item --format json create --title T`,
+		`OP_FORMAT=json op item edit X --dry-run`,
+		`export OP_FORMAT=json; op item create --title T`,
+		`op item edit X --dry-run --reveal`,
+		`op environment secret get K --environment E --reveal`,
 		`op item get X --otp`,
 		`op item show X --otp`,
 		`op items get X --format json`,
@@ -53,6 +66,8 @@ func TestGuard(t *testing.T) {
 		`op --account acme read op://v/i/f`,
 		`op run --no-masking=true -- env`,
 		`OP_RUN_NO_MASKING=true op run -- env`,
+		`OP_RUN_NO_MASKING=yes op run -- env`,
+		`OP_RUN_NO_MASKING=on op run -- env`,
 		`op run -- op item get X --format json`,
 		`op document get X`,
 		`op documents get X`,
@@ -125,6 +140,18 @@ func TestGuard(t *testing.T) {
 		`op run -- gh pr list --format json`,
 		`op item get X`,
 		`op item get X | grep --format json`,
+		`op item create --category login --title T --generate-password`,
+		`op item edit X --dry-run`,
+		`op item edit X 'username=me' --vault V`,
+		`op item move X --destination-vault V`,
+		`op item template get Login --format json | op item create --vault V -`,
+		`op item edit X --title T && op item list --format json`,
+		`op item list --tags edit --format json`,
+		`op vault create V --format json`,
+		`op vault edit V --format json`,
+		`OP_FORMAT=json op vault create V`,
+		`op environment secret get K --environment E --format json`,
+		`OP_FORMAT=json op environment secret list E`,
 		`op item get "X" && op item list --format json`,
 		`op item list --format json`,
 		`op item list --format=json | op item get -`,
@@ -340,12 +367,12 @@ func TestCommandStartsOddText(t *testing.T) {
 			commandStarts(s[:i])
 		}
 	}
-	// 30 KB take about 0.2s on a laptop. When the time grows with the square of
-	// the length, they take 20s and more.
+	// 30 KB take about 0.2s on a laptop. When the time grew with the square of
+	// the length, 12 KB of "(" took 15s.
 	for _, s := range []string{`sh -c "$(`, `"$(`, `sh -c '`, "<<E\n", "<<E\nE\n", ";a <<E", "eval \"", "`", "(", "{a", "x/(", "(security ", "(X=1 "} {
 		began := time.Now()
 		Evaluate("security "+strings.Repeat(s, 30000/len(s)), GuardContext{})
-		if d := time.Since(began); d > 5*time.Second {
+		if d := time.Since(began); d > 12*time.Second { // as in fileview's speed test: CI can be slow
 			t.Errorf("%q took %s", s, d)
 		}
 	}

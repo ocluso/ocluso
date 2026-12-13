@@ -106,7 +106,7 @@ npm run dev
 
 ## What the guard stops
 
-AI agents that use ocluso's guard are refused `op read`, `op inject`, `op document get`, `op run --no-masking`, and `op item get` with `--reveal`, `--fields`, `--otp` or `--format`: as JSON, `op item get` prints values even without `--reveal`. Plain `op item get`, which hides them, and `op item list --format json` still work, and so do the commands that need the key, through ocluso. The guard is a seatbelt, not a wall: it stops the usual ways, not an agent set on getting around it.
+AI agents that use ocluso's guard are refused `op read`, `op inject`, `op document get`, `op run --no-masking`, and `op item get` with `--reveal`, `--fields`, `--otp` or `--format`. `op item create`, `op item edit` and `op item move` are refused with `--reveal` or `--format` too: as JSON, all four print values even without `--reveal`. Without those flags they hide concealed values and still work, as does `op item list --format json`, and so do the commands that need the key, through ocluso. The guard is a seatbelt, not a wall: it stops the usual ways, not an agent set on getting around it.
 
 ## Background work stays quiet
 

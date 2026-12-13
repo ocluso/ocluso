@@ -69,7 +69,7 @@ var staticRules = []rule{
 	{"keychain-dump", regexp.MustCompile(cmdPos + keychainDump),
 		"Dumping/exporting keychain contents is blocked for agents."},
 	{"1password-cli", opRead,
-		"Reading secrets with the 1Password CLI is blocked for agents."},
+		"Reading secrets with the 1Password CLI is blocked for agents. As JSON, op item get, create, edit and move print values; without --format they work."},
 	{"secret-tool", regexp.MustCompile(cmdPos + secretTool),
 		"Reading secrets from the Secret Service is blocked for agents."},
 	{"keyring-lib", regexp.MustCompile(`(` + cmdPos + keyringGet + `|keyring\.get_password|SecItemCopyMatching|kSecReturnData|(?i:osascript[^\n]*keychain))`),
