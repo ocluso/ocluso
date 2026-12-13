@@ -1,16 +1,15 @@
 # ocluso
 
-Keeps your API keys out of files, chats and logs. Commands and AI coding agents can still use
-them, and you always know which ones work.
+Stores API credentials in a secure store and supplies them to the commands that need them. You can
+check whether a credential works and see when Ocluso supplied it.
 
 - Values live in the macOS Keychain (Linux: Secret Service), in **1Password**, or where your team
   already keeps them: Vault, AWS, Google Cloud, Azure, Bitwarden, Doppler, Infisical, Keeper, Proton Pass, Dashlane or LastPass. Metadata (names, dates, policy) is in
   `~/.config/ocluso/tokens.json` and never contains a value.
-- `tofu plan`, `gh pr list` etc. receive the tokens they need, in any terminal and in any
-  agent session. Tokens are never exported into your shell.
-- Output is masked: a value that shows up in debug logs, env dumps or errors becomes
-  `[REDACTED:NAME]`, even when it is split across output chunks. Prompts like `tofu apply`'s
-  `Enter a value:` still appear immediately.
+- After setup, linked commands such as `tofu plan` and `gh pr list` receive credentials in their
+  own environment through Ocluso's command wrappers.
+- Ocluso masks recognized credential values in standard output and standard error as `[REDACTED:NAME]`.
+  Files the command writes, including debug logs and saved plans, can still contain credentials.
 - Shows expiry (read from GitHub, GitLab and JWTs), rotation policy, and validity checks,
   with cron-friendly exit codes.
 - Claude Code, Codex, Cursor, Claude Desktop, Gemini CLI, Windsurf, VS Code, opencode, JetBrains (Junie), Zed, Cline, Amp and goose pick it up automatically. Obvious attempts to read a value
@@ -22,11 +21,7 @@ them, and you always know which ones work.
 
 ```bash
 brew install deeajayi/tap/ocluso     # macOS and Linux
-ocluso                               # shows a plan, asks once, sets everything up
 ```
-
-Only curious? `ocluso report` lists the keys any program could read right now. It changes nothing.
-Companies can collect [numbers only](docs/COMPANIES.md) with `ocluso report --summary`.
 
 On Linux, also install `secret-tool` (`apt install libsecret-tools`). Binaries are attached to
 each [GitHub release](https://github.com/DeeAjayi/ocluso/releases).
@@ -42,7 +37,8 @@ Or [download Ocluso.zip](https://github.com/DeeAjayi/ocluso/releases/latest/down
 Ocluso to Applications. It is signed and notarized by Apple. The app has its own copy of the CLI; install the CLI as well
 to use `ocluso` in a terminal.
 
-From source, with Go 1.21 or later and the Xcode Command Line Tools:
+To build from source, use the Go version listed in [`go.mod`](go.mod) or later. On macOS, the app
+and Touch ID helper also need the Xcode Command Line Tools.
 
 ```bash
 git clone https://github.com/DeeAjayi/ocluso && cd ocluso
@@ -71,47 +67,43 @@ Rename any `.tokenward.toml` to `.ocluso.toml` and run `ocluso trust` in that re
 
 ## Quick start
 
-```bash
-cd my-project && ocluso
-```
-
-It finds the keys in your shell files, this folder's `.env` and your MCP settings, stores them,
-connects your shell and coding agents, checks the keys with their providers and takes them out of
-the files. You see the whole plan first and answer one question (plus one if it can't tell which
-programs use a key). Anything unclear (a key set twice,
-inside a function, in a file git tracks, or needed by another program's settings) is left where it
-is and listed at the end. Run it again any time: it only does what is left. `ocluso start --dry-run`
-only previews. `--skip NAME` leaves a key where it is, and `--for NAME=node` says what uses one.
-
-Then it looks at the project you are in:
-
-- **Nobody has set it up yet:** it lists the keys the code reads, asks which you need and which commands
-  get them, takes the missing ones at a hidden prompt, and writes their names to `.ocluso.toml`. Commit that file.
-- **A teammate has:** it shows what the project asks for, asks whether you trust it, and takes the missing keys.
-
-So the same word works for the first person, for everyone after them, and any time later to see what needs you.
-In the app: **Projects › Set up a project…**
-
-No keys lying around, and not in a project? Then it asks you to paste your first one, or a reference such as
-`op://Private/GitHub/token` if the key should stay in 1Password, Vault or another secret manager.
-
-Or step by step:
+Use a GitHub personal access token with GitHub CLI (`gh`). Enter the token at the hidden prompt,
+then review and approve the proposed shell changes.
 
 ```bash
-ocluso add GITHUB_TOKEN --for tofu,terraform,gh   # paste at the hidden prompt
-ocluso add OPENAI_API_KEY --from-env              # take it from your current shell, then `unset` it
-pbpaste | ocluso add GITLAB_TOKEN --rotate-every 90d
-ocluso setup                                      # lists the files it would change, asks first (d = full diff)
+ocluso add GITHUB_TOKEN --for gh
+ocluso setup --only shell
 ```
 
-Open a new terminal, then:
+Run both commands in a new terminal.
 
 ```bash
-tofu plan                                    # shim injects GITHUB_TOKEN, masks output
-ocluso run -t OPENAI_API_KEY -- python eval.py
-ocluso list                               # offline: expiry, rotation, last check, health
-ocluso check                              # online: tests each token, records real expiry
+gh api user --jq .login
+ocluso log GITHUB_TOKEN
 ```
+
+The first command prints your GitHub username. Look for the new `gh api user` entry in the audit log
+to confirm that Ocluso supplied `GITHUB_TOKEN`. See the [GitHub guide](docs/integrations/github.md)
+for other GitHub CLI setups.
+
+To set up or join a shared project, run `ocluso` in its folder. See [per-repo setup](#per-repo-declaration).
+
+### Move existing credentials
+
+In a project directory, preview what Ocluso found in your shell startup files, the project's `.env`,
+and supported MCP server settings.
+
+```bash
+ocluso start --dry-run
+```
+
+Review the preview, then run `ocluso start` and approve the plan to store the keys, check them with their
+providers, and remove eligible plaintext copies. Ocluso reports anything it leaves in place, including
+duplicate definitions and files tracked by Git. Use `--skip NAME` to leave a key where it is, or
+`--for NAME=node` to choose the command that receives it.
+
+Use `ocluso report` for a read-only inventory of plaintext credentials, or `ocluso report --summary`
+for [counts without names](docs/COMPANIES.md).
 
 Step-by-step guides for AWS, Google Cloud, Terraform, Pulumi, Kubernetes, Docker, GitHub, GitLab, Node,
 Python and AI SDKs, databases, Stripe, deploy platforms, Heroku, AI agents, IDEs, 1Password, Vault and other
@@ -247,8 +239,9 @@ project's own runner (npm, pnpm, yarn, bun, uv, poetry or docker) when that is c
   Next.js, Vite, python-dotenv and Docker Compose's `${VAR}`.
 - `-t`, `-e` and `ocluso use` win over the file. Without the prefix, a variable you set yourself
   wins too: `STRIPE_KEY=test npm test`.
-- Without the prefix, installing packages (`npm install`, `yarn add`, `uv sync`, `docker build`…)
-  gets no keys: it runs code from every dependency. If one is needed there, use `ocluso run`.
+- Package installs such as `npm install` and `yarn add` run dependency scripts. Ocluso withholds
+  these app credentials from installs by default. See [npm install and credentials](#npm-install-and-credentials)
+  for registry credentials and migrated npm logins.
 - In a monorepo, `ocluso shims add node` gives each package the keys of its own `.env`.
 - If a key is missing, `ocluso run` says which and doesn't start the command.
 
@@ -398,19 +391,19 @@ shows the same in a terminal: which key, the command, and what started it, such 
   safe from that. Malware can also pass for a program you use.
 - All of this stays on your computer.
 
-### Where a key goes
+### Hosts contacted while using a key
 
 ```sh
 ocluso edit STRIPE_KEY --record-hosts   # off again: --no-record-hosts
-ocluso where STRIPE_KEY                 # Sent to api.stripe.com 41, collect.example.net 1
+ocluso where STRIPE_KEY                 # show the observed hosts
 ```
 
-With `--record-hosts`, the commands that get the key go through a small proxy on your computer, which notes the name of
-each host they connect to. Nothing is decrypted and no certificate is installed; the proxy only sees the name. The hosts
-are in `ocluso log`, `ocluso where`, the trace of each command, and on the key's page in the app.
+With `--record-hosts`, Ocluso records the hostnames that a command connects to through its local
+proxy while the command has the credential. HTTPS traffic stays encrypted. The **Sent to** label
+refers to these observed connections. The hostnames also appear in the audit log and command traces.
 
-- After three days of learning, a host the key never went to before is news: the app tells you, and `ocluso alerts`
-  lists it. A trace flags it too, when an AI agent sent it.
+- After three days of learning, a newly observed host triggers an alert in the app and appears in
+  `ocluso alerts`. For an agent command, the trace also flags the host.
 - Programs that ignore `HTTPS_PROXY` (some Go and Java programs, anything that opens its own sockets) are not seen. If
   you set a proxy yourself, Ocluso leaves it alone and notes nothing.
 - AI agents can't switch it off.
@@ -457,7 +450,7 @@ ocluso logins restore gh       # undo
 | | Afterwards | What changes for you |
 |---|---|---|
 | gh | gets its login from the shim. git asks ocluso, which answers only when git talks to github.com | `gh auth token` shows `[REDACTED]`. Programs that start gh by its full path, or use `git credential fill` (Git LFS is fine), are signed out. After a new `gh auth login`, gh uses that one; to keep it in ocluso: `ocluso logins drop gh`, then `ocluso logins move gh` |
-| npm | gets the token for `publish`, `whoami` and the like | an install gets none, because its scripts could read it. Private packages: `ocluso run -t NPM_LOGIN -- npm install`. pnpm, yarn and bun are signed out. After a new `npm login`, that one is used |
+| npm | gets the migrated token for `publish`, `whoami` and similar commands | installs require [an explicit request for this token](#npm-install-and-credentials). pnpm, yarn and bun are signed out. After a new `npm login`, npm uses that login |
 | aws | every AWS tool and library gets a temporary key for an hour | temporary keys can't use IAM, and regions you have to switch on first may refuse them. For those: `ocluso run -t AWS_ACCESS_KEY_ID -t AWS_SECRET_ACCESS_KEY -- …` |
 | docker | docker, podman, skopeo, crane and the like ask ocluso, each for the registry it talks to | programs in Python, Node or Java that read docker's file themselves, and apps that don't know your PATH, are signed out of these registries. A new `docker login -u NAME` for such a registry is kept in ocluso too. `docker logout` doesn't delete it: `ocluso logins drop docker:ghcr.io` does |
 | terraform, tofu | ask ocluso, each for the host it talks to | `terraform login` keeps new logins in ocluso, `terraform logout` doesn't delete them: `ocluso logins drop terraform:HOST` does. The `tfe` provider doesn't ask: `ocluso run -e TFE_TOKEN=TERRAFORM_LOGIN_APP_TERRAFORM_IO -- terraform apply` |
@@ -485,6 +478,17 @@ Some logins can't be moved without breaking the program, so `ocluso logins` only
 | gcloud | gcloud keeps and renews it itself | give other programs [a key for an hour](#keys-that-end-by-themselves). The gcloud login stays where it is |
 
 AI agents that use ocluso's guard are stopped from reading these files, and from commands that print such a login, like `hf auth token`.
+
+### npm install and credentials
+
+- **A registry token linked to npm.** With `ocluso add NPM_TOKEN --for npm`, `npm install` and its
+  dependency scripts receive the token. Reference it as `${NPM_TOKEN}` in `.npmrc` and use a read-only
+  registry token. To limit it to one project, see [a private registry in .npmrc](docs/integrations/node.md#a-private-registry-in-npmrc).
+- **App credentials moved from `.env`.** Ocluso fills these references for app commands such as
+  `npm run dev`. It withholds app credentials from package installs by default.
+- **A migrated `npm login` token.** After `ocluso logins move npm`, Ocluso supplies this token to
+  `npm publish` and `npm whoami`. For a private package install that needs it, run
+  `ocluso run -t NPM_LOGIN -- npm install`.
 
 ### Keys that end by themselves
 
@@ -1179,11 +1183,11 @@ soon or rotation due), **2** critical (expired, invalid or rotation overdue), **
 
 ### Per-repo declaration
 
-Plain `ocluso` offers to write this file once per project; `ocluso project init` does it whenever you like. It
-lists the keys the code reads (and those its Terraform providers need), says which ones ocluso has, and asks
-which commands get them. You can also name the keys yourself: `ocluso project init GITHUB_TOKEN --commands tofu`.
-A project needs no name of its own. In a repository with several projects, each folder can have its own file.
-Teammates only type `ocluso` there.
+A repository requests credentials by name in `.ocluso.toml`. Run `ocluso` in the project folder to
+set it up. Ocluso finds keys the code or Terraform providers use and asks which keys and commands to
+include. For project setup alone, run `ocluso project init` or choose **Projects › Set up a project…**
+in the app. To provide the names yourself, run `ocluso project init GITHUB_TOKEN --commands tofu`.
+In a repository with several projects, each project folder can have its own file.
 
 ```toml
 # .ocluso.toml — names only, commit it
@@ -1195,13 +1199,19 @@ GH_TOKEN = "GITHUB_TOKEN"            # optional alias
 STRIPE_KEY = "op://Engineering/Stripe/test key"   # optional: where the team keeps it
 ```
 
-In that repo, `tofu …` gets both tokens once you approved the file (that also connects the commands it names,
-except shells and other basic tools), and `ocluso run -- anything` injects everything
-declared. `ocluso project check` tells a new teammate what is missing (exit 2).
+Commit the declaration so teammates can review it. To join, a teammate runs `ocluso` in the project
+folder, reviews the request, and provides any missing credentials at hidden prompts.
 
-**The file is a request, so you approve it once per machine.** Whoever wrote the repository
-wrote this file, and the commands it names run that repository's code. Until you approve it,
-ocluso injects nothing it declares and says so:
+**What approval allows.** The listed commands and their child processes can use the requested
+credentials. Ocluso sets up wrappers for supported commands listed in the declaration. Changes to
+the requested tokens, commands, or aliases require another approval. Code changes can run under an
+existing approval. Global `--for` bindings and explicit `-t` requests work independently of repository
+approval.
+
+Use `ocluso trust` to review and approve a request directly. After approval, `tofu` receives both
+tokens in the example above. `ocluso run -- COMMAND` requests all the tokens in the approved
+declaration. The `commands` list controls automatic injection through shims. `ocluso project check`
+reports missing tokens (exit 2) and requests awaiting approval (exit 1).
 
 ```console
 $ cd some-cloned-repo && tofu plan
@@ -1211,9 +1221,7 @@ $ ocluso trust          # shows the tokens, aliases and commands requested, then
 ```
 
 - The approval is stored in `~/.config/ocluso/trusted-projects.json`, never in the repo.
-- It covers what the file asks for (tokens, commands, aliases). If a later commit asks for
-  something different, the file is ignored again until you approve the change. Comments and
-  reordering don't count.
+- Comments and reordering are allowed under the existing approval.
 - `ocluso project init` trusts the file it writes when you run it. A file written by an
   agent stays a request, and agents can't run `trust`.
 - The file must be a regular file holding plain names. A symlink, or anything that isn't a
@@ -1221,8 +1229,6 @@ $ ocluso trust          # shows the tokens, aliases and commands requested, then
 - If the repository's directory is deleted and another appears at the same path, the old
   approval doesn't carry over. `ocluso trust --list` shows approvals as trusted, changed,
   replaced or missing, and `ocluso untrust PATH` removes one.
-- Tokens you bound yourself with `--for` and tokens you name with `-t` are your own choices
-  and aren't affected. `project check` exits 1 while the file is untrusted.
 
 ### Desktop app (macOS 14+)
 
@@ -1382,8 +1388,8 @@ the agent to ask you to run `ocluso add`.
 3. **Claude Code in another repo, no instructions.** The Bash tool's shell sources your rc
    file and the SessionStart env file, so `tofu` is the shim there too. The SessionStart hook
    has already told the agent that `GITHUB_TOKEN` exists and is auto-injected into `tofu`.
-   The plan works and the debug output shows `[REDACTED:GITHUB_TOKEN]`. Claude's transcript
-   only ever contains masked output.
+   Ocluso masks recognized credential values in standard output and standard error. Files the
+   command writes, including debug logs and saved plans, can still contain credentials.
 4. **The agent tries to read it.** `echo $GITHUB_TOKEN` is denied by the PreToolUse hook
    before it runs. The reason explains that the variable isn't set in the shell and gives
    the right command. `security find-generic-password … -w` is denied by the hook, and the
