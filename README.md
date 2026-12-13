@@ -139,6 +139,7 @@ secret managers, SSH keys, version managers, scripts and cron, and log tools:
 | `hacked` / `hacked --cancel [NAME…]` | A break-in? Every key, the worst first, and cancel them at once. Humans only. See [below](#after-a-break-in) |
 | `alerts` / `alerts ok` | Did something new use a key, or was anything refused? Humans only. See [below](#when-something-new-uses-a-key) |
 | `logins` / `logins move [gh\|npm\|aws\|docker\|terraform]` | Take over the logins those programs keep themselves. Humans only. See [below](#logins-of-gh-npm-aws-docker-and-terraform) |
+| `lock` / `lock DIR --every 1h` / `lock DIR --off` / `lock --list` | Every key used in a folder asks for Touch ID, once per window. Alone: close every open window now. See [below](#touch-id-once-an-hour) |
 | `protect [NAME…]` | Make production and admin keys ask before they are used. Humans only. See [below](#production-and-admin-keys) |
 | `scan-rc` | Report tokens exported in shell rc files (never edits them) |
 | `cleanup [FILE:LINE…] [--dry-run] [--yes] [--json]` | Remove shell-file lines and history entries whose value ocluso already stores. Asks first. Humans only |
@@ -847,8 +848,8 @@ For the keys that could really hurt (production, billing), on a Mac:
 ocluso edit PROD_KEY --touch-id     # or: ocluso add PROD_KEY --touch-id
 ```
 
-From then on macOS asks for Touch ID or your password **every time** the key is used, and says who
-asks, for which command and in which folder. The value is encrypted with a key inside the Mac's
+From then on Ocluso asks for Touch ID or your password **every time** the key is used. Its window says who
+asks, for which command and in which folder, and lets you choose: just this once, or for 15 minutes to 8 hours. The value is encrypted with a key inside the Mac's
 Secure Enclave, so a script that reads your keychain gets only scrambled text. Ocluso removes the
 old copy only after you have opened the new lock once.
 
@@ -860,6 +861,31 @@ old copy only after you have opened the new lock once.
   on the new Mac, `ocluso edit PROD_KEY --touch-id` brings it back.
 - `--no-touch-id` turns it off. `seen`, `commit-check`, `cleanup` and "check all" leave these keys alone.
 - To try it with a made-up key, from a copy of the repository: `touchid/try.sh`
+
+### Touch ID once an hour
+
+Being asked at every command gets old. Choose a time in the window instead of "Just this once", and the same
+terminal or AI agent conversation can go on using that key until the time is up. After that it asks again.
+
+To make it a setting, for a project or for one key:
+
+```sh
+ocluso lock ~/client-repo --every 1h            # every key used in this folder (undo: --off)
+ocluso edit PROD_KEY --touch-id --every 15m     # one key, wherever it is used (undo: --every 0)
+ocluso lock                                     # close everything that is open, now
+ocluso lock --list                              # what asks, and what is open
+```
+
+- **Who:** an approval covers only whoever asked: one terminal, or one AI agent conversation. Claude Code's approval doesn't
+  let Codex or your other terminal in. Where there is neither, as in a script started by an app, it covers the program that
+  started the command, so it may ask more often.
+- **How long:** 1 hour unless you say otherwise, 1 minute to 12 hours. In the window you can choose less than the setting, not more. It ends early when the screen locks, when the Mac sleeps, and
+  with `ocluso lock`. One prompt opens all the keys a command needs.
+- **In a folder,** every key used there asks, also those in the plain macOS Keychain. For those it is a question, not
+  encryption: a program that reads the keychain itself isn't stopped. Touch ID keys stay encrypted until you approve.
+- The choice stays on this Mac. A repository can't turn it off, and AI agents can't choose folders; anyone can close what is open.
+- **While a window is open,** a small ocluso process keeps the opened keys in memory, and a program running as you that
+  passes for that terminal or agent can get them. For keys that should never be open without a question, keep asking at every use.
 
 ### Keys kept in another secret manager
 

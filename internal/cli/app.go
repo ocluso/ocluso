@@ -56,6 +56,9 @@ type App struct {
 	wanted                 []string // keys asked for and in no log entry yet, see trail.go
 	useID                  string   // the log's id for the command that is running
 	session                string   // the conversation's id, if a hook told it
+	timed                  *timedState
+	asker                  func() (id, label string) // whom this process acts for, if not itself (the SSH agent)
+	noWindows              bool                      // callers can't be told apart, so no approval may last (the broker)
 }
 
 // NewApp builds an App from the real environment.
@@ -66,6 +69,7 @@ func NewApp() *App {
 	a.Agent, a.AgentName, a.parent = agent.DetectAll()
 	a.byParent = a.Agent && !marked
 	a.use.given = &approvals{}
+	a.timed = &timedState{}
 	audit.SetPath(filepath.Join(config.Dir(), "audit.log"))
 	audit.Ship = ship
 	return a
@@ -499,6 +503,11 @@ func (a *App) resolveTokens(f *store.File, names []string, aliases map[string]st
 	}
 	kr, err := a.keyring()
 	if err != nil {
+		return nil, err
+	}
+	// One Touch ID prompt for all the keys a timed folder covers. A key whose
+	// approval is declined is refused again where it is read.
+	if err := a.unlockNames(f, names, aliases); err != nil && explicit {
 		return nil, err
 	}
 	seen := map[string]bool{}

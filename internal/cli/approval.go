@@ -163,6 +163,9 @@ func (a *App) unchecked(t *store.Token) string {
 // allow is called before a key is read for use. It returns nil at once unless
 // an agent asks and the company's rule is for this key.
 func (a *App) allow(name string) error {
+	if err := a.timedGate(name); err != nil {
+		return err
+	}
 	if !a.Agent {
 		return nil
 	}
