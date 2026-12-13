@@ -23,17 +23,22 @@ type savedCmd struct {
 	File     string   `json:"file"`
 	Line     int      `json:"line"`
 	Program  string   `json:"program,omitempty"`
+	Host     string   `json:"host,omitempty"`      // the server it talks to, if an address says so
 	Keys     []string `json:"keys"`                // what was found: a stored key's name, or what it looks like
 	StoredAs []string `json:"stored_as,omitempty"` // those that ocluso has, or had before they were replaced
 	Action   string   `json:"action"`              // remove | ask, when a key in it is not in ocluso
 	InGit    bool     `json:"in_git,omitempty"`
 	text     string
 	values   []string
+	unknown  []string // the values that are not in ocluso
 }
 
 var (
-	ruleRe        = regexp.MustCompile(`(?s)^[A-Za-z]+\((.*)\)$`)
-	programRe     = regexp.MustCompile(`^(?:export\s+)?(?:[A-Za-z_][A-Za-z0-9_]*=(?:"[^"]*"|'[^']*'|[^\s"']*)\s+(?:&&\s+)?)*([A-Za-z0-9_./-]+)`)
+	ruleRe    = regexp.MustCompile(`(?s)^[A-Za-z]+\((.*)\)$`)
+	programRe = regexp.MustCompile(`^(?:export\s+)?(?:[A-Za-z_][A-Za-z0-9_]*=(?:"[^"]*"|'[^']*'|[^\s"']*)\s+(?:&&\s+)?)*([A-Za-z0-9_./-]+)`)
+	// The name must have a dot and end like one: part of a broken address could
+	// be a password.
+	savedHostRe   = regexp.MustCompile(`://(?:[^/\s"']*@)?([A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+)(?:(?::[0-9]+)?(?:[/?#\s"'\\]|$))`)
 	programNameRe = regexp.MustCompile(`^[A-Za-z0-9_.-]{1,24}$`)
 )
 
@@ -54,14 +59,21 @@ func savedKeys(src string, find *commitcheck.Finder) ([]savedCmd, error) {
 			continue
 		}
 		x := savedCmd{Line: c.Line, text: c.Text}
-		if m := programRe.FindStringSubmatchIndex(cmd); m != nil {
-			p, clear := filepath.Base(cmd[m[2]:m[3]]), true
+		noKey := func(start, end int) bool {
 			for _, k := range found {
-				clear = clear && (k.End <= m[2] || k.Start >= m[3])
+				if start < k.End && k.Start < end || strings.Contains(strings.ToLower(cmd[start:end]), strings.ToLower(cmd[k.Start:k.End])) {
+					return false
+				}
 			}
-			if clear && programNameRe.MatchString(p) {
+			return true
+		}
+		if m := programRe.FindStringSubmatchIndex(cmd); m != nil && noKey(m[2], m[3]) {
+			if p := filepath.Base(cmd[m[2]:m[3]]); programNameRe.MatchString(p) {
 				x.Program = p
 			}
+		}
+		if m := savedHostRe.FindStringSubmatchIndex(cmd); m != nil && noKey(m[2], m[3]) {
+			x.Host = shortenText(cmd[m[2]:m[3]], 60)
 		}
 		for _, k := range found {
 			x.values = append(x.values, cmd[k.Start:k.End])
@@ -122,7 +134,7 @@ func (a *App) planSaved(f *store.File, stored map[string]string, plan *cleanupPl
 					}
 				}
 				if name == "" {
-					c.Action = "ask"
+					c.Action, c.unknown = "ask", append(c.unknown, v)
 				} else if !contains(c.StoredAs, name) {
 					c.StoredAs = append(c.StoredAs, name)
 				}
@@ -179,11 +191,20 @@ func (a *App) printSaved(cmds []savedCmd) {
 		return
 	}
 	a.printf("Commands Claude Code saved when you chose \"don't ask again\":\n")
-	tracked := map[string]bool{}
+	tracked, other, asks := map[string]bool{}, map[string]bool{}, 0
 	for _, c := range cmds {
+		if c.Action == "ask" {
+			asks++
+			for _, v := range c.unknown {
+				other[v] = true
+			}
+		}
 		what := c.Program
 		if what == "" {
 			what = "a command"
+		}
+		if c.Host != "" {
+			what += " to " + c.Host
 		}
 		do, why := "remove", "stored as "+strings.Join(c.StoredAs, ", ")
 		if c.Action == "ask" {
@@ -193,6 +214,9 @@ func (a *App) printSaved(cmds []savedCmd) {
 		if c.InGit {
 			tracked[c.File] = true
 		}
+	}
+	if asks > 0 {
+		a.printf("  Not in ocluso: %s, in %s. To keep one, first: ocluso add NAME\n", plural(len(other), "key"), plural(asks, "command"))
 	}
 	for _, f := range keys(tracked) {
 		a.printf("  Git has %s, so its history may keep the key: replace the key too.\n", printable(tilde(f)))
