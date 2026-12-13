@@ -442,6 +442,10 @@ struct FolderPage: View {
             VStack(alignment: .leading, spacing: 8) {
                 Heading(text: ".ocluso.toml", detail: "names only")
                 FileCard(path: path)
+                if let p = store.projects.first(where: { $0.kind == "folder" && $0.path == Folder.short(folder) }), p.waits {
+                    Text(p.state == "changed" ? "This file changed since you approved it. Look at it, then approve it again:" : "Commands here get these keys once you approve the file. Look at it, then run:").font(.ui(size: 13)).foregroundStyle(Theme.soft).fixedSize(horizontal: false, vertical: true)
+                    CommandSnippet(command: "cd \(Folder.quoted(folder)) && ocluso")
+                }
             }
         }
     }

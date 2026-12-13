@@ -173,6 +173,8 @@ struct SheetContent: View {
     var body: some View {
         switch kind {
         case .add: TokenForm(mode: .add)
+        case .addNamed(let n): TokenForm(mode: .add, suggestedName: n)
+        case .setUpProject(let url): ProjectSetupView(folder: url)
         case .edit(let t): TokenForm(mode: .edit(t))
         case .rotate(let t): ReplaceFlow(token: t)
         case .agents: AgentSetupView()

@@ -63,6 +63,8 @@ struct TrustRow: Codable, Hashable {
     var commands: [String]?
     var refs: [String: String]? // set for a .env file
     var config_file: Bool?
+    var not_stored: [String]? // approved, but no key has the name
+    var not_set_up: [String]? // approved, but `ocluso trust` has to finish it
 }
 
 /// A folder that asks for keys, whether or not you approved it.
@@ -74,6 +76,8 @@ struct ProjectInfo: Identifiable, Hashable {
     var since: Date?
     var tokens: [String] = []
     var commands: [String] = []
+    var notStored: [String] = []
+    var notSetUp: [String] = []
     var waits: Bool { state == "untrusted" || state == "changed" }
 }
 

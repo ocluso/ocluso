@@ -243,9 +243,10 @@ var commands = []*command{
 	{name: "untrust", group: gFiles, short: "take an approval back", usage: []string{"untrust [FOLDER|FILE]"}, human: true, takes: "approved", also: "distrust revoke deny",
 		ex: [][2]string{{"This project", "ocluso untrust"}, {"A folder that is gone", "ocluso untrust ~/old-project"}}, see: "trust"},
 	{name: "project", group: gFiles, short: "say in .ocluso.toml which keys this project needs (names only)",
-		usage: []string{"project init NAME... [options]", "project check", "project show"}, takes: "init|check|show", also: "repo",
-		opts: []option{{"commands", "", "CMD,...", "with init: only for these commands", "commands"}, {"agents-md", "", "", "with init: add a section to AGENTS.md", ""}, {"force", "f", "", "with init: replace the file", ""}},
-		ex:   [][2]string{{"Write the file", "ocluso project init GITHUB_TOKEN --commands tofu"}, {"What is missing here?", "ocluso project check"}}, see: "trust"},
+		usage: []string{"project init [KEY...] [options]", "project check", "project show"}, takes: "init|check|show", also: "repo",
+		opts: []option{{"json", "", "", "with init: only say what was found, as JSON; nothing is written", ""}, {"commands", "", "CMD,...", "with init: only for these commands", "commands"}, {"agents-md", "", "", "with init: add a section to AGENTS.md", ""}, {"force", "f", "", "with init: replace the file", ""}},
+		long: "init without names looks at the code in this folder, lists the keys it reads and asks which ones to write down. KEY is the name of a key, as in `ocluso list`; a project needs no name of its own.",
+		ex:   [][2]string{{"Find the keys, then choose", "ocluso project init"}, {"Name them yourself", "ocluso project init GITHUB_TOKEN --commands tofu"}, {"What is missing here?", "ocluso project check"}}, see: "trust"},
 
 	{name: "hacked", group: gSafety, main: true, short: "a break-in? every key, the worst first, and where to cancel it", usage: []string{"hacked [--since 2d] [--json]", "hacked --cancel [NAME...] [--dry-run]"}, takes: "names", also: "breach stolen emergency compromised leak revoke cancel",
 		long: "--cancel has GitHub, GitLab, npm, Slack, Vercel, Buildkite and AWS cancel their keys at once, and checks that they are dead. For the others it shows the page. Keys replaced since the break-in are left alone.",

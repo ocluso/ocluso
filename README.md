@@ -83,7 +83,16 @@ inside a function, in a file git tracks, or needed by another program's settings
 is and listed at the end. Run it again any time: it only does what is left. `ocluso start --dry-run`
 only previews. `--skip NAME` leaves a key where it is, and `--for NAME=node` says what uses one.
 
-No keys lying around? Then it asks you to paste your first one, or a reference such as
+Then it looks at the project you are in:
+
+- **Nobody has set it up yet:** it lists the keys the code reads, asks which you need and which commands
+  get them, takes the missing ones at a hidden prompt, and writes their names to `.ocluso.toml`. Commit that file.
+- **A teammate has:** it shows what the project asks for, asks whether you trust it, and takes the missing keys.
+
+So the same word works for the first person, for everyone after them, and any time later to see what needs you.
+In the app: **Projects › Set up a project…**
+
+No keys lying around, and not in a project? Then it asks you to paste your first one, or a reference such as
 `op://Private/GitHub/token` if the key should stay in 1Password, Vault or another secret manager.
 
 Or step by step:
@@ -132,7 +141,7 @@ secret managers, SSH keys, version managers, scripts and cron, and log tools:
 | `copy NAME` | Clipboard, auto-cleared after 30s. Humans only |
 | `send NAME PLACE` | Put a key into GitHub's secrets (`github:OWNER/REPO`), Vercel, Cloudflare Workers, GitLab, Netlify, Fly.io, Railway, Supabase or a Kubernetes Secret (`k8s:CONTEXT/NAMESPACE/SECRET`), and keep that copy in step. Humans only. See [below](#copies-in-github-kubernetes-and-other-places) |
 | `move --save` / `move FILE` | Set up your keys [on a new computer](#a-new-computer). Humans only |
-| `project init NAME…` / `project check` | `.ocluso.toml`: per-repo token names, safe to commit. `--agents-md` also adds a section to the repo's AGENTS.md |
+| `project init [KEY…]` / `project check` | `.ocluso.toml`: per-repo token names, safe to commit. Without names, `init` lists the keys the code reads and asks which to write down. `--agents-md` also adds a section to the repo's AGENTS.md |
 | `trust [DIR\|FILE] [--yes]` / `untrust [DIR\|FILE]` / `trust --list` | Approve a repo's `.ocluso.toml` and the references in its `.env` on this machine. Nothing they ask for is injected before that. Humans only |
 | `shims [list\|sync\|add CMD\|rm CMD]` | Commands that get tokens automatically |
 | `setup` / `teardown` | Integrate shell + agents / undo everything. Both list the files they would change and ask first; `--diff` (or `d` at the prompt) shows every changed line, `--dry-run` only previews |
@@ -1143,6 +1152,12 @@ soon or rotation due), **2** critical (expired, invalid or rotation overdue), **
 
 ### Per-repo declaration
 
+Plain `ocluso` offers to write this file once per project; `ocluso project init` does it whenever you like. It
+lists the keys the code reads (and those its Terraform providers need), says which ones ocluso has, and asks
+which commands get them. You can also name the keys yourself: `ocluso project init GITHUB_TOKEN --commands tofu`.
+A project needs no name of its own. In a repository with several projects, each folder can have its own file.
+Teammates only type `ocluso` there.
+
 ```toml
 # .ocluso.toml — names only, commit it
 tokens   = ["GITHUB_TOKEN", "OPENAI_API_KEY"]
@@ -1153,7 +1168,8 @@ GH_TOKEN = "GITHUB_TOKEN"            # optional alias
 STRIPE_KEY = "op://Engineering/Stripe/test key"   # optional: where the team keeps it
 ```
 
-In that repo, `tofu …` gets both tokens, and `ocluso run -- anything` injects everything
+In that repo, `tofu …` gets both tokens once you approved the file (that also connects the commands it names,
+except shells and other basic tools), and `ocluso run -- anything` injects everything
 declared. `ocluso project check` tells a new teammate what is missing (exit 2).
 
 **The file is a request, so you approve it once per machine.** Whoever wrote the repository

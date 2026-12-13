@@ -46,7 +46,7 @@
 <main id="main" class="wrap article"><article class="doc">
 <p class="meta"><a href="integrations.html">Integrations</a></p>
 <h1 class="doc-title">Terraform and OpenTofu with ocluso</h1>
-<p class="meta"><time datetime="2026-12-10">10 December 2026</time> · 6 min read</p>
+<p class="meta"><time datetime="2026-12-10">10 December 2026</time> · 7 min read</p>
 <p class="doc-lede">A provider needs a key, and the usual ways to give it one leave that key in a file, in your shell or in the plan. Ocluso hands it to <code>tofu</code> or <code>terraform</code> when they start, and to nothing else.</p>
 <figure class="diagram"><img src="diagram-terraform.svg?v=dev" alt="tofu plan resolves to ocluso&#x27;s shim, which reads the linked keys from the keychain and starts the real tofu with GITHUB_TOKEN for that run only. The key never goes into .tfvars, a plan or state, and the output reaches your terminal with the key hidden." width="460" height="658" loading="lazy"></figure>
 <h2 id="at-a-glance">At a glance</h2>
@@ -70,12 +70,12 @@ terraform apply</code></pre></figure>
 <p>For Google, ocluso asks <code>gcloud</code> for a fresh access token each time, so the Google provider never sees a service account key file.</p>
 <h2 id="one-repository-declared-in-the-repository">One repository, declared in the repository</h2>
 <p>So that teammates know what a repository needs, commit a file with names only:</p>
-<figure class="code"><pre><code>ocluso project init GITHUB_TOKEN CLOUDFLARE_API_TOKEN</code></pre></figure>
-<p>That writes the names. The <code>commands</code> line is optional and limits them to these programs:</p>
+<figure class="code"><pre><code>ocluso project init</code></pre></figure>
+<p>That lists the keys your providers and scripts read, asks which you need, and suggests <code>tofu</code> and <code>terraform</code> as the commands that get them. To name them yourself: <code>ocluso project init GITHUB_TOKEN CLOUDFLARE_API_TOKEN --commands tofu,terraform</code>. The result:</p>
 <figure class="code"><pre><code># .ocluso.toml
 tokens   = ["GITHUB_TOKEN", "CLOUDFLARE_API_TOKEN"]
 commands = ["tofu", "terraform"]</code></pre></figure>
-<p>A teammate who clones it runs <code>ocluso trust</code> once, which shows what the file asks for. Until then, <code>tofu plan</code> gets nothing the file declares and says why. <code>ocluso project check</code> lists what is missing on their machine.</p>
+<p>A teammate who clones it types <code>ocluso</code> in that folder. It shows what the file asks for, asks whether to trust it, connects <code>tofu</code>, and takes the missing keys. Until then, <code>tofu plan</code> gets nothing the file declares and says why. <code>ocluso project check</code> lists what is missing on their machine.</p>
 <h2 id="variables-of-your-own">Variables of your own</h2>
 <p>Sometimes a module really needs a variable, such as a database password. Map the key to <code>TF_VAR_</code> for tofu only:</p>
 <figure class="code"><pre><code>ocluso add DB_PASSWORD

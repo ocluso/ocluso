@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"strings"
 	"syscall"
 	"time"
 )
@@ -21,7 +22,7 @@ type Use struct {
 }
 
 var (
-	codeRe = regexp.MustCompile(`(?i)\.(?:[cm]?[jt]sx?|vue|svelte|astro|py|rb|go|java|kts?|scala|groovy|rs|php|cs|exs?|swift|prisma)$`)
+	codeRe = regexp.MustCompile(`(?i)\.(?:[cm]?[jt]sx?|vue|svelte|astro|py|rb|go|java|kts?|scala|groovy|rs|php|cs|exs?|swift|prisma|tf|tofu)$`)
 	// Tests, examples and tools bring keys of their own that nobody needs to run the project.
 	testRe = regexp.MustCompile(`(?i)(?:_test\.|\.test\.|\.spec\.|^test_|^conftest\.|\.d\.ts$|\.min\.js$|\.stories\.|^jest\.|^playwright\.|^cypress\.)`)
 	skipRe = regexp.MustCompile(`(?i)^(?:\..*|node_modules|bower_components|vendor|third_party|venv|env|site-packages|target|dist|build|out|coverage|__pycache__|pods|tests?|testdata|__tests__|__mocks__|spec|e2e|fixtures?|examples?|samples?|demos?|docs?|generated)$`)
@@ -89,7 +90,11 @@ func Scan(dir string, want func(name string) bool) (uses []Use, whole bool) {
 		if err != nil {
 			return nil
 		}
-		for _, u := range find(read(path)) {
+		look := find
+		if ext := strings.ToLower(filepath.Ext(path)); ext == ".tf" || ext == ".tofu" {
+			look = findProviders
+		}
+		for _, u := range look(read(path)) {
 			if !seen[u.Name] && want(u.Name) {
 				seen[u.Name] = true
 				u.File = rel

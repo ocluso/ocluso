@@ -97,7 +97,7 @@ DB_PASSWORD = "vault://secret/shop/postgres#password"
 STRIPE_KEY  = "aws-sm://dev/shop#stripe_key?region=eu-west-1"
 ```
 
-A teammate runs `ocluso trust`, which shows every address in full and asks with no as the default. After that, `ocluso run -- npm run dev` reads each key with their own sign-in. Someone without access to that path in Vault simply doesn't get it. If a later commit changes an address, nothing is read until they approve the new one.
+A teammate types `ocluso` in the project, which shows every address in full and asks with no as the default. After that, `ocluso run -- npm run dev` reads each key with their own sign-in. Someone without access to that path in Vault simply doesn't get it. If a later commit changes an address, nothing is read until they approve the new one.
 
 ## Rotation
 

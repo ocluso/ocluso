@@ -56,6 +56,10 @@ type App struct {
 	wanted                 []string // keys asked for and in no log entry yet, see trail.go
 	useID                  string   // the log's id for the command that is running
 	session                string   // the conversation's id, if a hook told it
+	offers                 bool     // plain `ocluso` asks about this project next, so `start` needn't ask for a first key
+	more                   bool     // plain `ocluso` goes on with the project after `start`
+	end                    string   // what `start` would have said last
+	ready                  bool     // the user was told how to go on in this terminal
 }
 
 // NewApp builds an App from the real environment.

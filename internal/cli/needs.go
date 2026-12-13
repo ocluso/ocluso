@@ -68,6 +68,10 @@ func isProject(dir string) bool {
 	if _, err := os.Lstat(filepath.Join(envRoot(dir), ".git")); err == nil || len(envFilesAt(dir)) > 0 {
 		return true
 	}
+	return hasProjectFile(dir)
+}
+
+func hasProjectFile(dir string) bool {
 	if l, _ := filepath.Glob(filepath.Join(dir, "*.csproj")); len(l) > 0 {
 		return true
 	}
@@ -107,21 +111,9 @@ func (a *App) missingKeys(f *store.File, dir string) (missing []codekeys.Use, wh
 	want := func(n string) bool {
 		return secretVar(n) && !set[n] && !platformVar.MatchString(n) && !genericVar.MatchString(n) && !project.UnsafeVar(n) && os.Getenv(n) == "" && findToken(f, n) == nil
 	}
-	for _, n := range templates {
-		if fi, err := os.Lstat(filepath.Join(dir, n)); err != nil || !fi.Mode().IsRegular() {
-			continue
-		}
-		file, err := dotenv.Load(filepath.Join(dir, n))
-		if err != nil {
-			continue
-		}
-		c := newClassifier(f, file, nil)
-		for _, e := range file.Entries {
-			if kind, _ := c.look(e); kind == emptyKey && len(e.Var) <= 60 && want(e.Var) {
-				missing = append(missing, codekeys.Use{Name: e.Var, File: n, Line: e.Line})
-				set[e.Var] = true
-			}
-		}
+	missing = templateKeys(f, dir, want)
+	for _, k := range missing {
+		set[k.Name] = true
 	}
 	code, whole := codekeys.Scan(dir, want)
 	for _, cloud := range []bool{false, true} {
@@ -132,6 +124,28 @@ func (a *App) missingKeys(f *store.File, dir string) (missing []codekeys.Use, wh
 		}
 	}
 	return missing, whole
+}
+
+// templateKeys are the keys that a .env.example in dir leaves empty.
+func templateKeys(f *store.File, dir string, want func(string) bool) (out []codekeys.Use) {
+	seen := map[string]bool{}
+	for _, n := range templates {
+		if fi, err := os.Lstat(filepath.Join(dir, n)); err != nil || !fi.Mode().IsRegular() {
+			continue
+		}
+		file, err := dotenv.Load(filepath.Join(dir, n))
+		if err != nil {
+			continue
+		}
+		c := newClassifier(f, file, nil)
+		for _, e := range file.Entries {
+			if kind, _ := c.look(e); kind == emptyKey && len(e.Var) <= 60 && !seen[e.Var] && want(e.Var) {
+				out = append(out, codekeys.Use{Name: e.Var, File: n, Line: e.Line})
+				seen[e.Var] = true
+			}
+		}
+	}
+	return out
 }
 
 // An agent reads what ocluso prints as ocluso's own words, so a repository
@@ -172,6 +186,8 @@ func (a *App) printMissing(f *store.File, dir string) {
 	a.printf("Some may be optional, or only needed where the code is deployed.\n")
 	if a.Agent {
 		a.printf("If a command needs one, call request_token, or ask the user to run: ocluso convert --need NAME\n")
+	} else if ext := filepath.Ext(ks[0].File); ext == ".tf" || ext == ".tofu" {
+		a.printf("To add one: ocluso add %s --for tofu,terraform\n", ks[0].Name)
 	} else {
 		a.printf("To add one for this project: ocluso convert --need %s\n", ks[0].Name)
 	}

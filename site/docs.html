@@ -638,7 +638,7 @@ github-work  $GH_TOKEN      gh
 <span class="k">GH_TOKEN</span> = <span class="s">"GITHUB_TOKEN"</span>            <span class="cm"># optional: also expose a token under another name</span></code></pre>
     </figure>
     <ul>
-      <li>Create it with <code>ocluso project init GITHUB_TOKEN OPENAI_API_KEY --commands tofu,terraform</code>, or write it by hand. Add <code>--agents-md</code> to also put a short section in the repository's <code>AGENTS.md</code>.</li>
+      <li>Type <code>ocluso</code> in a project nobody has set up and it offers to create the file, or run <code>ocluso project init</code>. It lists the keys the code reads, says which ones ocluso has, and asks which you need and which commands get them. In the app: <strong>Projects › Set up a project…</strong> Or name the keys yourself: <code>ocluso project init GITHUB_TOKEN OPENAI_API_KEY --commands tofu,terraform</code>. Add <code>--agents-md</code> to also put a short section in the repository's <code>AGENTS.md</code>.</li>
       <li>Inside the repository, the listed commands get the listed tokens through their shims. With no <code>commands</code> line, every shimmed command does.</li>
       <li><code>ocluso run -- anything</code> injects everything the file declares.</li>
       <li>Only <code>tokens</code>, <code>commands</code> and the tables <code>[env]</code> and <code>[from]</code> are accepted. <code>[from]</code> says <a href="#team">where your team keeps a key</a>; the rest are plain names. Anything else makes ocluso ignore the file and tell you which line or entry is wrong. The file must be a regular file, not a symlink.</li>
@@ -646,16 +646,10 @@ github-work  $GH_TOKEN      gh
     <h3 id="onboard">Onboard a teammate</h3>
     <figure class="code">
 <pre><code><span class="p">$ </span>git clone … &amp;&amp; cd service
-<span class="p">$ </span>ocluso project check
-/Users/you/service/.ocluso.toml
-  NOT TRUSTED: nothing it declares is injected until you run `ocluso trust`
-  GITHUB_TOKEN             ok  $GITHUB_TOKEN
-  OPENAI_API_KEY           MISSING  (add it: ocluso add OPENAI_API_KEY)
-<span class="p">$ </span>ocluso add OPENAI_API_KEY
-<span class="p">$ </span>ocluso trust
-<span class="p">$ </span>ocluso project check &amp;&amp; echo ready</code></pre>
+<span class="p">$ </span>ocluso</code></pre>
     </figure>
-    <p><code>project check</code> exits 2 when a token is missing or unusable, 1 when the file is not trusted yet or a token needs attention, and 0 when everything is ready. <code>project show</code> prints the same view without reading values.</p>
+    <p>That is all a teammate types. <code>ocluso</code> connects their shell if it isn't yet, shows which keys the project asks for, asks whether to trust it, connects the commands the project names, and takes each missing key at a hidden prompt. In a repository with several projects, they type it in the folder they work in.</p>
+    <p>To test it in a script, use <code>ocluso project check</code>. It exits 2 when a token is missing or unusable, 1 when the file is not trusted yet or a token needs attention, and 0 when everything is ready. <code>project show</code> prints the same view without reading values.</p>
   </section>
 
   <!-- ================= TRUST ================= -->
@@ -1117,7 +1111,7 @@ ocluso run -- make deploy</code></pre>
           <tr><td class="nw"><code>copy NAME</code></td><td>Copy to the clipboard, cleared after 30 seconds. People only.</td></tr>
           <tr><td class="nw"><code>map</code> / <code>unmap</code></td><td>Show or change which variable names a secret is injected as.</td></tr>
           <tr><td class="nw"><code>shims [list|sync|add CMD|rm CMD]</code></td><td>Manage the command wrappers.</td></tr>
-          <tr><td class="nw"><code>project init NAME…</code></td><td>Write <code>.ocluso.toml</code>. Also <code>project check</code> and <code>project show</code>.</td></tr>
+          <tr><td class="nw"><code>project init [KEY…]</code></td><td>Write <code>.ocluso.toml</code>. Without names, finds the keys the code reads and asks. Also <code>project check</code> and <code>project show</code>.</td></tr>
           <tr><td class="nw"><code>trust [DIR]</code> / <code>untrust [DIR]</code></td><td>Approve or withdraw approval of a repository's file. <code>trust --list</code> shows approvals.</td></tr>
           <tr><td class="nw"><code>backend</code> / <code>migrate</code></td><td>Show or change where values are stored, and move tokens between stores.</td></tr>
           <tr><td class="nw"><code>setup</code> / <code>teardown</code></td><td>Integrate the shell and agents, or undo it.</td></tr>

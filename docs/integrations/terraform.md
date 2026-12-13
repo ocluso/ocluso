@@ -71,10 +71,10 @@ For Google, ocluso asks `gcloud` for a fresh access token each time, so the Goog
 So that teammates know what a repository needs, commit a file with names only:
 
 ```bash
-ocluso project init GITHUB_TOKEN CLOUDFLARE_API_TOKEN
+ocluso project init
 ```
 
-That writes the names. The `commands` line is optional and limits them to these programs:
+That lists the keys your providers and scripts read, asks which you need, and suggests `tofu` and `terraform` as the commands that get them. To name them yourself: `ocluso project init GITHUB_TOKEN CLOUDFLARE_API_TOKEN --commands tofu,terraform`. The result:
 
 ```toml
 # .ocluso.toml
@@ -82,7 +82,7 @@ tokens   = ["GITHUB_TOKEN", "CLOUDFLARE_API_TOKEN"]
 commands = ["tofu", "terraform"]
 ```
 
-A teammate who clones it runs `ocluso trust` once, which shows what the file asks for. Until then, `tofu plan` gets nothing the file declares and says why. `ocluso project check` lists what is missing on their machine.
+A teammate who clones it types `ocluso` in that folder. It shows what the file asks for, asks whether to trust it, connects `tofu`, and takes the missing keys. Until then, `tofu plan` gets nothing the file declares and says why. `ocluso project check` lists what is missing on their machine.
 
 ## Variables of your own
 
