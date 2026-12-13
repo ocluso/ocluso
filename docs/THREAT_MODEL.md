@@ -19,7 +19,7 @@
 
 | Threat | Mitigation |
 |---|---|
-| Tokens in plaintext files: rc files, `.env`, history | Values exist only in the Keychain/Secret Service. Metadata has no value field. `scan-rc` finds rc exports, and `cleanup` removes rc lines and history entries whose value is already stored, after asking. Tests grep the whole sandbox for values |
+| Tokens in plaintext files: rc files, `.env`, history | Values exist only in the Keychain/Secret Service. Metadata has no value field. `scan-rc` finds rc exports, and `cleanup` removes rc lines, history entries and commands saved in Claude Code's settings whose value is already stored, after asking. Tests grep the whole sandbox for values |
 | Lost exports and copies in shell history | Values are never on a command line. Entry is a hidden prompt, stdin or `--from-env`. Keychain writes pass the value over stdin, so it never appears in argv or `ps` |
 | A token in **every** process's environment (`export` in `.zshrc`) | Tokens are injected only into the one child process that needs them. Bindings are by command (`--for tofu`) or by repo (`.ocluso.toml`) |
 | **Accidental** exposure in agent context: debug logs, env dumps, error messages, verbose curl | Streaming masking of raw, base64 (all alignments, std and URL-safe), hex, base32, JSON-escaped and URL-escaped forms, correct across chunk boundaries. Where a value starts in the middle of base64 or base32 text, the character it shares with the byte before it stays visible: at most 4 bits of the value's first byte |

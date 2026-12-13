@@ -176,7 +176,7 @@ func (a *App) cmdReport(in []string) error {
 	if n := removedKeys(f); n > 0 {
 		a.printf("\nTaken out of plain-text files with ocluso since %s: %s.\n", f.Settings.Removed.Since.Local().Format("2 Jan 2006"), plural(n, "key"))
 	}
-	a.printf("\nLooked at your shell files and history, this terminal, MCP settings, known sign-in files and %s.\n"+
+	a.printf("\nLooked at your shell files and history, this terminal, MCP settings, Claude Code's saved commands, known sign-in files and %s.\n"+
 		"Not the whole disk, and nothing was changed, stored or sent. Keys in the keychain are safer, not out of reach:\n"+
 		"a determined program running as you can still ask for them. Has an AI agent seen one already? ocluso seen\n", plural(looked, "project folder"))
 	return nil
@@ -299,6 +299,7 @@ func (a *App) reportPlaces(f *store.File, unattended bool) (places reportPlaces,
 	conf := place("config_files", "Projects' other config files (tfvars, .npmrc, .yarnrc.yml, compose)", "ocluso convert FILE")
 	tr, _ := project.LoadTrust(config.TrustedProjects())
 	done := map[string]bool{}
+	var lookedIn []string
 	for _, d := range keys(folders) {
 		if d == "" || unattended && asksFirst(home, d) || !unattended && gone(d) {
 			if d != "" && unattended {
@@ -310,6 +311,7 @@ func (a *App) reportPlaces(f *store.File, unattended bool) (places reportPlaces,
 			continue
 		}
 		looked++
+		lookedIn = append(lookedIn, d)
 		for _, file := range envFilesListed(d) {
 			v, err := a.viewDotenv(f, tr, file)
 			if err != nil || v.file == nil || done[v.File] {
@@ -343,6 +345,20 @@ func (a *App) reportPlaces(f *store.File, unattended bool) (places reportPlaces,
 			}
 			conf.add(printable(tilde(doc.path)), ns, vs...)
 		}
+	}
+
+	saved := place("saved_commands", "Commands Claude Code saved when you chose \"don't ask again\"", "ocluso cleanup")
+	for _, file := range setup.SavedCommandFiles(home, lookedIn) {
+		src, err := readShown(file)
+		if err != nil {
+			continue
+		}
+		cmds, _ := savedKeys(src, finder)
+		var vs []string
+		for _, c := range cmds {
+			vs = append(vs, c.values...)
+		}
+		saved.add(printable(finder.Mask(tilde(file))), savedNames(cmds), vs...)
 	}
 
 	mcp := place("mcp", "MCP server settings", "ocluso")

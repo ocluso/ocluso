@@ -510,12 +510,13 @@ GITHUB_TOKEN  not checked  unknown   tofu, terraform, gh
     <h3 id="cleanup">Remove the plain-text copies</h3>
     <figure class="code">
 <pre><code><span class="p">$ </span>ocluso cleanup --dry-run      <span class="cm"># what would go, and which programs still hold it</span>
-<span class="p">$ </span>ocluso cleanup                <span class="cm"># asks separately about shell files and history</span>
+<span class="p">$ </span>ocluso cleanup                <span class="cm"># asks separately about each kind of place</span>
 <span class="p">$ </span>ocluso cleanup ~/.zshrc:19    <span class="cm"># just this line</span></code></pre>
     </figure>
     <ul>
       <li>A shell-file line is removed only if it does nothing but set that variable to exactly the value ocluso stores, and nothing else in your startup files uses it. It becomes <code>: # NAME is now in ocluso</code>. Other lines are listed and left to you.</li>
       <li>History entries (zsh, bash, fish) that contain a stored value are deleted for good. Only long, distinctive values are searched for. An open terminal can write its own history back when it closes, so run it again afterwards.</li>
+      <li>“Yes, and don’t ask again” makes Claude Code write the whole command, with any key in it, to <code>.claude/settings.local.json</code>. Such commands are taken out of the <code>allow</code> list, and Claude Code asks again the next time. If the key is not in ocluso, you are asked separately. If git has the file, replace the key too: the history may keep it.</li>
       <li>Open zsh and bash terminals unset the variable at their next prompt, if they were opened after an <code>ocluso setup</code> that includes this feature. Running programs keep their copy until you restart them.</li>
       <li>Terminal scrollback cannot be reached. Clear it yourself.</li>
     </ul>
@@ -1128,7 +1129,7 @@ ocluso run -- make deploy</code></pre>
           <tr><td class="nw"><code>backend</code> / <code>migrate</code></td><td>Show or change where values are stored, and move tokens between stores.</td></tr>
           <tr><td class="nw"><code>setup</code> / <code>teardown</code></td><td>Integrate the shell and agents, or undo it.</td></tr>
           <tr><td class="nw"><code>scan-rc</code></td><td>Report tokens exported in shell rc files. Never edits them.</td></tr>
-          <tr><td class="nw"><code>cleanup [FILE:LINE…]</code></td><td>Remove shell-file lines and history entries whose value is already stored. Asks first. People only.</td></tr>
+          <tr><td class="nw"><code>cleanup [FILE:LINE…]</code></td><td>Remove shell-file lines, history entries and commands saved by Claude Code whose key is already stored. Asks first. People only.</td></tr>
           <tr><td class="nw"><code>log [--verify]</code></td><td>Read the audit trail, or check that nothing was removed from it.</td></tr>
           <tr><td class="nw"><code>guard -- 'CMD'</code></td><td>Show whether the agent guard would block a command.</td></tr>
           <tr><td class="nw"><code>mcp</code></td><td>Run the MCP server.</td></tr>
