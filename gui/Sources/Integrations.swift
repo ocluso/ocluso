@@ -148,7 +148,7 @@ struct IntegrationDetail: View {
 
     @ViewBuilder private func server(_ s: IntegrationsResponse.Server) -> some View {
         PageHeader(title: s.title, text: s.isWholeFile ? "Couldn't be read" + (s.appName.map { ", settings of \($0)" } ?? "") : "MCP server" + (s.appName.map { " in \($0)" } ?? "")) { SymbolMark(symbol: "server.rack", tint: s.status == "exposed" ? Theme.warn : Theme.accent, size: 44) } action: {
-            if let a = nav.serverAction(s) { Button(a.title) { a.run() }.buttonStyle(MainButton(strong: s.status == "exposed")) }
+            if s.status == "exposed" || s.status == "protected" || s.file == nil, let a = nav.serverAction(s) { Button(a.title) { a.run() }.buttonStyle(MainButton(strong: s.status == "exposed")) }
         }
         switch s.status {
         case "exposed": body("Any program on this Mac can read the key in this file, AI agents included. Moved into Ocluso, the server still gets it when it starts, and the file holds only its name.")
@@ -157,13 +157,13 @@ struct IntegrationDetail: View {
         default: EmptyView()
         }
         if let r = s.reason, !r.isEmpty { body(KeyWords.sentence(r)) }
-        Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 18, verticalSpacing: 9) {
-            if let f = s.file { fact("File") { Text(Folder.short(f)).font(.ui(size: 12, design: .monospaced)).textSelection(.enabled).lineLimit(2).truncationMode(.middle) } }
+        if s.folder?.isEmpty == false || s.keys?.isEmpty == false || s.tokens?.isEmpty == false { Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 18, verticalSpacing: 9) {
             if let f = s.folder, !f.isEmpty { fact("For") { Text(Folder.short(f)) } }
             if let k = s.keys, !k.isEmpty { fact("Holds") { ChipRow(items: k) } }
             if let k = s.tokens, !k.isEmpty { fact("Kept as") { ChipRow(items: k) } }
         }
-        .font(.ui(size: 13)).foregroundStyle(Theme.ink)
+        .font(.ui(size: 13)).foregroundStyle(Theme.ink) }
+        if let f = s.file { FileCard(path: Folder.full(f), server: s.isWholeFile ? nil : s.server, folder: s.folder).id(s.id) }
         if s.in_git == true, s.status == "exposed" { Text("This file is in a Git repository, so its history may keep the old key. Replace the key after moving it.").font(.ui(size: 13)).foregroundStyle(Theme.warn).fixedSize(horizontal: false, vertical: true) }
         if let f = s.fix, !f.isEmpty, s.status == "exposed" || s.status == "check" { FixText(fix: f) }
     }
@@ -210,6 +210,7 @@ struct MoveMCPView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var plan: [MCPKeysResponse.Server]?
     @State private var moved: [String]?
+    @State private var files: [MCPKeysResponse.File] = []
     @State private var error: String?
     @State private var moving = false
     @State private var running: NSRunningApplication?
@@ -243,6 +244,7 @@ struct MoveMCPView: View {
             } else if error == nil {
                 ProgressView().frame(maxWidth: .infinity)
             }
+            ForEach(files, id: \.file) { f in ChangeView(path: f.file, change: f.change, maxHeight: 260) }
             if let e = error { InlineError(text: e) }
             HStack(spacing: 8) {
                 if moving { ProgressView().controlSize(.small) }
@@ -253,7 +255,7 @@ struct MoveMCPView: View {
             .controlSize(.large)
         }
         .font(.ui(size: 13.5)).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
-        .padding(22).frame(width: 520).background(Theme.paper)
+        .padding(22).frame(width: files.isEmpty ? 520 : 660).background(Theme.paper)
         .interactiveDismissDisabled(moving)
         .task { await load() }
         .task { while !Task.isCancelled { running = openApp(); try? await Task.sleep(for: .seconds(1)) } }
@@ -275,6 +277,7 @@ struct MoveMCPView: View {
         let r = await CLI.run(move.args + ["--dry-run", "--json"], cwd: move.cwd)
         guard let d = r.json(MCPKeysResponse.self) else { error = r.message; return }
         plan = d.servers
+        files = d.files ?? []
     }
 
     private func move() async {
@@ -285,6 +288,7 @@ struct MoveMCPView: View {
         let r = await store.perform(cmd.args + ["--yes", "--json"], cwd: cmd.cwd)
         guard r.ok, let d = r.json(MCPKeysResponse.self) else { error = r.message; return }
         moved = d.servers.flatMap { $0.tokens ?? [] }
+        files = d.files ?? files
         await store.refreshReports()
     }
 }
@@ -338,7 +342,7 @@ struct AgentSetupView: View {
                 if loading { ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity) }
                 else if nothing { Blank(title: removing ? "Nothing is connected" : "Everything is connected", text: removing ? "" : "There is nothing left to change.") }
                 else if failed { Blank(title: "That didn't work", text: diff, failed: true) { Button("Try again") { Task { await reload() } }.buttonStyle(MainButton()) } }
-                else if showDiff || files.isEmpty { DiffView(text: diff) }
+                else if showDiff || files.isEmpty { SetupChanges(text: diff) }
                 else { fileList }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -394,35 +398,25 @@ struct AgentSetupView: View {
     }
 }
 
-/// Colourised unified diff.
-struct DiffView: View {
+/// Every line that connecting changes, file by file.
+struct SetupChanges: View {
     let text: String
     var body: some View {
-        ScrollView([.vertical, .horizontal]) {
-            LazyVStack(alignment: .leading, spacing: 0) {
-                ForEach(Array(text.split(separator: "\n", omittingEmptySubsequences: false).enumerated()), id: \.offset) { _, line in
-                    let l = String(line)
-                    Text(l.isEmpty ? " " : l)
-                        .font(.ui(size: 11.5, weight: l.hasPrefix("# [") ? .bold : .regular, design: .monospaced))
-                        .foregroundStyle(color(l))
-                        .padding(.top, l.hasPrefix("# [") ? 10 : 0)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .background(bg(l))
+        let files = SetupDiff.parse(text)
+        if files.isEmpty {
+            ScrollView { Text(text).font(.ui(size: 11.5, design: .monospaced)).foregroundStyle(Theme.soft).textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading).padding(12) }
+        } else {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 14) {
+                    ForEach(files) { f in
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text(f.title).font(.ui(size: 12, weight: .semibold, design: .monospaced)).foregroundStyle(Theme.ink).lineLimit(1).truncationMode(.middle).textSelection(.enabled)
+                            if !f.rows.isEmpty { CodeLines(rows: f.rows, signs: true, maxHeight: 300).card() }
+                        }
+                    }
                 }
+                .padding(12)
             }
-            .padding(12)
-            .textSelection(.enabled)
         }
-    }
-    private func color(_ l: String) -> Color {
-        if l.hasPrefix("+++") || l.hasPrefix("---") { return Theme.soft }
-        if l.hasPrefix("+") { return Theme.good }
-        if l.hasPrefix("-") { return Theme.bad }
-        return l.hasPrefix("#") ? Theme.ink : Theme.soft
-    }
-    private func bg(_ l: String) -> Color {
-        if l.hasPrefix("+") && !l.hasPrefix("+++") { return Theme.good.opacity(0.08) }
-        if l.hasPrefix("-") && !l.hasPrefix("---") { return Theme.bad.opacity(0.08) }
-        return .clear
     }
 }

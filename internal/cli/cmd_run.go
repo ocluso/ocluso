@@ -3,6 +3,7 @@ package cli
 import (
 	"bufio"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -382,7 +383,7 @@ func (a *App) cmdShimExec(in []string) (int, error) {
 		if filepath.Base(cmd) == "gh" {
 			a.noteGHSignIn(f, in[1:])
 		}
-		sel = applyUses(f, ".", filepath.Base(cmd), names, aliases, false, false)
+		sel = a.ghOwnLogin(f, cmd, in[1:], applyUses(f, ".", filepath.Base(cmd), names, aliases, false, false))
 		names, aliases = sel.names, sel.aliases
 		if msg := gate.openMsg(); msg != "" && gate.proj.AppliesTo(filepath.Base(cmd)) {
 			a.eprintf("ocluso: warning: %s\n", msg)
@@ -722,13 +723,13 @@ func (a *App) recorder(f *store.File, names []string, base []string) (map[string
 	if f == nil {
 		return nil, none
 	}
-	want := false
+	var rec []string // the keys that want their hosts noted
 	for _, n := range names {
 		if t := f.Get(n); t != nil && t.RecordHosts {
-			want = true
+			rec = append(rec, n)
 		}
 	}
-	if !want {
+	if len(rec) == 0 {
 		return nil, none
 	}
 	r, err := hostlog.Start()
@@ -742,8 +743,40 @@ func (a *App) recorder(f *store.File, names []string, base []string) (map[string
 	env := r.Env(base)
 	if env == nil {
 		r.Stop()
-		a.eprintf("ocluso: a proxy is set already, so where the key goes isn't noted\n")
+		if a.firstToday("proxy-set", rec) {
+			a.eprintf("ocluso: a proxy is set already, so where the key goes isn't noted (said once a day)\n")
+		}
 		return nil, none
 	}
 	return env, r.Stop
+}
+
+// firstToday reports whether a note about these keys hasn't been given in the
+// last 24 hours, and remembers that it is given now. When the record can't be
+// read or written, the note is given: better said twice than not at all.
+func (a *App) firstToday(note string, names []string) bool {
+	p := filepath.Join(config.Dir(), "notes.json")
+	said := map[string]time.Time{}
+	if b, err := os.ReadFile(p); err == nil {
+		_ = json.Unmarshal(b, &said)
+	}
+	now := a.Now()
+	news := false
+	for _, n := range names {
+		k := note + "|" + n
+		if t, ok := said[k]; !ok || now.Sub(t) >= 24*time.Hour {
+			said[k], news = now, true
+		}
+	}
+	for k, t := range said { // forget what is old
+		if now.Sub(t) > 30*24*time.Hour {
+			delete(said, k)
+		}
+	}
+	if news {
+		if b, err := json.Marshal(said); err == nil {
+			_ = os.WriteFile(p, b, 0o600)
+		}
+	}
+	return news
 }

@@ -163,6 +163,9 @@ func (a *App) unchecked(t *store.Token) string {
 // allow is called before a key is read for use. It returns nil at once unless
 // an agent asks and the company's rule is for this key.
 func (a *App) allow(name string) error {
+	if err := a.timedGate(name); err != nil {
+		return err
+	}
 	if !a.Agent {
 		return nil
 	}
@@ -274,7 +277,7 @@ func (a *App) askApproval(pol *policy.Policy, name string) error {
 		q, again = use.open.take(askID(name, a.askFor))
 	}
 	if !again {
-		x, err := logQueue().Check()
+		x, err := companyQueue().Check()
 		if err != nil {
 			return refuse("unreachable", "this device's id can't be read: "+err.Error(), true)
 		}

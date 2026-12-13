@@ -2,6 +2,7 @@ package shiplog
 
 import (
 	"bytes"
+	"cmp"
 	"encoding/json"
 	"encoding/pem"
 	"fmt"
@@ -16,6 +17,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/DeeAjayi/ocluso/internal/audit"
 )
 
 // product plays one log product the way its documentation describes it.
@@ -73,10 +76,16 @@ func (p *product) lines(b []byte) (out, ids []string) {
 			out = append(out, string(x.Event))
 		}
 	case "datadog":
-		var x []map[string]string
+		var x []struct {
+			Message, Hostname, Status string
+			Ocluso                    json.RawMessage
+		}
 		must(json.Unmarshal(b, &x))
 		for _, l := range x {
-			out = append(out, l["message"])
+			if l.Message == "" || l.Status == "" {
+				p.t.Errorf("no message, host or status: %+v", l)
+			}
+			out = append(out, string(l.Ocluso))
 		}
 	case "loki":
 		var x struct {
@@ -242,7 +251,10 @@ func TestPlacesLoseNothing(t *testing.T) {
 					q.Add(Record{Event: "access", Time: at, Tokens: []string{fmt.Sprint("K", i, `<&"`)}})
 				}
 				p.fail = fail
-				for try := 0; fail != "" && try < 2; try++ {
+				// Loki, Splunk and OTLP say that they refused lines, not that they are
+				// busy: smaller batches get them in at once.
+				lineLevel := fail == "partial" && (kind == "loki" || kind == "splunk" || kind == "otlp")
+				for try := 0; fail != "" && !lineLevel && try < 2; try++ {
 					if err := run(q, p.dest("s3same")); err == nil || strings.Contains(err.Error(), "s3same") {
 						t.Fatalf("counted as delivered, or says the token: %v", err)
 					}
@@ -375,5 +387,40 @@ func TestOTLPTraceIDs(t *testing.T) {
 	}
 	if r[3].TraceID != "" || r[3].SpanID != "" {
 		t.Fatalf("no session, but ids: %+v", r[3])
+	}
+}
+
+// A trace line's fields arrive as fields, not only in the text.
+func TestFieldsAreFields(t *testing.T) {
+	r := Record{Device: "d1", Seq: 7, Event: "access", Actor: "claude-code", Via: "shim", Tokens: []string{"GITHUB_TOKEN"}, Program: "gh", Cwd: "/w",
+		User: "jane", Host: "Janes-Mac", Session: "0b7f9c9e-3a55-4b7e-9a51-6f1f0d6f2f11", To: "github:acme/shop",
+		Keys: []audit.Key{{Name: "GITHUB_TOKEN", Print: "sha256:x"}, {Name: "AWS", ID: "AKIAX"}}}
+	text, _ := json.Marshal(r)
+	got := map[string]any{}
+	for _, a := range attributes(r) {
+		v := a["value"].(kv)
+		if x, ok := v["arrayValue"]; ok {
+			var vals []string
+			for _, e := range x.(kv)["values"].([]kv) {
+				vals = append(vals, e["stringValue"].(string))
+			}
+			got[a["key"].(string)] = strings.Join(vals, ",")
+			continue
+		}
+		got[a["key"].(string)] = cmp.Or(v["stringValue"], v["intValue"])
+	}
+	for k, want := range map[string]string{"ocluso.device": "d1", "ocluso.seq": "7", "ocluso.event": "access", "ocluso.tokens": "GITHUB_TOKEN", "user.name": "jane",
+		"host.name": "Janes-Mac", "session.id": r.Session, "process.executable.name": "gh", "ocluso.to": "github:acme/shop", "ocluso.keys.print": "sha256:x", "ocluso.keys.id": "AKIAX"} {
+		if got[k] != want {
+			t.Errorf("%s: %v, want %s", k, got[k], want)
+		}
+	}
+	if _, ok := got["ocluso.reason"]; ok {
+		t.Error("empty fields are sent")
+	}
+	var dd []map[string]any
+	json.Unmarshal(places["datadog"].body([]line{{text: text, Record: r}}, time.Now()), &dd)
+	if dd[0]["message"] != "access GITHUB_TOKEN by claude-code via shim" || dd[0]["hostname"] != "Janes-Mac" || dd[0]["ocluso"].(map[string]any)["user"] != "jane" {
+		t.Errorf("%v", dd)
 	}
 }

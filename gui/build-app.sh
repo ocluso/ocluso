@@ -45,4 +45,8 @@ if [ -n "${SIGN:-}" ]; then
 else
   codesign --force --deep --sign - "$OUT" >/dev/null 2>&1 || echo "warning: ad-hoc codesign failed" >&2
 fi
+# A build left here would otherwise be what macOS opens for a notification or ocluso:// link,
+# next to the copy in /Applications. It is only to be opened on purpose.
+LSREG=/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister
+[ -x "$LSREG" ] && "$LSREG" -u "$OUT" >/dev/null 2>&1 || true
 echo "built $OUT"

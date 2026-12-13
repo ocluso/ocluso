@@ -15,6 +15,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -35,7 +36,9 @@ type receiver struct {
 	got  []Record
 	auth []string
 	bad  func(w http.ResponseWriter, n int) bool // true: answered already
-	n    int
+	// badBody is bad with the request's body.
+	badBody func(w http.ResponseWriter, body []byte) bool
+	n       int
 }
 
 func newReceiver(t *testing.T) *receiver {
@@ -46,7 +49,7 @@ func newReceiver(t *testing.T) *receiver {
 		defer r.mu.Unlock()
 		r.n++
 		r.auth = append(r.auth, q.Header.Get("Authorization"))
-		if r.bad != nil && r.bad(w, bytes.Count(b, []byte("\n"))) {
+		if r.bad != nil && r.bad(w, bytes.Count(b, []byte("\n"))) || r.badBody != nil && r.badBody(w, b) {
 			return
 		}
 		for _, l := range bytes.Split(bytes.TrimSpace(b), []byte("\n")) {
@@ -603,5 +606,67 @@ func TestWaitingLinesFollowTheLevel(t *testing.T) {
 	b, _ := json.Marshal(r.got)
 	if bytes.Contains(b, []byte("secret-plan")) || !bytes.Contains(b, []byte(`"result":"exit 3"`)) || !bytes.Contains(b, []byte(`"version":"1"`)) {
 		t.Fatalf("%s", b)
+	}
+}
+
+// A line the receiver keeps refusing is set aside once a line after it is
+// stored, and the heartbeat tells its number. A receiver that refuses
+// everything gets nothing set aside.
+func TestRefusedLineDoesNotBlock(t *testing.T) {
+	q, r := Queue{filepath.Join(t.TempDir(), "ship")}, newReceiver(t)
+	poison := func(w http.ResponseWriter, body []byte) bool {
+		if bytes.Contains(body, []byte(`"poison"`)) {
+			w.WriteHeader(400)
+			return true
+		}
+		return false
+	}
+	r.badBody = poison
+	for _, e := range []string{"a", "b", "c", "poison", "d", "e"} {
+		q.Add(Record{Event: e})
+	}
+	if err := run(q, r.dest()); err != nil {
+		t.Fatal(err)
+	}
+	x, _ := q.Info()
+	got := r.seqs()[x.Device]
+	var beat Record
+	for _, g := range r.got {
+		if g.Event == "heartbeat" && g.Refused > 0 {
+			beat = g
+		}
+	}
+	if got[5] != 0 || len(got) != int(x.Seq)-1 || beat.Refused != 1 || !slices.Equal(beat.RefusedSeq, []int64{5}) || x.Refused != 1 || x.RefusedWhy == "" || x.Backlog != 0 { // 1 is the device's line
+		t.Fatalf("got %v, heartbeat %+v, %+v", got, beat, x)
+	}
+
+	// The last line: nothing after it shows that it is the line's fault.
+	q.Add(Record{Event: "poison"})
+	if err := run(q, r.dest()); err == nil {
+		t.Fatal("counted as delivered")
+	}
+	if x, _ = q.Info(); x.Backlog != 1 || x.Refused != 1 {
+		t.Fatalf("%+v", x)
+	}
+	q.Beat()
+	q.Add(Record{Event: "f"})
+	if err := run(q, r.dest()); err != nil {
+		t.Fatal(err)
+	}
+	if x, _ = q.Info(); x.Backlog != 0 || x.Refused != 2 {
+		t.Fatalf("%+v", x)
+	}
+
+	// A receiver that refuses everything: nothing is set aside.
+	r.badBody = func(w http.ResponseWriter, _ []byte) bool { w.WriteHeader(400); return true }
+	for _, e := range []string{"g", "h", "i"} {
+		q.Add(Record{Event: e})
+	}
+	q.Beat()
+	if err := run(q, r.dest()); err == nil {
+		t.Fatal("counted as delivered")
+	}
+	if x, _ = q.Info(); x.Backlog < 3 || x.Refused != 2 {
+		t.Fatalf("%+v", x)
 	}
 }

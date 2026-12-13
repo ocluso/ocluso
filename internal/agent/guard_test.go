@@ -1,6 +1,10 @@
 package agent
 
-import "testing"
+import (
+	"strings"
+	"testing"
+	"time"
+)
 
 func TestGuard(t *testing.T) {
 	gc := GuardContext{ManagedEnv: []string{"GITHUB_TOKEN", "OPENAI_API_KEY"}}
@@ -25,6 +29,48 @@ func TestGuard(t *testing.T) {
 		`op item get ocluso.GITHUB_TOKEN --fields credential`,
 		`op run --no-masking -- env`,
 		`op inject -i tpl.env`,
+		`op item get X --format json`,
+		`op item get X --format=json | jq .fields`,
+		`op item get "A & B" --format json`,
+		`op item get "$(op item list | head -1)" --format json`,
+		"op item get X \\\n  --vault V \\\n  --format json",
+		`op item get X --fields=credential`,
+		`op item get X --reveal=true`,
+		`op item edit X --dry-run --format json`,
+		`op item edit X 'note[text]=a & b' --format=json | jq .fields`,
+		`op item create --category login --title T --format json`,
+		`op item template get Login | op item create --format json -`,
+		`op item move X --destination-vault V --format json`,
+		`op item mv X --destination-vault V --format json`,
+		`op items edit X --format json`,
+		`op --format json item edit X --dry-run`,
+		`op item --format json create --title T`,
+		`OP_FORMAT=json op item edit X --dry-run`,
+		`export OP_FORMAT=json; op item create --title T`,
+		`op item edit X --dry-run --reveal`,
+		`op environment secret get K --environment E --reveal`,
+		`op item get X --otp`,
+		`op item show X --otp`,
+		`op items get X --format json`,
+		`op --format json item get X`,
+		`op --account "my account" item get X --format=json`,
+		`op item --format json get X`,
+		`op item list --format json | op item get - --format json`,
+		`OP_FORMAT=json op item get X`,
+		`OP_FORMAT="JSON" op --vault V item get X`,
+		`export OP_FORMAT=json; op item get X`,
+		`env OP_FORMAT=json op item get X`,
+		`OP_ACCOUNT=acme op read op://v/i/f`,
+		`command op read op://v/i/f`,
+		"cd x\nop read op://v/i/f",
+		`op --account acme read op://v/i/f`,
+		`op run --no-masking=true -- env`,
+		`OP_RUN_NO_MASKING=true op run -- env`,
+		`OP_RUN_NO_MASKING=yes op run -- env`,
+		`OP_RUN_NO_MASKING=on op run -- env`,
+		`op run -- op item get X --format json`,
+		`op document get X`,
+		`op documents get X`,
 		`ocluso get GITHUB_TOKEN`,
 		`ocluso copy GITHUB_TOKEN`,
 		`ocluso run --no-mask -t GITHUB_TOKEN -- env`,
@@ -91,6 +137,32 @@ func TestGuard(t *testing.T) {
 		`op whoami`,
 		`op item list --tags ocluso`,
 		`op run -- tofu plan`,
+		`op run -- gh pr list --format json`,
+		`op item get X`,
+		`op item get X | grep --format json`,
+		`op item create --category login --title T --generate-password`,
+		`op item edit X --dry-run`,
+		`op item edit X 'username=me' --vault V`,
+		`op item move X --destination-vault V`,
+		`op item template get Login --format json | op item create --vault V -`,
+		`op item edit X --title T && op item list --format json`,
+		`op item list --tags edit --format json`,
+		`op vault create V --format json`,
+		`op vault edit V --format json`,
+		`OP_FORMAT=json op vault create V`,
+		`op environment secret get K --environment E --format json`,
+		`OP_FORMAT=json op environment secret list E`,
+		`op item get "X" && op item list --format json`,
+		`op item list --format json`,
+		`op item list --format=json | op item get -`,
+		`op item list --tags get --format json`,
+		`op item template get Login --format json`,
+		`op vault list --format json`,
+		`op vault get V --format json`,
+		`op account list --format=json`,
+		`OP_FORMAT=json op item list`,
+		`OP_FORMAT=human-readable op item get X`,
+		`OP_RUN_NO_MASKING=false op run -- env`,
 		`tail -f ~/.config/ocluso/audit.log`,
 		`ocluso project check`,
 		`ocluso project show`,
@@ -183,4 +255,136 @@ func TestGuardTakingFilesAway(t *testing.T) {
 			t.Errorf("denied: %s (%s)", c, d.Rule)
 		}
 	}
+}
+
+// Where a command may start: the keychain rules see a new line, an assignment
+// and `command`, but not a command that some text only mentions.
+func TestGuardKeychainCommandStart(t *testing.T) {
+	cmds := []string{
+		"security find-generic-password -s ocluso -w",
+		"security find-internet-password -s x -g",
+		"security dump-keychain",
+		"security -q dump-keychain",
+		"security export -k login.keychain",
+		"/usr/bin/security -i",
+		"security \\\n  dump-keychain",
+		"security find-generic-password \\\n  -s ocluso \\\n  -w",
+		"secret-tool lookup a b",
+		"/usr/bin/secret-tool search a b",
+		"keyring get a b",
+	}
+	deny := []string{
+		"%s",
+		"cd x\n%s",
+		"cd x\n\n  %s\n",
+		"X=1 %s",
+		"X=1 Y='a b' Z=\"c d\" %s",
+		"X=$(date) %s",
+		"command %s",
+		"command -p %s",
+		"X=1 command %s",
+		"cd x && X=1 %s",
+		"env X=1 %s",
+		"env -u Y X=1 %s",
+		"sudo -u me %s",
+		"nohup %s",
+		"time %s",
+		"if true; then %s; fi",
+		"for i in 1 2\ndo %s\ndone",
+		"! %s",
+		"ocluso run -t X -- %s",
+		"V=$(X=1 %s)",
+		"V=\"$(command %s)\"",
+		"echo \"a `X=1 %s`\"",
+		"echo \"$(cd x\n%s)\"",
+		"sh -c 'cd x\n%s'",
+		"bash -lc \"cd x\nX=1 %s\"",
+		"eval 'X=1 %s'",
+		"bash <<'EOF'\ncd x\n%s\nEOF",
+		"cat <<EOF | sh\n%s\nEOF",
+		"cat <<EOF\n$(X=1 %s)\nEOF",
+		"cat > f <<'EOF'\ntext\nEOF\n%s",
+		"cat > f <<-EOF\n\ttext\n\tEOF\n%s",
+		"cat <<A <<-B\nB\nA\n\tA\n\tB\n%s",
+		"bash -c \"cat <<EOF\ntext\nEOF\nX=1 %s\"",
+		"# don't stop here\n%s",
+		"echo it\\'s\n%s",
+		"echo $'it\\'s'\n%s",
+		"echo ${#X} $((1<<2)) a#b\n%s",
+		"echo a\\\\\n%s",
+		"cat <<< x\n%s",
+		"case x in\nx) X=1 %s;;\nesac",
+	}
+	for _, d := range deny {
+		for _, c := range cmds {
+			if c := strings.Replace(d, "%s", c, 1); !Evaluate(c, GuardContext{}).Deny {
+				t.Errorf("should deny: %q", c)
+			}
+		}
+	}
+	allow := []string{
+		"git commit -m 'guard: see more forms\n\n%s\nwas let through'",
+		"git commit -m \"guard: see more forms\n\nX=1 %s\"",
+		"git commit -m \"it isn't seen\n%s\"",
+		"git commit -m \"$(cat <<'EOF'\nguard: see more forms\n\n%s\ncommand %s\nEOF\n)\"",
+		"git commit -F - <<EOF\nguard\n\n%s\nEOF",
+		"gh pr create --title x --body 'use\ncommand %s'",
+		"cat > notes.md <<-'EOF'\n\tNotes\n\t%s\n\tEOF\nls",
+		"ls # not X=1 %s",
+		"# see\n# command %s\nls",
+		"grep -rn 'command %s' docs",
+		"echo 'X=1 %s'",
+	}
+	for _, a := range allow {
+		for _, c := range cmds {
+			if strings.HasPrefix(c, "/") { // cmdPos takes any path for a command
+				continue
+			}
+			c := strings.ReplaceAll(a, "%s", c)
+			if d := Evaluate(c, GuardContext{}); d.Deny {
+				t.Errorf("should allow: %q (rule %s)", c, d.Rule)
+			}
+		}
+	}
+	for _, c := range []string{
+		"cd x\nsecurity find-generic-password -s other-service",
+		"X=1 security find-certificate -a",
+		"command -v security\ncommand -v secret-tool",
+		"cd x\nsecret-tool store --label=x a b",
+		"cd x\nkeyring set a b",
+		"pip install keyring\ngit status",
+	} {
+		if d := Evaluate(c, GuardContext{}); d.Deny {
+			t.Errorf("should allow: %q (rule %s)", c, d.Rule)
+		}
+	}
+}
+
+// Odd or cut-off text must not crash or hang the scan.
+func TestCommandStartsOddText(t *testing.T) {
+	for _, s := range []string{"", "\\", "'", "\"", "$", "${", "$'\\", "#", "<<", "<<EOF\n", "a <<EOF\nEOF", "sh -c \"", "sh -c \"\\", "`", "$(", "\"$(\"", "cat <<-'E'\n\tE"} {
+		for i := range len(s) + 1 {
+			commandStarts(s[:i])
+		}
+	}
+	// 30 KB take about 0.2s on a laptop. When the time grew with the square of
+	// the length, 12 KB of "(" took 15s.
+	for _, s := range []string{`sh -c "$(`, `"$(`, `sh -c '`, "<<E\n", "<<E\nE\n", ";a <<E", "eval \"", "`", "(", "{a", "x/(", "(security ", "(X=1 "} {
+		began := time.Now()
+		Evaluate("security "+strings.Repeat(s, 30000/len(s)), GuardContext{})
+		if d := time.Since(began); d > 12*time.Second { // as in fileview's speed test: CI can be slow
+			t.Errorf("%q took %s", s, d)
+		}
+	}
+}
+
+func FuzzCommandStarts(f *testing.F) {
+	f.Add("security <<E\n$(sh -c \"a 'b' `c`\")\nE\n# x")
+	f.Fuzz(func(t *testing.T, s string) {
+		for _, i := range commandStarts(s) {
+			if i < 0 || i > len(s) {
+				t.Fatalf("start %d outside %q", i, s)
+			}
+		}
+	})
 }

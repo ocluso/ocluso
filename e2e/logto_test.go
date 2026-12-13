@@ -163,7 +163,7 @@ func TestLogToByPolicy(t *testing.T) {
 	s.tw("", api, "run", "-t", "GITHUB_TOKEN", "--", "true", "typed-by-hand")
 	got, _ := json.Marshal(lines(5))
 	must(t, strings.Contains(string(got), `"program":"true"`) && strings.Contains(string(got), `"cwd"`) && !strings.Contains(string(got), "typed-by-hand"), "received: %s", got)
-	for _, c := range [][]string{{"log", "--to", "off"}, {"log", "--to", "https://mine.example", "--yes"}, {"log", "--to", "--level", "names"}} {
+	for _, c := range [][]string{{"log", "--to", "off"}, {"log", "--to", "--level", "names"}} {
 		_, errb, code := s.tw("", api, c...)
 		must(t, code != 0 && strings.Contains(errb, "company's policy"), "%v: %s", c, errb)
 	}
@@ -197,6 +197,84 @@ func TestLogToByPolicy(t *testing.T) {
 	os.Remove(q)
 	_, errb, code = s.tw("", api, "run", "-t", "GITHUB_TOKEN", "--", "true")
 	must(t, code == 0, "again: %s", errb)
+}
+
+// The company's policy and the person's own address both get the log, each
+// with its own device id, numbers and level. Switching one's own off leaves
+// the company's.
+func TestLogToCompanyAndOwn(t *testing.T) {
+	s := newSandbox(t)
+	token := randomToken("wr-", 30)
+	api, lines, _ := logReceiver(t, s, token)
+	file := s.put("policy.json", "")
+	b, _ := json.Marshal(map[string]any{"version": 1, "log_to": "https://logs.corp.example/company", "log_token": token, "log_level": "full"})
+	os.WriteFile(file, b, 0o644)
+	api = append(api, "OCLUSO_TEST_POLICY="+file)
+	s.tw(randomToken("ghp_", 36), api, "add", "GITHUB_TOKEN")
+	out, errb, code := s.tw(token, api, "log", "--to", "https://logs.corp.example/own", "--stdin", "--yes")
+	must(t, code == 0 && strings.Contains(out, "company's policy sends it to logs.corp.example as well"), "own: %s %s", out, errb)
+	s.tw("", api, "run", "-t", "GITHUB_TOKEN", "--", "true")
+	var st struct {
+		By           string
+		Destinations []struct{ To, Level, By, Device string }
+	}
+	out, _, _ = s.tw("", api, "log", "--to", "--json")
+	json.Unmarshal([]byte(out), &st)
+	must(t, st.By == "company" && len(st.Destinations) == 2 && st.Destinations[1].By == "you" && st.Destinations[0].Device != st.Destinations[1].Device, "json: %s", out)
+	company, own := st.Destinations[0].Device, st.Destinations[1].Device
+	ends := func() (c, o map[string]any) {
+		for range 100 {
+			for _, m := range lines(0) {
+				if m["event"] == "end" && m["device"] == company {
+					c = m
+				}
+				if m["event"] == "end" && m["device"] == own {
+					o = m
+				}
+			}
+			if c != nil && o != nil {
+				return
+			}
+			s.tw("", api, "log", "--to", "--send")
+		}
+		return
+	}
+	c, o := ends()
+	must(t, c != nil && o != nil && c["program"] == "true" && o["program"] == nil, "company %v, own %v", c, o)
+	out, _, _ = s.tw("", api, "log", "--to")
+	must(t, strings.Contains(out, "logs.corp.example/company (set by your company's policy)") && strings.Contains(out, "logs.corp.example/own (you switched it on)"), "status: %s", out)
+	out, _, _ = s.tw("", api, "doctor")
+	must(t, strings.Count(out, "Activity sent to logs.corp.example") == 2, "doctor: %s", out)
+
+	out, errb, code = s.tw("", api, "log", "--to", "off")
+	must(t, code == 0 && strings.Contains(out, "Off."), "off: %s %s", out, errb)
+	out, _, _ = s.tw("", api, "log", "--to", "--json")
+	json.Unmarshal([]byte(out), &st)
+	must(t, len(st.Destinations) == 1 && st.Destinations[0].By == "company", "after off: %s", out)
+	_, errb, code = s.tw("", api, "log", "--to", "off")
+	must(t, code != 0 && strings.Contains(errb, "company's policy"), "company off: %s", errb)
+}
+
+// Before there could be two places, the person's own used the queue "ship".
+// It moves, and the device id goes with it.
+func TestLogToOwnQueueMoves(t *testing.T) {
+	s := newSandbox(t)
+	token := randomToken("wr-", 30)
+	api, _, _ := logReceiver(t, s, token)
+	_, errb, code := s.tw(token, api, "log", "--to", "https://logs.corp.example/in", "--stdin", "--yes")
+	must(t, code == 0, "on: %s", errb)
+	id := func() string {
+		var x struct{ Device string }
+		out, _, _ := s.tw("", api, "log", "--to", "--json")
+		json.Unmarshal([]byte(out), &x)
+		return x.Device
+	}
+	before := id()
+	dir := filepath.Join(s.home, ".config", "ocluso")
+	must(t, os.Rename(filepath.Join(dir, "ship-own"), filepath.Join(dir, "ship")) == nil, "no queue")
+	must(t, id() == before && before != "", "device %q, before %q", id(), before)
+	_, err := os.Stat(filepath.Join(dir, "ship"))
+	must(t, err != nil, "the old queue is still there")
 }
 
 // The certificates are gone: nothing can be sent, and doctor says so.

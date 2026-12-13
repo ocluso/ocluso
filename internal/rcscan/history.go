@@ -45,7 +45,8 @@ func HistoryFiles(home string) []string {
 type HistoryHit struct {
 	File    string   `json:"file"`
 	Entries int      `json:"entries"`
-	Tokens  []string `json:"tokens"` // names of the tokens whose values were found
+	Tokens  []string `json:"tokens"`         // names of the tokens whose values were found
+	Vars    []string `json:"vars,omitempty"` // variables those entries set to one of the values
 }
 
 var bashStampRe = regexp.MustCompile(`^#\d{9,}$`)
@@ -74,15 +75,34 @@ func entries(path string, lines []string) []int {
 	return id
 }
 
-// findHistory returns the lines to keep, how many entries would go, and the
-// names of the tokens found.
-func findHistory(path string, lines []string, secrets map[string]string) (kept []string, n int, names []string) {
+// setsRe matches what is before a value that a command gives to a variable. Not
+// --token=VALUE or ?key=VALUE.
+var setsRe = regexp.MustCompile(`(?:^|[\s;&|(])([A-Za-z_][A-Za-z0-9_]*)=["']?$`)
+
+// setTo adds the variables that line sets to exactly v.
+func setTo(line, v string, vars map[string]bool) {
+	for from := 0; ; {
+		i := strings.Index(line[from:], v)
+		if i < 0 {
+			return
+		}
+		i += from
+		from = i + len(v)
+		if m := setsRe.FindStringSubmatch(line[:i]); m != nil && (from == len(line) || strings.IndexByte(" \t\"';&|)\\", line[from]) >= 0) {
+			vars[m[1]] = true
+		}
+	}
+}
+
+// findHistory returns the lines to keep, and what was found in the others.
+func findHistory(path string, lines []string, secrets map[string]string) (kept []string, hits HistoryHit) {
 	id := entries(path, lines)
-	hit, found := map[int]bool{}, map[string]bool{}
+	hit, found, vars := map[int]bool{}, map[string]bool{}, map[string]bool{}
 	for i, l := range lines {
 		for name, v := range secrets {
 			if Searchable(v) && containsValue(l, v) {
 				hit[id[i]], found[name] = true, true
+				setTo(l, v, vars)
 			}
 		}
 	}
@@ -91,11 +111,15 @@ func findHistory(path string, lines []string, secrets map[string]string) (kept [
 			kept = append(kept, l)
 		}
 	}
-	for name := range found {
-		names = append(names, name)
+	return kept, HistoryHit{File: path, Entries: len(hit), Tokens: sorted(found), Vars: sorted(vars)}
+}
+
+func sorted(m map[string]bool) (out []string) {
+	for k := range m {
+		out = append(out, k)
 	}
-	sort.Strings(names)
-	return kept, len(hit), names
+	sort.Strings(out)
+	return out
 }
 
 // ScanHistory reports which history files contain any of the given values
@@ -107,8 +131,8 @@ func ScanHistory(files []string, secrets map[string]string) (out []HistoryHit, u
 			unread = append(unread, f)
 			continue
 		}
-		if _, n, names := findHistory(f, lines, secrets); n > 0 {
-			out = append(out, HistoryHit{File: f, Entries: n, Tokens: names})
+		if _, h := findHistory(f, lines, secrets); h.Entries > 0 {
+			out = append(out, h)
 		}
 	}
 	return out, unread
@@ -121,9 +145,9 @@ func CleanHistory(path string, secrets map[string]string) (int, error) {
 	if err != nil {
 		return 0, err
 	}
-	kept, n, _ := findHistory(path, lines, secrets)
-	if n == 0 {
+	kept, h := findHistory(path, lines, secrets)
+	if h.Entries == 0 {
 		return 0, nil
 	}
-	return n, replaceFile(path, joinLines(lines, trailingNL), joinLines(kept, trailingNL))
+	return h.Entries, replaceFile(path, joinLines(lines, trailingNL), joinLines(kept, trailingNL))
 }

@@ -8,6 +8,13 @@ do {
         let resp = try Fmt.decoder().decode(LogResponse.self, from: data)
         for e in resp.entries.suffix(5) { print(e.event, e.actor, e.via ?? "-", (e.tokens ?? []).joined(separator: ","), e.result ?? "") }
         print("decoded \(resp.entries.count) audit entries")
+        // Reading only what is new must give what reading everything gives, wherever the last look was.
+        let all = resp.entries, whole = AuditEntry.joined(all)
+        for i in stride(from: 0, to: all.count, by: max(1, all.count / 20)) {
+            let since = all[i].time.addingTimeInterval(-LogDay.overlap)
+            let new = all.filter { $0.time >= since.addingTimeInterval(-30) }
+            guard AuditEntry.joined(LogDay.join(Array(all[...i]), new, at: since)) == whole else { print("LOG JOIN FAILED at \(i)"); exit(1) }
+        }
     } else if args.count > 1 {
         let d = Fmt.decoder()
         switch args[1] {
@@ -29,6 +36,7 @@ do {
             let r = try d.decode(ProvidersResponse.self, from: data)
             guard r.providers.contains(where: { $0.check != nil }) else { print("providers: no capabilities"); exit(1) }
             print("decoded providers:", r.providers.count)
+        case "view": let r = try d.decode(FileShown.self, from: data); print("decoded view:", r.lines.count, "lines,", r.changes?.count ?? 0, "changes")
         case "impact": let r = try d.decode(ImpactResponse.self, from: data); print("decoded impact:", r.name, r.places.count, "places,", r.steps.count, "steps")
         default: print("unknown report \(args[1])"); exit(2)
         }

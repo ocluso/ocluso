@@ -23,6 +23,7 @@ import (
 	"github.com/DeeAjayi/ocluso/internal/config"
 	"github.com/DeeAjayi/ocluso/internal/policy"
 	"github.com/DeeAjayi/ocluso/internal/store"
+	"github.com/DeeAjayi/ocluso/internal/unlock"
 	"golang.org/x/crypto/ssh"
 	sshagent "golang.org/x/crypto/ssh/agent"
 )
@@ -159,7 +160,16 @@ func startSSHAgent() error {
 	if err != nil {
 		return err
 	}
-	cmd := exec.Command(self, "_ssh-agent")
+	if err := startDetached(self, "_ssh-agent", sshSocket()); err != nil {
+		return errors.New("ocluso's SSH agent did not start")
+	}
+	return nil
+}
+
+// startDetached starts `ocluso sub` on its own and waits until it listens on
+// sock.
+func startDetached(self, sub, sock string) error {
+	cmd := exec.Command(self, sub)
 	cmd.Dir = "/"
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
 	// It works for everybody, not for whoever started it: none of that
@@ -187,13 +197,13 @@ func startSSHAgent() error {
 	}
 	_ = cmd.Process.Release()
 	for range 60 {
-		if c, err := net.Dial("unix", sshSocket()); err == nil {
+		if c, err := net.Dial("unix", sock); err == nil {
 			c.Close()
 			return nil
 		}
 		time.Sleep(25 * time.Millisecond)
 	}
-	return errors.New("ocluso's SSH agent did not start")
+	return errors.New("it did not start")
 }
 
 type sshServer struct {
@@ -301,6 +311,13 @@ func (x *sshSession) app() *App {
 	a.kr, a.Stdin, a.Stdout, a.Stderr = nil, nil, io.Discard, io.Discard
 	a.Agent, a.AgentName, a.parent, a.byParent = x.name != "", x.name, nil, false
 	a.askFor, a.askDir = x.command(), firstNonEmpty(x.facts.Dir, "/")
+	// macOS hides the variables of its own ssh, so what `_ssh-ready` said counts.
+	a.asker = func() (string, string) {
+		if x.name != "" {
+			return unlock.Agent(x.name, audit.PlainID(x.facts.Session), x.pid)
+		}
+		return unlock.Who(x.pid)
+	}
 	a.use = keyUse{program: "ssh", via: "ssh", entry: x.entry, given: &x.given}
 	return &a
 }

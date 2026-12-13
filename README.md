@@ -83,7 +83,16 @@ inside a function, in a file git tracks, or needed by another program's settings
 is and listed at the end. Run it again any time: it only does what is left. `ocluso start --dry-run`
 only previews. `--skip NAME` leaves a key where it is, and `--for NAME=node` says what uses one.
 
-No keys lying around? Then it asks you to paste your first one, or a reference such as
+Then it looks at the project you are in:
+
+- **Nobody has set it up yet:** it lists the keys the code reads, asks which you need and which commands
+  get them, takes the missing ones at a hidden prompt, and writes their names to `.ocluso.toml`. Commit that file.
+- **A teammate has:** it shows what the project asks for, asks whether you trust it, and takes the missing keys.
+
+So the same word works for the first person, for everyone after them, and any time later to see what needs you.
+In the app: **Projects › Set up a project…**
+
+No keys lying around, and not in a project? Then it asks you to paste your first one, or a reference such as
 `op://Private/GitHub/token` if the key should stay in 1Password, Vault or another secret manager.
 
 Or step by step:
@@ -132,16 +141,18 @@ secret managers, SSH keys, version managers, scripts and cron, and log tools:
 | `copy NAME` | Clipboard, auto-cleared after 30s. Humans only |
 | `send NAME PLACE` | Put a key into GitHub's secrets (`github:OWNER/REPO`), Vercel, Cloudflare Workers, GitLab, Netlify, Fly.io, Railway, Supabase or a Kubernetes Secret (`k8s:CONTEXT/NAMESPACE/SECRET`), and keep that copy in step. Humans only. See [below](#copies-in-github-kubernetes-and-other-places) |
 | `move --save` / `move FILE` | Set up your keys [on a new computer](#a-new-computer). Humans only |
-| `project init NAME…` / `project check` | `.ocluso.toml`: per-repo token names, safe to commit. `--agents-md` also adds a section to the repo's AGENTS.md |
+| `project init [KEY…]` / `project check` | `.ocluso.toml`: per-repo token names, safe to commit. Without names, `init` lists the keys the code reads and asks which to write down. `--agents-md` also adds a section to the repo's AGENTS.md |
 | `trust [DIR\|FILE] [--yes]` / `untrust [DIR\|FILE]` / `trust --list` | Approve a repo's `.ocluso.toml` and the references in its `.env` on this machine. Nothing they ask for is injected before that. Humans only |
 | `shims [list\|sync\|add CMD\|rm CMD]` | Commands that get tokens automatically |
 | `setup` / `teardown` | Integrate shell + agents / undo everything. Both list the files they would change and ask first; `--diff` (or `d` at the prompt) shows every changed line, `--dry-run` only previews |
 | `hacked` / `hacked --cancel [NAME…]` | A break-in? Every key, the worst first, and cancel them at once. Humans only. See [below](#after-a-break-in) |
 | `alerts` / `alerts ok` | Did something new use a key, or was anything refused? Humans only. See [below](#when-something-new-uses-a-key) |
 | `logins` / `logins move [gh\|npm\|aws\|docker\|terraform]` | Take over the logins those programs keep themselves. Humans only. See [below](#logins-of-gh-npm-aws-docker-and-terraform) |
+| `lock` / `lock DIR --every 1h` / `lock DIR --off` / `lock --list` | Every key used in a folder asks for Touch ID, once per window. Alone: close every open window now. See [below](#touch-id-once-an-hour) |
 | `protect [NAME…]` | Make production and admin keys ask before they are used. Humans only. See [below](#production-and-admin-keys) |
 | `scan-rc` | Report tokens exported in shell rc files (never edits them) |
 | `cleanup [FILE:LINE…] [--dry-run] [--yes] [--json]` | Remove shell-file lines and history entries whose value ocluso already stores. Asks first. Humans only |
+| `unset NAME…` | Unset a key's variable in every open zsh and bash terminal, at its next prompt. For a key you exported by hand. Humans only |
 | `integrations [--json]` | Which tools and MCP servers are connected, and which are missing |
 | `where [NAME…] [--json]` | Which folders use each token |
 | `impact NAME [--json]` | What replacing a key touches, and the steps |
@@ -172,10 +183,13 @@ ocluso cleanup ~/.zshrc:19        # just this line
   your other secrets.
 - **Shell history** (zsh, bash, fish): entries containing a stored value are deleted for good.
   Only long, distinctive values are searched for, so a password like `postgres` is skipped.
-  An open terminal can write its own history back when it closes, so run it again afterwards.
+  An open terminal keeps its own copy, which Ctrl-R still finds: zsh and bash load the cleaned files
+  again at their next prompt. A key typed in an open terminal can be saved after the cleanup, so run
+  it again to check.
 - **Setup's backups** of files it edited are blanked too.
-- **Open terminals** (zsh, bash) unset the variable at their next prompt, if they were opened
-  after an `ocluso setup` that includes this feature. Close older ones.
+- **Open terminals** (zsh, bash) unset the variable at their next prompt. For one that was only set by
+  a command in your history, `cleanup` asks first. To do just this: `ocluso unset NAME`. Close fish
+  terminals, and any opened before an `ocluso setup` that includes this.
 - **Running programs** keep their copy until restarted. The list shows names only, and macOS
   hides system programs from it.
 - Terminal scrollback can't be reached: clear it yourself (Cmd-K).
@@ -412,6 +426,23 @@ Keys that came from a pipe, a file or the app are left as they are. `ocluso prot
 `ocluso protect NAME` does it for any other key. A key that asks for Touch ID doesn't work in jobs that run while you are
 away.
 
+### Reading a settings file without its keys
+
+```bash
+ocluso view .env                                   # every value that may be a key is dots
+ocluso view ~/.codex/config.toml --server github   # one MCP server's lines
+ocluso view ~/.cursor/mcp.json --changes           # what ocluso changed in it, before and after
+```
+
+It shows `.env` files, shell startup files, and settings in JSON, TOML or YAML, and refuses others, such as a file that is a
+key. It hides what may be a key by its name, its look or its place (an MCP server's `env` and `headers`), and rather too much
+than too little. A password under a name that doesn't say so, in an ordinary word, can still be missed: look before you share a
+screenshot. AI agents can't use it.
+
+The Mac app shows the same on the pages of MCP servers and folders, and from Clean up. Before a key moves out of a `.env` file
+or an MCP server, you see the file before, after, or only its changes. `--changes` and the app's *What changed* come from a
+record in `~/.config/ocluso/changes`: the last 10 changes of each file, with the keys as dots.
+
 ### Logins of gh, npm, aws, docker and terraform
 
 These programs keep a login of their own where any program can take it: in a file, or with `gh auth token`.
@@ -430,6 +461,11 @@ ocluso logins restore gh       # undo
 | aws | every AWS tool and library gets a temporary key for an hour | temporary keys can't use IAM, and regions you have to switch on first may refuse them. For those: `ocluso run -t AWS_ACCESS_KEY_ID -t AWS_SECRET_ACCESS_KEY -- …` |
 | docker | docker, podman, skopeo, crane and the like ask ocluso, each for the registry it talks to | programs in Python, Node or Java that read docker's file themselves, and apps that don't know your PATH, are signed out of these registries. A new `docker login -u NAME` for such a registry is kept in ocluso too. `docker logout` doesn't delete it: `ocluso logins drop docker:ghcr.io` does |
 | terraform, tofu | ask ocluso, each for the host it talks to | `terraform login` keeps new logins in ocluso, `terraform logout` doesn't delete them: `ocluso logins drop terraform:HOST` does. The `tfe` provider doesn't ask: `ocluso run -e TFE_TOKEN=TERRAFORM_LOGIN_APP_TERRAFORM_IO -- terraform apply` |
+
+A GitHub key of your own that you linked with `--for gh` is something else: gh keeps its own login next to it. Every gh
+command gets your key and is in the log, except the ones about that login. `gh auth login`, `refresh`, `logout` and
+`switch` run without your key, because gh refuses them otherwise. `gh auth token` and `gh auth git-credential` give gh's own
+login to the programs that ask for it, such as the Claude app; an AI agent gets `[REDACTED]`.
 
 These logins stay in this computer's keychain, also if your other keys are in 1Password, and `ocluso move` doesn't take
 them along. Left alone, with the reason: several gh accounts, GitHub Enterprise, company npm registries, temporary AWS keys, and AWS
@@ -791,7 +827,7 @@ Keychain. First, in the 1Password app, enable **Settings → Developer → Integ
 1Password CLI**. Then:
 
 ```bash
-ocluso backend set 1password --vault Private   # new tokens go to 1Password
+ocluso backend set 1password                   # new tokens go to 1Password (--vault NAME: not the default vault)
 ocluso migrate --to 1password                  # move existing tokens (copies, verifies, then removes the Keychain copy)
 ocluso backend                                 # where each token lives
 ```
@@ -807,8 +843,11 @@ ocluso backend                                 # where each token lives
 - Your organisation's 1Password policies, sharing and activity reporting apply. In CI, set
   `OP_SERVICE_ACCOUNT_TOKEN` and a vault.
 - You can mix stores per token (`ocluso add NAME --store 1password`) and move back with
-  `ocluso migrate --to keychain`. The guard also blocks agents from reading values via
-  `op read`, `op item get --reveal`, `op inject` and `op run --no-masking`.
+  `ocluso migrate --to keychain`. The guard also refuses agents `op read`, `op inject`,
+  `op document get`, `op run --no-masking`, and `op item get` with `--reveal`, `--fields`,
+  `--otp` or `--format`. `op item create`, `edit` and `move` are refused with `--reveal`
+  or `--format` too: as JSON, all four print values even without `--reveal`. Without those
+  flags they still work, and so does `op item list --format json`.
 
 ### Keys that ask for Touch ID
 
@@ -818,8 +857,8 @@ For the keys that could really hurt (production, billing), on a Mac:
 ocluso edit PROD_KEY --touch-id     # or: ocluso add PROD_KEY --touch-id
 ```
 
-From then on macOS asks for Touch ID or your password **every time** the key is used, and says who
-asks, for which command and in which folder. The value is encrypted with a key inside the Mac's
+From then on Ocluso asks for Touch ID or your password **every time** the key is used. Its window says who
+asks, for which command and in which folder, and lets you choose: just this once, or for 15 minutes to 8 hours. The value is encrypted with a key inside the Mac's
 Secure Enclave, so a script that reads your keychain gets only scrambled text. Ocluso removes the
 old copy only after you have opened the new lock once.
 
@@ -831,6 +870,31 @@ old copy only after you have opened the new lock once.
   on the new Mac, `ocluso edit PROD_KEY --touch-id` brings it back.
 - `--no-touch-id` turns it off. `seen`, `commit-check`, `cleanup` and "check all" leave these keys alone.
 - To try it with a made-up key, from a copy of the repository: `touchid/try.sh`
+
+### Touch ID once an hour
+
+Being asked at every command gets old. Choose a time in the window instead of "Just this once", and the same
+terminal or AI agent conversation can go on using that key until the time is up. After that it asks again.
+
+To make it a setting, for a project or for one key:
+
+```sh
+ocluso lock ~/client-repo --every 1h            # every key used in this folder (undo: --off)
+ocluso edit PROD_KEY --touch-id --every 15m     # one key, wherever it is used (undo: --every 0)
+ocluso lock                                     # close everything that is open, now
+ocluso lock --list                              # what asks, and what is open
+```
+
+- **Who:** an approval covers only whoever asked: one terminal, or one AI agent conversation. Claude Code's approval doesn't
+  let Codex or your other terminal in. Where there is neither, as in a script started by an app, it covers the program that
+  started the command, so it may ask more often.
+- **How long:** 1 hour unless you say otherwise, 1 minute to 12 hours. In the window you can choose less than the setting, not more. It ends early when the screen locks, when the Mac sleeps, and
+  with `ocluso lock`. One prompt opens all the keys a command needs.
+- **In a folder,** every key used there asks, also those in the plain macOS Keychain. For those it is a question, not
+  encryption: a program that reads the keychain itself isn't stopped. Touch ID keys stay encrypted until you approve.
+- The choice stays on this Mac. A repository can't turn it off, and AI agents can't choose folders; anyone can close what is open.
+- **While a window is open,** a small ocluso process keeps the opened keys in memory, and a program running as you that
+  passes for that terminal or agent can get them. For keys that should never be open without a question, keep asking at every use.
 
 ### Keys kept in another secret manager
 
@@ -1115,6 +1179,12 @@ soon or rotation due), **2** critical (expired, invalid or rotation overdue), **
 
 ### Per-repo declaration
 
+Plain `ocluso` offers to write this file once per project; `ocluso project init` does it whenever you like. It
+lists the keys the code reads (and those its Terraform providers need), says which ones ocluso has, and asks
+which commands get them. You can also name the keys yourself: `ocluso project init GITHUB_TOKEN --commands tofu`.
+A project needs no name of its own. In a repository with several projects, each folder can have its own file.
+Teammates only type `ocluso` there.
+
 ```toml
 # .ocluso.toml — names only, commit it
 tokens   = ["GITHUB_TOKEN", "OPENAI_API_KEY"]
@@ -1125,7 +1195,8 @@ GH_TOKEN = "GITHUB_TOKEN"            # optional alias
 STRIPE_KEY = "op://Engineering/Stripe/test key"   # optional: where the team keeps it
 ```
 
-In that repo, `tofu …` gets both tokens, and `ocluso run -- anything` injects everything
+In that repo, `tofu …` gets both tokens once you approved the file (that also connects the commands it names,
+except shells and other basic tools), and `ocluso run -- anything` injects everything
 declared. `ocluso project check` tells a new teammate what is missing (exit 2).
 
 **The file is a request, so you approve it once per machine.** Whoever wrote the repository
@@ -1175,7 +1246,8 @@ and its middle line turns mint while an agent uses a key.
   time, and your keys: whether each works, where it goes, who used it last and when it runs out.
 - **Clean up** lists every place that still holds a key as plain text, each with its own button.
 - **Activity** groups the log by task: "Claude Code in ~/api: 3 commands, 1 blocked". Choose who,
-  what and when above the chart; click a bar to see only that hour or day.
+  what and when above the chart; click a bar to see only that hour or day. **Send to…** sends a copy to
+  Grafana Loki, Splunk, Datadog or another log tool.
 - **Agents** shows each agent's last 24 hours, whether it is connected, and which keys it can use.
   MCP servers with a plain key are there too, each with its fix.
 - Drop a `.env` file on the window (or ⌘O) to convert it.

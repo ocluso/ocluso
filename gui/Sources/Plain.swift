@@ -17,6 +17,7 @@ struct PlainPage: View {
         var note = ""
         let button: String
         var open: (@MainActor () -> Void)? // more about it
+        var files: [(path: String, server: String?)] = [] // to look into
         let run: @MainActor () -> Void
     }
 
@@ -26,7 +27,7 @@ struct PlainPage: View {
         if !rc.isEmpty {
             let files = Set(rc.map { Folder.short($0.file) }).sorted()
             out.append(Place(id: "rc", symbol: "terminal.fill", title: "Shell files", detail: files.joined(separator: ", "), keys: rc.map(\.name),
-                             note: "Every program you start gets these, agents included.", button: "Move into Ocluso") { [store] in store.sheet = .importRC })
+                             note: "Every program you start gets these, agents included.", button: "Move into Ocluso", files: Set(rc.map(\.file)).sorted().map { ($0, nil) }) { [store] in store.sheet = .importRC })
         }
         for (folder, files) in store.envFiles.sorted(by: { $0.key < $1.key }) {
             for f in files {
@@ -36,7 +37,7 @@ struct PlainPage: View {
                 let name = (f.file as NSString).lastPathComponent
                 out.append(Place(id: "env-" + f.file, symbol: "doc.text.fill", title: "\(name) in \(Folder.name(folder))", detail: Folder.short(folder), keys: plain.map(\.var),
                                  note: f.in_git == true ? "Git has this file, so its history keeps the old keys." : "", button: movable && store.canConvert ? "Move into Ocluso" : "Show",
-                                 open: { [nav] in nav.open(.folder(folder)) }) { [store, nav] in
+                                 open: { [nav] in nav.open(.folder(folder)) }, files: [(Folder.full(f.file), nil)]) { [store, nav] in
                     if movable, store.canConvert { store.sheet = .convert(URL(fileURLWithPath: Folder.full(f.file))) } else { nav.open(.folder(folder)) }
                 })
             }
@@ -44,7 +45,7 @@ struct PlainPage: View {
         for s in store.integrations?.mcp_servers ?? [] where s.status == "exposed" {
             out.append(Place(id: "mcp-" + s.id, symbol: "server.rack", title: "\(s.title), an MCP server" + (s.appName.map { " in \($0)" } ?? ""), detail: s.file.map(Folder.short) ?? "", keys: s.keys ?? [],
                              note: s.in_git == true ? "Git has this file, so its history keeps the old key." : "", button: s.move != nil ? "Move into Ocluso" : "Show",
-                             open: { [nav] in nav.open(.server(s.id)) }) { [store, nav] in
+                             open: { [nav] in nav.open(.server(s.id)) }, files: s.file.map { [(Folder.full($0), s.isWholeFile ? nil : s.server)] } ?? []) { [store, nav] in
                 if s.move != nil { store.sheet = .moveMCP(s) } else { nav.open(.server(s.id)) }
             })
         }
@@ -114,7 +115,14 @@ struct PlainPage: View {
             Spacer(minLength: 10)
             VStack(alignment: .trailing, spacing: 8) {
                 Button(p.button, action: p.run).buttonStyle(MainButton(strong: false)).disabled(store.loadState == .cliMissing)
-                if let open = p.open, p.button != "Show" { Button("Details", action: open).buttonStyle(LinkButton()) }
+                HStack(spacing: 14) {
+                    if p.files.count == 1, let f = p.files.first { Button("View File") { store.sheet = .file(path: f.path, server: f.server) }.buttonStyle(LinkButton()).help("The file, with its keys as dots") }
+                    else if p.files.count > 1 {
+                        Menu("View File") { ForEach(p.files, id: \.path) { f in Button(Folder.short(f.path)) { store.sheet = .file(path: f.path, server: f.server) } } }
+                            .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().font(.ui(size: 12.5, weight: .medium)).foregroundStyle(Theme.accent)
+                    }
+                    if let open = p.open, p.button != "Show" { Button("Details", action: open).buttonStyle(LinkButton()) }
+                }
             }
         }
         .padding(14)

@@ -15,6 +15,7 @@ import (
 	"github.com/DeeAjayi/ocluso/internal/checks"
 	"github.com/DeeAjayi/ocluso/internal/config"
 	"github.com/DeeAjayi/ocluso/internal/dotenv"
+	"github.com/DeeAjayi/ocluso/internal/fileview"
 	"github.com/DeeAjayi/ocluso/internal/keyring"
 	"github.com/DeeAjayi/ocluso/internal/project"
 	"github.com/DeeAjayi/ocluso/internal/setup"
@@ -49,8 +50,9 @@ type convertFile struct {
 	Hazards []string         `json:"hazards"`         // what converting this file could break; shown before the question
 	Error   string           `json:"error,omitempty"` // why the file was left alone
 	Done    bool             `json:"done"`
-	Trust   string           `json:"trust,omitempty"` // filled in for JSON: trusted, or what stands in the way
-	Notes   []string         `json:"notes,omitempty"` // filled in for JSON
+	Trust   string           `json:"trust,omitempty"`  // filled in for JSON: trusted, or what stands in the way
+	Notes   []string         `json:"notes,omitempty"`  // filled in for JSON
+	Change  *fileview.Change `json:"change,omitempty"` // what happens to the file, or did; filled in for JSON
 	notes   []string
 	trust   string
 	file    *dotenv.File
@@ -276,6 +278,42 @@ func (a *App) applyConvert(pl *convertPlan) error {
 	return errors.Join(errs...)
 }
 
+// values are the keys of a file, to be hidden where it is shown.
+func (cf *convertFile) values() (out []string) {
+	for _, c := range cf.Changes {
+		if c.value != "" {
+			out = append(out, c.value)
+		}
+	}
+	return out
+}
+
+// planChange works out what converting would do to the file, and leaves it alone.
+func (cf *convertFile) planChange() {
+	if cf.file == nil || cf.Error != "" {
+		return
+	}
+	tokens := map[int]string{}
+	for _, c := range cf.Changes {
+		if (c.Action == "store" || c.Action == "reuse") && c.Token != "" {
+			tokens[c.entry] = c.Token
+		}
+	}
+	before, err := readShown(cf.File)
+	if err != nil || len(tokens) == 0 {
+		return
+	}
+	after, err := cf.file.Replace(tokens)
+	if err != nil {
+		return
+	}
+	kind := fileview.KindOf(cf.File)
+	if kind == "" {
+		kind = fileview.Env
+	}
+	cf.Change = fileview.Diff(kind, before, cf.file.Trim(after), append(cf.values(), knownIn(cf.File, before)...))
+}
+
 // convertLock makes conversions wait for each other: two at once could pick
 // the same free name for different keys.
 func convertLock() (func(), error) { return lockFile("convert.lock") }
@@ -369,6 +407,7 @@ func (a *App) convertOne(cf *convertFile, st *convertStore) error {
 			return same(fmt.Errorf("the stored copy of %s could not be read back", c.Var))
 		}
 	}
+	before, _ := readShown(cf.File) // "" for a file that is made now
 	out, err := cf.file.Replace(tokens)
 	if err == nil {
 		out = cf.file.Trim(out)
@@ -378,6 +417,7 @@ func (a *App) convertOne(cf *convertFile, st *convertStore) error {
 		return same(err)
 	}
 	cf.Done = true
+	cf.Change = a.keepChange(cf.File, "Moved "+plural(len(todo), "key")+" into ocluso", before, out, cf.values())
 	used := map[string]bool{}
 	for _, c := range todo {
 		used[c.Token] = true
@@ -631,6 +671,9 @@ func (a *App) cmdConvert(in []string) error {
 		}
 		for _, cf := range pl.Files {
 			cf.Trust, cf.Notes = cf.trust, cf.notes
+			if p.has("dry-run") {
+				cf.planChange()
+			}
 		}
 		return errors.Join(err, json.NewEncoder(a.Stdout).Encode(pl))
 	}

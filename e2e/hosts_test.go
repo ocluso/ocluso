@@ -64,10 +64,15 @@ func TestRecordHosts(t *testing.T) {
 	o, _, _ = s.tw("", nil, "where", "STRIPE_KEY", "--json")
 	must(t, json.Unmarshal([]byte(o), &w) == nil && w.Tokens[0].Record && len(w.Tokens[0].SentTo) == 2 && w.Tokens[0].SentTo[0].Actors[0] == "human", "where json: %s", o)
 
-	// A proxy you set yourself stays yours: then nothing is noted.
-	s.tw("", []string{"HTTPS_PROXY=http://127.0.0.1:9"}, "run", "-t", "STRIPE_KEY", "--", "true")
+	// A proxy you set yourself stays yours: then nothing is noted, and that is said once a day.
+	_, errb, _ = s.tw("", []string{"HTTPS_PROXY=http://127.0.0.1:9"}, "run", "-t", "STRIPE_KEY", "--", "true")
+	must(t, strings.Contains(errb, "a proxy is set already"), "not said: %s", errb)
 	h = hostsOf()
 	must(t, len(h) == 3 && len(h[2]) == 0, "with your proxy: %v", h)
+	_, errb, _ = s.tw("", []string{"HTTPS_PROXY=http://127.0.0.1:9"}, "run", "-t", "STRIPE_KEY", "--", "true")
+	must(t, !strings.Contains(errb, "a proxy is set already"), "said twice in a day: %s", errb)
+	h = hostsOf()
+	must(t, len(h) == 4, "with your proxy again: %v", h)
 
 	// Recording for this key started a while ago: what it learned is what's usual.
 	ap := filepath.Join(s.home, ".config", "ocluso", "alerts.json")

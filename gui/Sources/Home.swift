@@ -30,7 +30,8 @@ struct AgentDay: Identifiable {
     var id: String { actor }
     var isYou: Bool { actor == "human" }
     var last: Date? { (uses.first?.time).flatMap { u in blocked.first.map { max(u, $0.time) } ?? u } ?? blocked.first?.time }
-    var live: Bool { last.map { Date().timeIntervalSince($0) < 150 } ?? false }
+    var live: Bool { last.map { Date().timeIntervalSince($0) < Self.recent } ?? false }
+    static let recent: TimeInterval = 150
     var label: String {
         if isYou { return "You" }
         if actor.hasPrefix("mcp"), let c = client, !c.isEmpty { return Outside.name(c, max: 30) }
@@ -59,9 +60,9 @@ extension TokenStore {
     var agentDays: [AgentDay] {
         var days: [String: AgentDay] = [:]
         for e in activity where e.event == "access" || e.event == "denied" { // newest first
-            var d = days[e.actor] ?? AgentDay(actor: e.actor, client: e.client)
-            if e.event == "access" { d.uses.append(e) } else { d.blocked.append(e) }
-            days[e.actor] = d
+            // In place: taking the day out and putting it back copies its whole list for every entry.
+            let new = AgentDay(actor: e.actor, client: e.client)
+            if e.event == "access" { days[e.actor, default: new].uses.append(e) } else { days[e.actor, default: new].blocked.append(e) }
         }
         for t in tools where t.id != "shell" && t.status != "not_installed" {
             let a = Agents.actor(tool: t.id)
@@ -77,6 +78,12 @@ extension TokenStore {
         }
     }
 
+    /// Whether an agent is using keys now. The menu bar icon asks this on every change, so only the newest entries are looked at.
+    var agentLive: Bool {
+        let from = Date().addingTimeInterval(-AgentDay.recent)
+        return activity.prefix { $0.time > from }.contains { $0.isAgent && ($0.event == "access" || $0.event == "denied") }
+    }
+
     /// Keys still readable by any program, by where they are.
     var plainKeys: (shell: Int, env: Int, mcp: Int, files: Int) {
         let env = envFiles.values.flatMap { $0 }.reduce(0) { $0 + ($1.plain?.count ?? 0) }
@@ -90,7 +97,7 @@ extension TokenStore {
 extension TokenStore {
     /// When a key was last used and by whom ("human", "claude-code"…), as far as the log goes back.
     func lastUse(of name: String) -> (when: Date, who: String?)? {
-        if let e = activity.first(where: { $0.event == "access" && $0.tokens?.contains(name) == true }) { return (e.time, e.actor) }
+        if let use = lastUses[name] { return use }
         let places = self.places?.tokens.first { $0.name == name }?.places ?? []
         guard let p = places.filter({ $0.last != nil }).max(by: { $0.last! < $1.last! }), let when = p.last else { return nil }
         return (when, p.agents?.first)
@@ -261,6 +268,7 @@ struct NeedRow: View {
             if case .tip(let t) = need, t.hideable {
                 Button { store.hiddenTips.formUnion([t.id] + t.covers) } label: { Image(systemName: "xmark").font(.ui(size: 10, weight: .semibold)) }.buttonStyle(IconButton()).fixedSize().help("Don't suggest this again").accessibilityLabel("Don't suggest this again")
             }
+            if case .key(let t) = need, t.rank != 0 { LaterMenu(token: t) }
             if openAlert != nil {
                 Button("Close") { alerts.opened = nil }.buttonStyle(MainButton(strong: false))
             } else if let a = action { Button(a.title) { nav.select(need.item); a.run() }.buttonStyle(MainButton(strong: first)).disabled(!a.enabled || store.loadState == .cliMissing) }
@@ -1138,5 +1146,45 @@ struct ColumnEdge: View {
             .onTapGesture(count: 2) { reset(); done() }
             .help("Drag to resize; double-click to put it back")
             .accessibilityHidden(true)
+    }
+}
+
+/// Puts a key off on Needs you: until tomorrow, for three days, or until the day before it runs out.
+/// It comes back by itself then, or as soon as it stops working.
+struct LaterMenu: View {
+    let token: Token
+    @EnvironmentObject var store: TokenStore
+    var body: some View {
+        let cal = Calendar.current
+        let morning = { (d: Date) in cal.date(bySettingHour: 9, minute: 0, second: 0, of: d) ?? d }
+        Menu {
+            Button("Tomorrow") { store.snooze(token, until: morning(cal.date(byAdding: .day, value: 1, to: Date())!)) }
+            Button("In 3 Days") { store.snooze(token, until: morning(cal.date(byAdding: .day, value: 3, to: Date())!)) }
+            if let e = token.ends, let before = cal.date(byAdding: .day, value: -1, to: e), before.timeIntervalSinceNow > 86400 {
+                Button("The Day Before It Runs Out (\(before.formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated))))") { store.snooze(token, until: morning(before)) }
+            }
+        } label: {
+            Text("Later").font(.ui(size: 12.5, weight: .medium)).foregroundStyle(Theme.soft)
+        }
+        .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
+        .help("Hide it here for a while. It comes back by itself, or at once if it stops working")
+        .accessibilityLabel("Remind me later about \(token.name)")
+    }
+}
+
+/// "SCALR_TOKEN put off until Sat · Show now", under the list.
+struct SnoozedLine: View {
+    @EnvironmentObject var store: TokenStore
+    var body: some View {
+        let keys = store.tokens.filter { $0.needsAttention && store.isSnoozed($0) }
+        if !keys.isEmpty {
+            HStack(spacing: 8) {
+                Image(systemName: "clock").font(.ui(size: 11)).foregroundStyle(Theme.faint)
+                Text(keys.count == 1 ? "\(keys[0].name) put off until \(store.snoozed[keys[0].name]!.formatted(.dateTime.weekday(.abbreviated).hour().minute()))" : "\(Fmt.count(keys.count, "key")) put off for later")
+                    .font(.ui(size: 12)).foregroundStyle(Theme.soft).lineLimit(1).truncationMode(.middle)
+                    .help(keys.map { "\($0.name): until \(store.snoozed[$0.name]!.formatted(date: .abbreviated, time: .shortened))" }.joined(separator: "\n"))
+                Button("Show now") { for k in keys { store.unsnooze(k.name) } }.buttonStyle(LinkButton())
+            }
+        }
     }
 }

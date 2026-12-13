@@ -47,6 +47,9 @@ func (a *App) storeNewToken(t *store.Token, value, storeName string, detect bool
 		if err := f.Conflict(t); err != nil {
 			return err
 		}
+		if x := f.Get(t.Name); x != nil && t.ID == "" { // --force: the same key, written again
+			t.ID, t.Version = x.ID, max(t.Version, x.Version)
+		}
 		if t.Store == touchid.StoreName {
 			f.Note(t, value, a.Now().UTC())
 		} else if t.Store == keyring.OnePasswordName {

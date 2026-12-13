@@ -19,9 +19,9 @@ redirects are not followed. The rest of your answer is ignored.
 | A number comes twice with the same text | A retry. Keep one |
 | A number comes twice with different text | Keep both. The laptop was set back to an earlier state, for example a virtual machine |
 | A number is missing | The line was lost, or somebody removed it |
-| `event: heartbeat` | Sent on every day ocluso is used. `dropped`: lines given up because the queue was full. `removed`: lines of the last 24 hours missing from the local log, by the system log's copy |
+| `event: heartbeat` | Sent on every day ocluso is used. `dropped`: lines given up because the queue was full. `removed`: lines of the last 24 hours missing from the local log, by the system log's copy. `refused`: lines your receiver refused while it took the ones after them, and `refused_seq` the numbers of the last ten (from ocluso 0.15) |
 | `event: device` | A new id, with the one from `before` if known: a new laptop, a restored backup or a deleted queue |
-| `event: log-to`, `result: off` | The user switched sending off |
+| `event: log-to`, `result: off` | The person switched their own address off. This event is always about their own address, never about the company's, which is in its policy |
 | `seq: 0` | The test when somebody switches it on |
 
 To know which laptop an id belongs to, collect `ocluso log --to --json` with your device management. Run
@@ -81,6 +81,16 @@ are in the user's home folder and keychain. The system then doesn't show it the 
 Without a receiver, `ocluso log --session ID` shows one conversation and `ocluso log --id ID` one use. The log on the laptop keeps
 10 files of 10 MB, about 130,000 uses: more than a year at 300 a day, six weeks at 3,000. It was a fifth of that before 0.11.
 
+## Your company's receiver and your own, both at once
+
+From ocluso 0.15 a person can send to an address of their own while the company's policy sends to the company's. Before, the policy's
+address replaced theirs. Each place has its own queue, device id, numbers and level, so each receiver sees a series without holes; neither
+sees the other's id. `ocluso log --to` shows both, and `--json` lists them under `destinations` (its top-level fields are the company's, as
+before). `ocluso log --to off` switches off only the person's own; the company's can't be changed on the laptop.
+
+In the Mac app, the Activity page shows each address with when it last took lines, what is waiting and what went wrong, and "Send to your own too"
+sets one up: it shows one of your last uses as it would arrive at each level, and sends a test line before it switches on.
+
 ## Log products
 
 From ocluso 0.11, it speaks to these itself. The part before `+https` says which. Older versions refuse a policy with such an address, so
@@ -107,15 +117,25 @@ When does a line count as stored? Until then it stays in the queue, and all of a
 |---|---|---|
 | Splunk | `code` 0. Splunk says so before the event is on its disks. With indexer acknowledgment on the token, ocluso waits for that too, up to 5 minutes. Splunk Cloud doesn't offer it here | Possible. Remove them by `device` and `seq` |
 | Datadog | 202. Datadog may still drop lines later, for example by a quota | Possible |
-| Loki | 204 only. A Loki that was told to stop taking lines answers 260 | Loki drops them, except for lines older than 30 minutes |
+| Loki | 204 only. A Loki that was told to stop taking lines answers 260. A Loki that refuses some lines (400) stores the others | Loki drops them. A line older than 30 minutes only if the retry comes within the same ten minutes |
 | Elasticsearch | Every item of the answer was created, or was there already | None in the same index: the document's id is made of `device`, `seq` and the text |
 | OTLP | 2xx and no `rejectedLogRecords`. The protocol says not to repeat a partly refused request. Ocluso does, because a double is better than a missing line | Possible |
 
-If a product keeps refusing a line, nothing after it is sent, and `ocluso log --to` and `ocluso doctor` say why. After a failure ocluso waits
+If a receiver refuses a request as wrong (400, 422, 413, or a product that names the lines it did not store), ocluso sends smaller
+batches until it has the line. Then it sends the lines after it, one by one: once one of them is stored, the refused line is set aside, so that
+it holds up nothing more, and the next heartbeat tells its number (`refused`, `refused_seq`). If none of the next five is stored, or there is no
+line after it yet, it counts as the receiver's problem and nothing is set aside. `ocluso log --to`, `ocluso doctor` and the
+app's Activity page show the lines refused in the last 24 hours and what the receiver said. Before 0.15, a line that was always refused held up everything after it. After any other failure ocluso waits
 one minute, then longer, up to an hour. A batch that is too large (413) is made smaller. Redirects are not followed.
 
 - Datadog and Loki refuse lines that are some hours or days old, and a laptop can be off for longer. So the date there is the time of arrival (Loki,
-  OTLP: if the line is older than 30 minutes). The time on the laptop is in the field `time`.
+  OTLP: if the line is older than 30 minutes; Loki: rounded down to ten minutes). The time on the laptop is in the field `time`.
+- Datadog: the fields are attributes under `ocluso`, for example `@ocluso.user:jane` or `@ocluso.keys.print:"sha256:…"`. The message says in short
+  what happened (`access GITHUB_TOKEN by claude-code via shim: exit 0`), the host is the computer's name at level `trace` and the device id
+  otherwise, and `status` is `warn` for refused keys. Before 0.15, the whole line was the message.
+- OpenTelemetry: the body is the line, and from 0.15 every field is an attribute too: OpenTelemetry's names where there are some (`user.name`,
+  `host.name`, `session.id`, `process.executable.name`, `process.working_directory`) and `ocluso.…` for the rest (`ocluso.device`, `ocluso.seq`,
+  `ocluso.event`, `ocluso.tokens`, `ocluso.keys.print`, `ocluso.keys.id`, `ocluso.to`, `ocluso.reason`…).
 - Elasticsearch: the fields are under `ocluso`, for example `ocluso.user`. The API key (`auto_configure` lets it make the index and add fields that are
   new; leave it out if you make the index and its mapping yourself):
 
@@ -126,7 +146,11 @@ POST /_security/api_key
 
 - Loki: the stream is `{service_name="ocluso"}`. `| json` gives the fields.
 
-These follow the products' documentation and are tested with stand-ins that behave like it, not with the products.
+From 0.15 these are tested against the products themselves, in Docker: Grafana Loki 3.4, Elasticsearch 8.17 (with the API key above), the
+OpenTelemetry Collector 0.120 and Splunk Enterprise 9.4 (with and without indexer acknowledgment). The tests send through ocluso's own code and
+read the lines back with each product's search: `make logtools-test`, and `make logtools-down` to stop them. Datadog needs an account, so it is
+tested with a stand-in that behaves like its documentation; with `OCLUSO_LOGTOOLS_DATADOG=http-intake.logs.datadoghq.eu` and `DD_API_KEY` set,
+the test sends there too, but can't read the lines back.
 
 ### Products that take the plain lines
 

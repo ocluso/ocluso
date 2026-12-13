@@ -1,0 +1,49 @@
+# The real log products, for logtools_test.go: make logtools-test
+# Each listens on 127.0.0.1 only, over plain HTTP: the test puts HTTPS in front.
+name: ocluso-logtools
+services:
+  loki:
+    image: grafana/loki:3.4.2
+    ports: ["127.0.0.1:13100:3100"]
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:3100/ready | grep -q ready"]
+      interval: 3s
+      retries: 60
+  elastic:
+    image: docker.elastic.co/elasticsearch/elasticsearch:8.17.0
+    environment:
+      discovery.type: single-node
+      ELASTIC_PASSWORD: logtools-only
+      xpack.security.enabled: "true"
+      xpack.security.http.ssl.enabled: "false"
+      ES_JAVA_OPTS: -Xms512m -Xmx512m
+    ports: ["127.0.0.1:19200:9200"]
+    healthcheck:
+      test: ["CMD-SHELL", "curl -s -u elastic:logtools-only localhost:9200/_cluster/health | grep -qE 'green|yellow'"]
+      interval: 3s
+      retries: 100
+  otel:
+    image: otel/opentelemetry-collector-contrib:0.120.0
+    user: "0" # to write into the shared folder
+    command: ["--config=/etc/otelcol.yaml"]
+    volumes:
+      - ./otelcol.yaml:/etc/otelcol.yaml:ro
+      - otel-out:/out
+    ports: ["127.0.0.1:14318:4318"]
+  otel-out: # the collector's file, to read back
+    image: busybox:1.37.0
+    command: ["sh", "-c", "touch /out/logs.json; chmod 666 /out/logs.json; exec httpd -f -p 8080 -h /out"]
+    volumes: [otel-out:/out]
+    ports: ["127.0.0.1:14319:8080"]
+  splunk:
+    image: splunk/splunk:9.4.1
+    platform: linux/amd64
+    environment:
+      SPLUNK_START_ARGS: --accept-license
+      SPLUNK_GENERAL_TERMS: --accept-sgt-current-at-splunk-com
+      SPLUNK_PASSWORD: logtools-only
+      SPLUNK_HEC_TOKEN: 00000000-0000-4000-8000-0000000c1050
+      SPLUNK_HEC_SSL: "false"
+    ports: ["127.0.0.1:18088:8088", "127.0.0.1:18089:8089"]
+volumes:
+  otel-out:

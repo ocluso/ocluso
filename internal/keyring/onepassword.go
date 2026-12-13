@@ -215,22 +215,3 @@ func (o *onePassword) Delete(name string) error {
 	}
 	return nil
 }
-
-// OnePasswordStatus reports whether op is installed and signed in (no values).
-func OnePasswordStatus() (string, bool) {
-	bin, err := OnePasswordBinary()
-	if err != nil {
-		return err.Error(), false
-	}
-	ver, _ := exec.Command(bin, "--version").Output()
-	out, err := exec.Command(bin, "whoami", "--format", "json").Output()
-	if err != nil {
-		return fmt.Sprintf("op %s at %s (not signed in; it will prompt via the 1Password app on first use)", strings.TrimSpace(string(ver)), bin), true
-	}
-	var w struct {
-		URL   string `json:"url"`
-		Email string `json:"email"`
-	}
-	json.Unmarshal(out, &w)
-	return fmt.Sprintf("op %s at %s, signed in to %s", strings.TrimSpace(string(ver)), bin, w.URL), true
-}

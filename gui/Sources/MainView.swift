@@ -173,6 +173,8 @@ struct SheetContent: View {
     var body: some View {
         switch kind {
         case .add: TokenForm(mode: .add)
+        case .addNamed(let n): TokenForm(mode: .add, suggestedName: n)
+        case .setUpProject(let url): ProjectSetupView(folder: url)
         case .edit(let t): TokenForm(mode: .edit(t))
         case .rotate(let t): ReplaceFlow(token: t)
         case .agents: AgentSetupView()
@@ -185,9 +187,11 @@ struct SheetContent: View {
         case .convert(let url): ConvertView(url: url)
         case .cleanUp(let trash): CleanUpSheet(trash: trash)
         case .sendKube(let t): SendKubeView(token: t)
+        case .sendLog: SendLogView()
         case .newSSH(let old, let name, let resume): NewSSHView(old: old, oldName: name, resume: resume)
         case .keep(let path, let t): KeepView(path: path, replacing: t)
         case .addFor(let n, let url): TokenForm(mode: .add, suggestedName: n, convert: url)
+        case .file(let p, let s): FileSheet(path: p, server: s)
         }
     }
 }

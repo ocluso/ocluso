@@ -14,6 +14,7 @@ import (
 	"os/exec"
 	"regexp"
 	"runtime"
+	"slices"
 	"strings"
 	"syscall"
 	"time"
@@ -122,6 +123,22 @@ func (s *status) Error() string {
 		why = " (a redirect, which is not followed)"
 	}
 	return fmt.Sprintf("%s answered %d%s", s.host, s.code, why)
+}
+
+// refused means that the receiver turned lines down for what they are, not
+// everything: a log product said which ones it did not store.
+type refused struct{ err error }
+
+func (r *refused) Error() string { return r.err.Error() }
+func (r *refused) Unwrap() error { return r.err }
+
+// linesRefused reports whether err may be about some of the lines only: then
+// smaller batches find out which. 400 and 422 say "this request is wrong", 413
+// "too large"; anything else is about the receiver.
+func linesRefused(err error) bool {
+	var s *status
+	var r *refused
+	return errors.As(err, &r) || errors.As(err, &s) && (s.code == http.StatusBadRequest || s.code == http.StatusUnprocessableEntity || s.code == http.StatusRequestEntityTooLarge)
 }
 
 // brief keeps the cause of a network error without addresses and ports.
@@ -263,12 +280,18 @@ func (q Queue) Run(ctx context.Context, dest func() (*Dest, error), beat func(da
 		if len(lines) > 0 { // none if somebody else wrote them
 			err = d.Send(ctx, lines)
 		}
-		if err != nil {
-			var s *status
-			if errors.As(err, &s) && s.code == http.StatusRequestEntityTooLarge && len(b.lines) > 1 {
+		if err != nil && linesRefused(err) {
+			if len(b.lines) > 1 { // smaller, until the line is found
 				size = len(b.lines) / 2
 				continue
 			}
+			var set bool
+			if set, err = q.setAside(ctx, d, err); set && err == nil {
+				size, idle = perBatch, time.Now()
+				continue
+			}
+		}
+		if err != nil {
 			q.failed(err)
 			return err
 		}
@@ -280,6 +303,74 @@ func (q Queue) Run(ctx context.Context, dest func() (*Dest, error), beat func(da
 	return ctx.Err()
 }
 
+// setAside is for a line that the receiver refused on its own. Is it the line
+// or the receiver? The lines after it are sent, one by one, and if one of them
+// is stored, the refused ones before it are set aside and counted: the next
+// heartbeat tells their numbers. If none is stored, or there is no line after
+// it yet, nothing is set aside, and it is tried again later.
+func (q Queue) setAside(ctx context.Context, d *Dest, why error) (bool, error) {
+	b, err := q.next(1 + maxProbe)
+	if err != nil {
+		return false, err
+	}
+	if b == nil {
+		return false, why
+	}
+	for i := 1; i < len(b.lines); i++ {
+		lines := atLevel(b.lines[i:i+1], d.Level)
+		if len(lines) == 0 {
+			continue
+		}
+		err := d.Send(ctx, lines)
+		if err != nil && linesRefused(err) {
+			why = err
+			continue
+		}
+		if err != nil {
+			return false, err
+		}
+		return true, q.skip(b, i, why)
+	}
+	return false, why
+}
+
+// maxProbe is how many lines after a refused one are tried before it counts
+// as the receiver's problem.
+const maxProbe = 5
+
+// skip notes that b's lines before i were refused and line i was stored.
+func (q Queue) skip(b *batch, i int, why error) error {
+	sf, s, done, err := q.open(patient)
+	if err != nil {
+		return err
+	}
+	defer done()
+	h := q.head()
+	fi, err := os.Lstat(h)
+	if err != nil || inode(fi) != b.ino {
+		return nil // emptied meanwhile: they go again, which is better than lost
+	}
+	if due(s.RefusedAt, showRefused) {
+		s.RefusedAll = 0
+	}
+	for _, l := range b.lines[:i] {
+		var r Record
+		json.Unmarshal(l, &r)
+		s.Refused++
+		s.RefusedAll++
+		if r.Seq > 0 {
+			s.RefusedSeq = append(s.RefusedSeq, r.Seq)
+		}
+	}
+	s.RefusedWhy, s.RefusedAt = why.Error(), time.Now().UTC()
+	s.OK, s.Fails, s.Error = time.Now().UTC(), 0, ""
+	if s.Off = b.ends[i]; s.Off >= fi.Size() {
+		s.Off = 0
+		os.Remove(h)
+	}
+	return save(sf, s)
+}
+
 // heartbeat queues a sign of life if one is due. It is called when nothing is
 // waiting, so lines that were given up have not been told yet.
 func (q Queue) heartbeat(lock *os.File, to func() (*Dest, error), beat func(bool) Record) (made bool, err error) {
@@ -287,7 +378,7 @@ func (q Queue) heartbeat(lock *os.File, to func() (*Dest, error), beat func(bool
 	if err != nil {
 		return false, err
 	}
-	daily, lost := due(s.Beat, beatEvery), s.Dropped > 0
+	daily, lost := due(s.Beat, beatEvery), s.Dropped > 0 || s.Refused > 0
 	done()
 	if !daily && !lost {
 		return false, nil
@@ -328,13 +419,14 @@ func (q Queue) heartbeat(lock *os.File, to func() (*Dest, error), beat func(bool
 		return false, err
 	}
 	defer done()
-	if !daily && s.Dropped == 0 {
+	if !daily && s.Dropped == 0 && s.Refused == 0 {
 		return false, nil
 	}
 	if daily {
 		s.Beat = time.Now().UTC()
 	}
 	r.Time, r.Event, r.Dropped = time.Now().UTC(), "heartbeat", s.Dropped
+	r.Refused, r.RefusedSeq = s.Refused, slices.Clone(s.RefusedSeq)
 	return true, q.add(f, s, r)
 }
 
@@ -359,6 +451,7 @@ func (q Queue) Clear() error {
 	os.Remove(q.path("queue.old"))
 	os.Remove(q.path("queue"))
 	s.Off, s.Dropped, s.Fails, s.Error = 0, 0, 0, ""
+	s.Refused, s.RefusedSeq, s.RefusedWhy, s.RefusedAll, s.RefusedAt = 0, nil, "", 0, time.Time{}
 	return save(f, s)
 }
 

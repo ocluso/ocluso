@@ -39,25 +39,48 @@ func (a *App) cmdHome() error {
 		return err
 	}
 	dir, inProject := startDir()
-	if setup.Status(o)["shell"] != "set up" || len(f.Tokens) == 0 && !(inProject && a.repoNeeds(dir)) {
-		if err := a.cmdStart(nil); err != nil || !inProject || !a.repoNeeds(dir) {
+	pdir, _ := projectDir()
+	if setup.Status(o)["shell"] != "set up" || len(f.Tokens) == 0 && !(inProject && a.repoNeeds(pdir)) {
+		a.offers = inProject && a.atTerminal() && a.canOffer(f, pdir)
+		a.more = a.offers || inProject && a.atTerminal() && a.repoNeeds(pdir)
+		defer func() {
+			if a.end != "" && !a.ready {
+				a.printf("\n%s", a.end)
+			}
+		}()
+		if err := a.cmdStart(nil); err != nil || !inProject {
 			return err
+		}
+		if !a.repoNeeds(pdir) {
+			if a.offers {
+				return a.offerProject(pdir)
+			}
+			return nil
 		}
 		a.printf("\n")
 	}
 	// A repository a teammate set up: its keys come before anything else.
-	if inProject && a.repoNeeds(dir) {
-		_, err := a.joinRepo(dir)
-		if f, lerr := a.load(); err == nil && lerr == nil {
-			a.printMissing(f, dir)
+	if inProject && a.repoNeeds(pdir) {
+		only := a.onlyPasteLeft(pdir)
+		_, err := a.joinRepo(pdir)
+		f2, lerr := a.load()
+		if err != nil || lerr != nil || !only {
+			if err == nil && lerr == nil {
+				a.printMissing(f2, pdir)
+			}
+			return err
 		}
-		return err
+		f = f2 // it was approved before, so the rest is as always
+		a.printf("\n")
 	}
 	a.printNeeds(a.views(f))
 	if n := openAlerts(); n > 0 {
 		a.printf("%s used a key for the first time. Was that you? ocluso alerts\n", plural(n, "program"))
 	}
+	offer := false
 	if inProject {
+		a.relink(pdir)
+		offer = a.canOffer(f, pdir)
 		pl, err := a.planConvert(convertOptions{dir: dir, careful: true})
 		if err == nil {
 			ready, add := pl.todo()
@@ -73,7 +96,13 @@ func (a *App) cmdHome() error {
 		for _, line := range a.configKeys(f, dir) {
 			a.printf("\nThis folder: %s\n", line)
 		}
-		a.printMissing(f, dir)
+		if offer && a.atTerminal() && !declinedProject(pdir) {
+			return a.offerProject(pdir)
+		}
+		a.printMissing(f, pdir)
+		if offer {
+			a.printf("\nThis project isn't set up yet. Set it up for you and your team: ocluso project init\n")
+		}
 	}
 	a.printf("\nAll keys: ocluso list   Add one: ocluso add NAME   Something not working: ocluso doctor   Everything else: ocluso help\n")
 	return nil
@@ -152,6 +181,27 @@ func startDir() (string, bool) {
 	}
 	dir := envDir(wd)
 	return dir, physical(dir) != physical(config.Home()) && filepath.Dir(dir) != dir
+}
+
+// projectDir is the project the user is in: the nearest folder, up to the top
+// of the working tree, that has a .ocluso.toml, a .env or a file that makes it
+// a project. If none has, it is the current folder: a repository often holds
+// many projects that don't share keys.
+func projectDir() (string, bool) {
+	_, ok := startDir()
+	wd, err := os.Getwd()
+	if err != nil {
+		return "", false
+	}
+	wd = physical(wd)
+	for d, root := wd, envRoot(wd); ; d = filepath.Dir(d) {
+		if _, err := os.Lstat(filepath.Join(d, project.FileName)); err == nil || len(envFilesAt(d)) > 0 || hasProjectFile(d) {
+			return d, ok
+		}
+		if d == root || d == filepath.Dir(d) {
+			return wd, ok
+		}
+	}
 }
 
 // planStartEnv is `convert` for the current folder. `start` shows one line
@@ -293,7 +343,7 @@ func (a *App) moveStartMCP(move []startMCP) (n int, err error) {
 		}
 		used := map[string]string{}
 		if err == nil {
-			used, err = a.moveMCPFile(file, bin, servers, st)
+			used, _, err = a.moveMCPFile(file, bin, servers, st)
 		}
 		if err != nil {
 			errs = append(errs, fmt.Errorf("%s was not changed: %w", tilde(file), err))

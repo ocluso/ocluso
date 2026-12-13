@@ -20,6 +20,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"syscall"
 	"time"
@@ -53,6 +54,10 @@ type Record struct {
 	Removed   int    `json:"removed,omitempty"` // lines missing from the local log, by the system log's copy
 	Before    string `json:"before,omitempty"`  // the id this device had before
 	BeforeSeq int64  `json:"before_seq,omitempty"`
+	// Lines the receiver refused while it took the ones after them, and the
+	// numbers of the last few of them.
+	Refused    int64   `json:"refused,omitempty"`
+	RefusedSeq []int64 `json:"refused_seq,omitempty"`
 	// level "trace"; see trace.go
 	User    string      `json:"user,omitempty"`
 	Host    string      `json:"host,omitempty"`
@@ -172,7 +177,20 @@ type state struct {
 	Tried   time.Time `json:"tried"`
 	Fails   int       `json:"fails,omitempty"`
 	Error   string    `json:"error,omitempty"`
+	// Lines set aside because the receiver refused them, not yet told.
+	Refused    int64   `json:"refused,omitempty"`
+	RefusedSeq []int64 `json:"refused_seq,omitempty"`
+	RefusedWhy string  `json:"refused_why,omitempty"`
+	// For people, also after the receiver was told: how many, and when the last one was.
+	RefusedAll int64     `json:"refused_all,omitempty"`
+	RefusedAt  time.Time `json:"refused_at,omitzero"`
 }
+
+// showRefused is how long after the last refused line people are shown them.
+const showRefused = 24 * time.Hour
+
+// maxRefusedSeq is how many numbers of refused lines are kept to be told.
+const maxRefusedSeq = 10
 
 const stateSize = 1024
 
@@ -336,7 +354,20 @@ func save(f *os.File, s *state) error {
 	if len(s.Error) > 200 {
 		s.Error = s.Error[:200]
 	}
+	if len(s.RefusedWhy) > 100 {
+		s.RefusedWhy = s.RefusedWhy[:100]
+	}
+	if n := len(s.RefusedSeq); n > maxRefusedSeq {
+		s.RefusedSeq = s.RefusedSeq[n-maxRefusedSeq:]
+	}
 	b, err := json.Marshal(s)
+	for _, shorten := range []func(){func() { s.RefusedWhy = "" }, func() { s.RefusedSeq = nil }, func() { s.Error = "" }} {
+		if err != nil || len(b) < stateSize {
+			break
+		}
+		shorten() // what tells more than it counts goes first
+		b, err = json.Marshal(s)
+	}
 	if err != nil || len(b) >= stateSize {
 		return errors.New("the queue's state is too long")
 	}
@@ -440,7 +471,8 @@ func (q Queue) head() string {
 // batch is a piece of the queue.
 type batch struct {
 	lines [][]byte
-	ino   uint64 // the file it came from
+	ends  []int64 // where each line ends in the file
+	ino   uint64  // the file it came from
 	from  int64
 	next  int64
 }
@@ -493,6 +525,7 @@ func (q Queue) next(n int) (*batch, error) {
 		b.next += int64(len(l)) + 1
 		if json.Valid(l) && len(l) > 0 {
 			b.lines = append(b.lines, l)
+			b.ends = append(b.ends, b.next)
 		}
 	}
 	return b, nil
@@ -510,8 +543,13 @@ func (q Queue) sent(b *batch) error {
 	}
 	for _, l := range b.lines {
 		var r Record
-		if bytes.Contains(l, []byte(`"dropped"`)) && json.Unmarshal(l, &r) == nil && r.Event == "heartbeat" {
+		if (bytes.Contains(l, []byte(`"dropped"`)) || bytes.Contains(l, []byte(`"refused"`))) && json.Unmarshal(l, &r) == nil && r.Event == "heartbeat" {
 			s.Dropped = max(0, s.Dropped-r.Dropped) // the receiver knows now
+			s.Refused = max(0, s.Refused-r.Refused)
+			s.RefusedSeq = slices.DeleteFunc(s.RefusedSeq, func(n int64) bool { return slices.Contains(r.RefusedSeq, n) })
+			if s.Refused == 0 {
+				s.RefusedSeq = nil
+			}
 		}
 	}
 	h := q.head()
@@ -537,13 +575,15 @@ func (q Queue) failed(why error) {
 
 // Info is what people are shown.
 type Info struct {
-	Device  string     `json:"device"`
-	Seq     int64      `json:"seq"`
-	Backlog int64      `json:"backlog"`
-	Dropped int64      `json:"dropped"`
-	OK      *time.Time `json:"last_success"`
-	Error   string     `json:"error"`
-	Oldest  *time.Time `json:"waiting_since"`
+	Device     string     `json:"device"`
+	Seq        int64      `json:"seq"`
+	Backlog    int64      `json:"backlog"`
+	Dropped    int64      `json:"dropped"`
+	Refused    int64      `json:"refused"`               // set aside, the last one in the last 24 hours
+	RefusedWhy string     `json:"refused_why,omitempty"` // what the receiver said last
+	OK         *time.Time `json:"last_success"`
+	Error      string     `json:"error"`
+	Oldest     *time.Time `json:"waiting_since"`
 }
 
 // Info reads the state. It makes nothing: before the first line there is none.
@@ -567,6 +607,9 @@ func (q Queue) Check() (Info, error) {
 		n += m
 	}
 	x := Info{Device: s.Device, Seq: s.Seq, Backlog: n, Dropped: s.Dropped, Error: s.Error}
+	if !due(s.RefusedAt, showRefused) {
+		x.Refused, x.RefusedWhy = s.RefusedAll, s.RefusedWhy
+	}
 	if !s.OK.IsZero() {
 		x.OK = &s.OK
 	}
@@ -615,7 +658,7 @@ func (q Queue) Due() bool {
 	if s.Fails > 0 && !due(s.Tried, pause) {
 		return false
 	}
-	if due(s.Beat, beatEvery) || s.Dropped > 0 {
+	if due(s.Beat, beatEvery) || s.Dropped > 0 || s.Refused > 0 {
 		return true
 	}
 	if fi, err := os.Stat(q.path("late")); err == nil && fi.Size() > s.Late {

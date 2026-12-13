@@ -287,6 +287,36 @@ struct AuditEntry: Codable, Identifiable, Hashable {
 
 struct LogResponse: Codable { var entries: [AuditEntry]; var path: String? }
 
+/// The last 24 hours of the activity log as they were read, so that a refresh only reads what is new.
+struct LogDay {
+    /// Tells whether the log was written to.
+    struct File: Equatable {
+        var changed: Date, size: Int
+        init?(_ path: String) {
+            guard let a = try? FileManager.default.attributesOfItem(atPath: path), let d = a[.modificationDate] as? Date, let s = a[.size] as? Int else { return nil }
+            changed = d; size = s
+        }
+    }
+    var file: File?
+    var raw: [AuditEntry] // oldest first, each "end" on its own
+    var read: Date // when `raw` was last brought up to date
+    var full: Date // when all of it was last read
+
+    /// How far back to look again: an entry gets its time a moment before it is written.
+    static let overlap: TimeInterval = 120
+
+    /// False if all of it must be read again: the log was replaced or cut, the clock was set back, or an hour went by.
+    func continues(to now: File?, at time: Date) -> Bool {
+        guard let file, let now, now.size >= file.size else { return false }
+        return time >= read && time.timeIntervalSince(full) < 3600
+    }
+
+    /// `new` has everything from `time` on.
+    static func join(_ old: [AuditEntry], _ new: [AuditEntry], at time: Date) -> [AuditEntry] {
+        old.filter { $0.time < time } + new.filter { $0.time >= time }
+    }
+}
+
 /// Mirrors `ocluso scan-rc --json --no-compare`: a token exported in a shell file.
 struct RCFinding: Codable, Identifiable, Hashable {
     var id: String { location }
@@ -364,10 +394,12 @@ struct ImportResponse: Codable {
 struct BackendResponse: Codable { var `default`: String }
 
 enum SheetKind: Identifiable {
-    case add, edit(Token), rotate(Token), agents, connect(IntegrationsResponse.Tool), importRC, awsProfile, importFile(URL), start, moveMCP(IntegrationsResponse.Server), convert(URL), addFor(name: String, file: URL), keep(path: String, replacing: Token?), cleanUp(trash: Bool), newSSH(old: String?, name: String?, resume: String?), sendKube(Token)
+    case add, addNamed(String), setUpProject(URL), edit(Token), rotate(Token), agents, connect(IntegrationsResponse.Tool), importRC, awsProfile, importFile(URL), start, moveMCP(IntegrationsResponse.Server), convert(URL), addFor(name: String, file: URL), keep(path: String, replacing: Token?), cleanUp(trash: Bool), newSSH(old: String?, name: String?, resume: String?), sendKube(Token), file(path: String, server: String?), sendLog
     var id: String {
         switch self {
         case .add: return "add"
+        case .addNamed(let n): return "add-named-\(n)"
+        case .setUpProject(let u): return "project-\(u.path)"
         case .edit(let t): return "edit-\(t.name)"
         case .rotate(let t): return "rotate-\(t.name)"
         case .agents: return "agents"
@@ -381,8 +413,10 @@ enum SheetKind: Identifiable {
         case .moveMCP(let s): return "mcp-\(s.id)"
         case .keep(let p, _): return "keep-\(p)"
         case .sendKube(let t): return "k8s-\(t.name)"
+        case .sendLog: return "send-log"
         case .newSSH(let o, _, let r): return "ssh-\(o ?? r ?? "new")"
         case .cleanUp(let trash): return trash ? "clean-trash" : "clean-keep"
+        case .file(let p, let s): return "file-\(p)-\(s ?? "")"
         }
     }
 }
@@ -489,7 +523,14 @@ final class TokenStore: ObservableObject {
     @Published var tokens: [Token] = []
     @Published var removedKeys = 0 // taken out of plain-text files so far
     /// The last 24 hours, newest first.
-    @Published private(set) var activity: [AuditEntry] = []
+    @Published private(set) var activity: [AuditEntry] = [] {
+        didSet {
+            lastUses = [:]
+            for e in activity where e.event == "access" { for t in e.tokens ?? [] where lastUses[t] == nil { lastUses[t] = (e.time, e.actor) } }
+        }
+    }
+    /// Key to its newest use in `activity`. Lists sort by it, so it is not looked up each time.
+    private(set) var lastUses: [String: (when: Date, who: String?)] = [:]
     /// Goes up whenever `activity` changes, including when a running command ends.
     @Published private(set) var activityRevision = 0
     @Published private(set) var loadState = LoadState.loading
@@ -669,7 +710,16 @@ final class TokenStore: ObservableObject {
         NSApp.activate(ignoringOtherApps: true)
     }
 
-    var attentionCount: Int { tokens.filter(\.needsAttention).count + asks.count }
+    var attentionCount: Int { tokens.filter { $0.needsAttention && !isSnoozed($0) }.count + asks.count }
+
+    /// Keys put off with "Later" on Needs you: name -> until when. Kept across launches.
+    @Published var snoozed: [String: Date] = (UserDefaults.standard.dictionary(forKey: "snoozed") as? [String: Date]) ?? [:] {
+        didSet { UserDefaults.standard.set(snoozed.filter { $0.value > Date() }, forKey: "snoozed") }
+    }
+    /// Put off until then, unless it has stopped working or run out: that is never put off.
+    func isSnoozed(_ t: Token) -> Bool { t.rank != 0 && (snoozed[t.name].map { $0 > Date() } ?? false) }
+    func snooze(_ t: Token, until: Date) { snoozed[t.name] = until; objectWillChange.send() }
+    func unsnooze(_ name: String) { snoozed[name] = nil }
 
     /// One line on all keys. Only keys a check has confirmed count as working.
     var healthSummary: String {
@@ -739,18 +789,53 @@ final class TokenStore: ObservableObject {
         }
         do {
             let resp = try Fmt.decoder().decode(ListResponse.self, from: Data(r.stdout.utf8))
-            tokens = resp.tokens
-            removedKeys = resp.removed_keys ?? 0
-            loadState = .loaded
+            tokens = resp.tokens // also when nothing changed: "5 min ago" moves on
+            if removedKeys != resp.removed_keys ?? 0 { removedKeys = resp.removed_keys ?? 0 }
+            if loadState != .loaded { loadState = .loaded }
             notifyTransitions()
         } catch {
             loadState = .failed("The ocluso command gave an answer this app can't read. One of them may be out of date. Update it with: brew upgrade ocluso")
         }
-        if let day = await log(["--since", "24h", "-n", "0"]), day != activity {
-            activity = day
-            tasks = ActivityTask.group(day, roots: roots)
-            activityRevision += 1
+        await loadDay()
+    }
+
+    /// What was read of the last 24 hours, so that a refresh only reads what is new.
+    private var day: LogDay?
+    private var logPath: String?
+    private var dayAsked = 0, dayAnswered = 0 // like `asked` and `answered`
+
+    private func loadDay() async {
+        dayAsked += 1
+        let turn = dayAsked
+        // Where the log is, from the CLI: the app doesn't guess at its files.
+        if logPath == nil { logPath = await CLI.run(["log", "--json", "-n", "1"], timeout: 20).json(LogResponse.self)?.path }
+        let now = Date(), from = now.addingTimeInterval(-86400), roots = roots
+        let file = logPath.flatMap { LogDay.File($0) } // before reading: what is written meanwhile is for the next time
+        let before = day.flatMap { $0.continues(to: file, at: now) ? $0 : nil }
+        let raw: [AuditEntry]
+        if let before, before.file == file {
+            guard let first = before.raw.first, first.time < from else { return } // nothing new, and nothing is a day old yet
+            raw = before.raw
+        } else {
+            let since = before.map { $0.read.addingTimeInterval(-LogDay.overlap) } ?? from
+            // The CLI counts back from when it starts, which is a little later than now.
+            let args = before == nil ? ["--since", "24h"] : ["--since", "\(Int(now.timeIntervalSince(since)) + 60)s"]
+            let r = await CLI.run(["log", "--json", "-n", "0"] + args)
+            guard r.ok, let new = await Task.detached(operation: { r.json(LogResponse.self) }).value else { return }
+            raw = before.map { LogDay.join($0.raw, new.entries, at: since) } ?? new.entries
         }
+        let (kept, entries, grouped) = await Task.detached {
+            let kept = raw.filter { $0.time >= from }
+            let entries = AuditEntry.joined(kept)
+            return (kept, entries, ActivityTask.group(entries, roots: roots))
+        }.value
+        guard turn > dayAnswered else { return } // a later question was answered first
+        dayAnswered = turn
+        day = LogDay(file: file, raw: kept, read: now, full: before?.full ?? now)
+        guard entries != activity else { return }
+        activity = entries
+        tasks = grouped
+        activityRevision += 1
     }
 
     var roots: [String] { knownFolders.map(\.folder).filter { $0 != "~" && $0 != "/" } }

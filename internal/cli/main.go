@@ -107,6 +107,10 @@ func (a *App) Run(argv []string) int {
 		return a.cmdSSHReady(rest)
 	case "_ssh-agent":
 		err = a.cmdSSHAgent()
+	case "_unlock":
+		err = a.cmdUnlockHolder()
+	case "lock":
+		err = a.cmdLock(rest)
 	case "kube":
 		err = a.cmdKube(rest)
 	case "kube-login":
@@ -177,6 +181,8 @@ func (a *App) Run(argv []string) int {
 		err = a.cmdMCPKeys(rest)
 	case "cleanup":
 		err = a.cmdCleanup(rest)
+	case "unset":
+		err = a.cmdUnset(rest)
 	case "trust":
 		err = a.cmdTrust(rest)
 	case "untrust":
@@ -187,6 +193,8 @@ func (a *App) Run(argv []string) int {
 		err = a.cmdSetup(rest, true)
 	case "teardown":
 		err = a.cmdSetup(rest, false)
+	case "view":
+		err = a.cmdView(rest)
 	case "scan-rc":
 		err = a.cmdScanRC(rest)
 	case "guard":

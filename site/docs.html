@@ -318,6 +318,13 @@ GITHUB_TOKEN  not checked  unknown   tofu, terraform, gh
       <li>The key works only on that Mac. If the Mac is lost, make a new key, or keep a spare with <code>--keep-in 1password</code>.</li>
       <li>It is refused over SSH, with the screen locked and when nobody is there.</li>
     </ul>
+    <h3 id="touch-id-window">Once an hour instead of every time</h3>
+    <figure class="code">
+<pre><code><span class="p">$ </span>ocluso lock ~/client-repo --every 1h         <span class="cm"># every key used in this folder</span>
+<span class="p">$ </span>ocluso edit PROD_KEY --touch-id --every 15m  <span class="cm"># one key, anywhere</span>
+<span class="p">$ </span>ocluso lock                                  <span class="cm"># close everything now</span></code></pre>
+    </figure>
+    <p>One approval then covers the terminal or AI agent conversation that asked, and nobody else, until the time is up, the screen locks or the Mac sleeps. In a folder, every key used there asks, also the ones in the plain keychain. While a window is open, a program running as you that passes for that terminal or agent can get those keys, so leave the most dangerous keys asking every time.</p>
     <h3 id="protect">Production and admin keys</h3>
     <p>When you type a live Stripe key, an OpenAI or Anthropic admin key, or a key with PROD, LIVE, ADMIN or ROOT in its name into <code>ocluso add</code>, it gets Touch ID by itself. Without Touch ID it gets a <a href="#stand-in">stand-in</a>, or is off-limits to AI agents. For the keys you already have, <code>ocluso protect</code> lists them and asks. Such a key doesn't work in jobs that run while you are away.</p>
   </section>
@@ -638,7 +645,7 @@ github-work  $GH_TOKEN      gh
 <span class="k">GH_TOKEN</span> = <span class="s">"GITHUB_TOKEN"</span>            <span class="cm"># optional: also expose a token under another name</span></code></pre>
     </figure>
     <ul>
-      <li>Create it with <code>ocluso project init GITHUB_TOKEN OPENAI_API_KEY --commands tofu,terraform</code>, or write it by hand. Add <code>--agents-md</code> to also put a short section in the repository's <code>AGENTS.md</code>.</li>
+      <li>Type <code>ocluso</code> in a project nobody has set up and it offers to create the file, or run <code>ocluso project init</code>. It lists the keys the code reads, says which ones ocluso has, and asks which you need and which commands get them. In the app: <strong>Projects › Set up a project…</strong> Or name the keys yourself: <code>ocluso project init GITHUB_TOKEN OPENAI_API_KEY --commands tofu,terraform</code>. Add <code>--agents-md</code> to also put a short section in the repository's <code>AGENTS.md</code>.</li>
       <li>Inside the repository, the listed commands get the listed tokens through their shims. With no <code>commands</code> line, every shimmed command does.</li>
       <li><code>ocluso run -- anything</code> injects everything the file declares.</li>
       <li>Only <code>tokens</code>, <code>commands</code> and the tables <code>[env]</code> and <code>[from]</code> are accepted. <code>[from]</code> says <a href="#team">where your team keeps a key</a>; the rest are plain names. Anything else makes ocluso ignore the file and tell you which line or entry is wrong. The file must be a regular file, not a symlink.</li>
@@ -646,16 +653,10 @@ github-work  $GH_TOKEN      gh
     <h3 id="onboard">Onboard a teammate</h3>
     <figure class="code">
 <pre><code><span class="p">$ </span>git clone … &amp;&amp; cd service
-<span class="p">$ </span>ocluso project check
-/Users/you/service/.ocluso.toml
-  NOT TRUSTED: nothing it declares is injected until you run `ocluso trust`
-  GITHUB_TOKEN             ok  $GITHUB_TOKEN
-  OPENAI_API_KEY           MISSING  (add it: ocluso add OPENAI_API_KEY)
-<span class="p">$ </span>ocluso add OPENAI_API_KEY
-<span class="p">$ </span>ocluso trust
-<span class="p">$ </span>ocluso project check &amp;&amp; echo ready</code></pre>
+<span class="p">$ </span>ocluso</code></pre>
     </figure>
-    <p><code>project check</code> exits 2 when a token is missing or unusable, 1 when the file is not trusted yet or a token needs attention, and 0 when everything is ready. <code>project show</code> prints the same view without reading values.</p>
+    <p>That is all a teammate types. <code>ocluso</code> connects their shell if it isn't yet, shows which keys the project asks for, asks whether to trust it, connects the commands the project names, and takes each missing key at a hidden prompt. In a repository with several projects, they type it in the folder they work in.</p>
+    <p>To test it in a script, use <code>ocluso project check</code>. It exits 2 when a token is missing or unusable, 1 when the file is not trusted yet or a token needs attention, and 0 when everything is ready. <code>project show</code> prints the same view without reading values.</p>
   </section>
 
   <!-- ================= TRUST ================= -->
@@ -882,7 +883,7 @@ ocluso: Printing, encoding or saving $GITHUB_TOKEN would expose a token value.</
     </div>
     <figure class="code">
 <pre><code><span class="p">$ </span>ocluso backend                               <span class="cm"># where each token lives</span>
-<span class="p">$ </span>ocluso backend set 1password --vault Private <span class="cm"># new tokens go to 1Password</span>
+<span class="p">$ </span>ocluso backend set 1password                 <span class="cm"># new tokens go to 1Password</span>
 <span class="p">$ </span>ocluso migrate --to 1password                <span class="cm"># copy, verify, then remove the old copy</span>
 <span class="p">$ </span>ocluso migrate --to keychain GITHUB_TOKEN    <span class="cm"># move one back</span></code></pre>
     </figure>
@@ -925,7 +926,8 @@ ocluso: Printing, encoding or saving $GITHUB_TOKEN would expose a token value.</
     </figure>
     <p>Only the time, the key's name, who used it and the result are sent, never a key. <code>--level full</code> adds the program's name and the folder, not what was typed after it. Entries wait on this machine while the receiver is down. Each one is numbered, so the receiver can see when one is missing. <a href="https://github.com/DeeAjayi/ocluso/blob/main/docs/LOGS.md">An example receiver and the details</a>.</p>
     <p>New in 0.11: <code>--level trace</code> also sends the person, the computer, the AI session, where the key went and a fingerprint of long random keys. It is off until you or your company switch it on, and tells who worked on what, so say so first.</p>
-    <p>Ocluso also sends to Splunk, Datadog, Grafana Loki, Elasticsearch and anything that takes OpenTelemetry: <code>splunk+https://…</code>, <code>datadog+https://…</code>, <code>loki+https://…</code>, <code>elastic+https://…</code>, <code>otlp+https://…</code>. These were tested with stand-ins made from the products' documentation, not with the products.</p>
+    <p>Ocluso also sends to Splunk, Datadog, Grafana Loki, Elasticsearch and anything that takes OpenTelemetry: <code>splunk+https://…</code>, <code>datadog+https://…</code>, <code>loki+https://…</code>, <code>elastic+https://…</code>, <code>otlp+https://…</code>. From 0.15, Splunk, Loki, Elasticsearch and the OpenTelemetry Collector are tested against the products themselves, in Docker. Datadog needs an account, so it is still tested with a stand-in made from its documentation. <a href="guide-log-tools.html">Addresses and tokens for each</a>.</p>
+    <p>New in 0.15: set it up in the Mac app. On the Activity page, <strong>Send to…</strong> takes the address and token, shows your last use of a key as it would arrive, and sends a test line before it switches on. Your company's address and one of your own can both get a copy, each at its own level.</p>
     <h3 id="trace">Why was it blocked, and was it let through later?</h3>
     <p><code>ocluso log --trace REF</code> answers that for any line of the log: a blocked command, a use of a key, a check or a change. It says why Ocluso stopped it or let it through, then what came of it. For a block: whether the agent got the key later, and what changed in between (you let it use the key, approved the folder, answered its request, or it used the key in a command instead of reading it). For a use: how it ended, and whether the key was hidden in the output. Every line of <code>ocluso log</code> ends with its <code>ref</code>, and <code>--json</code> has it too.</p>
     <img class="app-shot" src="app-trace.webp?v=dev" width="1840" height="1800" loading="lazy" alt="The app's trace of one command: curl sent STRIPE_KEY to collect.example.net. Worth a look: the key went to a host no command sent it to before; Claude Code tried once to copy a key; a key showed up in output and was hidden. Below, why it got the key, and the commands before and after it.">
@@ -1036,13 +1038,16 @@ ocluso run -- make deploy</code></pre>
       <li>Someone bypassing the tool with a token they already hold.</li>
     </ul>
     <h3 id="stronger">A stronger setup</h3>
+    <p>A shim only delivers a key; it isn't a wall. Going round it, by starting a command by its full path, just means no key from ocluso. What it can't stop is the list above. For the keys that matter most, add one or more of these:</p>
     <ul>
-      <li>Use the 1Password store so that every read needs Touch ID.</li>
-      <li>Mark production and billing tokens <code>--no-agents</code>.</li>
-      <li>Prefer short-lived, narrowly scoped credentials: fine-grained GitHub tokens with an expiry, <code>aws sso</code> sessions, OIDC in CI. ocluso's expiry and rotation tracking makes these easier to live with.</li>
-      <li>Run agents in a sandbox or container with no keychain access when the stakes are high.</li>
-      <li>A preview for the curious: the <a href="https://github.com/DeeAjayi/ocluso/blob/main/docs/BROKER.md">broker</a> makes web and git requests with a key, only to hosts you list, so the program that asks never gets the key.</li>
+      <li><strong>Keys that end by themselves.</strong> <a href="#short-lived"><code>--short-lived</code></a>, AWS sign-in profiles, Google Cloud and GitHub Apps give the command a temporary key. It is the best choice for Terraform and others that need a real key to work.</li>
+      <li><strong>Touch ID.</strong> With <a href="#touch-id"><code>--touch-id</code></a>, a script that asks the keychain gets scrambled text. The command you approve does get the key. Asking at every use is stronger than <a href="#touch-id-window">once an hour</a>.</li>
+      <li><strong>A stand-in.</strong> With <a href="#stand-in"><code>--stand-in</code></a>, a program that uses OpenAI, Anthropic, Gemini or Groq never gets the real key. It can still use it while it runs.</li>
+      <li><strong>Off-limits to agents.</strong> Mark production and billing keys <code>--no-agents</code>.</li>
+      <li><strong>A sandbox for the agent.</strong> Run it in a container or under another user, without access to your keychain, when the stakes are high.</li>
+      <li><strong>The broker, a preview.</strong> It makes web and git requests with a key, only to hosts you list, so the program that asks never gets the key. It keeps other programs away from the key only when it runs as its own user, which hasn't been tried on a real Mac yet. <a href="https://github.com/DeeAjayi/ocluso/blob/main/docs/BROKER.md">How it works</a></li>
     </ul>
+    <p>Whichever you use, give each key as few rights as you can. The 1Password store also asks for Touch ID, but then stays open for a while.</p>
     <p>The full analysis is in the <a href="https://github.com/DeeAjayi/ocluso/blob/main/docs/THREAT_MODEL.md">threat model</a>. Report vulnerabilities privately, as described in <a href="https://github.com/DeeAjayi/ocluso/blob/main/SECURITY.md">SECURITY.md</a>.</p>
   </section>
 
@@ -1088,6 +1093,7 @@ ocluso run -- make deploy</code></pre>
           <tr><td class="nw"><code>hacked [--cancel]</code></td><td>After a break-in: what to replace first, or revoke at once. People only.</td></tr>
           <tr><td class="nw"><code>alerts</code> / <code>alerts ok</code></td><td>Did something new use a key, or was anything refused? People only.</td></tr>
           <tr><td class="nw"><code>logins [move|restore]</code></td><td>Take over the logins gh, npm, aws, docker and terraform keep themselves. People only.</td></tr>
+          <tr><td class="nw"><code>lock</code> / <code>lock DIR --every 1h</code></td><td>Close what is open now, or make every key used in a folder ask for Touch ID once per window. <a href="#touch-id-window">More</a></td></tr>
           <tr><td class="nw"><code>protect [NAME…]</code></td><td>Make production and admin keys ask before they are used. People only.</td></tr>
           <tr><td class="nw"><code>doctor</code></td><td>Find what is broken, with the fix to type.</td></tr>
           <tr><td class="nw"><code>keep FILE…</code> / <code>ssh new</code></td><td>Take in an SSH key or another key that is a file, or make a new SSH key.</td></tr>
@@ -1117,7 +1123,7 @@ ocluso run -- make deploy</code></pre>
           <tr><td class="nw"><code>copy NAME</code></td><td>Copy to the clipboard, cleared after 30 seconds. People only.</td></tr>
           <tr><td class="nw"><code>map</code> / <code>unmap</code></td><td>Show or change which variable names a secret is injected as.</td></tr>
           <tr><td class="nw"><code>shims [list|sync|add CMD|rm CMD]</code></td><td>Manage the command wrappers.</td></tr>
-          <tr><td class="nw"><code>project init NAME…</code></td><td>Write <code>.ocluso.toml</code>. Also <code>project check</code> and <code>project show</code>.</td></tr>
+          <tr><td class="nw"><code>project init [KEY…]</code></td><td>Write <code>.ocluso.toml</code>. Without names, finds the keys the code reads and asks. Also <code>project check</code> and <code>project show</code>.</td></tr>
           <tr><td class="nw"><code>trust [DIR]</code> / <code>untrust [DIR]</code></td><td>Approve or withdraw approval of a repository's file. <code>trust --list</code> shows approvals.</td></tr>
           <tr><td class="nw"><code>backend</code> / <code>migrate</code></td><td>Show or change where values are stored, and move tokens between stores.</td></tr>
           <tr><td class="nw"><code>setup</code> / <code>teardown</code></td><td>Integrate the shell and agents, or undo it.</td></tr>

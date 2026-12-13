@@ -77,6 +77,7 @@ func (a *App) cmdStart(in []string) error {
 	mcpMove, mcpLeft := a.planStartMCP(f, p.multi("skip"))
 	notMoved = append(notMoved, mcpLeft...)
 	dir, inProject := startDir()
+	pdir, _ := projectDir()
 	if inProject {
 		notMoved = append(notMoved, a.configKeys(f, dir)...)
 	}
@@ -137,14 +138,14 @@ func (a *App) cmdStart(in []string) error {
 		a.printf("  %-24s %-16s %s\n", k.Name, fmt.Sprintf("%s:%d", tilde(k.File), k.Line), k.skip)
 	}
 	rows := startRows(ks, envPlan, mcpMove)
-	first := len(f.Tokens) == 0 && ask && a.atTerminal() && !(inProject && a.repoNeeds(dir))
+	first := len(f.Tokens) == 0 && ask && a.atTerminal() && !a.offers && !(inProject && a.repoNeeds(pdir))
 	defer func() {
 		if len(notMoved) > 0 {
 			a.printf("\nLeft for you to look at:\n  %s\n", strings.Join(notMoved, "\n  "))
 		}
-		if inProject && !a.repoNeeds(dir) {
+		if inProject && !a.offers && !a.repoNeeds(pdir) {
 			if f, err := a.load(); err == nil {
-				a.printMissing(f, dir)
+				a.printMissing(f, pdir)
 			}
 		}
 	}()
@@ -300,11 +301,16 @@ func (a *App) cmdStart(in []string) error {
 	} else {
 		a.showMasked(f, done)
 	}
-	a.printf("\n%s New terminals are ready", a.paint(a.Stdout, bold, "Done."))
+	end := a.paint(a.Stdout, bold, "Done.") + " New terminals are ready"
 	if line := refreshLine(moved); line != "" && (len(changes) > 0 || len(moved) > 0) {
-		a.printf("; for this one, paste:\n\n  %s\n", line)
+		end += "; for this one, paste:\n\n  " + line + "\n"
 	} else {
-		a.printf(".\n")
+		end += ".\n"
+	}
+	if a.more && len(moved) == 0 {
+		a.end = end // not done yet: the project comes next
+	} else {
+		a.printf("\n%s", end)
 	}
 	for n, k := range answered {
 		if k.skip == "" && len(k.commands) == 0 && n != "" {

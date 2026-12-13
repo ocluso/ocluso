@@ -26,6 +26,10 @@ Ocluso writes a line every time a key is used: who, which key, which program, an
 
 ## Turn it on for yourself
 
+In the Mac app (from 0.15): click **Send to…** on the Activity page. Pick the kind of server, or paste a whole address such as `loki+https://…`, add the token, and see your last use of a key as it would arrive. After that the page says when lines were last sent and what is wrong, if anything.
+
+In a terminal:
+
 ```bash
 ocluso log --to --preview                                  # exactly what would be sent
 ocluso log --to splunk+https://splunk.example.com:8088     # asks whether it needs a token, then for the token, hidden
@@ -105,4 +109,4 @@ More detail, including an example receiver, is in [LOGS.md](../LOGS.md).
 ## What ocluso doesn't do
 
 - It logs what goes through ocluso. A program that reads the keychain directly, or a key copied before ocluso had it, leaves no line.
-- The log tools were tested with stand-ins that behave like their documentation, not with the products themselves.
+- From 0.15, Splunk, Loki, Elasticsearch and the OpenTelemetry Collector are tested against the real products in Docker (`make logtools-test`). Datadog is still tested only with a stand-in that behaves like its documentation.

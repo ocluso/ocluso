@@ -92,7 +92,7 @@ npm publish</code></pre></figure>
 <h2 id="teammates">Teammates</h2>
 <figure class="code"><pre><code>ocluso convert --example        # writes .env.example: names and references, no values
 git add .env.example</code></pre></figure>
-<p>A teammate copies it to <code>.env</code> and runs <code>ocluso trust</code>, which shows every reference and asks; references that came with a repository do nothing before that. If a key is missing, <code>ocluso run</code> names it and doesn't start the command, and <code>ocluso add NAME</code> fills the gap. To get keys from your 1Password vault instead, see <a href="guide-1password.html">1Password</a>. <code>ocluso project check</code> lists keys the code reads that nobody has written down, with file and line.</p>
+<p>A teammate types <code>ocluso</code> in the project, which makes the <code>.env</code> from it, shows every reference and asks; references that came with a repository do nothing before that. If a key is missing, <code>ocluso run</code> names it and doesn't start the command, and <code>ocluso add NAME</code> fills the gap. To get keys from your 1Password vault instead, see <a href="guide-1password.html">1Password</a>. <code>ocluso project check</code> lists keys the code reads that nobody has written down, with file and line.</p>
 <h2 id="ai-calls-that-never-see-the-key">AI calls that never see the key</h2>
 <p>For OpenAI and Anthropic SDKs in Node, a stand-in keeps the real key out of your process altogether:</p>
 <figure class="code"><pre><code>ocluso edit OPENAI_API_KEY --stand-in

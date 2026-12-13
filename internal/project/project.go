@@ -237,9 +237,9 @@ func Render(tokens, commands []string) string {
 	var b strings.Builder
 	b.WriteString("# Tokens this repository needs. NAMES ONLY - values live in each\n")
 	b.WriteString("# developer's OS keychain via ocluso. Safe to commit.\n")
-	b.WriteString("#   ocluso add NAME          # store a value once per machine\n")
-	b.WriteString("#   ocluso trust             # approve this file once per machine (nothing is injected before that)\n")
-	b.WriteString("#   ocluso project check     # verify everything is present & healthy\n")
+	b.WriteString("# New here? Install ocluso (https://github.com/DeeAjayi/ocluso), then type this in this folder:\n")
+	b.WriteString("#   ocluso                   # asks before anything here gets a key, and takes the missing ones\n")
+	b.WriteString("#   ocluso project check     # is everything there?\n")
 	b.WriteString("tokens = " + renderArray(tokens) + "\n")
 	if len(commands) > 0 {
 		b.WriteString("commands = " + renderArray(commands) + "\n")

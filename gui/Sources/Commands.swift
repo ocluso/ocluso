@@ -14,6 +14,7 @@ struct AppCommands: Commands {
             Button("Add an AWS Profile…") { store.show(sheet: .awsProfile) }.disabled(noCLI || inSheet || store.awsProfiles.isEmpty)
             Divider()
             if store.canConvert {
+                Button("Set Up a Project…") { if let url = Self.chooseProject() { store.show(sheet: .setUpProject(url)) } }.disabled(noCLI || inSheet)
                 Button("Convert a .env File…") { if let url = Self.chooseFile("Choose a .env file") { store.show(sheet: .convert(url)) } }.keyboardShortcut("o").disabled(noCLI || inSheet)
             }
             Button("Import from a File…") { if let url = Self.chooseFile() { store.show(sheet: .importFile(url)) } }.disabled(noCLI || inSheet)
@@ -21,6 +22,7 @@ struct AppCommands: Commands {
             Button("Import from Shell Files…") { store.show(sheet: .importRC) }.disabled(noCLI || inSheet)
             Divider()
             Button("Connect Terminal & AI Agents…") { store.show(sheet: .agents) }.disabled(noCLI || inSheet)
+            Button("Send Activity to a Log Tool…") { store.show(sheet: .sendLog) }.disabled(noCLI || inSheet || store.logTo == nil)
             Button("Set Up This Mac…") { store.show(sheet: .start) }.disabled(noCLI || inSheet)
         }
         CommandGroup(after: .textEditing) {
@@ -76,6 +78,15 @@ struct AppCommands: Commands {
         p.message = message
         p.showsHiddenFiles = true
         p.directoryURL = FileManager.default.homeDirectoryForCurrentUser
+        return p.runModal() == .OK ? p.url : nil
+    }
+
+    static func chooseProject() -> URL? {
+        let p = NSOpenPanel()
+        p.message = "Choose the project's folder"
+        p.prompt = "Choose"
+        p.canChooseFiles = false
+        p.canChooseDirectories = true
         return p.runModal() == .OK ? p.url : nil
     }
 }

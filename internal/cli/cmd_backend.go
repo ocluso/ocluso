@@ -54,7 +54,7 @@ func storeLabel(name string) string {
 // cmdBackend shows or sets where values are stored.
 //
 //	ocluso backend                         # show stores and per-token placement
-//	ocluso backend set 1password [--vault Private]
+//	ocluso backend set 1password [--vault NAME]
 //	ocluso backend set keychain
 func (a *App) cmdBackend(in []string) error {
 	p, err := parse(in, []spec{{"vault", "", kString}, {"json", "", kBool}}, false)
@@ -129,12 +129,18 @@ func (a *App) cmdBackend(in []string) error {
 		a.printf(" (%s)", v)
 	}
 	a.printf("\n")
-	status, ok := keyring.OnePasswordStatus()
-	mark := "not available"
-	if ok {
-		mark = "available"
+	switch st := sources.Ready("op", false, a.sourceOptions()); {
+	case st.Asks:
+		a.printf("1Password: connected; it may ask for approval when a key is read\n")
+	case st.Status == sources.Usable:
+		a.printf("1Password: signed in\n")
+	case st.Status == sources.Unknown:
+		a.printf("1Password: no answer. To fix it, %s\n", st.Fix)
+	case st.Status == sources.NotInstalled:
+		a.printf("1Password: its CLI is not installed. To use it: %s\n", st.Fix)
+	default:
+		a.printf("1Password: not connected. To use it, %s\n", st.Fix)
 	}
-	a.printf("1Password CLI: %s: %s\n", mark, status)
 	if len(f.Tokens) > 0 {
 		a.printf("\n")
 		for _, t := range f.Tokens {

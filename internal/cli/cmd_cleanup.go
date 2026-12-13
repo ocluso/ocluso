@@ -40,6 +40,8 @@ type cleanupPlan struct {
 	Skipped []string            `json:"skipped"` // what could not be checked
 	Checked []string            `json:"checked"` // history files read; empty when only named lines were asked for
 	Applied bool                `json:"applied"`
+	short   []string            // keys left out of the search of the history, also in Skipped
+	unset   []string            // variables to unset in open terminals, as commands in the history set them
 }
 
 // cmdCleanup removes stored values from places they were left in plain text.
@@ -85,7 +87,8 @@ func (a *App) cmdCleanup(in []string) error {
 		}
 		for _, n := range sortedTokens(stored) {
 			if !rcscan.Searchable(stored[n]) {
-				plan.Skipped = append(plan.Skipped, n+" in history: its value is too short or too ordinary to search for safely")
+				plan.Skipped = append(plan.Skipped, n+tooShort)
+				plan.short = append(plan.short, n)
 			}
 		}
 	} else {
@@ -100,6 +103,20 @@ func (a *App) cmdCleanup(in []string) error {
 	vars := map[string]bool{}
 	for _, l := range plan.RC {
 		vars[l.Name] = true
+	}
+	// A variable that a shell file sets is dealt with there.
+	for _, h := range plan.History {
+		for _, v := range h.Vars {
+			if !vars[v] && !contains(plan.unset, v) {
+				plan.unset = append(plan.unset, v)
+			}
+		}
+	}
+	if !shellHas(hookUnset) {
+		plan.unset = nil
+	}
+	for _, v := range plan.unset {
+		vars[v] = true
 	}
 	if all {
 		for _, n := range f.AllEnvNames() {
@@ -127,13 +144,14 @@ func (a *App) cmdCleanup(in []string) error {
 			return fmt.Errorf("%s:%d was not removed: %s", l.File, l.Line, l.Reason)
 		}
 	}
-	doRC, doHistory, doBackups := remove > 0, len(plan.History) > 0, plan.Backups > 0
+	doRC, doHistory, doBackups, doUnset := remove > 0, len(plan.History) > 0, plan.Backups > 0, len(plan.unset) > 0
 	if !p.has("yes") && (doRC || doHistory || doBackups) {
 		if !a.stdinTTY() {
 			return errors.New("nothing changed: review with `ocluso cleanup --dry-run`, then re-run with --yes")
 		}
 		doRC = doRC && a.confirm(fmt.Sprintf("\nRemove %s from your shell files?", plural(remove, "value")))
-		doHistory = doHistory && a.confirm("\nDelete those history entries? This cannot be undone.")
+		doHistory = doHistory && a.confirm("\nDelete those history entries? This can't be undone.")
+		doUnset = doUnset && doHistory && a.confirm(fmt.Sprintf("Also unset $%s in your open terminals?", strings.Join(plan.unset, ", $")))
 		doBackups = doBackups && !doRC && a.confirm("\nBlank the values in ocluso's setup backups?")
 	}
 	// One file failing must not stop the rest.
@@ -153,9 +171,17 @@ func (a *App) cmdCleanup(in []string) error {
 			histDone += k
 			a.countRemoved(h.Tokens)
 			a.audit(audit.Entry{Event: "cleanup", Via: "cli", Tokens: h.Tokens, Result: fmt.Sprintf("deleted %s from %s", plural(k, "history entry"), h.File)})
-			if !p.has("json") {
-				a.printf("Deleted %s from %s.\n", plural(k, "entry"), tilde(h.File))
-			}
+		}
+	}
+	if histDone > 0 {
+		tell := []string{config.ScrubHistory}
+		if doUnset {
+			tell = append(plan.unset, tell...)
+			a.audit(audit.Entry{Event: "cleanup", Via: "cli", Tokens: historyTokens(plan), Result: "asked open terminals to unset " + strings.Join(plan.unset, ", ")})
+		}
+		errs = append(errs, appendScrub(tell))
+		if !p.has("json") {
+			a.printf("Deleted %s from your history.\n", plural(histDone, "entry"))
 		}
 	}
 	if rcDone > 0 || doBackups {
@@ -167,22 +193,40 @@ func (a *App) cmdCleanup(in []string) error {
 		return errors.Join(append(errs, json.NewEncoder(a.Stdout).Encode(plan))...)
 	}
 	if n > 0 {
-		a.printf("Blanked the same values in %s ocluso kept from setup.\n", plural(n, "backup"))
-	}
-	if rcDone > 0 {
-		if b, _ := os.ReadFile(config.ShellInit()); strings.Contains(string(b), "_ocluso_scrub") {
-			a.printf("zsh and bash terminals opened since your last `ocluso setup` drop the variables at their next prompt. Close the others.\n")
-		} else {
-			a.printf("Terminals that are open now keep the variables until you close them.\n")
-		}
-	}
-	if histDone > 0 {
-		a.printf("Open terminals can write their own history back when they close. Close them, then run this again to check.\n")
+		a.printf("Blanked them in %s ocluso kept from setup.\n", plural(n, "backup"))
 	}
 	if rcDone+histDone > 0 {
-		a.printf("These values were in plain text. Replace each one at its provider, then: ocluso rotate NAME\n")
+		if shellHas(hookHistory) {
+			a.printf("\nPress Enter in your other terminals, and close fish ones and any from before `ocluso setup`. Then run this again to check.\n")
+		} else {
+			a.printf("\nClose your open terminals, which still have them. Then run this again to check.\n")
+		}
+		a.printf("These keys were in plain text: replace each at its provider, then ocluso rotate NAME\n")
 	}
 	return errors.Join(errs...)
+}
+
+const tooShort = " in history: its value is too short or too ordinary to search for safely"
+
+// What the shell script from setup can do; one from an older ocluso does less.
+const (
+	hookUnset   = "_ocluso_scrub()"
+	hookHistory = "_ocluso_history()"
+)
+
+func shellHas(hook string) bool {
+	b, _ := os.ReadFile(config.ShellInit())
+	return strings.Contains(string(b), hook)
+}
+
+func historyTokens(plan cleanupPlan) []string {
+	m := map[string]bool{}
+	for _, h := range plan.History {
+		for _, t := range h.Tokens {
+			m[t] = true
+		}
+	}
+	return keys(m)
 }
 
 func sortedTokens(m map[string]string) []string {
@@ -322,9 +366,17 @@ func (a *App) removeRC(lines []rcLine) (int, error) {
 			tokens = append(tokens, l.StoredAs)
 			at = append(at, fmt.Sprintf("%s (line %d)", l.Name, l.Line))
 		}
+		before, _ := readShown(file)
 		if err := rcscan.RemoveLines(file, rs); err != nil {
 			errs = append(errs, err)
 			continue
+		}
+		if after, err := readShown(file); err == nil && before != "" {
+			var known []string
+			for _, r := range rs {
+				known = append(known, r.Value)
+			}
+			a.keepChange(file, "Took "+plural(len(rs), "key")+" out", before, after, known)
 		}
 		n += len(rs)
 		for _, l := range byFile[file] {
@@ -357,9 +409,10 @@ func appendScrub(names []string) error {
 }
 
 func (a *App) printCleanup(plan cleanupPlan) {
-	if len(plan.RC) == 0 {
-		a.printf("Shell files: no exported tokens.\n")
-	} else {
+	if len(plan.RC)+len(plan.History)+plan.Backups == 0 {
+		a.printf("No stored keys in your shell files or history.\n")
+	}
+	if len(plan.RC) > 0 {
 		a.printf("Shell files:\n")
 	}
 	for _, l := range plan.RC {
@@ -373,79 +426,52 @@ func (a *App) printCleanup(plan cleanupPlan) {
 		}
 		a.printf("  remove  %s:%d  %s=••••  (%s)\n", tilde(l.File), l.Line, l.Name, why)
 		if l.Unbound {
-			a.printf("          programs that expect $%s will stop getting it; bind them first:\n          ocluso edit %s --for COMMAND   or run them with: ocluso run -t %s -- COMMAND\n", l.Name, l.StoredAs, l.StoredAs)
+			a.printf("          programs that expect $%s will stop getting it. First: ocluso edit %s --for COMMAND\n", l.Name, l.StoredAs)
 		}
 		if l.InGit {
-			a.printf("          this file is in a git repository; the value may remain in its history\n")
+			a.printf("          in a git repository: its history may keep the value\n")
 		}
 	}
-	switch {
-	case len(plan.History) > 0:
-		a.printf("\nShell history:\n")
-	case len(plan.Checked) > 0:
-		a.printf("\nShell history: no stored values in %s.\n", summarise(plan.Checked))
-	default:
-		a.printf("\nShell history: not checked.\n")
+	if len(plan.History) > 0 {
+		a.printf("History:\n")
 	}
 	for _, h := range plan.History {
 		a.printf("  delete  %s from %s  (%s)\n", plural(h.Entries, "entry"), tilde(h.File), strings.Join(h.Tokens, ", "))
 	}
 	if plan.Backups > 0 {
-		a.printf("\nSetup backups: %s kept by ocluso will have the values blanked.\n", plural(plan.Backups, "file"))
+		a.printf("Backups from setup: blanked in %s\n", plural(plan.Backups, "file"))
 	}
-	// One line per program: its helpers usually restart with it.
-	shells := 0
-	count, vars := map[string]int{}, map[string]map[string]bool{}
-	for _, r := range plan.Running {
-		if r.Shell {
-			shells++
-		}
-		if len(r.Vars) == 0 {
-			continue
-		}
-		name := printable(r.Name)
-		count[name]++
-		if vars[name] == nil {
-			vars[name] = map[string]bool{}
-		}
-		for _, v := range r.Vars {
-			vars[name][v] = true
+	a.printRunning(plan.Running)
+	for _, x := range plan.Skipped {
+		if !strings.HasSuffix(x, tooShort) {
+			a.printf("Not checked: %s\n", x)
 		}
 	}
-	if len(count) > 0 {
-		a.printf("\nRunning programs that inherited one of these variables (restart the app or terminal they came from):\n")
-		names := make([]string, 0, len(count))
-		for n := range count {
-			names = append(names, n)
-		}
-		sort.Strings(names)
-		for _, n := range names {
-			a.printf("  %-18s %-12s %s\n", n, plural(count[n], "process"), strings.Join(keys(vars[n]), ", "))
-		}
+	if len(plan.short) > 0 {
+		a.printf("Not searched for in history, too short or ordinary: %s\n", strings.Join(plan.short, ", "))
 	}
-	if shells > 0 && len(plan.RC) > 0 {
-		a.printf("\nOpen terminals that may still have them: %d. Closing them is the sure way to clear it.\n", shells)
-	}
-	if len(plan.Skipped) > 0 {
-		a.printf("\nNot checked:\n  %s\n", strings.Join(plan.Skipped, "\n  "))
-	}
-	a.printf("\nNot covered: terminal scrollback (clear it with Cmd-K) and programs the system hides from inspection.\n")
 }
 
-func summarise(files []string) string {
-	var out []string
-	sessions := 0
-	for _, f := range files {
-		if strings.Contains(f, "_sessions/") {
-			sessions++
-		} else {
-			out = append(out, tilde(f))
+// printRunning lists the programs that were started with one of the variables.
+func (a *App) printRunning(running []procscan.Proc) {
+	// Once per program: its helpers usually restart with it.
+	vars := map[string]map[string]bool{}
+	for _, r := range running {
+		for _, v := range r.Vars {
+			if vars[v] == nil {
+				vars[v] = map[string]bool{}
+			}
+			vars[v][printable(r.Name)] = true
 		}
 	}
-	if sessions > 0 {
-		out = append(out, plural(sessions, "Terminal session file"))
+	names := make([]string, 0, len(vars))
+	for v := range vars {
+		names = append(names, v)
 	}
-	return strings.Join(out, ", ")
+	sort.Strings(names)
+	for _, v := range names {
+		a.printf("Started with $%s, so restart: %s\n", v, strings.Join(keys(vars[v]), ", "))
+	}
 }
 
 func keys(m map[string]bool) []string {
