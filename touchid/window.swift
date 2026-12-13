@@ -227,7 +227,18 @@ func askInWindow(_ ask: Ask, reason: String, evaluate: @escaping (LAContext, _ p
         current = c
         context.invalidate()
         panel?.orderOut(nil) // one window at a time
-        evaluate(c, text) { e in DispatchQueue.main.async { end(c, e) } }
+        evaluate(c, text) { e in
+            DispatchQueue.main.async {
+                let code = (e as NSError?).flatMap { $0.domain == LAError.errorDomain ? LAError.Code(rawValue: $0.code) : nil }
+                guard e != nil, code != .userCancel, code != .appCancel, code != .systemCancel else { return end(c, e) }
+                // It couldn't ask for the password alone: the system's usual window has it behind a button.
+                let usual = LAContext()
+                usual.touchIDAuthenticationAllowableReuseDuration = 0
+                usual.localizedReason = text
+                current = usual
+                evaluate(usual, nil) { e in DispatchQueue.main.async { end(usual, e) } }
+            }
+        }
     }
     let view = AskWindow(ask: ask, icon: startedFrom(), state: state, finger: finger,
                          cancel: { end(current, NSError(domain: LAError.errorDomain, code: LAError.userCancel.rawValue)) }, password: password)
