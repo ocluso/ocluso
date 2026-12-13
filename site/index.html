@@ -174,15 +174,8 @@ OPENAI_API_KEY   <span class="bad">SEEN by Claude Code in 1 conversation,
 []
 <span class="dim">$</span> gh auth token
 <span class="good">[REDACTED:GITHUB_TOKEN]</span></pre></div>
-      <div><h3>When an agent tries</h3><p>Agents go through the same shim. A second check looks at each command before it runs, and stops the ones that ask for the key itself, like <code>gh auth token</code> or a keychain lookup.</p><p>That check catches the obvious ways, not every way. The real program does receive the key and can send it anywhere, so link keys only to programs you trust, and use Touch ID or a stand-in for the ones that must not leak. <a href="docs.html#security">Read the security model</a></p></div>
+      <div><h3>When an agent tries</h3><p>Agents go through the same shim. A second check looks at each command before it runs, and stops the ones that ask for the key itself, like <code>gh auth token</code> or a keychain lookup.</p><p>That check catches the obvious ways, not every way. And a shim delivers a key; it isn't a wall. The real program has the key while it runs and can send it anywhere, so link keys only to programs you trust. For the ones that matter most, use <a href="docs.html#short-lived">keys that end by themselves</a>, <a href="docs.html#touch-id">Touch ID</a> or a <a href="docs.html#stand-in">stand-in</a>. <a href="docs.html#security">Read the security model</a></p></div>
     </div>
-    <h3 class="more">For the keys that matter most</h3>
-    <p class="more-lead">A shim delivers a key; it isn't a wall. The command still holds the key while it runs, and a program running as you can try your keychain. So give these keys more:</p>
-    <ol class="levels">
-      <li><h4>A key that ends by itself</h4><p>For AWS, Google Cloud and GitHub Apps. The command gets a temporary key, so a leaked one stops working within the hour.</p><code>ocluso edit AWS_SECRET_ACCESS_KEY <span>--short-lived</span></code><a href="docs.html#short-lived">Short-lived keys</a></li>
-      <li><h4>Your finger first</h4><p>On a Mac, Ocluso asks for Touch ID and says who wants the key: at every use, or once for a time you choose. A script that reads your keychain gets scrambled text.</p><code>ocluso edit PROD_KEY --touch-id</code><a href="docs.html#touch-id">Touch ID</a></li>
-      <li><h4>The program never gets it</h4><p>For OpenAI, Anthropic, Gemini and Groq. The program gets a stand-in, and Ocluso puts in the real key on its way to the provider.</p><code>ocluso edit OPENAI_API_KEY --stand-in</code><a href="docs.html#stand-in">Stand-in keys</a></li>
-    </ol>
   </div>
 </section>
 
@@ -199,7 +192,7 @@ Keys written in MCP server configs:
 <span class="dim">$</span> grep KEY ~/.cursor/mcp.json
 <span class="good">"LINEAR_API_KEY":
   "{{ocluso:LINEAR_API_KEY}}"</span></pre></div>
-  <div class="scene s1"><h2>Keys that ask every time</h2><p>For production and billing keys: Touch ID at every use, saying which command wants it and where. A script that reads your keychain gets scrambled text.</p><pre><span class="dim">$</span> ocluso edit PROD_DB --touch-id
+  <div class="scene s1"><h2>Keys that ask you first</h2><p>For production and billing keys: Touch ID at every use, or once for a time you choose. It says which command wants the key, and where. A script that reads your keychain gets scrambled text.</p><pre><span class="dim">$</span> ocluso edit PROD_DB --touch-id
 
 <span class="dim"># later, an agent runs psql:</span>
 <span class="bad">Touch ID: Claude Code wants
@@ -254,7 +247,7 @@ Go ahead? [y/N] y
       <div><i style="background:#4a36dd"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11H9l-5 4z"/><path d="M9 10.5h6"/></svg></i><h3>A key pasted into the chat</h3><p>In Claude Code, Codex, Cursor and Gemini CLI, a message with a key in it is stopped before it's sent.</p></div>
       <div><i style="background:#8a3ee6"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3v12"/><circle cx="18" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M18 9a9 9 0 0 1-9 9"/></svg></i><h3>A different key per repo</h3><p>Your client's repo uses your client's token, never yours.</p></div>
       <div><i style="background:#0e8f86"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s7-6.2 7-11a7 7 0 0 0-14 0c0 4.8 7 11 7 11z"/><circle cx="12" cy="10" r="2.5"/></svg></i><h3>Where is it used?</h3><p>Every folder and command that uses a key, before you replace it.</p></div>
-      <div><i style="background:#c2381b"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 18a4.5 4.5 0 0 1-.6-8.96A6 6 0 0 1 18 8.5 4.8 4.8 0 0 1 17.5 18z"/></svg></i><h3>AWS sign-in</h3><p>Temporary credentials from your SSO profile, every run.</p></div>
+      <div><i style="background:#c2381b"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 18a4.5 4.5 0 0 1-.6-8.96A6 6 0 0 1 18 8.5 4.8 4.8 0 0 1 17.5 18z"/></svg></i><h3>Keys that end by themselves</h3><p>Temporary keys for AWS (SSO too), Google Cloud and GitHub Apps. A stolen one soon stops working.</p></div>
       <div><i style="background:#5b7d12"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v14H4zM8 10l3 2.5L8 15M13 15h4"/></svg></i><h3>SSH keys and key files</h3><p><code>ssh</code> and <code>git</code> work as before, and no program gets the key. Make new ones in the app.</p></div>
       <div><i style="background:#8a3ee6"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M10 4h9v16h-9M4 12h10M10 8l4 4-4 4"/></svg></i><h3>gh, npm and docker logins</h3><p>They sit where any program can take them. Ocluso takes them over, and puts them back if you like.</p></div>
       <div><i style="background:#e2603a"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M5.7 5.7l12.6 12.6"/></svg></i><h3>No keys in commits</h3><p>A check stops a commit that contains one.</p></div>
