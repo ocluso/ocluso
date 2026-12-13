@@ -142,7 +142,7 @@ secret managers, SSH keys, version managers, scripts and cron, and log tools:
 | `lock` / `lock DIR --every 1h` / `lock DIR --off` / `lock --list` | Every key used in a folder asks for Touch ID, once per window. Alone: close every open window now. See [below](#touch-id-once-an-hour) |
 | `protect [NAME…]` | Make production and admin keys ask before they are used. Humans only. See [below](#production-and-admin-keys) |
 | `scan-rc` | Report tokens exported in shell rc files (never edits them) |
-| `cleanup [FILE:LINE…] [--dry-run] [--yes] [--json]` | Remove shell-file lines and history entries whose value ocluso already stores. Asks first. Humans only |
+| `cleanup [FILE:LINE…] [--dry-run] [--yes] [--json]` | Remove shell-file lines, history entries and commands saved by Claude Code whose key ocluso already stores. Asks first. Humans only |
 | `unset NAME…` | Unset a key's variable in every open zsh and bash terminal, at its next prompt. For a key you exported by hand. Humans only |
 | `integrations [--json]` | Which tools and MCP servers are connected, and which are missing |
 | `where [NAME…] [--json]` | Which folders use each token |
@@ -163,7 +163,7 @@ Once a token is stored, the old plain-text copies can go:
 
 ```bash
 ocluso cleanup --dry-run          # what would be removed, and which programs still hold it
-ocluso cleanup                    # asks separately about shell files and history
+ocluso cleanup                    # asks separately about each kind of place
 ocluso cleanup ~/.zshrc:19        # just this line
 ```
 
@@ -177,6 +177,12 @@ ocluso cleanup ~/.zshrc:19        # just this line
   An open terminal keeps its own copy, which Ctrl-R still finds: zsh and bash load the cleaned files
   again at their next prompt. A key typed in an open terminal can be saved after the cleanup, so run
   it again to check.
+- **Commands Claude Code saved:** "Yes, and don't ask again" writes the whole command, with any key in it, to
+  `.claude/settings.local.json` in the project. `cleanup` takes such commands out of the `allow` list there and in
+  `settings.json`, in every project Claude Code remembers, and leaves the rest of the file as it is. Claude Code
+  asks again the next time. If a key in the command is not in ocluso, `cleanup` asks about it separately, and
+  `--yes` leaves it alone. Passwords are found where the command names them (`PGPASSWORD=`, `--token`,
+  an `Authorization` header); others can be missed. If git has the file, its history may keep the key.
 - **Setup's backups** of files it edited are blanked too.
 - **Open terminals** (zsh, bash) unset the variable at their next prompt. For one that was only set by
   a command in your history, `cleanup` asks first. To do just this: `ocluso unset NAME`. Close fish
