@@ -1046,7 +1046,7 @@ ocluso run -- make deploy</code></pre>
     <p>A shim only delivers a key; it isn't a wall. Going round it, by starting a command by its full path, just means no key from ocluso. What it can't stop is the list above. For the keys that matter most, add one or more of these:</p>
     <ul>
       <li><strong>Keys that end by themselves.</strong> <a href="#short-lived"><code>--short-lived</code></a>, AWS sign-in profiles, Google Cloud and GitHub Apps give the command a temporary key. It is the best choice for Terraform and others that need a real key to work.</li>
-      <li><strong>Touch ID at every use.</strong> With <a href="#touch-id"><code>--touch-id</code></a>, a script that asks the keychain gets scrambled text. The command you approve does get the key.</li>
+      <li><strong>Touch ID.</strong> With <a href="#touch-id"><code>--touch-id</code></a>, a script that asks the keychain gets scrambled text. The command you approve does get the key. Asking at every use is stronger than <a href="#touch-id-window">once an hour</a>.</li>
       <li><strong>A stand-in.</strong> With <a href="#stand-in"><code>--stand-in</code></a>, a program that uses OpenAI, Anthropic, Gemini or Groq never gets the real key. It can still use it while it runs.</li>
       <li><strong>Off-limits to agents.</strong> Mark production and billing keys <code>--no-agents</code>.</li>
       <li><strong>A sandbox for the agent.</strong> Run it in a container or under another user, without access to your keychain, when the stakes are high.</li>
