@@ -99,3 +99,64 @@ func TestShellOpGuard(t *testing.T) {
 		}
 	}
 }
+
+// The same for security() and secret-tool().
+func TestShellKeychainGuard(t *testing.T) {
+	dir := t.TempDir()
+	initsh, bin := filepath.Join(dir, "init.sh"), filepath.Join(dir, "bin")
+	if err := os.MkdirAll(bin, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for p, c := range map[string]string{
+		initsh:                            shellInit(filepath.Join(dir, "shims")),
+		filepath.Join(bin, "security"):    "#!/bin/sh\necho \"RAN $*\"\n",
+		filepath.Join(bin, "secret-tool"): "#!/bin/sh\necho \"RAN $*\"\n",
+	} {
+		if err := os.WriteFile(p, []byte(c), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, sh := range []string{"bash", "zsh"} {
+		path, err := exec.LookPath(sh)
+		if err != nil {
+			t.Logf("no %s here", sh)
+			continue
+		}
+		run := func(cmd string) string {
+			c := exec.Command(path, "-c", `set -eu; . "$1"; eval "$2"`, sh, initsh, cmd)
+			c.Env = []string{"HOME=" + dir, "ZDOTDIR=" + dir, "PATH=" + bin + ":/usr/bin:/bin", "CLAUDECODE=1"}
+			out, _ := c.CombinedOutput()
+			return string(out)
+		}
+		for _, cmd := range []string{
+			`security find-generic-password -s x -w`,
+			`security find-internet-password -s x -g`,
+			`security dump-keychain`,
+			`security -q dump-keychain`,
+			`security export -k x`,
+			`security find-key`,
+			`security unlock-keychain`,
+			`security -i`,
+			`security -q -i`,
+			`X=1 security dump-keychain`,
+			"cd /\nsecurity dump-keychain",
+			`secret-tool lookup a b`,
+			`X=1 secret-tool search a b`,
+		} {
+			if out := run(cmd); strings.Contains(out, "RAN") || !strings.Contains(out, "blocked in agent shells") {
+				t.Errorf("%s: should refuse: %s\n%s", sh, cmd, out)
+			}
+		}
+		for _, cmd := range []string{
+			`security list-keychains`,
+			`security -v list-keychains`,
+			`security find-certificate -a`,
+			`security import x -i y`,
+			`secret-tool store --label=x a b`,
+		} {
+			if out := run(cmd); !strings.HasPrefix(out, "RAN ") {
+				t.Errorf("%s: should run: %s\n%s", sh, cmd, out)
+			}
+		}
+	}
+}
