@@ -1044,13 +1044,16 @@ ocluso run -- make deploy</code></pre>
       <li>Someone bypassing the tool with a token they already hold.</li>
     </ul>
     <h3 id="stronger">A stronger setup</h3>
+    <p>A shim only delivers a key; it isn't a wall. Going round it, by starting a command by its full path, just means no key from ocluso. What it can't stop is the list above. For the keys that matter most, add one or more of these:</p>
     <ul>
-      <li>Use the 1Password store so that every read needs Touch ID.</li>
-      <li>Mark production and billing tokens <code>--no-agents</code>.</li>
-      <li>Prefer short-lived, narrowly scoped credentials: fine-grained GitHub tokens with an expiry, <code>aws sso</code> sessions, OIDC in CI. ocluso's expiry and rotation tracking makes these easier to live with.</li>
-      <li>Run agents in a sandbox or container with no keychain access when the stakes are high.</li>
-      <li>A preview for the curious: the <a href="https://github.com/DeeAjayi/ocluso/blob/main/docs/BROKER.md">broker</a> makes web and git requests with a key, only to hosts you list, so the program that asks never gets the key.</li>
+      <li><strong>Keys that end by themselves.</strong> <a href="#short-lived"><code>--short-lived</code></a>, AWS sign-in profiles, Google Cloud and GitHub Apps give the command a temporary key. It is the best choice for Terraform and others that need a real key to work.</li>
+      <li><strong>Touch ID.</strong> With <a href="#touch-id"><code>--touch-id</code></a>, a script that asks the keychain gets scrambled text. The command you approve does get the key. Asking at every use is stronger than <a href="#touch-id-window">once an hour</a>.</li>
+      <li><strong>A stand-in.</strong> With <a href="#stand-in"><code>--stand-in</code></a>, a program that uses OpenAI, Anthropic, Gemini or Groq never gets the real key. It can still use it while it runs.</li>
+      <li><strong>Off-limits to agents.</strong> Mark production and billing keys <code>--no-agents</code>.</li>
+      <li><strong>A sandbox for the agent.</strong> Run it in a container or under another user, without access to your keychain, when the stakes are high.</li>
+      <li><strong>The broker, a preview.</strong> It makes web and git requests with a key, only to hosts you list, so the program that asks never gets the key. It keeps other programs away from the key only when it runs as its own user, which hasn't been tried on a real Mac yet. <a href="https://github.com/DeeAjayi/ocluso/blob/main/docs/BROKER.md">How it works</a></li>
     </ul>
+    <p>Whichever you use, give each key as few rights as you can. The 1Password store also asks for Touch ID, but then stays open for a while.</p>
     <p>The full analysis is in the <a href="https://github.com/DeeAjayi/ocluso/blob/main/docs/THREAT_MODEL.md">threat model</a>. Report vulnerabilities privately, as described in <a href="https://github.com/DeeAjayi/ocluso/blob/main/SECURITY.md">SECURITY.md</a>.</p>
   </section>
 

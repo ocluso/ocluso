@@ -155,7 +155,7 @@ OPENAI_API_KEY   <span class="bad">SEEN by Claude Code in 1 conversation,
 
 <section class="band shim" id="shim" aria-labelledby="h-shim">
   <div class="wrap">
-    <div class="center"><h2 id="h-shim">How the key stays hidden</h2><p class="lead">With a <strong>shim</strong>: a tiny script with the same name as your command. It runs first, fetches the key, then starts the real command.</p></div>
+    <div class="center"><h2 id="h-shim">How the key stays hidden</h2><p class="lead">It stays in your keychain. A <strong>shim</strong>, a tiny script with the same name as your command, hands it to that one command.</p></div>
     <ol class="path">
       <li><h3>You or an agent</h3><code>gh pr list</code><p>You type the usual command. There's no key in your terminal.</p></li>
       <li class="in"><h3>The shim</h3><code>shims/gh</code><p>Your shell finds this <code>gh</code> first. It asks Ocluso for the key from your keychain.</p></li>
@@ -172,6 +172,13 @@ OPENAI_API_KEY   <span class="bad">SEEN by Claude Code in 1 conversation,
 <span class="good">[REDACTED:GITHUB_TOKEN]</span></pre></div>
       <div><h3>When an agent tries</h3><p>Agents go through the same shim. A second check looks at each command before it runs, and stops the ones that ask for the key itself, like <code>gh auth token</code> or a keychain lookup.</p><p>The real program does receive the key, so connect keys only to programs you trust. <a href="docs.html#security">Read the security model</a></p></div>
     </div>
+    <h3 class="more">For the keys that matter most</h3>
+    <p class="more-lead">A shim delivers a key; it isn't a wall. The command still holds the key while it runs, and a program running as you can try your keychain. So give these keys more:</p>
+    <ol class="levels">
+      <li><h4>A key that ends by itself</h4><p>For AWS, Google Cloud and GitHub Apps. The command gets a temporary key, so a leaked one stops working within the hour.</p><code>ocluso edit AWS_SECRET_ACCESS_KEY <span>--short-lived</span></code><a href="docs.html#short-lived">Short-lived keys</a></li>
+      <li><h4>Your finger first</h4><p>On a Mac, Ocluso asks for Touch ID and says who wants the key: at every use, or once for a time you choose. A script that reads your keychain gets scrambled text.</p><code>ocluso edit PROD_KEY --touch-id</code><a href="docs.html#touch-id">Touch ID</a></li>
+      <li><h4>The program never gets it</h4><p>For OpenAI, Anthropic, Gemini and Groq. The program gets a stand-in, and Ocluso puts in the real key on its way to the provider.</p><code>ocluso edit OPENAI_API_KEY --stand-in</code><a href="docs.html#stand-in">Stand-in keys</a></li>
+    </ol>
   </div>
 </section>
 
