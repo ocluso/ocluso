@@ -41,12 +41,12 @@ description: Two ways to use 1Password with ocluso. Keep ocluso's keys in a 1Pas
 brew install 1password-cli
 ```
 
-In the 1Password app, turn on **Settings → Developer → Integrate with 1Password CLI**. Then `op whoami` should answer without asking for a password.
+In the 1Password app, turn on **Settings → Developer → Integrate with 1Password CLI**. Then `op vault list` should ask for your approval once and show your vaults.
 
 ## Way 1: 1Password as ocluso's store
 
 ```bash
-ocluso backend set 1password --vault Private    # new keys go to 1Password
+ocluso backend set 1password                    # new keys go to 1Password (--vault NAME: not the default vault)
 ocluso migrate --to 1password                   # move the keys you already have
 ocluso backend                                  # where each key lives
 ```

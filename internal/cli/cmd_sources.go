@@ -170,7 +170,10 @@ func (a *App) addFrom(p *args, name string) error {
 		return err
 	}
 	ready := func(f *store.File) error {
-		if f.Get(name) != nil {
+		if old := f.Get(name); old != nil {
+			if old.From != "" && old.From == strings.TrimSpace(p.str("from")) {
+				return fmt.Errorf("%s is set up already: it reads its value from that reference. Nothing was changed. Use it: ocluso run -t %s -- COMMAND", name, name)
+			}
 			return fmt.Errorf("token %s already exists; to read its value from there: ocluso edit %s --from REFERENCE", name, name)
 		}
 		return f.Conflict(t)
