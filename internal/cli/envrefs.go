@@ -156,25 +156,38 @@ func (a *App) lookupEnv(dir string, files []string) (envGate, error) {
 		}
 		if r.state == project.TrustOK {
 			g.ignored = ignored // without approval another tool may be in charge, such as op run
-			uses := tr.EnvFiles[r.Key()].Uses
-			for v, t := range left {
-				// An address only ever works through the entry approved for
-				// it, and a name never leads to another repository's entry.
-				own := f.Get(t)
-				switch {
-				case uses[v] != "" && (standsFor(f.Get(uses[v]), r.Key(), t) || !project.IsAddress(t)):
-					g.refs[v] = uses[v]
-				case project.IsAddress(t), own != nil && own.Repo != "" && own.Repo != r.Key():
-					g.open[v] = true
-				default:
-					g.refs[v] = t
-				}
+			ready, open := resolveRefs(left, tr.EnvFiles[r.Key()].Uses, r.Key(), f)
+			for v, t := range ready {
+				g.refs[v] = t
+			}
+			for v := range open {
+				g.open[v] = true
 			}
 		} else if len(left) > 0 {
 			g.blocked = append(g.blocked, r)
 		}
 	}
 	return g, nil
+}
+
+// resolveRefs says which token each approved variable of an env file gets, and
+// which variables have none that may stand for them yet.
+func resolveRefs(refs, uses map[string]string, file string, f *store.File) (ready map[string]string, open map[string]bool) {
+	ready, open = map[string]string{}, map[string]bool{}
+	for v, t := range refs {
+		// An address only ever works through the entry approved for
+		// it, and a name never leads to another repository's entry.
+		own := f.Get(t)
+		switch {
+		case uses[v] != "" && (standsFor(f.Get(uses[v]), file, t) || !project.IsAddress(t)):
+			ready[v] = uses[v]
+		case project.IsAddress(t), own != nil && own.Repo != "" && own.Repo != file:
+			open[v] = true
+		default:
+			ready[v] = t
+		}
+	}
+	return ready, open
 }
 
 // deny tells the user (or agent) that references were ignored, and records it.

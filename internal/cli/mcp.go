@@ -926,6 +926,11 @@ func (s *mcpServer) projectInit(a *App, raw json.RawMessage) (any, string, bool)
 			return requestStatus("error", n, "invalid name "+n+" (names only, never values)")
 		}
 	}
+	if f, err := a.load(); err == nil {
+		if err := notAKey(f, args.Tokens); err != nil {
+			return requestStatus("error", "", err.Error())
+		}
+	}
 	path := filepath.Join(args.Dir, project.FileName)
 	if _, err := os.Lstat(path); err == nil {
 		p, err := project.Load(path) // refuses a symlink and anything that is not a plain name

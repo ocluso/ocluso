@@ -292,6 +292,7 @@ func (a *App) cmdTrust(in []string) error {
 	}
 	if len(ask) > 0 {
 		a.printAsk(pl, ask)
+		a.printLink(pl.link)
 		what := "this file"
 		if len(ask) > 1 {
 			what = "these files"
@@ -316,6 +317,12 @@ func (a *App) cmdTrust(in []string) error {
 			return err
 		}
 		a.printf("Trusted. Undo with: ocluso untrust%s\n", dirArg(dir))
+	}
+	if len(pl.link) > 0 { // approved earlier counts too: the file said which commands
+		if err := a.addShim(pl.link...); err != nil {
+			return err
+		}
+		a.printReady(pl.link)
 	}
 	for _, r := range ask {
 		if r.env != nil && contains(defaultEnvFiles, filepath.Base(r.env.Path)) {
@@ -506,6 +513,13 @@ func (a *App) trustList(asJSON bool) error {
 		Refs map[string]string `json:"refs,omitempty"`
 		File bool              `json:"config_file,omitempty"`
 		From map[string]string `json:"from,omitempty"` // token -> address, from .ocluso.toml
+		// Approved, and still nothing arrives: no key has the name, or `ocluso trust` has to finish it.
+		NotStored []string `json:"not_stored,omitempty"`
+		NotSetUp  []string `json:"not_set_up,omitempty"`
+	}
+	f, err := a.load()
+	if err != nil {
+		return err
 	}
 	rows := []row{}
 	for path, g := range tr.Projects {
@@ -517,6 +531,10 @@ func (a *App) trustList(asJSON bool) error {
 			r.State = project.TrustChanged
 		} else {
 			r.State = tr.State(proj)
+			if r.State == project.TrustOK {
+				ready, open := resolveProject(proj, g.Uses, f)
+				r.NotStored, r.NotSetUp = notStored(f, ready.TokenNames()), open
+			}
 		}
 		rows = append(rows, r)
 	}
@@ -526,13 +544,18 @@ func (a *App) trustList(asJSON bool) error {
 		if _, err := os.Lstat(path); err != nil {
 			r.State = "missing"
 		} else if refs, err := dotenv.Refs(path); err == nil {
-			r.State = tr.EnvState(&project.EnvFile{Path: path, Refs: refs})
+			e := &project.EnvFile{Path: path, Refs: refs}
+			if r.State = tr.EnvState(e); r.State == project.TrustOK {
+				ready, open := resolveRefs(refs, g.Uses, e.Key(), f)
+				r.NotSetUp = keys(open)
+				var names []string
+				for _, t := range ready {
+					names = append(names, t)
+				}
+				r.NotStored = notStored(f, names)
+			}
 		}
 		rows = append(rows, r)
-	}
-	f, err := a.load()
-	if err != nil {
-		return err
 	}
 	for path, g := range tr.Files {
 		rows = append(rows, row{Path: path, State: a.fileStateNow(f, tr, path), TrustedAt: g.TrustedAt.Format("2006-01-02T15:04:05Z"),

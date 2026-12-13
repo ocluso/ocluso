@@ -96,6 +96,7 @@ type repoPlan struct {
 	f     *store.File
 	tr    *project.Trust
 	shim  string
+	link  []string // commands a .ocluso.toml names that don't go through ocluso yet
 	start string
 	dir   string
 	byID  map[string]*repoKey
@@ -122,6 +123,9 @@ func (a *App) planRepo(target string, join, anyTemplate bool) (*repoPlan, error)
 			r.keys[n] = pl.key(r, n, n, proj.From[n])
 		}
 		pl.files = append(pl.files, r)
+	}
+	if proj != nil {
+		pl.link = unlinkedCommands(pl.f, proj.Commands)
 	}
 	addEnv := func(e *envRequest) *repoFile {
 		r := &repoFile{env: e, state: pl.tr.EnvState(&e.EnvFile), grant: pl.tr.EnvFiles[e.Key()], keys: map[string]*repoKey{}}
@@ -824,6 +828,19 @@ func (a *App) join(dir string, anyTemplate bool) (bool, error) {
 	if len(ask) == 0 {
 		return false, nil
 	}
+	if pl.onlyPaste(ask) { // approved before: only the keys themselves are missing
+		if ask[0].proj != nil {
+			if fix := wrongName(pl.f, missingKeys(ask)); fix != "" { // nobody has such a key to paste
+				a.printf("This project's .ocluso.toml has a mistake. %s\n", fix)
+				return true, nil
+			}
+		}
+		a.printf("This project still needs %s.\n", strings.Join(missingKeys(ask), ", "))
+		if !a.stdinTTY() {
+			return true, errors.New("nothing changed: run this in a terminal, where it can ask you")
+		}
+		return true, a.pasteRepoKeys(ask)
+	}
 	a.printf("This project needs keys.\n\n")
 	a.printAsk(pl, ask)
 	for _, r := range ask {
@@ -842,10 +859,11 @@ func (a *App) join(dir string, anyTemplate bool) (bool, error) {
 			}
 		}
 	}
-	shim := pl.shim
-	if shim != "" {
-		a.printf("\n`%s` will get the keys by itself, only in folders you approved (undo: ocluso shims rm %s).\n", shim, shim)
+	link := pl.link
+	if pl.shim != "" && !contains(link, pl.shim) {
+		link = append(link, pl.shim)
 	}
+	a.printLink(link)
 	if !a.stdinTTY() {
 		return true, errors.New("nothing changed: run this in a terminal, where it can ask you")
 	}
@@ -855,10 +873,12 @@ func (a *App) join(dir string, anyTemplate bool) (bool, error) {
 	if err := a.approveRepo(pl, ask, true); err != nil {
 		return true, err
 	}
-	if err := a.addShim(shim); err != nil {
+	if err := a.addShim(link...); err != nil {
 		return true, err
 	}
-	a.printf("\nDone.\n")
+	if len(missingKeys(pl.files)) == 0 {
+		a.printf("\nDone.\n")
+	}
 	file := ""
 	for _, r := range pl.files {
 		if r.env != nil {
@@ -867,22 +887,31 @@ func (a *App) join(dir string, anyTemplate bool) (bool, error) {
 		}
 	}
 	if m := missingKeys(pl.files); len(m) > 0 {
-		a.printf("Still missing: %s. Run this again to add them.\n", strings.Join(m, ", "))
+		a.printf("\nApproved. Still missing: %s. Type `ocluso` here when you have %s.\n", strings.Join(m, ", "), map[bool]string{true: "it", false: "them"}[len(m) == 1])
+		if file == "" {
+			return true, nil
+		}
 	}
-	a.printStartIn(pl.dir, file, pl.start)
+	if cmds := pl.commands(); len(cmds) > 0 && file == "" && !contains(cmds, strings.Split(pl.start, " ")[0]) {
+		a.printReady(cmds)
+	} else {
+		a.printStartIn(pl.dir, file, pl.start)
+	}
 	return true, nil
 }
 
-// addShim is `ocluso shims add cmd`.
-func (a *App) addShim(cmd string) error {
-	if cmd == "" {
+// addShim is `ocluso shims add cmd...`.
+func (a *App) addShim(cmds ...string) error {
+	if strings.Join(cmds, "") == "" {
 		return nil
 	}
 	return a.update(func(f *store.File) error {
-		if !contains(f.Settings.ExtraShims, cmd) {
-			f.Settings.ExtraShims = append(f.Settings.ExtraShims, cmd)
-			sort.Strings(f.Settings.ExtraShims)
+		for _, cmd := range cmds {
+			if !contains(f.Settings.ExtraShims, cmd) {
+				f.Settings.ExtraShims = append(f.Settings.ExtraShims, cmd)
+			}
 		}
+		sort.Strings(f.Settings.ExtraShims)
 		a.syncShims(f)
 		return nil
 	})

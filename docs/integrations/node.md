@@ -113,7 +113,7 @@ ocluso convert --example        # writes .env.example: names and references, no 
 git add .env.example
 ```
 
-A teammate copies it to `.env` and runs `ocluso trust`, which shows every reference and asks; references that came with a repository do nothing before that. If a key is missing, `ocluso run` names it and doesn't start the command, and `ocluso add NAME` fills the gap. To get keys from your 1Password vault instead, see [1Password](1password.md). `ocluso project check` lists keys the code reads that nobody has written down, with file and line.
+A teammate types `ocluso` in the project, which makes the `.env` from it, shows every reference and asks; references that came with a repository do nothing before that. If a key is missing, `ocluso run` names it and doesn't start the command, and `ocluso add NAME` fills the gap. To get keys from your 1Password vault instead, see [1Password](1password.md). `ocluso project check` lists keys the code reads that nobody has written down, with file and line.
 
 ## AI calls that never see the key
 

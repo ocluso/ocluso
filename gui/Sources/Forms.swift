@@ -328,6 +328,7 @@ struct TokenForm: View {
         if let convert { store.addedFor[convert.path, default: []].insert(args[1]) }
         store.succeeded(isAdd ? "Added \(args[1])" : "Saved \(args[1])")
         if let convert { store.sheet = .convert(convert); return }
+        if !suggestedName.isEmpty { Task { await store.refreshReports() } } // a project waited for this key
         if let done { // the next page says the rest
             _ = await store.runCheck(args[1])
             return done(args[1])

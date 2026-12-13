@@ -11,7 +11,7 @@ extension TokenStore {
             // The list names the project file itself; the page is about its folder.
             let dir = r.path.hasSuffix("/" + ".ocluso.toml") || env ? (r.path as NSString).deletingLastPathComponent : r.path
             let p = ProjectInfo(path: Folder.short(env ? r.path : dir), kind: env ? "env" : "folder", state: r.state, since: r.trusted_at.flatMap { $0 > Date(timeIntervalSince1970: 0) ? $0 : nil },
-                                tokens: r.tokens ?? [], commands: r.commands ?? [])
+                                tokens: r.tokens ?? [], commands: r.commands ?? [], notStored: r.not_stored ?? [], notSetUp: r.not_set_up ?? [])
             out[p.path] = p
         }
         // A folder that declares keys in .ocluso.toml but isn't on the list waits for you.
@@ -280,12 +280,12 @@ struct ProjectsPage: View {
         let gone = all.filter { $0.state == "missing" }
         Scroll {
             VStack(alignment: .leading, spacing: 18) {
-                PageTop(title: "Projects", text: wait.isEmpty ? Fmt.count(ok.count, "folder") + " approved" : "\(Fmt.count(wait.count, "folder")) \(wait.count == 1 ? "waits" : "wait") for you")
+                PageTop(title: "Projects", text: wait.isEmpty ? Fmt.count(ok.count, "folder") + " approved" : "\(Fmt.count(wait.count, "folder")) \(wait.count == 1 ? "waits" : "wait") for you") { if !all.isEmpty { setUp(strong: false) } }
                     .help("Folders that ask for keys in .ocluso.toml or .env. Commands there get only what you approved")
                 if store.trusted == nil, all.isEmpty, store.reportsLoaded {
                     Blank(title: "Your ocluso command can't list projects", text: "Update it with: brew upgrade ocluso", failed: true).frame(minHeight: 260)
                 } else if all.isEmpty {
-                    Blank(title: "No project asks for keys yet", text: "In a repository, run: ocluso project init NAME…\nIt writes the names, never the keys, to .ocluso.toml.").frame(minHeight: 260)
+                    Blank(title: "No project is set up yet", text: "Choose a project's folder. Ocluso finds the keys its code reads, and your commands there get them.\nIn a terminal: type ocluso in the folder.") { setUp(strong: true) }.frame(minHeight: 260)
                 }
                 group("Waiting for you", wait)
                 group("Approved", ok)
@@ -293,6 +293,10 @@ struct ProjectsPage: View {
             }
             .page(980)
         }
+    }
+
+    private func setUp(strong: Bool) -> some View {
+        Button("Set up a project…") { if let url = AppCommands.chooseProject() { store.sheet = .setUpProject(url) } }.buttonStyle(MainButton(strong: strong)).disabled(store.loadState == .cliMissing)
     }
 
     @ViewBuilder private func group(_ title: String, _ rows: [ProjectInfo]) -> some View {
@@ -326,11 +330,15 @@ private struct ProjectRow: View {
                     Text(Folder.name(p.path)).font(.ui(size: 13, weight: .semibold)).foregroundStyle(Theme.ink)
                     Text(p.path).font(.ui(size: 12)).foregroundStyle(Theme.faint).truncationMode(.middle)
                 }
-                Text(detail).font(.ui(size: 12)).foregroundStyle(p.state == "changed" ? Theme.warn : Theme.soft).truncationMode(.tail)
+                Text(detail).font(.ui(size: 12)).foregroundStyle(p.state == "changed" || lacks ? Theme.warn : Theme.soft).truncationMode(.tail)
             }
             .lineLimit(1)
             Spacer(minLength: 8)
             state
+            if let n = p.notStored.first {
+                Button("Add key…") { store.sheet = .addNamed(n) }.buttonStyle(PillButton()).disabled(store.loadState == .cliMissing)
+                    .help("Add \(n). If that isn't a key's name, correct it in \(p.kind == "env" ? "the .env file" : ".ocluso.toml")")
+            }
             if p.state != "missing" {
                 Button(p.waits ? "Review" : "Open") { nav.open(.folder(p.kind == "env" ? (p.path as NSString).deletingLastPathComponent : p.path)) }
                     .buttonStyle(PillButton(strong: p.waits))
@@ -363,9 +371,18 @@ private struct ProjectRow: View {
         return (text, last)
     }
 
+    /// Approved, but commands there don't get everything it asks for.
+    private var lacks: Bool { !project.notStored.isEmpty || !project.notSetUp.isEmpty }
+
     private var detail: String {
         let p = project
         var parts: [String] = []
+        if lacks {
+            let some = { (l: [String]) in l.prefix(3).joined(separator: ", ") + (l.count > 3 ? " and \(l.count - 3) more" : "") }
+            if !p.notStored.isEmpty { parts.append("No key called " + some(p.notStored)) }
+            if !p.notSetUp.isEmpty { parts.append(some(p.notSetUp) + " isn't set up. Type ocluso there") }
+            return parts.joined(separator: " · ")
+        }
         if p.state == "changed" { parts.append("Changed since you approved it") }
         let u = used
         if p.state == "trusted", !u.text.isEmpty {
@@ -383,7 +400,7 @@ private struct ProjectRow: View {
     @ViewBuilder private var state: some View {
         // Approved is what the group says; only what differs gets a word.
         let (word, tint): (String, Color) = switch project.state {
-        case "trusted": ("", Theme.good)
+        case "trusted": (!lacks ? "" : (project.notStored.count + project.notSetUp.count == 1 ? "Key missing" : "Keys missing"), Theme.warn)
         case "changed": ("Changed", Theme.warn)
         case "missing": ("Gone", Theme.faint)
         default: ("Not approved", Theme.warn)

@@ -72,6 +72,9 @@ func ChangesDir() string { return filepath.Join(Dir(), "changes") }
 // has approved on this machine. Kept here, never in the repository.
 func TrustedProjects() string { return filepath.Join(Dir(), "trusted-projects.json") }
 
+// DeclinedProjects lists the folders the user didn't want to set up, one per line.
+func DeclinedProjects() string { return filepath.Join(Dir(), "declined-projects") }
+
 // ScrubFile lists variable NAMES removed from shell files by `ocluso
 // cleanup` or named in `ocluso unset`, one per line. Open terminals unset them at their next prompt.
 func ScrubFile() string { return filepath.Join(Dir(), "shell", "scrub") }

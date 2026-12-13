@@ -56,6 +56,10 @@ type App struct {
 	wanted                 []string // keys asked for and in no log entry yet, see trail.go
 	useID                  string   // the log's id for the command that is running
 	session                string   // the conversation's id, if a hook told it
+	offers                 bool     // plain `ocluso` asks about this project next, so `start` needn't ask for a first key
+	more                   bool     // plain `ocluso` goes on with the project after `start`
+	end                    string   // what `start` would have said last
+	ready                  bool     // the user was told how to go on in this terminal
 	timed                  *timedState
 	asker                  func() (id, label string) // whom this process acts for, if not itself (the SSH agent)
 	noWindows              bool                      // callers can't be told apart, so no approval may last (the broker)
@@ -526,6 +530,9 @@ func (a *App) resolveTokens(f *store.File, names []string, aliases map[string]st
 			msg := noToken(f, n).Error()
 			if a.Agent && !looksLikeKey(n) {
 				msg = fmt.Sprintf("no token called %q is stored; `ocluso list` shows the names. ", n) + askFor(displayName(n))
+			}
+			if bad, like := unknownKey(f, []string{n}); bad != "" && len(like) > 0 && !looksLikeKey(n) { // a project's or provider's name, not a key to add
+				msg = fmt.Sprintf("no key is called %s. Did you mean %s? If this project's .ocluso.toml or .env says %s, correct it there", displayName(bad), strings.Join(like, " or "), displayName(bad))
 			}
 			if explicit {
 				return nil, errors.New(msg)

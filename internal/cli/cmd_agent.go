@@ -600,25 +600,22 @@ func (a *App) cmdScanRC(in []string) error {
 
 func (a *App) cmdProject(in []string) error {
 	if len(in) == 0 {
-		return usagef("usage: ocluso project init NAME... [--commands tofu,terraform] [--agents-md] | check | show")
+		return usagef("usage: ocluso project init [KEY...] [--commands tofu,terraform] [--agents-md] | check | show")
 	}
 	switch in[0] {
 	case "init":
-		p, err := parse(in[1:], []spec{{"commands", "", kMulti}, {"force", "f", kBool}, {"agents-md", "", kBool}}, false)
+		p, err := parse(in[1:], []spec{{"commands", "", kMulti}, {"force", "f", kBool}, {"agents-md", "", kBool}, {"json", "", kBool}}, false)
 		if err != nil {
 			return err
 		}
-		if len(p.pos) == 0 {
-			return usagef("usage: ocluso project init NAME... (token names this repo needs)")
+		if p.has("json") {
+			return a.projectInitJSON()
+		}
+		if err := refuseKeyName(p.pos...); err != nil {
+			return err
 		}
 		abs, err := filepath.Abs(project.FileName)
 		if err != nil {
-			return err
-		}
-		// What gets approved is exactly what was typed here, never what a
-		// re-read of the file returns.
-		written := &project.Project{Path: abs, Tokens: p.pos, Commands: p.multi("commands"), Env: map[string]string{}}
-		if err := written.Validate(); err != nil {
 			return err
 		}
 		if fi, err := os.Lstat(project.FileName); err == nil {
@@ -629,23 +626,53 @@ func (a *App) cmdProject(in []string) error {
 				return fmt.Errorf("%s already exists (use --force to overwrite)", project.FileName)
 			}
 		}
+		f, err := a.load()
+		if err != nil {
+			return err
+		}
+		names := p.pos
+		if len(names) == 0 {
+			if names, err = a.chooseProjectKeys(f, filepath.Dir(abs)); err != nil {
+				return err
+			}
+		}
+		// What gets approved is exactly what was typed here, never what a
+		// re-read of the file returns.
+		written := &project.Project{Path: abs, Tokens: names, Commands: p.multi("commands"), Env: map[string]string{}}
+		if err := written.Validate(); err != nil {
+			return err
+		}
+		if err := notAKey(f, names); err != nil {
+			return err
+		}
+		if !p.has("commands") && a.atTerminal() {
+			if written.Commands, err = a.chooseProjectCommands(filepath.Dir(abs)); err != nil {
+				return err
+			}
+		}
 		if err := writeFileNoFollow(project.FileName, []byte(project.Render(written.Tokens, written.Commands))); err != nil {
 			return err
 		}
-		a.printf("Wrote %s (names only, safe to commit).\n", project.FileName)
+		a.printf("Wrote %s (names only, safe to commit). It asks for %s.\n", project.FileName, displayNames(names))
+		if a.Agent || !a.atTerminal() {
+			a.printNotStored(f, names)
+		}
 		if p.has("agents-md") {
 			if err := a.writeAgentsMD(written.Tokens); err != nil {
 				return err
 			}
 		}
-		return a.trustWritten(written)
+		if err := a.trustWritten(written); err != nil || a.Agent {
+			return err
+		}
+		return a.finishInit(written)
 	case "show", "check":
 		gate, err := a.lookupProject(".")
 		if err != nil {
 			return err
 		}
 		proj := gate.proj
-		if dir, ok := startDir(); ok && in[0] == "check" {
+		if dir, ok := projectDir(); ok && in[0] == "check" {
 			if f, err := a.load(); err == nil {
 				defer a.printMissing(f, dir)
 			}
@@ -663,6 +690,10 @@ func (a *App) cmdProject(in []string) error {
 			a.printf("  auto-inject for: %s\n", strings.Join(proj.Commands, ", "))
 		}
 		worst := health.OK
+		if l := unlinkedCommands(f, proj.Commands); len(l) > 0 && !gate.blocked() {
+			a.printf("  %s won't get them by %s. Fix: ocluso shims add %s\n", strings.Join(l, ", "), map[bool]string{true: "itself", false: "themselves"}[len(l) == 1], strings.Join(l, " "))
+			worst = health.Warning
+		}
 		if gate.blocked() {
 			worst = health.Warning // present and healthy is not enough: it will not be injected
 		}
@@ -681,7 +712,11 @@ func (a *App) cmdProject(in []string) error {
 				t = u
 			}
 			if t == nil {
-				a.printf("  %-24s MISSING  (add it: ocluso add %s)\n", n, n)
+				if fix := wrongName(f, []string{n}); fix != "" {
+					a.printf("  %-24s MISSING  %s\n", n, fix)
+				} else {
+					a.printf("  %-24s MISSING  (add it: ocluso add %s)\n", n, n)
+				}
 				worst = health.Critical
 				continue
 			}
@@ -749,7 +784,7 @@ func (a *App) trustWritten(proj *project.Project) error {
 	}
 	a.audit(audit.Entry{Event: "trust", Via: "cli", Tokens: proj.TokenNames(), Cwd: filepath.Dir(proj.Path),
 		Result: "trusted " + project.FileName + " written by project init"})
-	a.printf("Trusted on this machine. Teammates approve it once with `ocluso trust`.\n")
+	a.printf("Trusted on this machine.\n")
 	return nil
 }
 
