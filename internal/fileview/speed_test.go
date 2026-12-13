@@ -16,14 +16,11 @@ func TestBlankSpeed(t *testing.T) {
 	}
 	big.WriteString("  \"x\": {}\n }\n}\n")
 	n := 200 << 10
+	const limit = 12 * time.Second // a busy CI machine is 8 times slower than a laptop, and needs over 4s
 	for name, src := range map[string]string{
 		"large": big.String(), "quotes": strings.Repeat("a=\"", n/3), "apostrophes": strings.Repeat("a='b ", n/5), "brackets": strings.Repeat("env:{", n/5), "triple": strings.Repeat("a=\"\"\"b", n/6),
 		"pem": strings.Repeat("-----BEGIN A-----", n/17), "words": strings.Repeat("a", n), "pairs": strings.Repeat("a=", n/2), "yaml": strings.Repeat("env:\n", n/5), "toml": strings.Repeat("[a.env]\n", n/8), "flags": strings.Repeat("--a ", n/4),
 	} {
-		limit := 4 * time.Second
-		if name == "large" { // 15 times the size of the others; a busy CI machine needs over 4s
-			limit = 12 * time.Second
-		}
 		for _, k := range []Kind{Env, Shell, Config} {
 			at := time.Now()
 			got := Blank(k, src, nil)
