@@ -337,3 +337,61 @@ func TestUnset(t *testing.T) {
 		})
 	}
 }
+
+// After deleting history entries, cleanup offers to unset what they set.
+func TestCleanupOffersToUnset(t *testing.T) {
+	for _, sh := range []struct{ bin, rc string }{{"zsh", ".zshrc"}, {"bash", ".bashrc"}} {
+		t.Run(sh.bin, func(t *testing.T) {
+			bin, err := exec.LookPath(sh.bin)
+			if err != nil {
+				t.Skip(sh.bin + " not installed")
+			}
+			s := newSandbox(t)
+			v, other := randomToken("ts_", 32), randomToken("ts_", 32)
+			env := s.env("SHELL="+bin, "TERM=dumb", "PS1=$ ")
+			hist := filepath.Join(s.home, "."+sh.bin+"_history")
+			// The second key is set by a shell file with a command: it stays.
+			os.WriteFile(filepath.Join(s.home, sh.rc), []byte("set -u\nHISTFILE="+hist+"\nHISTSIZE=500\nSAVEHIST=500\nexport TW_FILE_API_KEY=$(echo "+other+")\n"), 0o644)
+			s.run(s.home, v, env, twBin, "add", "TW_HAND_KEY")
+			s.run(s.home, other, env, twBin, "add", "TW_FILE_API_KEY")
+			old := "echo one\nexport TW_ELSE=" + v + "\nexport TW_FILE_API_KEY=" + other + "\n" // not the name it is stored under
+			os.WriteFile(hist, []byte(old), 0o600)
+
+			// Terminals can't be reached before setup, so there is nothing to offer.
+			out, code := s.ttyEnv(nil, "n\n", "cleanup")
+			must(t, code == 0 && strings.Contains(out, "Delete those history entries?") && !strings.Contains(out, "Also unset"), "before setup: %s", out)
+			_, errb, code := s.run(s.home, "", env, twBin, "setup", "--yes", "--only", "shell")
+			must(t, code == 0, "setup: %s", errb)
+
+			x := openTerminal(t, s, bin, env, v)
+			x.ask("export TW_ELSE=$(echo "+v+"); echo set-$((1+1))", "set-2")
+			state := func(want string) {
+				t.Helper()
+				x.ask(`echo "is:${TW_ELSE:+set}:${TW_FILE_API_KEY:+set}:"`, "is:"+want+":set:")
+			}
+
+			// No to the history: no second question, nothing changes.
+			out, _ = s.ttyEnv(nil, "n\n", "cleanup")
+			must(t, !strings.Contains(out, "Also unset"), "after a no: %s", out)
+			state("set")
+			b, _ := os.ReadFile(hist)
+			must(t, strings.HasPrefix(string(b), old), "history changed after a no")
+
+			// Yes, then no: only the history goes.
+			out, _ = s.ttyEnv(nil, "y\nn\n", "cleanup")
+			must(t, strings.Contains(out, "Also unset $TW_ELSE in your open terminals?") && strings.Contains(out, "Deleted 2 entries"), "yes, no: %s", out)
+			x.ask("", "reloaded the history")
+			state("set")
+
+			// Yes to both.
+			os.WriteFile(hist, []byte(old), 0o600)
+			out, _ = s.ttyEnv(nil, "y\ny\n", "cleanup")
+			must(t, strings.Contains(out, "Also unset $TW_ELSE in your open terminals?"), "yes, yes: %s", out)
+			x.ask("", "unset TW_ELSE in this terminal")
+			state("")
+
+			out, errb, code = s.run(s.home, "", env, twBin, "cleanup", "--dry-run")
+			must(t, code == 0 && !strings.Contains(out, "History:"), "clean: %s %s", out, errb)
+		})
+	}
+}

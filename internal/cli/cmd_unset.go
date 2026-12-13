@@ -3,7 +3,6 @@ package cli
 import (
 	"errors"
 	"fmt"
-	"os"
 	"strings"
 
 	"github.com/DeeAjayi/ocluso/internal/audit"
@@ -48,8 +47,8 @@ func (a *App) cmdUnset(in []string) error {
 	if len(vars) == 0 {
 		return errors.New("that key is not passed in a variable, so there is nothing to unset")
 	}
-	if b, _ := os.ReadFile(config.ShellInit()); !strings.Contains(string(b), "_ocluso_scrub") {
-		return errors.New("your terminals are not connected to ocluso, so it can't reach them. Run: ocluso setup --only shell\nThat works for terminals you open afterwards. Close the ones that are open now")
+	if !shellHas(hookUnset) {
+		return errors.New("ocluso can't reach your open terminals: close them. For new ones, run: ocluso setup --only shell")
 	}
 	names := keys(vars)
 	if err := appendScrub(names); err != nil {
@@ -57,8 +56,7 @@ func (a *App) cmdUnset(in []string) error {
 	}
 	a.audit(audit.Entry{Event: "cleanup", Via: "cli", Tokens: keys(tokens), Result: "asked open terminals to unset " + strings.Join(names, ", ")})
 
-	a.printf("Open terminals will unset $%s at their next prompt: press Enter in each. Those that had it say so.\n", strings.Join(names, ", $"))
-	a.printf("Not reached: fish, terminals opened before `ocluso setup`, and other machines. Close those.\n")
+	a.printf("Press Enter in each open terminal to unset $%s. Close fish ones and any from before `ocluso setup`.\n", strings.Join(names, ", $"))
 	again := []string{}
 	for _, x := range rcscan.Scan(config.Home()) {
 		if vars[x.Name] {
@@ -66,9 +64,9 @@ func (a *App) cmdUnset(in []string) error {
 		}
 	}
 	if len(again) > 0 {
-		a.printf("\nNew terminals get it again from %s. To stop that: ocluso cleanup\n", strings.Join(again, ", "))
+		a.printf("New terminals get it again from %s. To stop that: ocluso cleanup\n", strings.Join(again, ", "))
 	}
 	a.printRunning(procscan.Holding(names))
-	a.printf("\nThe command that set it may still be in your history. To delete it: ocluso cleanup\n")
+	a.printf("It may still be in your history: ocluso cleanup\n")
 	return nil
 }

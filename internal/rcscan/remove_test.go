@@ -149,6 +149,26 @@ func TestCleanHistory(t *testing.T) {
 	}
 }
 
+func TestHistoryNamesTheVariablesItSets(t *testing.T) {
+	for line, want := range map[string]string{
+		"export K=" + val: "K",
+		": 1:0;export A='" + val + "' B=\"" + val + "\"": "A,B",
+		"cd x && OTHER=" + val + " make; ls":             "OTHER",
+		"curl -H 'Authorization: Bearer " + val + "'":    "",
+		"tool --token=" + val:                            "",
+		"curl https://x.example/?key=" + val:             "",
+		"export URL=https://u:" + val + "@x.example":     "",
+		"export LONGER=" + val + "-more":                 "",
+	} {
+		p := filepath.Join(t.TempDir(), ".zsh_history")
+		os.WriteFile(p, []byte(line+"\n"), 0o600)
+		hits, _ := ScanHistory([]string{p}, map[string]string{"K": val})
+		if len(hits) != 1 || strings.Join(hits[0].Vars, ",") != want {
+			t.Errorf("%s: %+v, want %q", strings.ReplaceAll(line, val, "<value>"), hits, want)
+		}
+	}
+}
+
 func TestScrubBackups(t *testing.T) {
 	home, dir := t.TempDir(), t.TempDir()
 	os.MkdirAll(filepath.Join(dir, "s1"), 0o700)
