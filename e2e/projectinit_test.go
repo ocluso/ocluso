@@ -217,6 +217,10 @@ func TestOnboardWrongName(t *testing.T) {
 	must(t, code == 0 && strings.Contains(out, "Did you mean CLOUDFLARE_API_TOKEN? Choose again: ocluso project init --force") && !strings.Contains(out, "Paste each key"), "ocluso: %s", out)
 	out, _, code = s.run(sub, "", s.env(), twBin, "project", "check")
 	must(t, code == 2 && strings.Contains(out, "Did you mean CLOUDFLARE_API_TOKEN?"), "check: %s", out)
+	for _, env := range [][]string{nil, {"CLAUDECODE=1"}} {
+		_, errb, _ := s.run(sub, "", s.env(env...), twBin, "run", "--", "true")
+		must(t, strings.Contains(errb, "Did you mean CLOUDFLARE_API_TOKEN?") && !strings.Contains(errb, "ocluso add cloudflare"), "a command there: %s", errb)
+	}
 	out, code = s.typed(sub, []string{"Return for CLOUDFLARE_API_TOKEN", "", "Return for tofu terraform", ""}, "project", "init", "--force")
 	must(t, code == 0 && strings.Contains(out, "Ready. Run tofu as usual"), "mended: %s", out)
 	out, _ = s.shell(sub, "tofu plan")

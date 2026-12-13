@@ -531,6 +531,9 @@ func (a *App) resolveTokens(f *store.File, names []string, aliases map[string]st
 			if a.Agent && !looksLikeKey(n) {
 				msg = fmt.Sprintf("no token called %q is stored; `ocluso list` shows the names. ", n) + askFor(displayName(n))
 			}
+			if bad, like := unknownKey(f, []string{n}); bad != "" && len(like) > 0 && !looksLikeKey(n) { // a project's or provider's name, not a key to add
+				msg = fmt.Sprintf("no key is called %s. Did you mean %s? If this project's .ocluso.toml or .env says %s, correct it there", displayName(bad), strings.Join(like, " or "), displayName(bad))
+			}
 			if explicit {
 				return nil, errors.New(msg)
 			}
