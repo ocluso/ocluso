@@ -834,8 +834,10 @@ ocluso backend                                 # where each token lives
 - Your organisation's 1Password policies, sharing and activity reporting apply. In CI, set
   `OP_SERVICE_ACCOUNT_TOKEN` and a vault.
 - You can mix stores per token (`ocluso add NAME --store 1password`) and move back with
-  `ocluso migrate --to keychain`. The guard also blocks agents from reading values via
-  `op read`, `op item get --reveal`, `op inject` and `op run --no-masking`.
+  `ocluso migrate --to keychain`. The guard also refuses agents `op read`, `op inject`,
+  `op document get`, `op run --no-masking`, and `op item get` with `--reveal`, `--fields`,
+  `--otp` or `--format` (as JSON it prints values even without `--reveal`). Plain
+  `op item get` and `op item list --format json` still work.
 
 ### Keys that ask for Touch ID
 

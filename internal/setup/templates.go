@@ -172,13 +172,27 @@ if [ -n "${OCLUSO_AGENT:-}${CLAUDECODE:-}${CODEX_SANDBOX:-}${CODEX_CI:-}${CODEX_
     esac
     command security "$@"
   }
+  # op item get conceals values in its own layout only: as JSON it prints them.
+  # The same rules are in internal/agent/opcli.go. All in one function, since
+  # agents that copy the functions of a shell may leave out helpers.
   op() {
-    case " $* " in
-      *" read "*|*" inject "*|*" --reveal "*|*" --no-masking "*|*" --fields "*)
-        echo "ocluso: reading secrets with the 1Password CLI is blocked in agent shells." >&2
-        echo "  Run the command that needs the token (shims inject it) or: ocluso run -t NAME -- <command>" >&2
-        return 1 ;;
-    esac
+    if case " $* " in
+      *" read "*|*" inject "*|*" --reveal "*|*" --reveal="*|*" --no-masking "*|*" --no-masking="*) ;;
+      *" document get "*|*" documents get "*|*" document -"*" get "*|*" documents -"*" get "*) ;;
+      *" item get "*|*" items get "*|*" item show "*|*" items show "*|*" item -"*" get "*|*" items -"*" get "*|*" item -"*" show "*|*" items -"*" show "*)
+        case " $* " in
+          *" --fields "*|*" --fields="*|*" --format "*|*" --format="*|*" --otp "*|*" --otp="*) ;;
+          *) [ "${OP_FORMAT:-human-readable}" != human-readable ] ;;
+        esac ;;
+      *" run "*)
+        case "${OP_RUN_NO_MASKING:-0}" in 0|[fF]*) false ;; esac ;;
+      *) false ;;
+    esac; then
+      echo "ocluso: reading secrets with the 1Password CLI is blocked in agent shells." >&2
+      echo "  op item get prints values with --reveal, --fields, --otp, --format or OP_FORMAT=json. Without them it works." >&2
+      echo "  Run the command that needs the token (shims inject it) or: ocluso run -t NAME -- <command>" >&2
+      return 1
+    fi
     command op "$@"
   }
   if [ -n "${BASH_VERSION:-}${ZSH_VERSION:-}" ]; then
