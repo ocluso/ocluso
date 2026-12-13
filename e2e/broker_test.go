@@ -111,8 +111,9 @@ func TestBroker(t *testing.T) {
 	must(t, status == 403 && len(auths()) == 0, "a request without the stand-in went through: %d", status)
 
 	stopHTTP()
+	// Without the stand-in: the gateway may close a moment later, and what it still let through would be counted below.
 	for end := time.Now().Add(5 * time.Second); ; time.Sleep(10 * time.Millisecond) {
-		if status, _ := get(got["base_url"]+"/v1/models", "Authorization", "Bearer "+got["stand-in"]); status == 0 {
+		if status, _ := get(got["base_url"] + "/v1/models"); status == 0 {
 			break
 		}
 		must(t, time.Now().Before(end), "the gateway stayed open after its caller left")
