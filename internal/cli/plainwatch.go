@@ -513,7 +513,7 @@ func (a *App) cmdPlain(in []string) error {
 	l := &plainLook{a: a, f: f, tr: tr, find: commitcheck.NewFinder(nil), since: s.Since}
 	var watch *plainWatch
 	if len(in) == 0 {
-		watch = &plainWatch{Files: []string{}, Folders: plainProjects(home), Pattern: plainPattern}
+		watch = &plainWatch{Files: []string{}, Folders: append([]string{}, plainProjects(home)...), Pattern: plainPattern}
 		for _, p := range plainPlaces {
 			files := p.files(home)
 			for _, x := range files {

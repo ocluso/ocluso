@@ -42,6 +42,22 @@ func (a plainAnswer) news() string {
 	return strings.Join(out, "; ")
 }
 
+// The app can't read null where it expects a list.
+func TestPlainNothing(t *testing.T) {
+	s := newSandbox(t)
+	for _, args := range [][]string{{"_plain"}, {"_plain", s.home + "/.zshrc"}} {
+		out, errb, code := s.run(s.home, "", s.env(), twBin, args...)
+		var a struct {
+			New, Others json.RawMessage
+			Watch       *struct{ Files, Folders json.RawMessage }
+		}
+		must(t, code == 0 && json.Unmarshal([]byte(out), &a) == nil, "%v: %d %s %s", args, code, out, errb)
+		must(t, string(a.New) == "[]" && string(a.Others) == "[]", "%v: %s", args, out)
+		must(t, (a.Watch != nil) == (len(args) == 1), "%v: %s", args, out)
+		must(t, a.Watch == nil || string(a.Watch.Files) != "null" && string(a.Watch.Folders) == "[]", "%v: %s", args, out)
+	}
+}
+
 func TestPlainNews(t *testing.T) {
 	s := newSandbox(t)
 	stripe := func() string { return randomToken("sk_"+"test_", 30) + "2" }
