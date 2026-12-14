@@ -44,9 +44,9 @@ func TestSavedCommands(t *testing.T) {
 	must(t, strings.Contains(out, `"saved_commands":4`) && !strings.Contains(out, "PGPASSWORD"), "summary: %s", out)
 
 	out, errb, code = s.tw("", nil, "cleanup", "--dry-run")
-	must(t, code == 0 && strings.Contains(out, "remove  ~/app/.claude/settings.local.json:5  curl  (stored as GITHUB_TOKEN)") &&
+	must(t, code == 0 && strings.Contains(out, "remove  ~/app/.claude/settings.local.json:5  curl to api.github.com  (stored as GITHUB_TOKEN)") &&
 		strings.Contains(out, "settings.local.json:6  acme  (stored as ACME_KEY)") && strings.Contains(out, "ask     ~/app/.claude/settings.local.json:9  psql  (holds a key that is not in ocluso: PGPASSWORD)") &&
-		strings.Contains(out, "Git has ~/app/.claude/settings.local.json") && strings.Contains(out, "remove  ~/.claude/settings.json:1  deploy"), "dry run: %s %s", out, errb)
+		strings.Contains(out, "Not in ocluso: 2 keys, in 2 commands") && strings.Contains(out, "Git has ~/app/.claude/settings.local.json") && strings.Contains(out, "remove  ~/.claude/settings.json:1  deploy"), "dry run: %s %s", out, errb)
 	_, errb, code = s.tw("", nil, "cleanup")
 	must(t, code != 0 && strings.Contains(errb, "--yes"), "no tty: %s", errb)
 	_, _, code = s.tw("", []string{"CLAUDECODE=1"}, "cleanup", "--yes")
