@@ -80,10 +80,12 @@ type Change struct {
 	What    string `json:"what"`
 	Added   int    `json:"added"`
 	Removed int    `json:"removed"`
-	before  string
-	after   string
-	existed bool
-	rec     *FileRecord
+	// The file is as setup left it, so what differs is what this ocluso wants there.
+	Untouched bool `json:"-"`
+	before    string
+	after     string
+	existed   bool
+	rec       *FileRecord
 }
 
 // describe fills the summary fields of a change to target t.
@@ -375,7 +377,8 @@ func (o Options) plan(ts []target) ([]Change, error) {
 		}
 		ch := Change{Path: t.path, Component: t.component, Action: action,
 			Diff: unifiedDiff(o.rel(t.path), before, after, existed), Note: note,
-			before: before, after: after, existed: existed, rec: rec}
+			before: before, after: after, existed: existed, rec: rec,
+			Untouched: existed && prev != nil && sha(before) == prev.AfterSHA}
 		o.describe(&ch, t)
 		changes = append(changes, ch)
 	}

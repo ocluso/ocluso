@@ -180,6 +180,17 @@ struct IntegrationDetail: View {
                 }
                 if let d = c.detail, !d.isEmpty { body(KeyWords.sentence(d) + (d.hasSuffix(".") ? "" : ".")) }
                 if let f = c.fix, !f.isEmpty { FixText(fix: f) }
+                if let files = c.files, !files.isEmpty {
+                    card("Files it updates") { EmptyView() } content: {
+                        Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 18, verticalSpacing: 9) {
+                            ForEach(files, id: \.self) { f in
+                                fact(f.tool) { Text(f.paths.joined(separator: "\n")).lineSpacing(2.5).textSelection(.enabled).fixedSize(horizontal: false, vertical: true) }
+                            }
+                        }
+                        .font(.ui(size: 13)).foregroundStyle(Theme.ink)
+                    }
+                    .padding(.top, 8)
+                }
             }
             .padding(.bottom, 4)
         }

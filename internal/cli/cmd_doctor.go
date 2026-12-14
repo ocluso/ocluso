@@ -42,6 +42,14 @@ type doctorCheck struct {
 	Status string `json:"status"` // ok | warn | fail
 	Detail string `json:"detail"`
 	Fix    string `json:"fix"` // what to type or do; "" if ok
+	// The files the finding is about, if it only counts them.
+	Files []toolFiles `json:"files,omitempty"`
+}
+
+// toolFiles are the files ocluso has a part in for one tool.
+type toolFiles struct {
+	Tool  string   `json:"tool"`
+	Paths []string `json:"paths"`
 }
 
 type doctor struct {
@@ -55,7 +63,7 @@ type doctor struct {
 }
 
 func (d *doctor) add(id, title, status, detail, fix string) {
-	d.out = append(d.out, doctorCheck{id, title, status, printable(detail), fix})
+	d.out = append(d.out, doctorCheck{ID: id, Title: title, Status: status, Detail: printable(detail), Fix: fix})
 }
 func (d *doctor) ok(id, title, detail string)        { d.add(id, title, "ok", detail, "") }
 func (d *doctor) warn(id, title, detail, fix string) { d.add(id, title, "warn", detail, fix) }
@@ -749,17 +757,13 @@ func (d *doctor) setup() {
 		o.Bin = man.Bin // this may be another copy, such as the one in the app
 	}
 	changes, err := setup.PlanSetup(o)
-	var files []string
-	for _, c := range changes {
-		files = append(files, c.Display)
-	}
 	switch {
 	case err != nil:
 		d.warn(id, title, err.Error(), "repair that file, then: ocluso setup")
-	case len(changes) > 3: // one line after an upgrade, whatever changed
-		d.warn(id, title, fmt.Sprintf("%d files still have the parts of an older ocluso, or miss some", len(changes)), "ocluso setup")
 	case len(changes) > 0:
-		d.warn(id, title, "ocluso's part is missing or out of date in "+shorten(files, 3), "ocluso setup")
+		detail, files := outdated(changes)
+		d.warn(id, title, detail, "ocluso setup")
+		d.out[len(d.out)-1].Files = files
 	default:
 		detail := strings.Join(connected, ", ") + " connected"
 		if len(off) > 0 {
@@ -770,6 +774,49 @@ func (d *doctor) setup() {
 	if contains(on, "claude") && claudeHooksOff() {
 		d.warn("claude-hooks", "Claude Code", claudeHooksNote, "ask the people who manage this machine to allow ocluso's hooks")
 	}
+}
+
+// outdated says in one line who has an old or missing part of ocluso, and lists
+// the files for each.
+func outdated(changes []setup.Change) (detail string, files []toolFiles) {
+	var paths, tools []string
+	updated, sh := false, false
+	for _, c := range changes {
+		updated = updated || c.Untouched // nobody changed it since setup, so ocluso did
+		paths = append(paths, c.Display)
+		name := setup.ToolNames[c.Component]
+		if n := len(files); n == 0 || files[n-1].Tool != name { // a tool's files come together
+			files = append(files, toolFiles{Tool: name})
+			if c.Component == "shell" {
+				sh = true
+			} else {
+				tools = append(tools, name)
+			}
+		}
+		last := &files[len(files)-1]
+		last.Paths = append(last.Paths, printable(c.Display))
+	}
+	var who []string
+	if sh {
+		who = append(who, "your shell")
+	}
+	if len(tools) > 2 || sh && len(tools) == 2 {
+		who = append(who, fmt.Sprintf("%d AI tools", len(tools)))
+	} else {
+		who = append(who, tools...)
+	}
+	where := strings.Join(paths, ", ")
+	if len(paths) > 3 {
+		where = fmt.Sprintf("%d files", len(paths))
+	}
+	if !updated {
+		return fmt.Sprintf("ocluso's part is missing or out of date for %s (%s)", strings.Join(who, " and "), where), files
+	}
+	use := "use"
+	if len(files) == 1 {
+		use = "uses"
+	}
+	return fmt.Sprintf("ocluso was updated, but %s still %s the older setup (%s)", strings.Join(who, " and "), use, where), files
 }
 
 // --- leftovers ---------------------------------------------------------------
