@@ -223,3 +223,37 @@ func TestLoginsRealTools(t *testing.T) {
 	must(t, !strings.Contains(out+errb, "ENEEDAUTH") && strings.Contains(out+errb, "ECONNREFUSED"), "whoami: %s%s", out, errb)
 	s.assertNoLeak(secret)
 }
+
+// One profile can be tried before the others.
+func TestLoginsMoveOne(t *testing.T) {
+	s := newSandbox(t)
+	id, one, two := "AKIAABCDEFGHIJ234567", randomToken("zz", 38), randomToken("zz", 38)
+	sts, _ := fakeSTS(t, id)
+	section := func(name, secret string) string {
+		return "[" + name + "]\naws_access_key_id = " + id + "\naws_secret_access_key = " + secret + "\n"
+	}
+	creds := filepath.Join(s.home, ".aws", "credentials")
+	os.MkdirAll(filepath.Dir(creds), 0o700)
+	os.WriteFile(creds, []byte(section("one", one)+section("two", two)+"[temp]\naws_access_key_id = ASIAABCDEFGHIJ234567\naws_secret_access_key = "+randomToken("zz", 38)+"\naws_session_token = x\n"), 0o600)
+	before := s.read(".aws/credentials")
+	env := []string{"OCLUSO_TEST_AWS=" + sts.URL}
+
+	for _, bad := range []string{"aws:", "aws:three", "gh:x", "nope:x"} {
+		_, errb, code := s.tw("", env, "logins", "move", bad, "--yes")
+		must(t, code != 0 && errb != "" && s.read(".aws/credentials") == before, "%s: %s", bad, errb)
+	}
+	out, errb, code := s.tw("", env, "logins", "move", "aws:one", "--dry-run")
+	must(t, code == 0 && strings.Contains(out, "profile one") && !strings.Contains(out, "profile two") && !strings.Contains(out, "profile temp") && strings.Contains(out, "Undo: ocluso logins restore aws:one\n"), "dry run: %s%s", out, errb)
+	out, _, _ = s.tw("", env, "logins", "move", "aws:temp", "--dry-run")
+	must(t, strings.Contains(out, "a temporary key") && strings.Contains(out, "Nothing to move"), "left: %s", out)
+
+	out, errb, code = s.tw("", env, "logins", "move", "aws:one", "aws:one", "--yes")
+	now := s.read(".aws/credentials")
+	must(t, code == 0 && strings.Count(out, "Moved the login") == 1 && !strings.Contains(now, one) && strings.HasSuffix(now, before[len(section("one", one)):]), "one: %s%s", out, errb)
+	out, _, code = s.tw("", env, "logins", "move", "aws:one", "--yes")
+	must(t, code == 0 && strings.Contains(out, "kept by ocluso already") && s.read(".aws/credentials") == now, "again: %s", out)
+	out, errb, code = s.tw("", env, "logins", "move", "aws", "--yes")
+	must(t, code == 0 && !strings.Contains(s.read(".aws/credentials"), two), "the rest: %s%s", out, errb)
+	_, errb, code = s.tw("", env, "logins", "restore", "aws:one", "--yes")
+	must(t, code == 0 && strings.Contains(s.read(".aws/credentials"), one) && !strings.Contains(s.read(".aws/credentials"), two), "restore: %s", errb)
+}
