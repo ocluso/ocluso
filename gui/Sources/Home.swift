@@ -371,7 +371,7 @@ struct KeyTable: View {
                 head(c.works ? "Works" : "", "works").frame(width: c.works ? c.w("works", S(96)) : S(16), alignment: .leading).overlay(alignment: .trailing) { if c.works { edge("works", S(96)) } }
                 if c.kept { Text("Kept in").frame(width: c.w("kept", S(130)), alignment: .leading).overlay(alignment: .trailing) { edge("kept", S(130)) } }
                 if c.goes { Text("Goes to").frame(width: c.w("goes", S(120)), alignment: .leading).overlay(alignment: .trailing) { edge("goes", S(120)) } }
-                if c.hosts { Text("Sent to").frame(width: c.w("hosts", S(140)), alignment: .leading).overlay(alignment: .trailing) { edge("hosts", S(140)) } }
+                if c.hosts { Text("Connected to").frame(width: c.w("hosts", S(140)), alignment: .leading).overlay(alignment: .trailing) { edge("hosts", S(140)) } }
                 if c.uses { head("Uses", "uses").frame(width: c.w("uses", S(64)), alignment: .trailing).overlay(alignment: .trailing) { edge("uses", S(64)) } }
                 head("Last used", "used").frame(width: c.w("used", S(92)), alignment: .leading).overlay(alignment: .trailing) { edge("used", S(92)) }
                 head("Runs out", "ends").frame(width: c.bar ? c.w("ends", S(150)) : S(90), alignment: .leading)
@@ -448,7 +448,7 @@ private struct KeyRow: View {
                 .frame(width: columns.works ? columns.w("works", S(96)) : S(16), alignment: .leading).help(state.word)
                 if columns.kept { Text(t.hasValue ? t.storeLabel : "AWS sign-in").foregroundStyle(Theme.soft).truncationMode(.tail).frame(width: columns.w("kept", S(130)), alignment: .leading).help(t.from ?? t.storeLabel) }
                 if columns.goes { Text(t.key_file?.isSSH == true ? "ssh, git" : (t.commands ?? []).joined(separator: ", ")).font(.ui(size: 12, design: .monospaced)).foregroundStyle(Theme.soft).frame(width: columns.w("goes", S(120)), alignment: .leading) }
-                if columns.hosts { sentTo(t).frame(width: columns.w("hosts", S(140)), alignment: .leading) }
+                if columns.hosts { connectedTo(t).frame(width: columns.w("hosts", S(140)), alignment: .leading) }
                 if columns.uses {
                     let n = store.places?.tokens.first { $0.name == t.name }?.uses ?? 0
                     Text(n == 0 ? "–" : n.formatted(.number)).foregroundStyle(n == 0 ? Theme.faint : Theme.soft).frame(width: columns.w("uses", S(64)), alignment: .trailing)
@@ -482,13 +482,13 @@ private struct KeyRow: View {
     }
 
     /// "api.github.com", or "2 hosts" with how many are new; "not noted" for a key that doesn't record them.
-    @ViewBuilder private func sentTo(_ t: Token) -> some View {
+    @ViewBuilder private func connectedTo(_ t: Token) -> some View {
         let hosts = store.places?.tokens.first { $0.name == t.name }?.sent_to ?? []
         let fresh = AlertWatch.shared.items.filter { $0.kind == "host" && $0.tokens?.contains(t.name) == true }.count
         HStack(spacing: 6) {
             if hosts.isEmpty { Text(t.record_hosts == true ? "nothing yet" : "not noted").foregroundStyle(Theme.faint) }
             else { Text(hosts.count == 1 ? Outside.name(hosts[0].host, max: 40) : "\(hosts.count) hosts").foregroundStyle(Theme.soft).truncationMode(.middle) }
-            if fresh > 0 { Badge(text: "\(fresh) new", tint: Theme.warn, help: "Went somewhere new; see Needs you") }
+            if fresh > 0 { Badge(text: "\(fresh) new", tint: Theme.warn, help: "A command with this key reached a new host; see Needs you") }
         }
         .help(hosts.map(\.host).joined(separator: ", "))
     }

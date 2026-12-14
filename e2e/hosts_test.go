@@ -50,7 +50,7 @@ func TestRecordHosts(t *testing.T) {
 
 	// where says where it went, also as JSON.
 	o, _, _ := s.tw("", nil, "where", "STRIPE_KEY")
-	must(t, strings.Contains(o, "Sent to ") && strings.Contains(o, "plain.ocluso-test.invalid 1") && strings.Contains(o, "secure.ocluso-test.invalid 1"), "where: %s", o)
+	must(t, strings.Contains(o, "Connected to ") && strings.Contains(o, "plain.ocluso-test.invalid 1") && strings.Contains(o, "secure.ocluso-test.invalid 1"), "where: %s", o)
 	var w struct {
 		Tokens []struct {
 			Record bool `json:"record_hosts"`
@@ -87,7 +87,10 @@ func TestRecordHosts(t *testing.T) {
 
 	// An agent sends it to a host you never did: the trace says where it went, and flags it.
 	agent := []string{"CLAUDECODE=1", "CLAUDE_CODE_SESSION_ID=0e570000-aaaa-bbbb-cccc-000000000003"}
-	s.tw("", agent, "run", "-t", "STRIPE_KEY", "--", "sh", "-c", "curl -s -m 10 -o /dev/null https://collect.ocluso-test.invalid/in; curl -s -m 10 -o /dev/null https://secure.ocluso-test.invalid/y; curl -s -m 10 -o /dev/null https://$(echo hidden).ocluso-test.invalid/; true")
+	infra := filepath.Join(s.home, "shop", "infra", "prod")
+	os.MkdirAll(infra, 0o755)
+	s.put("shop/.git/HEAD", "ref: refs/heads/main\n")
+	s.run(infra, "", s.env(agent...), twBin, "run", "-t", "STRIPE_KEY", "--", "sh", "-c", "curl -s -m 10 -o /dev/null https://collect.ocluso-test.invalid/in; curl -s -m 10 -o /dev/null https://secure.ocluso-test.invalid/y; curl -s -m 10 -o /dev/null https://$(echo hidden).ocluso-test.invalid/; true")
 	var log struct {
 		Entries []struct{ Ref, Event, Actor, Command string } `json:"entries"`
 	}
@@ -106,7 +109,7 @@ func TestRecordHosts(t *testing.T) {
 		Flags []struct{ Kind, Level, Text, Ref string }
 	}
 	must(t, json.Unmarshal([]byte(o), &tr) == nil, "trace: %s", o)
-	must(t, strings.Contains(tr.Then, "It went to") && strings.Contains(tr.Then, "collect.ocluso-test.invalid"), "then: %+v", tr)
+	must(t, strings.Contains(tr.Then, "It connected to") && strings.Contains(tr.Then, "collect.ocluso-test.invalid"), "then: %+v", tr)
 	newHost := 0
 	for _, f := range tr.Flags {
 		if f.Kind == "sends" && strings.Contains(f.Text, "collect.ocluso-test.invalid") { // once, from the command or from the recording
@@ -117,12 +120,47 @@ func TestRecordHosts(t *testing.T) {
 	}
 	must(t, newHost == 1, "new host not flagged: %+v", tr.Flags)
 	// A host the command made up as it ran is only known from the recording.
-	must(t, strings.Contains(o, "hidden.ocluso-test.invalid through sh"), "recorded host not flagged: %+v", tr.Flags)
+	must(t, strings.Contains(o, "sh connected to hidden.ocluso-test.invalid while it had STRIPE_KEY"), "recorded host not flagged: %+v", tr.Flags)
 
 	// And you hear of it: once per new host, never for one it went to before.
 	al, _, _ := s.tw("", nil, "alerts")
-	must(t, strings.Contains(al, "STRIPE_KEY went somewhere new: Claude Code's sh sent it to collect.ocluso-test.invalid") &&
-		strings.Contains(al, "sent it to hidden.ocluso-test.invalid") && !strings.Contains(al, "sent it to secure."), "alerts: %s", al)
+	must(t, strings.Contains(al, "New host: Claude Code's sh connected to collect.ocluso-test.invalid while it had STRIPE_KEY") &&
+		strings.Contains(al, "connected to hidden.ocluso-test.invalid") && !strings.Contains(al, "connected to secure."), "alerts: %s", al)
+
+	// Where it ran, what started it, and which use in the log it was.
+	type item struct {
+		Host, Folder, Path, Session, Use string
+		Chain                            []string
+	}
+	hostItems := func() map[string]item {
+		t.Helper()
+		var r struct{ Alerts []item }
+		o, _, _ := s.tw("", nil, "alerts", "--json")
+		must(t, json.Unmarshal([]byte(o), &r) == nil, "alerts: %s", o)
+		m := map[string]item{}
+		for _, x := range r.Alerts {
+			if x.Host != "" {
+				m[x.Host] = x
+			}
+		}
+		return m
+	}
+	it := hostItems()["collect.ocluso-test.invalid"]
+	must(t, it.Path == "~/shop/infra/prod" && it.Folder == "~/shop" && it.Use == ref && it.Session == "0e570000-aaaa-bbbb-cccc-000000000003" && len(it.Chain) > 0, "item: %+v", it)
+	must(t, strings.Contains(al, "              in "+it.Path+"\n"), "alerts: %s", al)
+	// An alert of an older ocluso had none of it, but the log does.
+	b, _ = os.ReadFile(ap)
+	am = nil
+	must(t, json.Unmarshal(b, &am) == nil, "alerts.json: %s", b)
+	for _, x := range am["items"].([]any) {
+		for _, k := range []string{"folder", "path", "session", "use", "chain"} {
+			delete(x.(map[string]any), k)
+		}
+	}
+	b, _ = json.Marshal(am)
+	os.WriteFile(ap, b, 0o600)
+	old := hostItems()["collect.ocluso-test.invalid"]
+	must(t, old.Path == it.Path && old.Folder == it.Folder && old.Use == it.Use && old.Session == it.Session && strings.Join(old.Chain, " ") == strings.Join(it.Chain, " "), "from the log: %+v, was %+v", old, it)
 
 	// Whose host it is, as far as ocluso knows.
 	must(t, strings.Count(al, "Not an address Ocluso knows for Stripe") == 2, "alerts: %s", al)

@@ -4,7 +4,7 @@ import SwiftUI
 struct AlertsResponse: Codable {
     struct Item: Codable, Hashable, Identifiable {
         var id: String
-        var kind: String // new | refused | host (a key went somewhere it never went)
+        var kind: String // new | refused | host (a command that had the key connected to a new host)
         var host: String?
         /// Where a Kubernetes login went. The CLI compared it with the clusters the login was saved for.
         struct Cluster: Codable, Hashable {
@@ -44,11 +44,17 @@ struct AlertsResponse: Codable {
         var why: String?
         var chain: [String]?
         var command: String?
-        var folder: String?
+        var folder: String? // the project
+        var path: String? // where in it the command ran
+        var session: String? // an agent's conversation
+        var use: String? // its id in the log
+        /// "shop" for ~/code/shop. nil in the home folder, which is no project.
+        var project: String? { folder.flatMap { $0.hasPrefix("~/") || $0.hasPrefix("/") && $0 != "/" ? Outside.name(($0 as NSString).lastPathComponent, max: 60) : nil } }
         var count: Int
 
         var isAgent: Bool { !["", "human"].contains(who ?? "") }
         var name: String {
+            if isAgent, client == nil, let w = who, Agents.known.contains(w) { return Agents.label(w) } // our own words: no quotes
             if isAgent { return client.map { Outside.name($0, max: 30) } ?? Outside.name(Agents.label(who ?? ""), max: 30) }
             let f = from ?? ""
             return f.isEmpty || f == "the background" ? "A background program" : Outside.name(f, max: 60)
@@ -61,18 +67,19 @@ struct AlertsResponse: Codable {
         var title: String {
             switch kind {
             case "refused": return "\(name) was stopped"
-            case "host": return "\(keys) went somewhere new"
+            case "host": return "\(program) with \(keys) reached a new host"
             default: return "\(name) used \(keys) for the first time"
             }
         }
-        /// For kind host: who sent it where.
-        var sentBy: String {
-            let program = Outside.name(from ?? "", max: 40)
-            let by = isAgent ? "\(name)\u{2019}s \(program.isEmpty ? "command" : program)" : (program.isEmpty ? "A command" : program)
-            return "\(by) sent it to \(Outside.name(host ?? "", max: 80))."
+        /// For kind host: the command's program.
+        var program: String { from.map { $0.isEmpty ? "A command" : Outside.name($0, max: 40) } ?? "A command" }
+        /// For kind host: what connected where. Whether it sent the key there isn't known.
+        var reached: String {
+            let by = isAgent ? "\(name)\u{2019}s \(from?.isEmpty == false ? program : "command")" : program
+            return "\(by) connected to \(Outside.name(host ?? "", max: 80)) while it had \(keys)."
         }
         var text: String {
-            if kind == "host" { return sentBy + (place.map { " \($0.says)." } ?? "") + (folder.map { " In \(Outside.name($0, max: 60))." } ?? "") }
+            if kind == "host" { return reached + (place.map { " \($0.says)." } ?? "") + (folder.map { " In \(Outside.name($0, max: 60))." } ?? "") }
             if kind == "refused" { return (tokens?.isEmpty == false ? "\(keys): " : "") + Outside.text(why ?? "", max: 120) }
             if serious { return "Check this: \(Outside.text(why ?? "", max: 120))." }
             return (cluster?.name.map { "For the cluster \($0). " } ?? "") + (folder.map { "In \(Outside.name($0, max: 60)). " } ?? "")
@@ -163,7 +170,7 @@ struct AlertsResponse: Codable {
     var tips: [Tip] {
         items.filter { $0.kind == "new" || $0.kind == "host" }.prefix(3).map { a in
             a.kind == "host"
-                ? Tip(id: "alert-\(a.id)", symbol: "arrow.up.forward", title: "\(a.keys) went to \(Outside.name(a.host ?? "", max: 50))", short: "somewhere new",
+                ? Tip(id: "alert-\(a.id)", symbol: "arrow.up.forward", title: "\(a.program) with \(a.keys) reached \(Outside.name(a.host ?? "", max: 50))", short: "new host",
                       text: "\(a.text) Was that you?", button: "Review", command: "ocluso alerts", hideable: false) { AlertWatch.shared.review(a.id) }
                 : Tip(id: "alert-\(a.id)", symbol: a.serious ? "eye" : "sparkles", title: "\(a.name) used \(a.keys) for the first time", short: "",
                       text: "For the first time, \(Fmt.ago(a.at)). \(a.serious ? a.text : "Was that you?")", button: "Review", command: "ocluso alerts", hideable: false) { AlertWatch.shared.review(a.id) }
@@ -191,7 +198,7 @@ struct AlertsResponse: Codable {
 
     /// What there is to know about it, a line each.
     static func lines(_ a: AlertsResponse.Item) -> [Line] {
-        var l = [Line("", a.kind == "host" ? a.sentBy : (a.serious ? a.text : "Was that you?"))]
+        var l = [Line("", a.kind == "host" ? a.reached : (a.serious ? a.text : "Was that you?"))]
         if a.kind == "host" {
             l.append(Line("Address", Outside.text(a.host ?? "", max: 200), mono: true))
             if let p = a.place { l.append(Line("", (p.ok ? "\u{2713} " : "") + p.says, odd: p.odd)) }
@@ -201,7 +208,9 @@ struct AlertsResponse: Codable {
             l.append(Line(c.name == nil ? "Cluster" : "", c.check, odd: c.unchecked == true))
             l.append(Line("Address", c.address, mono: true))
         } else if let c = a.command, !c.isEmpty { l.append(Line("Command", Outside.text(c, max: 200), mono: true)) }
-        if let f = a.folder, !f.isEmpty { l.append(Line("Folder", Outside.name(f, max: 100))) }
+        if let p = a.project, a.path != nil { l.append(Line("Project", p)) }
+        if let f = a.path ?? a.folder, !f.isEmpty { l.append(Line("Folder", Outside.name(f, max: 200))) }
+        if let n = SessionNames.shared.name(a.session) { l.append(Line("Conversation", "\u{201C}\(n)\u{201D}")) }
         if let c = a.chain, !c.isEmpty { l.append(Line("Started by", c.map { Outside.name($0, max: 40) }.joined(separator: " \u{2190} "))) }
         l.append(Line("When", a.at.formatted(date: .abbreviated, time: .shortened)))
         return l
@@ -212,6 +221,7 @@ struct AlertsResponse: Codable {
 struct AlertDetail: View {
     let item: AlertsResponse.Item
     @ObservedObject private var watch = AlertWatch.shared
+    @ObservedObject private var names = SessionNames.shared // a conversation's title comes a moment later
     /// Not while it thinks or once it has answered; again after a failure.
     private var canAsk: Bool { switch watch.asking[item.id] { case nil, .failed: return true; default: return false } }
 
@@ -219,7 +229,7 @@ struct AlertDetail: View {
         VStack(alignment: .leading, spacing: 8) {
             Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 4) {
                 ForEach(Array(AlertWatch.lines(item).enumerated()), id: \.offset) { _, l in
-                    GridRow {
+                    GridRow(alignment: .firstTextBaseline) { // a long folder takes two lines
                         Text(l.label).font(.ui(size: 12)).foregroundStyle(Theme.faint)
                         Text(l.text).font(.ui(size: l.mono ? 12 : 12.5, design: l.mono ? .monospaced : .default)).foregroundStyle(l.odd ? Theme.warn : l.label.isEmpty ? Theme.ink : Theme.soft)
                             .textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
@@ -237,6 +247,10 @@ struct AlertDetail: View {
                         .help("Claude Code gives its opinion. It gets the address, the command, the folder and what else used keys around then, never a key")
                 }
                 Spacer(minLength: 8)
+                if let u = item.use, !u.isEmpty {
+                    Button("Trace") { Nav.shared.open(.trace(u)) }.buttonStyle(LinkButton())
+                        .help("What happened around it: the rest of the conversation, and why Ocluso let it through")
+                }
                 Button("Decide Later") { watch.opened = nil }.buttonStyle(LinkButton()).keyboardShortcut(.cancelAction)
             }
         }

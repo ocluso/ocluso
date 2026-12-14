@@ -50,7 +50,7 @@ struct MenuBarMenu: View {
         Button("Quit Ocluso") { NSApp.terminate(nil) }.keyboardShortcut("q")
     }
 
-    /// "Replace STRIPE_KEY…", "STRIPE_KEY Went to collect.example.net…": the row's own action, or the window.
+    /// "Replace STRIPE_KEY…", "curl with STRIPE_KEY reached collect.example.net…": the row's own action, or the window.
     @ViewBuilder private func item(_ n: Need) -> some View {
         switch n {
         case .key(let t):

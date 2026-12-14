@@ -917,7 +917,7 @@ ocluso: Printing, encoding or saving $GITHUB_TOKEN would expose a token value.</
 <pre><code><span class="p">$ </span>ocluso edit STRIPE_KEY --record-hosts   <span class="cm"># off again: --no-record-hosts</span>
 <span class="p">$ </span>ocluso where STRIPE_KEY                 <span class="cm"># show the observed hosts</span></code></pre>
     </figure>
-    <p>The <strong>Sent to</strong> label in the CLI and app refers to observed connections. You can also see them in the audit log and command traces. After three days of learning, a newly observed host triggers an alert. Recording covers only connections through Ocluso's proxy. Programs that ignore the proxy variables and connections through your own proxy are outside this record. Only a person can turn recording off.</p>
+    <p>The <strong>Connected to</strong> label in the CLI and app (<strong>Sent to</strong> before 0.15) lists these connections. Whether the key itself went there is not known. You can also see them in the audit log and command traces. After three days of learning, a newly observed host triggers an alert. Recording covers only connections through Ocluso's proxy. Programs that ignore the proxy variables and connections through your own proxy are outside this record. Only a person can turn recording off.</p>
     <h3 id="log-to">Send a copy somewhere else</h3>
     <p>New in 0.5. To keep a copy where this machine can't change it, send the log to your own collector. It is off unless you, or your company's policy, turn it on.</p>
     <figure class="code">

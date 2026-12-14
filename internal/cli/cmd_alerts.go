@@ -37,6 +37,9 @@ func (a *App) cmdAlerts(in []string) error {
 	if s == nil {
 		s = &alerts.State{}
 	}
+	if len(p.pos) == 0 || asks {
+		fillAlerts(s.Items)
+	}
 	if asks {
 		return a.cmdAlertsAsk(s, p)
 	}
@@ -97,6 +100,9 @@ func (a *App) cmdAlerts(in []string) error {
 		} else if it.Command != "" {
 			a.printf("              %s\n", shortenText(printable(it.Command), 100))
 		}
+		if where := firstNonEmpty(it.Path, it.Folder); where != "" {
+			a.printf("              in %s\n", where)
+		}
 		if len(it.Chain) > 1 {
 			a.printf("              started by %s\n", strings.Join(it.Chain, " < "))
 		}
@@ -116,7 +122,8 @@ func alertLine(it alerts.Item) string {
 		if it.Who != "human" && it.Who != "" {
 			by = actorName(audit.Entry{Actor: it.Who, Client: it.Client}) + "'s " + by
 		}
-		return keys + " went somewhere new: " + by + " sent it to " + printable(it.Host)
+		// The recorder sees connections, not what was sent over them.
+		return "New host: " + by + " connected to " + printable(it.Host) + " while it had " + keys
 	}
 	if it.Kind == "refused" {
 		s := who + " was refused " + firstNonEmpty(keys, "something") + ": " + printable(it.Why)

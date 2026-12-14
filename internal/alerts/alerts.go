@@ -48,7 +48,7 @@ func (u Use) key() string {
 // Item is something to tell the user.
 type Item struct {
 	ID      string    `json:"id"`
-	Kind    string    `json:"kind"`           // new | refused | host (a key went to a host it never went to)
+	Kind    string    `json:"kind"`           // new | refused | host (a command that had the key connected to a new host)
 	Host    string    `json:"host,omitempty"` // with kind host
 	Cluster *Cluster  `json:"cluster,omitempty"`
 	At      time.Time `json:"at"`
@@ -59,8 +59,11 @@ type Item struct {
 	Why     string    `json:"why,omitempty"`
 	Chain   []string  `json:"chain,omitempty"`
 	Command string    `json:"command,omitempty"`
-	Folder  string    `json:"folder,omitempty"`
-	Count   int       `json:"count"` // how often a refusal was repeated
+	Folder  string    `json:"folder,omitempty"`  // the project
+	Path    string    `json:"path,omitempty"`    // where in it
+	Session string    `json:"session,omitempty"` // the agent's conversation
+	Use     string    `json:"use,omitempty"`     // its id in the log
+	Count   int       `json:"count"`             // how often a refusal was repeated
 	Last    time.Time `json:"last"`
 	Open    bool      `json:"open"` // the user has not answered
 }

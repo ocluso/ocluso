@@ -122,7 +122,7 @@ type uses struct {
 	hosts   map[string]map[string]*hostView // token -> host, for keys with --record-hosts
 }
 
-// hostView is a host a key was sent to: how often, since when, by what and whom.
+// hostView is a host that commands connected to while they had a key: how often, since when, by what and whom.
 type hostView struct {
 	Host     string    `json:"host"`
 	Uses     int       `json:"uses"`
@@ -132,7 +132,7 @@ type hostView struct {
 	Actors   []string  `json:"actors"` // human, or the agent
 }
 
-// sentTo returns the hosts token went to, the most used first.
+// sentTo returns the hosts token's commands connected to, the most used first.
 func (u *uses) sentTo(token string) []hostView {
 	out := []hostView{}
 	for _, h := range u.hosts[token] {
@@ -612,9 +612,9 @@ func (a *App) cmdWhere(in []string) error {
 			for _, h := range v.SentTo {
 				parts = append(parts, h.Host+" "+thousands(h.Uses))
 			}
-			a.printf("  Sent to %s\n", strings.Join(parts, ", "))
+			a.printf("  Connected to %s\n", strings.Join(parts, ", "))
 		} else if v.Record {
-			a.printf("  Sent to: nothing noted yet; it is noted from now on\n")
+			a.printf("  Connected to: nothing noted yet; it is noted from now on\n")
 		}
 		if in := copiesOf(f.Get(v.Name)); in != "" {
 			a.printf("  Copies in %s\n", in)

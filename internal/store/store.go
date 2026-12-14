@@ -71,7 +71,7 @@ type Token struct {
 	Kube            *KubeLogin          `json:"kube,omitempty"`           // a Kubernetes login taken out of kubeconfig
 	KeyFile         *KeyFile            `json:"key_file,omitempty"`       // the value opens a key file (see package keyfile)
 	StandIn         bool                `json:"stand_in,omitempty"`       // commands never get the value, only a stand-in (see package standin)
-	RecordHosts     bool                `json:"record_hosts,omitempty"`   // note which hosts commands send it to (see package hostlog)
+	RecordHosts     bool                `json:"record_hosts,omitempty"`   // note which hosts commands connect to while they have it (see package hostlog)
 	ShortLived      bool                `json:"short_lived,omitempty"`    // an AWS key: commands get a temporary one made from it
 	Login           string              `json:"login,omitempty"`          // the sign-in of another program: gh, npm, aws:PROFILE, docker:HOST or terraform:HOST (see logins.go)
 	LoginUser       string              `json:"login_user,omitempty"`     // with Login: the user name that goes with it
