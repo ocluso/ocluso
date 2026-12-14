@@ -1,0 +1,213 @@
+package e2e
+
+import (
+	"encoding/json"
+	"os"
+	"os/exec"
+	"strings"
+	"testing"
+	"time"
+)
+
+type plainAnswer struct {
+	New, Others []struct {
+		Place, File, Fix string
+		Names            []string
+		More             int
+	}
+	Watch *struct {
+		Files, Folders []string
+		Pattern        string
+	}
+}
+
+func (s *sandbox) plain(files ...string) plainAnswer {
+	s.t.Helper()
+	out, errb, code := s.run(s.home, "", s.env(), twBin, append([]string{"_plain"}, files...)...)
+	var a plainAnswer
+	must(s.t, code == 0 && json.Unmarshal([]byte(out), &a) == nil, "_plain: %d %s %s", code, out, errb)
+	return a
+}
+
+// news is what the app would say: "place names+more".
+func (a plainAnswer) news() string {
+	var out []string
+	for _, n := range a.New {
+		x := n.Place + " " + strings.Join(n.Names, ",")
+		if n.More > 0 {
+			x += "+" + string(rune('0'+n.More))
+		}
+		out = append(out, x)
+	}
+	return strings.Join(out, "; ")
+}
+
+// The app can't read null where it expects a list.
+func TestPlainNothing(t *testing.T) {
+	s := newSandbox(t)
+	for _, args := range [][]string{{"_plain"}, {"_plain", s.home + "/.zshrc"}} {
+		out, errb, code := s.run(s.home, "", s.env(), twBin, args...)
+		var a struct {
+			New, Others json.RawMessage
+			Watch       *struct{ Files, Folders json.RawMessage }
+		}
+		must(t, code == 0 && json.Unmarshal([]byte(out), &a) == nil, "%v: %d %s %s", args, code, out, errb)
+		must(t, string(a.New) == "[]" && string(a.Others) == "[]", "%v: %s", args, out)
+		must(t, (a.Watch != nil) == (len(args) == 1), "%v: %s", args, out)
+		must(t, a.Watch == nil || string(a.Watch.Files) != "null" && string(a.Watch.Folders) == "[]", "%v: %s", args, out)
+	}
+}
+
+func TestPlainNews(t *testing.T) {
+	s := newSandbox(t)
+	stripe := func() string { return randomToken("sk_"+"test_", 30) + "2" }
+	s.put(".bashrc", "export GITHUB_TOKEN="+randomToken("ghp_", 35)+"1\n")
+	s.put("app/.env", "PORT=3000\nSTRIPE_KEY="+stripe()+"\n")
+	s.put("app/.git/HEAD", "ref: refs/heads/main\n")
+	s.put(".claude.json", `{"projects":{"`+s.home+`/app":{}}}`)
+	s.put(".aws/credentials", "[default]\naws_access_key_id = "+"AKIA"+"ABCDEFGHIJKLMNOP\naws_secret_access_key = "+randomToken("", 39)+"1\n")
+
+	a := s.plain()
+	must(t, a.news() == "", "the first look is not news: %s", a.news())
+	must(t, a.Watch != nil && len(a.Watch.Folders) == 1 && a.Watch.Folders[0] == s.home+"/app", "folders: %+v", a.Watch)
+	for _, f := range []string{".zshrc", ".bashrc", ".aws/credentials", ".docker/config.json", ".kube/config", ".npmrc", ".netrc", ".claude.json", ".pypirc"} {
+		must(t, strings.Contains(strings.Join(a.Watch.Files, "\n"), s.home+"/"+f), "not watched: %s", f)
+	}
+	must(t, s.plain().news() == "", "twice")
+
+	// One new key in a file that had one, and only once.
+	b, _ := os.ReadFile(s.home + "/app/.env")
+	s.put("app/.env", string(b)+"OPENAI_API_KEY="+randomToken("sk-"+"proj-", 40)+"1\n")
+	a = s.plain(s.home + "/app/.env")
+	must(t, a.news() == "env_files OPENAI_API_KEY" && a.New[0].Fix == "ocluso convert ~/app/.env", "env: %+v", a)
+	must(t, s.plain(s.home+"/app/.env").news() == "" && s.plain().news() == "", "said twice")
+
+	// A package of a monorepo, but not an installed one, nor another repository.
+	for _, d := range []string{"app/packages/web", "app/node_modules/x", "app/other"} {
+		s.put(d+"/.env", "STRIPE_KEY="+stripe()+"\n")
+	}
+	s.put("app/other/.git/HEAD", "x")
+	a = s.plain(s.home+"/app/packages/web/.env", s.home+"/app/node_modules/x/.env", s.home+"/app/other/.env")
+	must(t, len(a.New) == 1 && strings.HasSuffix(a.New[0].File, "/packages/web/.env"), "monorepo: %+v", a)
+
+	// Gone for a moment, as when an editor saves, is no news; taken out and put back is.
+	env := text(s.home + "/app/.env")
+	os.Remove(s.home + "/app/.env")
+	s.plain(s.home + "/app/.env")
+	s.put("app/.env", env)
+	must(t, s.plain(s.home+"/app/.env").news() == "", "replaced file")
+	s.put("app/.env", "PORT=3000\n")
+	s.plain(s.home + "/app/.env")
+	s.put("app/.env", env)
+	must(t, s.plain(s.home+"/app/.env").news() == "env_files STRIPE_KEY,OPENAI_API_KEY", "put back")
+
+	// The user's own files.
+	s.put(".zshrc", "export LINEAR_API_KEY="+randomToken("lin_api_", 38)+"1\nalias x='GITLAB_TOKEN="+randomToken("glpat"+"-", 20)+"2 glab'\n")
+	must(t, s.plain(s.home+"/.zshrc").news() == "shell_files LINEAR_API_KEY+1", "shell")
+	s.put(".bash_history", "ls\ncurl -H 'Authorization: Bearer "+randomToken("ghp_", 35)+"1' x\n")
+	a = s.plain(s.home + "/.bash_history")
+	must(t, a.news() == "history +1" && len(a.Others) == 1 && a.Others[0].Place == "history", "history: %+v", a)
+	s.put(".cursor/mcp.json", `{"mcpServers":{"linear":{"command":"x","env":{"LINEAR_API_KEY":"`+randomToken("zz", 34)+`3"}}}}`)
+	must(t, s.plain(s.home+"/.cursor/mcp.json").news() == "mcp linear: LINEAR_API_KEY", "mcp")
+	s.put(".netrc", "machine x login y password "+randomToken("pw", 20)+"\n")
+	must(t, s.plain(s.home+"/.netrc").news() == "passwords +1", "netrc")
+	s.put(".claude/settings.json", `{"permissions":{"allow":["Bash(GITHUB_TOKEN=`+randomToken("ghp_", 35)+`1 gh pr list)"]}}`)
+	must(t, s.plain(s.home+"/.claude/settings.json").news() == "saved_commands +1", "saved command")
+
+	// AWS: a new permanent key is news. One that ends by itself, as SSO tools write every hour, is not.
+	aws := text(s.home + "/.aws/credentials")
+	s.put(".aws/credentials", aws+"[sso]\naws_access_key_id = "+"ASIA"+"ABCDEFGHIJKLMNOP\naws_secret_access_key = "+randomToken("", 39)+"1\naws_session_token = "+randomToken("", 80)+"\n")
+	must(t, s.plain(s.home+"/.aws/credentials").news() == "", "temporary aws key")
+	s.put(".aws/credentials", aws+"[prod]\naws_access_key_id = "+"AKIA"+"BBCDEFGHIJKLMNOP\naws_secret_access_key = "+randomToken("", 39)+"1\n")
+	a = s.plain(s.home + "/.aws/credentials")
+	must(t, a.news() == "programs profile prod" && a.New[0].File == "aws" && a.New[0].Fix == "ocluso logins move", "aws: %+v", a)
+
+	// What happened while nobody looked is news at the next full look.
+	s.put("app/.env", env+"TWILIO_AUTH_TOKEN="+randomToken("", 31)+"1\n")
+	must(t, s.plain().news() == "env_files TWILIO_AUTH_TOKEN", "missed while closed")
+
+	// Names only on disk, and nothing for an agent.
+	st := text(s.home + "/.config/ocluso/plain.json")
+	for _, line := range strings.Split(env, "\n") {
+		if _, v, _ := strings.Cut(line, "="); len(v) > 8 {
+			must(t, !strings.Contains(st, v), "a value on disk")
+		}
+	}
+	_, _, code := s.run(s.home, "", s.env("CLAUDECODE=1"), twBin, "_plain")
+	must(t, code != 0, "agents may not ask")
+}
+
+// In a project that is new to ocluso, what was written since the first look is
+// news. What came before, or with git, is not.
+func TestPlainNewProject(t *testing.T) {
+	s := newSandbox(t)
+	s.plain()
+	key := func() string { return "STRIPE_KEY=" + randomToken("sk_"+"test_", 30) + "2\n" }
+	s.put("old/.env", key())
+	s.put("new/.env", key())
+	s.put("cloned/.env", key())
+	past := time.Now().Add(-time.Hour)
+	os.Chtimes(s.home+"/old/.env", past, past)
+	for _, args := range [][]string{{"init", "-q"}, {"add", ".env"}} {
+		cmd := exec.Command("git", args...)
+		cmd.Dir = s.home + "/cloned"
+		must(t, cmd.Run() == nil, "git")
+	}
+	s.put(".claude.json", `{"projects":{"`+s.home+`/old":{},"`+s.home+`/new":{},"`+s.home+`/cloned":{}}}`)
+	a := s.plain()
+	must(t, len(a.New) == 1 && a.New[0].File == s.home+"/new/.env", "new project: %+v", a)
+}
+
+func TestPlainKube(t *testing.T) {
+	s := newSandbox(t)
+	realKubectl(t, s)
+	conf := func(users ...string) string {
+		out := "apiVersion: v1\nkind: Config\nclusters:\n- {name: far, cluster: {server: 'https://k8s.example.com'}}\n- {name: near, cluster: {server: 'https://127.0.0.1:6443'}}\ncontexts:\n"
+		for _, u := range users {
+			name, cluster, _ := strings.Cut(u, "@")
+			out += "- {name: " + name + ", context: {cluster: " + cluster + ", user: " + name + "}}\n"
+		}
+		out += "users:\n"
+		for _, u := range users {
+			name, _, _ := strings.Cut(u, "@")
+			out += "- {name: " + name + ", user: {token: " + randomToken("tok", 40) + "}}\n"
+		}
+		return out
+	}
+	s.put(".kube/config", conf("ada@far"))
+	must(t, s.plain().news() == "", "first look")
+	s.put(".kube/config", conf("ada@far", "kind@near"))
+	must(t, s.plain(s.home+"/.kube/config").news() == "", "a cluster on this machine")
+	s.put(".kube/config", conf("ada@far", "kind@near", "prod@far"))
+	a := s.plain(s.home + "/.kube/config")
+	must(t, a.news() == "kubernetes prod" && a.New[0].Fix == "ocluso kube move", "kube: %+v", a)
+}
+
+// An open terminal says so when a key is exported in it.
+func TestPlainInTerminal(t *testing.T) {
+	for _, sh := range [][]string{{"bash", "--norc", "--noprofile", "-i"}, {"zsh", "-f", "-i"}} {
+		t.Run(sh[0], func(t *testing.T) {
+			path, err := exec.LookPath(sh[0])
+			if err != nil {
+				t.Skip("no " + sh[0])
+			}
+			s := newSandbox(t)
+			out, errb, code := s.run(s.home, "", s.env(), twBin, "setup", "--only", "shell", "--yes")
+			must(t, code == 0, "setup: %s %s", out, errb)
+			gh, st := randomToken("ghp_", 35)+"1", randomToken("sk_"+"test_", 30)+"2"
+			script := strings.Join([]string{
+				". ~/.config/ocluso/shell/init.sh",
+				"export STRIPE_KEY=" + st, "true", "true",
+				"export EDITOR=vim", "export AWS_SESSION_TOKEN=x" + gh + " AWS_SECRET_ACCESS_KEY=" + randomToken("", 39) + "1", "true",
+				"echo status=$?", "false", "echo status=$?", "exit 0"}, "\n") + "\n"
+			got, errb, _ := s.run(s.home, script, s.env("GITHUB_TOKEN="+gh), path, sh[1:]...)
+			all := got + errb
+			said := all[strings.Index(all, "ocluso: $")+1:]
+			must(t, strings.Count(all, "in plain text in this terminal") == 1 && strings.Contains(all, "ocluso add STRIPE_KEY --from-env && unset STRIPE_KEY"), "said: %s", all)
+			must(t, !strings.Contains(said, "$GITHUB_TOKEN") && !strings.Contains(said, "$AWS_") && !strings.Contains(said, "$EDITOR"), "too much: %s", all)
+			must(t, strings.Contains(got, "status=0") && strings.Contains(got, "status=1"), "exit status: %s", all)
+			got, errb, _ = s.run(s.home, script, s.env("OCLUSO_NO_ENV_NOTE=1"), path, sh[1:]...)
+			must(t, !strings.Contains(got+errb, "in plain text"), "switched off: %s", got+errb)
+		})
+	}
+}

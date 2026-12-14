@@ -755,6 +755,7 @@ final class TokenStore: ObservableObject {
             await CLI.loadPath()
             await refreshSetup()
             await refreshReports()
+            PlainWatch.shared.start()
         }
         // Offline refresh every minute; network checks per the user's interval.
         DownloadsWatch.shared.update(on: watchDownloads)
@@ -889,6 +890,7 @@ final class TokenStore: ObservableObject {
         if newTrusted != trusted { LogWatch.shared.compare(trusted, newTrusted); trusted = newTrusted }
         await CLI.loadVersions()
         // Look for plain keys in the folders used most recently.
+        PlainWatch.shared.known(roots)
         let here = knownFolders.filter { f in f.keys.contains { $0.place.exists != false } }.map(\.folder)
         envFiles = envFiles.filter { here.contains($0.key) }
         for f in here.filter({ !Folder.isPrivate($0) }).prefix(12) { guard await lookForEnvFiles(in: f) else { break } }
@@ -1131,7 +1133,7 @@ enum Notifier {
     }
 
     /// The same `id` replaces an earlier notification. `token` is a name, never a value.
-    static func post(id: String, title: String, body: String, token: String? = nil, ask: String? = nil, file: String? = nil, alert: String? = nil, page: String? = nil) {
+    static func post(id: String, title: String, body: String, token: String? = nil, ask: String? = nil, file: String? = nil, alert: String? = nil, page: String? = nil, plain: String? = nil) {
         guard available else { return }
         let c = UNMutableNotificationContent()
         c.title = title
@@ -1142,6 +1144,7 @@ enum Notifier {
         }
         if let ask { c.userInfo = ["ask": ask] }
         if let page { c.userInfo = ["page": page] }
+        if let plain { c.userInfo = ["plain": plain] }
         if let alert {
             c.categoryIdentifier = id.hasPrefix("alert-") ? "alert" : ""
             c.userInfo = ["alert": alert]

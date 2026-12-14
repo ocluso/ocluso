@@ -44,6 +44,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         if let page = info["page"] as? String {
             return await MainActor.run { TokenStore.shared.show(); Nav.shared.go(page == "projects" ? .projects : .vault) }
         }
+        if let plain = info["plain"] as? String { return await MainActor.run { PlainWatch.shared.open(plain) } }
         if let alert = info["alert"] as? String {
             let action = response.actionIdentifier
             await AlertWatch.shared.refresh() // the click may have started the app

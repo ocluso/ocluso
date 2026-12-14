@@ -142,6 +142,7 @@ func (a *App) dockerLogins(f *store.File) (out []*login) {
 			// https://docs.aws.amazon.com/AmazonECR/latest/userguide/registry_auth.html
 			// https://docs.cloud.google.com/artifact-registry/docs/docker/authentication
 			// https://learn.microsoft.com/azure/container-registry/container-registry-authentication
+			l.safe = true
 			l.Why = "a password from " + map[string]string{"AWS": "AWS", "oauth2accesstoken": "Google Cloud"}[user] + ", which ends by itself within hours"
 			if user[0] == '0' {
 				l.Why = "a password from Azure, which ends by itself within hours"
@@ -163,7 +164,7 @@ func (a *App) dockerLogins(f *store.File) (out []*login) {
 	}
 	for _, key := range slices.Sorted(maps.Keys(c.Helpers)) { // ocluso's folder was deleted, or the file came from another computer
 		if host := dockerHost(key); c.Helpers[key] == "ocluso" && loginOf(f, loginDocker+":"+host) == nil {
-			out = append(out, &login{Tool: loginDocker, What: firstNonEmpty(host, key), State: "left", profile: host,
+			out = append(out, &login{Tool: loginDocker, What: firstNonEmpty(host, key), State: "left", profile: host, safe: true,
 				Why: "docker asks ocluso for it, but ocluso doesn't have it. Take its line out of credHelpers in " + tilde(file) + ", then sign in again"})
 		}
 	}
