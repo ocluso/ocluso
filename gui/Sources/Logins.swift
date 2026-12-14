@@ -4,7 +4,7 @@ import SwiftUI
 struct LoginsResponse: Codable {
     struct Login: Codable, Hashable, Identifiable {
         var id: String { tool + what + (token ?? "") }
-        var tool: String // gh | npm | aws | docker | terraform, and hf | pypi | vercel | wrangler | gcloud, which are always left
+        var tool: String // gh | npm | aws | docker | terraform, and hf | pypi | vercel | wrangler | gcloud | claude | codex | gemini, which are always left
         var what: String
         var state: String // open | moved | left
         var why: String?
@@ -126,7 +126,7 @@ struct LoginsCard: View {
 
     private func row(_ l: LoginsResponse.Login) -> some View {
         HStack(spacing: 12) {
-            ProviderMark(provider: ["gh": "github", "npm": "npm", "aws": "aws", "terraform": "terraform", "hf": "huggingface", "vercel": "vercel", "wrangler": "cloudflare"][l.tool], name: l.tool, size: 22)
+            ProviderMark(provider: ["gh": "github", "npm": "npm", "aws": "aws", "terraform": "terraform", "hf": "huggingface", "vercel": "vercel", "wrangler": "cloudflare", "claude": "anthropic", "codex": "openai", "gemini": "gemini"][l.tool], name: l.tool, size: 22)
             VStack(alignment: .leading, spacing: 2) {
                 Text(title(l)).font(.ui(size: 13, weight: .semibold)).foregroundStyle(Theme.ink).lineLimit(1).truncationMode(.middle)
                 Text(detail(l)).font(.ui(size: 12.5)).foregroundStyle(Theme.soft).fixedSize(horizontal: false, vertical: true)
@@ -157,6 +157,9 @@ struct LoginsCard: View {
         case "hf": return "Hugging Face"
         case "pypi": return l.what == "uv auth login" ? "uv" : "PyPI, " + Outside.text(l.what, max: 50)
         case "vercel", "wrangler": return l.tool
+        case "claude": return "Claude Code"
+        case "codex": return "Codex"
+        case "gemini": return "Gemini CLI"
         case "npm": return l.what == "registry.npmjs.org" ? "npm" : "npm, " + Outside.text(l.what, max: 50)
         default: return l.tool + ", " + Outside.text(l.what, max: 50)
         }

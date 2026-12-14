@@ -41,10 +41,11 @@ var secretStores = []struct{ name, pattern string }{
 	{"Fly.io", `(?:fly|flyctl)\s+auth\s+token\b`},
 }
 
-// loginFiles are where docker, terraform and others keep a login in plain
+// loginFiles are where docker, terraform, AI tools and others keep a login in plain
 // text (see logins.go). Looking for them and deleting them is fine.
 const loginFiles = `(?:\.docker/config\.json|\.terraform\.d/credentials\.tfrc\.json|\.pypirc|huggingface/(?:token|stored_tokens)|uv/credentials/credentials\.toml|com\.vercel\.cli/auth\.json|\.wrangler/config/[^\s/"']*\.toml` +
-	`|gcloud/(?:credentials\.db|access_tokens\.db|application_default_credentials\.json|legacy_credentials/[^\s"']+))`
+	`|gcloud/(?:credentials\.db|access_tokens\.db|application_default_credentials\.json|legacy_credentials/[^\s"']+)` +
+	`|\.claude/\.credentials\.json|\.codex/auth\.json|\.gemini/oauth_creds\.json)`
 
 const loginFileMsg = "This file holds a program's login, so agents can't read it. Run the program itself (docker info, terraform, gcloud auth list, ...), or ask the user."
 

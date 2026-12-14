@@ -505,6 +505,12 @@ Some logins can't be moved without breaking the program, so `ocluso logins` only
 | Vercel | vercel renews it and writes the new one back | `vercel logout`, then `ocluso add VERCEL_TOKEN --for vercel` |
 | Wrangler | wrangler renews it and writes the new one back | `wrangler logout`, then `ocluso add CLOUDFLARE_API_TOKEN --for wrangler`; or `wrangler login --use-keyring` |
 | gcloud | gcloud keeps and renews it itself | give other programs [a key for an hour](#keys-that-end-by-themselves). The gcloud login stays where it is |
+| Claude Code | it renews it and writes the new one back | Mac: it uses the keychain, unless that was locked, as over SSH. Then `/logout`, and `/login` in a terminal on the Mac itself. Linux: it has no other place, so `/logout` where you don't need it |
+| Codex | it renews it and writes the new one back | `cli_auth_credentials_store = "keyring"` at the top of `~/.codex/config.toml`, then `codex login`. That deletes the file |
+| Gemini CLI | it renews it and writes the new one back | `export GEMINI_FORCE_ENCRYPTED_FILE_STORAGE=true` in your shell file, then start `gemini`. That moves the login and deletes the file |
+
+The keychain keeps these three out of reach of programs that only search for files. A program running as you can still ask the keychain.
+`ocluso hacked` doesn't know them: after a break-in, end their sessions on the account pages of Claude, ChatGPT and Google.
 
 AI agents that use ocluso's guard are stopped from reading these files, and from commands that print such a login, like `hf auth token`.
 

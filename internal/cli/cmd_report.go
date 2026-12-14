@@ -171,7 +171,7 @@ func (a *App) cmdReport(in []string) error {
 		a.printf("\nMove most of them in one go (it shows a plan first): ocluso\n")
 	}
 	if own.Keys > 0 {
-		a.printf("\nOcluso can take over the logins of gh, npm, aws, docker and terraform: ocluso logins. For other programs, sign in again with their own keychain option.\n")
+		a.printf("\nOcluso can take over the logins of gh, npm, aws, docker and terraform, and says what to do about others, such as Claude Code, Codex and Gemini CLI: ocluso logins. For the rest, sign in again with their own keychain option.\n")
 	}
 	if n := removedKeys(f); n > 0 {
 		a.printf("\nTaken out of plain-text files with ocluso since %s: %s.\n", f.Settings.Removed.Since.Local().Format("2 Jan 2006"), plural(n, "key"))
@@ -406,6 +406,9 @@ func (a *App) reportPlaces(f *store.File, unattended bool) (places reportPlaces,
 			vs = append(vs, string(m[1]))
 		}
 		own.add("~/"+x.path, []string{x.name}, vs...)
+	}
+	for _, l := range aiLogins() {
+		own.add(printable(tilde(l.path)), []string{l.name}, l.values()...)
 	}
 
 	_, _, _, _, _ = sh, term, hist, mcp, own

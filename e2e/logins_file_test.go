@@ -318,3 +318,50 @@ func TestLoginsRealHelpers(t *testing.T) {
 	}
 	s.assertNoLeak(tok)
 }
+
+// The logins of AI coding tools are shown and counted, and nothing else.
+func TestLoginsAI(t *testing.T) {
+	s := newSandbox(t)
+	r := func() string { return randomToken("zz", 40) }
+	claude, mcp, codex, key, gemini, short := r(), r(), r(), r(), r(), r()
+	files := map[string]string{
+		".claude/.credentials.json": `{"claudeAiOauth":{"accessToken":"` + short + `","refreshToken":"` + claude + `"},"mcpOAuth":{"x":{"accessToken":"` + short + `","refreshToken":"` + mcp + `"}}}`,
+		".codex/auth.json":          `{"OPENAI_API_KEY": "` + key + `", "tokens": {"id_token": "` + short + `", "access_token": "` + short + `", "refresh_token": "` + codex + `"}}`,
+		".gemini/oauth_creds.json":  `{"access_token": "` + short + `", "refresh_token": "` + gemini + `"}`,
+	}
+	for p, text := range files {
+		s.writeMode(p, text, 0o600)
+	}
+	type list struct {
+		Logins []struct{ Tool, What, State, Why string }
+	}
+	logins := func(env ...string) (l list) {
+		out, errb, code := s.tw("", env, "logins", "--json")
+		must(t, code == 0 && json.Unmarshal([]byte(out), &l) == nil, "logins: %s%s", out, errb)
+		return l
+	}
+	got := logins()
+	must(t, len(got.Logins) == 3, "found: %+v", got)
+	for i, want := range []string{"claude ~/.claude/.credentials.json", "codex ~/.codex/auth.json", "gemini ~/.gemini/oauth_creds.json"} {
+		l := got.Logins[i]
+		must(t, l.Tool+" "+l.What == want && l.State == "left" && len(l.Why) <= 300, "%+v", l) // the app shows 300 characters
+	}
+	out, errb, code := s.tw("", nil, "logins", "move", "--yes")
+	must(t, code == 0 && strings.Contains(out, "Nothing to move"), "move: %s%s", out, errb)
+	out, errb, code = s.tw("", nil, "report")
+	must(t, code == 0 && strings.HasPrefix(out, "5 keys in plain text, in 1 place") && strings.Contains(out, "Codex") && strings.Contains(out, "ocluso logins"), "report: %s%s", out, errb)
+	for p, text := range files {
+		must(t, s.read(p) == text, "%s was changed", p)
+	}
+
+	// Other folders, a login without a refresh token, and files without a login.
+	s.writeMode("c/.credentials.json", `{"claudeAiOauth":{"accessToken":"`+short+`"}}`, 0o600)
+	s.writeMode("x/auth.json", `{"OPENAI_API_KEY":null,"tokens":{"refresh_token":""}}`, 0o600)
+	got = logins("CLAUDE_CONFIG_DIR="+filepath.Join(s.home, "c"), "CODEX_HOME="+filepath.Join(s.home, "x"), "GEMINI_CLI_HOME="+filepath.Join(s.home, "none"))
+	must(t, len(got.Logins) == 1 && got.Logins[0].What == "~/c/.credentials.json", "other folders: %+v", got)
+	for _, o := range s.outputs {
+		for _, v := range []string{claude, mcp, codex, key, gemini, short} {
+			must(t, !strings.Contains(o, v), "a login was printed")
+		}
+	}
+}
