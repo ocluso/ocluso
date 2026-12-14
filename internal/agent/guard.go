@@ -98,7 +98,7 @@ var staticRules = []rule{
 		`(?:^|[;&|(\n]\s*|\b(?:sudo|exec|xargs|then|do)\s+|\b(?:ba|z|da)?sh\s+-[a-z]*c\s+["']\s*)(?:/\S*/)?(?:(?:rm|rmdir|mv|shred|unlink|truncate)\s|(?:cp|ln|install)\s(?:[^|;&\n]*\s)?(?:-[a-zA-Z]*t|--target-directory)[=\s])[^|;&\n]*` + oclusoDir + `(?:[/\s"']|$)`),
 		"ocluso's settings, shims and log are the user's to change. Ask them, or have them use the ocluso command."},
 	{"git-url-token", regexp.MustCompile(`\bgit\s(?:-\S+\s+\S+\s+)*(?:remote\s+(?:add|set-url)|clone|submodule\s+add|config)\s[^|;&\n]*https?://[^\s@/]*\$\{?[A-Za-z_]\w*\}?@`),
-		"This would save the token as plain text in .git/config. For GitHub use `gh repo clone`, or add -c credential.helper='!gh auth git-credential' to git; keep the remote's address without a token."},
+		"This would save the token as plain text in .git/config. Keep the remote's address without a token. For GitHub use `gh repo clone`, or `ocluso run -t GITHUB_TOKEN -- git clone https://github.com/OWNER/REPO`; if git still wants a login, ask the user to run `gh auth setup-git` once."},
 	{"hide-agent", regexp.MustCompile(`\s-u\s*` + markerNames + `\b|\s--unset[= ]` + markerNames + `\b|\bunset\s[^|;&\n]*\b` + markerNames + `\b|\b` + markerNames + `=(?:0|""|'')?(?:\s|$)|\benv\s+(?:-i|--ignore-environment|-)\s[^|;&\n]*\bocluso\b`),
 		"Removing the variables that tell ocluso an agent is running is blocked."},
 	{"proc-environ", regexp.MustCompile(`/proc/[^/\s]+/environ|/proc/(?:[0-9*?]|\$)[^/\s]*/fd/`),

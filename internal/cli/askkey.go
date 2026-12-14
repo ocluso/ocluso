@@ -148,7 +148,9 @@ func (a *App) keyHint(f *store.File, command, output string) (key, hint string) 
 		return t.Name, "ocluso: the provider did not accept " + t.Name + ". Call the ocluso MCP tool check_tokens, and request_rotation if it is invalid (the user types the new key into a dialog), " +
 			"or ask them to run `ocluso rotate " + t.Name + "`. Never ask for a key in the chat. Then run the command again."
 	case kind == "git":
-		return t.Name, "ocluso: git can use the stored " + t.Name + " through gh: ocluso run -t " + t.Name + " -- git -c credential.helper='!gh auth git-credential' <the git command>"
+		// Not with `!gh auth git-credential`: that is our shim, which masks the key for an agent.
+		return t.Name, "ocluso: git can use the stored " + t.Name + ". Run it as: ocluso run -t " + t.Name + " -- <the git command>. " +
+			"If GitHub still wants a login, ask the user to run `gh auth setup-git` once, then try again."
 	}
 	return t.Name, "ocluso: " + t.Name + " is stored; this command just didn't get it. Run it as: ocluso run -t " + t.Name + " -- <command>"
 }
