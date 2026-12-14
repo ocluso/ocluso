@@ -5,8 +5,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Ocluso: your API keys, handled</title>
-  <meta name="description" content="Ocluso keeps your API keys in the system keychain, gives them to the commands that need them, and tells you which still work and which are about to expire. AI agents can use them without reading them. Free and open source.">
+  <title>Ocluso: keep your API keys out of the chat</title>
+  <meta name="description" content="AI agents read your .env files and everything your commands print. Ocluso keeps your API keys in the keychain and hands each one only to the command that needs it, so Claude Code, Codex and Cursor work as before without the key in the conversation. Free and open source.">
   <meta name="theme-color" content="#3a2bd1">
   <meta name="color-scheme" content="light">
   <link rel="canonical" href="https://ocluso.example.com/">
@@ -16,8 +16,8 @@
   <script type="application/ld+json">{"@context":"https://schema.org","@type":"Organization","name":"Ocluso","url":"https://ocluso.example.com/","logo":"https://ocluso.example.com/icon-192.png"}</script>
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="Ocluso">
-  <meta property="og:title" content="Your API keys, handled">
-  <meta property="og:description" content="Keys in the keychain, given to the commands that need them, checked for expiry. AI agents can use them without reading them.">
+  <meta property="og:title" content="Keep your API keys out of the chat">
+  <meta property="og:description" content="Your AI agent can use your keys through the commands it runs. Ocluso keeps them out of .env files, MCP settings, command output and the chat.">
   <meta property="og:url" content="https://ocluso.example.com/">
   <meta property="og:image" content="https://ocluso.example.com/og.png">
   <meta name="twitter:card" content="summary_large_image">
@@ -52,14 +52,14 @@
 <main id="main">
 <section class="hero">
   <div class="wrap">
-    <h1>Your API keys, handled</h1>
-    <p class="lead">Ocluso keeps them in your keychain, 1Password or your team's vault, gives them to the commands that need them, and tells you which still work.</p>
+    <h1>Keep your API keys out of the chat</h1>
+    <p class="lead">Your AI agent reads your .env files and command output. Ocluso gives each key only to the command that needs it.</p>
     <div class="row"><div class="cmd"><code><span class="p" aria-hidden="true">$ </span>brew install deeajayi/tap/ocluso</code><button class="copy" type="button" data-copy="brew install deeajayi/tap/ocluso" aria-label="Copy the install command"><svg class="icon i-copy" aria-hidden="true"><use href="#i-copy"/></svg><svg class="icon i-check" aria-hidden="true"><use href="#i-check"/></svg></button></div><a class="btn" href="https://github.com/DeeAjayi/ocluso/releases/latest/download/Ocluso.zip">Download the Mac app</a><a class="btn" href="#how">See how it works</a></div>
   </div>
   <div class="stage">
     <svg class="sun" viewBox="3 3 26 26" aria-hidden="true"><defs><linearGradient id="g1" x1="0" y1="3" x2="0" y2="29" gradientUnits="userSpaceOnUse"><stop stop-color="#fff3c4"/><stop offset=".45" stop-color="#ffc25e"/><stop offset="1" stop-color="#ff6f6f"/></linearGradient></defs><g fill="url(#g1)"><path d="M16 3A13 13 0 0 0 3.35 13H28.65A13 13 0 0 0 16 3z"/><path d="M3 16A13 13 0 0 0 4.22 21.5H27.78A13 13 0 0 0 29 16z"/><path d="M6.16 24.5A13 13 0 0 0 16 29 13 13 0 0 0 25.84 24.5z"/></g></svg>
-    <img class="shot win a" src="app-main.webp?v=dev" width="1840" height="1180" alt="The Ocluso app, Needs you page. Four things need you: make used GITHUB_TOKEN for the first time, STRIPE_KEY runs out on Sunday, 6 keys are in plain text, and 3 agents aren't connected, each with a button. The sidebar also has Keys, Activity, Access and Projects.">
-    <img class="shot menu b" src="app-menu.webp?v=dev" width="766" height="1202" alt="Ocluso in the menu bar: Claude Code working in shop-api now, then what needs you, starting with make using GITHUB_TOKEN for the first time and a Review button, then four keys">
+    <img class="shot win a" src="app-main.webp?v=dev" width="1840" height="1180" alt="The Ocluso app, Needs you page. Five things need you: STRIPE_KEY went to collect.example.net, make used GITHUB_TOKEN for the first time, and STRIPE_KEY runs out on Monday, each with a button. Below, 6 keys in plain text and 3 agents that aren't connected.">
+    <img class="shot menu b" src="app-menu.webp?v=dev" width="766" height="1198" alt="Ocluso in the menu bar: Claude Code used GITHUB_TOKEN in shop-api 10 minutes ago, then what needs you, starting with STRIPE_KEY sent somewhere new, then four keys">
   </div>
 </section>
 
@@ -67,7 +67,7 @@
   <div class="wrap">
     <div class="starts">
       <div><h2>Keys all over your laptop?</h2><p>See which ones any program could read right now. It changes nothing and sends nothing.</p><div class="cmd"><code><span class="p" aria-hidden="true">$ </span>ocluso report</code><button class="copy" type="button" data-copy="ocluso report" aria-label="Copy the report command"><svg class="icon i-copy" aria-hidden="true"><use href="#i-copy"/></svg><svg class="icon i-check" aria-hidden="true"><use href="#i-check"/></svg></button></div></div>
-      <div><h2>New people on your project?</h2><p>They clone it and type <code>ocluso</code>. It shows which keys the project needs and where your team keeps them.</p><a class="btn main" href="#w-join" data-step="join">Watch someone join</a></div>
+      <div><h2>Has your agent already seen a key?</h2><p>Agents save their conversations on your Mac. Ocluso searches them for the keys you gave it, without showing any, and says which to replace.</p><a class="btn main" href="#w-seen" data-step="t-seen">See what it finds</a></div>
     </div>
     <div class="center"><h2>Try it without installing it</h2></div>
     <div class="walk">
@@ -77,17 +77,21 @@
         <button type="button" role="tab" id="t1" aria-controls="w1" aria-selected="false">Run one command</button>
         <button type="button" role="tab" id="t2" aria-controls="w2" aria-selected="false">Work as usual</button>
         <button type="button" role="tab" id="t3" aria-controls="w3" aria-selected="false">Bring your AI agent</button>
-        <button type="button" role="tab" id="t4" aria-controls="w4" aria-selected="false">Stay ahead of expiry</button>
-        <button type="button" role="tab" id="t5" aria-controls="w5" aria-selected="false">Check the past</button>
+        <button type="button" role="tab" id="t-ask" aria-controls="w-ask" aria-selected="false">A key is missing</button>
+        <button type="button" role="tab" id="t-seen" aria-controls="w-seen" aria-selected="false">Check the past</button>
         <button type="button" class="btn main next">Next</button>
       </div>
       <div>
-      <figure id="w0" role="tabpanel" aria-labelledby="t0"><figcaption>Like most developers, you have keys exported in a shell file. Every program you start can read them, and you can't tell which ones still work.</figcaption>
-<pre><span class="dim">$</span> <kbd>cat ~/.zshrc</kbd>
-export EDITOR=vim
-export GITHUB_TOKEN=ghp_9fK2…
-<span class="dim"># export GITHUB_TOKEN=ghp_old…   still valid?</span>
-export OPENAI_API_KEY=sk-pr…     <span class="dim"># expires in March?</span></pre></figure>
+      <figure id="w0" role="tabpanel" aria-labelledby="t0"><figcaption>Your keys sit in <code>.env</code> files, shell files and MCP settings. Your AI agent opens those files as part of its work, and what it reads goes to its provider.</figcaption>
+<pre><span class="dim">$</span> <kbd>cat .env</kbd>
+PORT=3000
+STRIPE_KEY=sk_test_51H8…
+
+<span class="dim">$</span> <kbd>grep KEY ~/.cursor/mcp.json</kbd>
+        "LINEAR_API_KEY": "lin_api_7Qx…"
+
+<span class="dim">$</span> <kbd>grep TOKEN ~/.zshrc</kbd>
+export GITHUB_TOKEN=ghp_9fK2…</pre></figure>
       <figure id="w-join" role="tabpanel" aria-labelledby="join"><figcaption>New to a project? It lists the keys it needs and where your team keeps them. You approve once, with nothing to copy.</figcaption>
 <pre><span class="dim">$</span> <kbd>git clone git@github.com:acme/shop &amp;&amp; cd shop</kbd>
 <span class="dim">$</span> <kbd>ocluso</kbd>
@@ -113,34 +117,34 @@ Ocluso will move them into macOS Keychain, and
 connect your shell, Claude Code and Cursor.
 
 Go ahead? [y/N] <kbd>y</kbd></pre></figure>
-      <figure id="w2" role="tabpanel" aria-labelledby="t2"><figcaption>Open a new terminal. Each command gets the keys you linked to it. Your terminal holds none.</figcaption>
-<pre><span class="dim">$</span> <kbd>gh pr list</kbd>
-#42  Add retry to deploy step     deploy-retry
+      <figure id="w2" role="tabpanel" aria-labelledby="t2"><figcaption>The files keep a name where the key was. Each command gets the keys you linked to it, and your terminal holds none.</figcaption>
+<pre><span class="dim">$</span> <kbd>cat .env</kbd>
+PORT=3000
+STRIPE_KEY=ocluso://MY_APP_STRIPE_KEY
 
 <span class="dim">$</span> <kbd>npm run dev</kbd>
 ready on http://localhost:3000
 
 <span class="dim">$</span> <kbd>echo "[$GITHUB_TOKEN]"</kbd>
 []</pre></figure>
-      <figure id="w3" role="tabpanel" aria-labelledby="t3"><figcaption>Claude Code, Codex and Cursor run the same commands and get the same result. Asking for the key itself is blocked.</figcaption>
+      <figure id="w3" role="tabpanel" aria-labelledby="t3"><figcaption>Claude Code, Codex and Cursor run the same commands and get the same result. A key that shows up in the output is replaced before the agent reads it.</figcaption>
 <pre><span class="good">●</span> <kbd>gh pr create --fill</kbd>
   https://github.com/you/app/pull/43
 
-<span class="bad">●</span> <kbd>echo $GITHUB_TOKEN</kbd>
-  <span class="bad">ocluso: Printing, encoding or saving $GITHUB_TOKEN
-  would expose a token value.</span></pre></figure>
-      <figure id="w4" role="tabpanel" aria-labelledby="t4"><figcaption>Ocluso checks with each provider and warns you 14 days before a key runs out, in your menu bar or from cron.</figcaption>
-<pre><span class="dim">$</span> <kbd>ocluso list</kbd>
-NAME            WORKS        RUNS OUT   USED BY
-GITHUB_TOKEN    <span class="good">yes, 1h ago</span>  <span class="bad">in 9 days</span>  gh, tofu
-OPENAI_API_KEY  <span class="good">yes, 1h ago</span>  unknown    python3
+<span class="good">●</span> <kbd>npm test -- --verbose</kbd>
+  config: { stripeKey: '<span class="good">[REDACTED:STRIPE_KEY]</span>' }
+  ✓ 42 passed</pre></figure>
+      <figure id="w-ask" role="tabpanel" aria-labelledby="t-ask"><figcaption>Your agent doesn't ask you to paste the key into the chat. Ocluso asks you in its own window, and what you paste goes straight to your keychain.</figcaption>
+<pre><span class="bad">●</span> <kbd>npm run deploy</kbd>
+  <span class="bad">Error: VERCEL_TOKEN is not set</span>
 
-<span class="dim">$</span> <kbd>ocluso rotate GITHUB_TOKEN --check</kbd>
-Rotated GITHUB_TOKEN at 2026-12-07 09:14.
-<span class="good">valid</span>: authenticated as you
-<span class="bad">The OLD value still works. Revoke it:</span>
-https://github.com/settings/tokens</pre></figure>
-      <figure id="w5" role="tabpanel" aria-labelledby="t5"><figcaption>Agents save their conversations on your machine. Ocluso searches them for your keys, without showing any.</figcaption>
+<span class="good">●</span> <kbd>ocluso · request_token VERCEL_TOKEN</kbd>
+  <span class="dim">Ocluso asks you for the key in its own window…</span>
+  Stored. The value didn't pass through this chat.
+
+<span class="good">●</span> <kbd>npm run deploy</kbd>
+  ✓ Deployed to production</pre></figure>
+      <figure id="w-seen" role="tabpanel" aria-labelledby="t-seen"><figcaption>Agents save their conversations on your Mac. Ocluso searches them for your keys, without showing any.</figcaption>
 <pre><span class="dim">$</span> <kbd>ocluso seen</kbd>
 Searching 2.4 GB saved by Claude Code, Codex.
 
@@ -170,28 +174,35 @@ OPENAI_API_KEY   <span class="bad">SEEN by Claude Code in 1 conversation,
 []
 <span class="dim">$</span> gh auth token
 <span class="good">[REDACTED:GITHUB_TOKEN]</span></pre></div>
-      <div><h3>When an agent tries</h3><p>Agents go through the same shim. A second check looks at each command before it runs, and stops the ones that ask for the key itself, like <code>gh auth token</code> or a keychain lookup.</p><p>The real program does receive the key, so connect keys only to programs you trust. <a href="docs.html#security">Read the security model</a></p></div>
+      <div><h3>When an agent tries</h3><p>Agents go through the same shim. A second check looks at each command before it runs, and stops the ones that ask for the key itself, like <code>gh auth token</code> or a keychain lookup.</p><p>That check catches the obvious ways, not every way. And a shim delivers a key; it isn't a wall. The real program has the key while it runs and can send it anywhere, so link keys only to programs you trust. For the ones that matter most, use <a href="docs.html#short-lived">keys that end by themselves</a>, <a href="docs.html#touch-id">Touch ID</a> or a <a href="docs.html#stand-in">stand-in</a>. <a href="docs.html#security">Read the security model</a></p></div>
     </div>
-    <h3 class="more">For the keys that matter most</h3>
-    <p class="more-lead">A shim delivers a key; it isn't a wall. The command still holds the key while it runs, and a program running as you can try your keychain. So give these keys more:</p>
-    <ol class="levels">
-      <li><h4>A key that ends by itself</h4><p>For AWS, Google Cloud and GitHub Apps. The command gets a temporary key, so a leaked one stops working within the hour.</p><code>ocluso edit AWS_SECRET_ACCESS_KEY <span>--short-lived</span></code><a href="docs.html#short-lived">Short-lived keys</a></li>
-      <li><h4>Your finger first</h4><p>On a Mac, Ocluso asks for Touch ID and says who wants the key: at every use, or once for a time you choose. A script that reads your keychain gets scrambled text.</p><code>ocluso edit PROD_KEY --touch-id</code><a href="docs.html#touch-id">Touch ID</a></li>
-      <li><h4>The program never gets it</h4><p>For OpenAI, Anthropic, Gemini and Groq. The program gets a stand-in, and Ocluso puts in the real key on its way to the provider.</p><code>ocluso edit OPENAI_API_KEY --stand-in</code><a href="docs.html#stand-in">Stand-in keys</a></li>
-    </ol>
   </div>
 </section>
 
 <section id="features"><div class="wrap scenes">
-  <div class="scene s1"><h2>Which ones still work?</h2><p>Ocluso asks 45 providers, so you don't find out from a failed deploy.</p><img class="shot menu" src="app-menu-light.webp?v=dev" width="766" height="1202" loading="lazy" alt="The menu bar in light mode: STRIPE_KEY runs out in 3 days, with a Replace button, and the other keys with the days they have left"></div>
-  <div class="scene s2" id="agents"><h2>What did my AI agent do with it?</h2><p>Agents can use your keys through the commands they run. Every use is logged, and asking for the key itself is blocked. <a href="docs.html#security">How it works</a></p><img class="shot win" src="app-agents.webp?v=dev" width="1840" height="1180" loading="lazy" alt="The Agents page: Claude Code ran 12 commands with keys in two sessions and was stopped twice when it tried to copy a key"></div>
-  <div class="scene s3"><h2>What runs out next?</h2><p>Real expiry dates where there are any, reminders where there aren't. Replacing a key takes four guided steps.</p><img class="shot sheet" src="app-replace.webp?v=dev" width="1188" height="830" loading="lazy" alt="Replacing a key in four steps: make a new one at Stripe, paste it, Ocluso checks it, revoke the old one"></div>
-  <div class="scene s4"><h2>Has an agent already seen it?</h2><p>Ocluso searches the conversations agents save on your machine.</p><pre><span class="dim">$</span> ocluso seen
+  <div class="scene s2" id="agents"><h2>What did my AI agent do with a key?</h2><p>Every command that used one: which agent, which folder, and the ones Ocluso stopped. <a href="docs.html#security">How it works</a></p><img class="shot win" src="app-agents.webp?v=dev" width="1840" height="1180" loading="lazy" alt="The Agents page, last 24 hours: Claude Code ran 14 commands with a key and was stopped twice when it tried to copy one. Codex and you ran 2 each."></div>
+  <div class="scene s4"><h2>Keys in MCP settings</h2><p>Cursor, Claude and the rest keep them in files any agent can open. Ocluso moves them out, and the servers start as before.</p><pre><span class="dim">$</span> ocluso mcp-keys
+Keys written in MCP server configs:
 
-GITHUB_TOKEN    <span class="good">not found</span>
-OPENAI_API_KEY  <span class="bad">SEEN by Claude Code</span>
-                <span class="bad">on 5 Nov, in ~/api</span>
-                replace it</pre></div>
+<span class="bad">~/.cursor/mcp.json</span>
+  move  linear     LINEAR_API_KEY
+  move  sentry     SENTRY_TOKEN
+
+<span class="dim">$</span> ocluso mcp-keys move
+<span class="dim">$</span> grep KEY ~/.cursor/mcp.json
+<span class="good">"LINEAR_API_KEY":
+  "{{ocluso:LINEAR_API_KEY}}"</span></pre></div>
+  <div class="scene s1"><h2>Keys that ask you first</h2><p>For production and billing keys: Touch ID at every use, or once for a time you choose. It says which command wants the key, and where. A script that reads your keychain gets scrambled text.</p><pre><span class="dim">$</span> ocluso edit PROD_DB --touch-id
+
+<span class="dim"># later, an agent runs psql:</span>
+<span class="bad">Touch ID: Claude Code wants
+PROD_DB for psql in ~/api</span></pre></div>
+  <div class="scene s3"><h2>Your app never gets the real key</h2><p>For OpenAI, Anthropic, Gemini and Groq. The program gets a stand-in that is worthless once it ends; Ocluso puts the real key in on its way to the provider, and nowhere else.</p><pre><span class="dim">$</span> ocluso run --stand-in -t OPENAI_API_KEY \
+    -- python app.py
+
+<span class="dim"># what python app.py gets:</span>
+OPENAI_API_KEY   <span class="good">a stand-in, dead after this run</span>
+OPENAI_BASE_URL  <span class="good">http://127.0.0.1:…  → api.openai.com</span></pre></div>
 </div></section>
 
 <section class="happened" id="happened" aria-labelledby="h-happened">
@@ -203,19 +214,18 @@ OPENAI_API_KEY  <span class="bad">SEEN by Claude Code</span>
         <p>In August 2025, developers installed an update of Nx, a popular build tool. It was poisoned. It searched about a thousand computers, asked their own AI assistants to help, and published 2,349 stolen keys and passwords. When researchers looked, half of them still worked.</p>
         <p><a href="https://blog.gitguardian.com/the-nx-s1ngularity-attack-inside-the-credential-leak/">GitGuardian's analysis</a></p>
       </div>
-      <pre><span class="dim">$</span> ocluso hacked
-3 keys to replace, the most dangerous first.
+      <pre><span class="dim">$</span> ocluso convert
+2 keys to convert:
 
- 1. GITHUB_TOKEN: <span class="bad">your code, and what it deploys</span>
-    Cancel it: github.com/settings/tokens
-    Used in ~/api and ~/infra
- 2. STRIPE_API_KEY: <span class="bad">payments</span>
-    Cancel it: dashboard.stripe.com/apikeys
- 3. OPENAI_API_KEY: <span class="bad">spend your credit</span>
-    Cancel it: platform.openai.com/api-keys
+.env
+  STRIPE_KEY       store it as MY_APP_STRIPE_KEY
+  OPENAI_API_KEY   store it as MY_APP_OPENAI_KEY
 
-<span class="good">Replaced:</span>
-  NPM_TOKEN</pre>
+Go ahead? [y/N] y
+
+.env is converted:
+  STRIPE_KEY       <span class="good">ocluso://MY_APP_STRIPE_KEY</span>
+  OPENAI_API_KEY   <span class="good">ocluso://MY_APP_OPENAI_KEY</span></pre>
     </div>
     <h3>How Ocluso helps, even if it happens to you</h3>
     <ol class="after">
@@ -230,20 +240,20 @@ OPENAI_API_KEY  <span class="bad">SEEN by Claude Code</span>
 
 <section class="band">
   <div class="wrap">
-    <div class="center"><h2>And the fiddly bits</h2></div>
+    <div class="center"><h2>And when you need them</h2></div>
     <div class="grid">
-      <div><i style="background:#4a36dd"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3H6v18h12V7zM14 3v4h4M9 13h6M9 17h4"/></svg></i><h3>.env files</h3><p>Keys move out, names stay in. The file is safe to show to an agent.</p></div>
+      <div><i style="background:#0e8f86"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5 9.5 17 19.5 7"/></svg></i><h3>Which still work?</h3><p>Ocluso asks 45 providers and warns you 14 days before a key runs out. Replacing one takes four guided steps.</p></div>
       <div><i style="background:#1c1433"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg></i><h3>Your team's vault</h3><p>Reads from 1Password, Vault, AWS, Google Cloud, Azure, Bitwarden, LastPass, Doppler and more. New, so still in beta.</p></div>
-      <div><i style="background:#c93a8b"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8c3-2 6-2 9 0 3-2 6-2 9 0 0 6-3 9-5 9s-3-3-4-3-2 3-4 3-5-3-5-9z"/></svg></i><h3>Stand-in keys</h3><p>Your app never gets the real OpenAI, Anthropic, Gemini or Groq key, only one that stops working when it ends.</p></div>
+      <div><i style="background:#4a36dd"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11H9l-5 4z"/><path d="M9 10.5h6"/></svg></i><h3>A key pasted into the chat</h3><p>In Claude Code, Codex, Cursor and Gemini CLI, a message with a key in it is stopped before it's sent.</p></div>
       <div><i style="background:#8a3ee6"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3v12"/><circle cx="18" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M18 9a9 9 0 0 1-9 9"/></svg></i><h3>A different key per repo</h3><p>Your client's repo uses your client's token, never yours.</p></div>
-      <div><i style="background:#e2603a"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M5.7 5.7l12.6 12.6"/></svg></i><h3>No keys in commits</h3><p>A check stops a commit that contains one.</p></div>
       <div><i style="background:#0e8f86"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s7-6.2 7-11a7 7 0 0 0-14 0c0 4.8 7 11 7 11z"/><circle cx="12" cy="10" r="2.5"/></svg></i><h3>Where is it used?</h3><p>Every folder and command that uses a key, before you replace it.</p></div>
-      <div><i style="background:#3a6fe0"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 2.5V7M15 2.5V7M6 7h12v4a6 6 0 0 1-12 0zM12 17v4.5"/></svg></i><h3>MCP server keys</h3><p>Out of Cursor's and Claude's settings files. See which are still missing.</p></div>
-      <div><i style="background:#c2381b"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 18a4.5 4.5 0 0 1-.6-8.96A6 6 0 0 1 18 8.5 4.8 4.8 0 0 1 17.5 18z"/></svg></i><h3>AWS sign-in</h3><p>Temporary credentials from your SSO profile, every run.</p></div>
+      <div><i style="background:#c2381b"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 18a4.5 4.5 0 0 1-.6-8.96A6 6 0 0 1 18 8.5 4.8 4.8 0 0 1 17.5 18z"/></svg></i><h3>Keys that end by themselves</h3><p>Temporary keys for AWS (SSO too), Google Cloud and GitHub Apps. A stolen one soon stops working.</p></div>
       <div><i style="background:#5b7d12"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v14H4zM8 10l3 2.5L8 15M13 15h4"/></svg></i><h3>SSH keys and key files</h3><p><code>ssh</code> and <code>git</code> work as before, and no program gets the key. Make new ones in the app.</p></div>
+      <div><i style="background:#8a3ee6"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M10 4h9v16h-9M4 12h10M10 8l4 4-4 4"/></svg></i><h3>gh, npm and docker logins</h3><p>They sit where any program can take them. Ocluso takes them over, and puts them back if you like.</p></div>
+      <div><i style="background:#e2603a"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M5.7 5.7l12.6 12.6"/></svg></i><h3>No keys in commits</h3><p>A check stops a commit that contains one.</p></div>
       <div><i style="background:#4a36dd"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15zM10 21h4"/></svg></i><h3>Something new?</h3><p>Hear about it when a program or agent uses a key for the first time.</p></div>
       <div><i style="background:#0e8f86"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9zM12 12l8-4.5M12 12v9M12 12L4 7.5"/></svg></i><h3>Copies elsewhere</h3><p>Send a key to GitHub, Kubernetes, Vercel or GitLab. Replace it once, and the copies change too.</p></div>
-      <div><i style="background:#8a3ee6"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M10 4h9v16h-9M4 12h10M10 8l4 4-4 4"/></svg></i><h3>gh, npm and docker logins</h3><p>They sit where any program can take them. Ocluso takes them over, and puts them back if you like.</p></div>
+      <div><i style="background:#c93a8b"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l7 3v6c0 4.5-3 7.5-7 9-4-1.5-7-4.5-7-9V6z"/><path d="M12 8v5M12 16v.5"/></svg></i><h3>After a break-in</h3><p>Every key, the most dangerous first. <code>ocluso hacked --cancel</code> revokes the ones it can, and links the rest.</p></div>
     </div>
   </div>
 </section>
@@ -251,14 +261,15 @@ OPENAI_API_KEY  <span class="bad">SEEN by Claude Code</span>
 <section class="band" style="padding-top:0"><div class="wrap">
   <div class="center"><h2>Questions</h2></div>
   <div class="faq">
+      <details><summary>Can my agent still get a key if it tries?</summary><p>Yes, if it tries hard enough. A program running as you can reach your keychain, and a command you link a key to receives it and can send it anywhere. Ocluso closes the everyday ways a key ends up in a chat (files, output, pasting) and stops the obvious attempts. For the keys that must not leak, use Touch ID or a stand-in. <a href="docs.html#security">What it stops and what it doesn't</a></p></details>
       <details><summary>Does my company need to adopt it?</summary><p>No. It runs on your own computer, and works the same whether one person uses it or the whole team does.</p></details>
-      <details><summary>Can a company see which laptops have keys lying around?</summary><p>Yes, as numbers only: how many keys are in plain text, how many are overdue and whether AI agents are guarded. No key names, files or commands. Your own device management collects it, and each person can see when it was asked. <a href="https://github.com/DeeAjayi/ocluso/blob/main/docs/COMPANIES.md">How it works</a></p></details>
-      <details><summary>Can our log tool get the activity log?</summary><p>Yes, if you or your company switch it on. Ocluso sends who used which key, never a key, to Splunk, Datadog, Grafana Loki, Elasticsearch, anything that takes OpenTelemetry, or your own address. <a href="docs.html#log-to">How</a></p></details>
       <details><summary>What if I already use 1Password or Vault?</summary><p>Keep them. Ocluso can read keys from there each time a command needs one, without copying them, and adds the parts around it: which command gets which key, expiry, and what agents may use.</p></details>
       <details><summary>I don't need this, do I?</summary><p>Find out: <code>ocluso report</code> lists the keys any program on your computer could read right now. It changes nothing and sends nothing.</p></details>
       <details><summary>Will it slow my commands down?</summary><p>Only linked commands go through it, and it adds a quick keychain read when they start.</p></details>
       <details><summary>Does it work in CI?</summary><p>It's made for developers' machines. In CI, use your provider's short-lived logins, such as GitHub's OIDC.</p></details>
       <details><summary>How do I remove it?</summary><p>Run <code>ocluso teardown</code>, then <code>brew uninstall ocluso</code>. Your keys stay in your keychain until you delete them.</p></details>
+      <details><summary>Can a company see which laptops have keys lying around?</summary><p>Yes, as numbers only: how many keys are in plain text, how many are overdue and whether AI agents are guarded. No key names, files or commands. Your own device management collects it, and each person can see when it was asked. <a href="https://github.com/DeeAjayi/ocluso/blob/main/docs/COMPANIES.md">How it works</a></p></details>
+      <details><summary>Can our log tool get the activity log?</summary><p>Yes, if you or your company switch it on. Ocluso sends who used which key, never a key, to Splunk, Datadog, Grafana Loki, Elasticsearch, anything that takes OpenTelemetry, or your own address. <a href="docs.html#log-to">How</a></p></details>
     </div>
 </div></section>
 

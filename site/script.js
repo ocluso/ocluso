@@ -30,6 +30,24 @@
     }, function () { if (status) status.textContent = 'Copy failed; select the text instead'; });
   });
 
+  // Cards rise into place as they scroll into view. Without this script they are simply there.
+  if ('IntersectionObserver' in window) {
+    var cards = document.querySelectorAll('.starts > div, .walk, .path > li:not(.zone), .scene, .after > li, .grid > div');
+    var seen = new IntersectionObserver(function (es) {
+      es.forEach(function (e) {
+        if (!e.isIntersecting) return;
+        e.target.classList.add('shown');
+        seen.unobserve(e.target);
+      });
+    }, { threshold: 0.12, rootMargin: '0px 0px -40px 0px' });
+    Array.prototype.forEach.call(cards, function (c) {
+      var i = Array.prototype.indexOf.call(c.parentNode.children, c);
+      c.style.setProperty('--d', (i % 3) * 90 + 'ms');
+      c.classList.add('reveal');
+      seen.observe(c);
+    });
+  }
+
   // Walkthrough: one step at a time. Without this script every step is shown.
   var walk = document.querySelector('.walk');
   if (!walk) return;
