@@ -507,6 +507,14 @@ func (a *App) cmdEdit(in []string) error {
 	}
 	name := p.pos[0]
 	touch := p.has("touch-id") || p.has("no-touch-id") || p.has("keep-in")
+	// Before anything is asked of 1Password or another manager.
+	if f, err := a.load(); err == nil && f.Get(name) != nil && f.Get(name).Kube.Whole() {
+		for _, o := range []string{"keep-in", "from"} {
+			if p.has(o) {
+				return fmt.Errorf("--%s doesn't go with %s: it is a whole Kubernetes login, not one key", o, name)
+			}
+		}
+	}
 	if err := a.checkTouchOptions(p); err != nil {
 		return err
 	}
@@ -517,9 +525,6 @@ func (a *App) cmdEdit(in []string) error {
 	}
 	if !p.has("from") && (p.has("force") && !touch || p.has("check") || p.has("field")) {
 		return usagef("--force, --check and --field only go with --from; to check a token: ocluso check %s", name)
-	}
-	if f, err := a.load(); err == nil && p.has("keep-in") && f.Get(name) != nil && f.Get(name).Kube.Whole() {
-		return fmt.Errorf("--keep-in doesn't go with %s: a spare of a Kubernetes login is a new one from its cluster", name)
 	}
 	if f, err := a.load(); err == nil && f.Get(name) != nil && f.Get(name).KeyFile != nil {
 		for _, o := range []string{"from", "keep-in", "provider", "api-url", "stand-in", "base-url", "check-cmd", "check-url", "check-header", "with"} {

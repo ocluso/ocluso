@@ -77,8 +77,10 @@ func TestKubeAKS(t *testing.T) {
 	must(t, code != 0 && strings.Contains(errb, "ocluso kube move"), "rotate: %s", errb)
 	out, code = s.tty("", "copy", name)
 	must(t, code != 0 && strings.Contains(out, "kube restore"), "copy: %s", out)
-	_, errb, code = s.tw("", nil, "edit", name, "--keep-in", "1password")
-	must(t, code != 0 && strings.Contains(errb, "doesn't go with"), "keep-in: %s", errb)
+	for _, o := range [][]string{{"--keep-in", "1password"}, {"--from", "op://v/i/f"}} { // also where 1Password isn't installed
+		_, errb, code = s.tw("", []string{"OCLUSO_OP=/nowhere/op"}, append([]string{"edit", name}, o...)...)
+		must(t, code != 0 && strings.Contains(errb, "doesn't go with"), "%s: %s", o[0], errb)
+	}
 	_, errb, code = s.tw("", nil, "rm", name, "--yes")
 	must(t, code != 0 && len(boxes()) == 1, "deleted the only copy: %s", errb)
 	out, _, _ = s.tw("", nil, "list", "--json")
