@@ -388,7 +388,8 @@ ocluso hacked --cancel             # asks once, then cancels them all at the sam
 ### When something new uses a key
 
 The Mac app tells you when a program or an AI agent uses a key for the first time, and when one is refused. `ocluso alerts`
-shows the same in a terminal: which key, the command, and what started it, such as `sh < npm install < zsh < Terminal`.
+shows the same in a terminal: which key, the command, the folder it ran in, and what started it, such as
+`sh < npm install < zsh < Terminal`. The app also names the project and Claude Code's conversation.
 `ocluso alerts ok` says it was you.
 
 - Ocluso learns from its log, and watches for three days before something new is news. Two things are always news: what a

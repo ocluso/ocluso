@@ -44,7 +44,12 @@ struct AlertsResponse: Codable {
         var why: String?
         var chain: [String]?
         var command: String?
-        var folder: String?
+        var folder: String? // the project
+        var path: String? // where in it the command ran
+        var session: String? // an agent's conversation
+        var use: String? // its id in the log
+        /// "shop" for ~/code/shop. nil in the home folder, which is no project.
+        var project: String? { folder.flatMap { $0.hasPrefix("~/") || $0.hasPrefix("/") && $0 != "/" ? Outside.name(($0 as NSString).lastPathComponent, max: 60) : nil } }
         var count: Int
 
         var isAgent: Bool { !["", "human"].contains(who ?? "") }
@@ -201,7 +206,9 @@ struct AlertsResponse: Codable {
             l.append(Line(c.name == nil ? "Cluster" : "", c.check, odd: c.unchecked == true))
             l.append(Line("Address", c.address, mono: true))
         } else if let c = a.command, !c.isEmpty { l.append(Line("Command", Outside.text(c, max: 200), mono: true)) }
-        if let f = a.folder, !f.isEmpty { l.append(Line("Folder", Outside.name(f, max: 100))) }
+        if let p = a.project, a.path != nil { l.append(Line("Project", p)) }
+        if let f = a.path ?? a.folder, !f.isEmpty { l.append(Line("Folder", Outside.name(f, max: 200))) }
+        if let n = SessionNames.shared.name(a.session) { l.append(Line("Conversation", "\u{201C}\(n)\u{201D}")) }
         if let c = a.chain, !c.isEmpty { l.append(Line("Started by", c.map { Outside.name($0, max: 40) }.joined(separator: " \u{2190} "))) }
         l.append(Line("When", a.at.formatted(date: .abbreviated, time: .shortened)))
         return l
@@ -212,6 +219,7 @@ struct AlertsResponse: Codable {
 struct AlertDetail: View {
     let item: AlertsResponse.Item
     @ObservedObject private var watch = AlertWatch.shared
+    @ObservedObject private var names = SessionNames.shared // a conversation's title comes a moment later
     /// Not while it thinks or once it has answered; again after a failure.
     private var canAsk: Bool { switch watch.asking[item.id] { case nil, .failed: return true; default: return false } }
 
@@ -219,7 +227,7 @@ struct AlertDetail: View {
         VStack(alignment: .leading, spacing: 8) {
             Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 4) {
                 ForEach(Array(AlertWatch.lines(item).enumerated()), id: \.offset) { _, l in
-                    GridRow {
+                    GridRow(alignment: .firstTextBaseline) { // a long folder takes two lines
                         Text(l.label).font(.ui(size: 12)).foregroundStyle(Theme.faint)
                         Text(l.text).font(.ui(size: l.mono ? 12 : 12.5, design: l.mono ? .monospaced : .default)).foregroundStyle(l.odd ? Theme.warn : l.label.isEmpty ? Theme.ink : Theme.soft)
                             .textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
@@ -237,6 +245,10 @@ struct AlertDetail: View {
                         .help("Claude Code gives its opinion. It gets the address, the command, the folder and what else used keys around then, never a key")
                 }
                 Spacer(minLength: 8)
+                if let u = item.use, !u.isEmpty {
+                    Button("Trace") { Nav.shared.open(.trace(u)) }.buttonStyle(LinkButton())
+                        .help("What happened around it: the rest of the conversation, and why Ocluso let it through")
+                }
                 Button("Decide Later") { watch.opened = nil }.buttonStyle(LinkButton()).keyboardShortcut(.cancelAction)
             }
         }

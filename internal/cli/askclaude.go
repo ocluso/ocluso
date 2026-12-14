@@ -130,7 +130,7 @@ func (a *App) cmdAlertsAsk(s *alerts.State, p *args) error {
 }
 
 func (a *App) askFacts(f *store.File, it *alerts.Item) askFacts {
-	x := askFacts{What: alertLine(*it), At: it.At, UsedBy: askWho(audit.Entry{Actor: it.Who, Client: it.Client}), Address: it.Host, Warning: it.Why, Command: it.Command, Folder: it.Folder, StartedBy: it.Chain, Keys: []askKey{}}
+	x := askFacts{What: alertLine(*it), At: it.At, UsedBy: askWho(audit.Entry{Actor: it.Who, Client: it.Client}), Address: it.Host, Warning: it.Why, Command: it.Command, Folder: firstNonEmpty(it.Path, it.Folder), StartedBy: it.Chain, Keys: []askKey{}}
 	for _, n := range it.Tokens {
 		k := askKey{Name: n}
 		if t := f.Get(n); t != nil {
@@ -155,7 +155,7 @@ func (a *App) askFacts(f *store.File, it *alerts.Item) askFacts {
 }
 
 // askNear returns what else used keys around then: in the same conversation of
-// an agent if the log knows it, otherwise in the same folder.
+// an agent if the log knows it, otherwise in the same project.
 func askNear(it *alerts.Item) []askNearby {
 	const around, most = 10 * time.Minute, 12
 	var near []audit.Entry
@@ -171,12 +171,12 @@ func askNear(it *alerts.Item) []askNearby {
 			session, own = e.Session, i
 		}
 	}
+	rs := &roots{map[string]string{}, map[[2]uint64]string{}}
 	var out []audit.Entry
 	for i, e := range near {
 		same := session != "" && e.Session == session
 		if session == "" && it.Folder != "" {
-			d := printable(tilde(e.Cwd))
-			same = d == it.Folder || strings.HasPrefix(d, it.Folder+"/")
+			same = printable(tilde(rs.of(e.Cwd))) == it.Folder
 		}
 		if same && i != own {
 			out = append(out, e)

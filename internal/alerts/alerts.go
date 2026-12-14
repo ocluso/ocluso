@@ -59,8 +59,11 @@ type Item struct {
 	Why     string    `json:"why,omitempty"`
 	Chain   []string  `json:"chain,omitempty"`
 	Command string    `json:"command,omitempty"`
-	Folder  string    `json:"folder,omitempty"`
-	Count   int       `json:"count"` // how often a refusal was repeated
+	Folder  string    `json:"folder,omitempty"`  // the project
+	Path    string    `json:"path,omitempty"`    // where in it
+	Session string    `json:"session,omitempty"` // the agent's conversation
+	Use     string    `json:"use,omitempty"`     // its id in the log
+	Count   int       `json:"count"`             // how often a refusal was repeated
 	Last    time.Time `json:"last"`
 	Open    bool      `json:"open"` // the user has not answered
 }

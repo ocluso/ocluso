@@ -37,6 +37,9 @@ func (a *App) cmdAlerts(in []string) error {
 	if s == nil {
 		s = &alerts.State{}
 	}
+	if len(p.pos) == 0 || asks {
+		fillAlerts(s.Items)
+	}
 	if asks {
 		return a.cmdAlertsAsk(s, p)
 	}
@@ -96,6 +99,9 @@ func (a *App) cmdAlerts(in []string) error {
 			a.printf("              to %s%s\n              %s\n", name, login, shortenText(printable(c.Server), 100))
 		} else if it.Command != "" {
 			a.printf("              %s\n", shortenText(printable(it.Command), 100))
+		}
+		if where := firstNonEmpty(it.Path, it.Folder); where != "" {
+			a.printf("              in %s\n", where)
 		}
 		if len(it.Chain) > 1 {
 			a.printf("              started by %s\n", strings.Join(it.Chain, " < "))

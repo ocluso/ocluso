@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -161,6 +162,58 @@ func alertsFile() string { return filepath.Join(config.Dir(), "alerts.json") }
 
 var parentPID = regexp.MustCompile(`\[(\d+)\]$`)
 
+// whereUsed returns the project a command ran in, and the folder itself. An
+// entry without one is about this process.
+func whereUsed(e *audit.Entry) (project, path string) {
+	dir := e.Cwd
+	if dir == "" {
+		dir, _ = os.Getwd()
+	}
+	if dir == "" || dir == "/" || !filepath.IsAbs(dir) {
+		return "", ""
+	}
+	return printable(tilde((&roots{map[string]string{}, map[[2]uint64]string{}}).of(dir))), printable(tilde(dir))
+}
+
+func agentSession(e *audit.Entry) string {
+	if e.Actor == "human" || e.Actor == "" {
+		return ""
+	}
+	return audit.SessionID()
+}
+
+// fillAlerts adds what alerts of an older ocluso left out and the log knows:
+// where the command ran, what started it, and which use of the key it was.
+func fillAlerts(items []alerts.Item) {
+	missing := func(it *alerts.Item) bool { return it.Use == "" && it.Kind != "refused" && it.Cluster == nil }
+	if !slices.ContainsFunc(items, func(it alerts.Item) bool { return missing(&it) }) {
+		return
+	}
+	uses := map[string][]int{} // id in the log -> items
+	_ = audit.Each(func(e audit.Entry) {
+		if e.ID == "" || e.Event != "access" && e.Event != "end" {
+			return
+		}
+		for i := range items {
+			it := &items[i]
+			if !missing(it) || (it.Kind == "host") != (e.Event == "end") || it.Who != e.Actor || it.At.Sub(e.Time).Abs() > 2*time.Second ||
+				it.Command != e.Command || it.Kind == "host" && !contains(e.Hosts, it.Host) || !slices.ContainsFunc(it.Tokens, func(t string) bool { return contains(e.Tokens, t) }) {
+				continue
+			}
+			it.Folder, it.Path = whereUsed(&e)
+			it.Session, it.Use = e.Session, e.ID
+			uses[e.ID] = append(uses[e.ID], i)
+		}
+	})
+	_ = audit.Each(func(e audit.Entry) {
+		for _, i := range uses[e.ID] {
+			if e.Event == "access" && len(items[i].Chain) == 0 {
+				items[i].Chain = e.Chain
+			}
+		}
+	})
+}
+
 // watch notes who used a key, or was refused one. It must never fail or slow
 // down a command, so errors are dropped.
 func (a *App) watch(e *audit.Entry, secrets []redact.Secret) {
@@ -184,17 +237,10 @@ func (a *App) watch(e *audit.Entry, secrets []redact.Secret) {
 	if who != "" && e.Client != "" {
 		who += "/" + e.Client
 	}
-	dir := e.Cwd
-	if dir == "" {
-		dir, _ = os.Getwd()
-	}
-	folder := ""
-	if dir != "" && dir != "/" && filepath.IsAbs(dir) {
-		folder = printable(tilde((&roots{map[string]string{}, map[[2]uint64]string{}}).of(dir)))
-	}
+	folder, path := whereUsed(e)
 	from, window, why := origin(c, folder)
 	now := a.Now().UTC()
-	it := alerts.Item{ID: audit.NewID(), At: now, Who: e.Actor, Client: e.Client, From: from, Why: why, Chain: e.Chain, Command: audit.MaskCommand(e.Command, secrets), Folder: folder}
+	it := alerts.Item{ID: audit.NewID(), At: now, Who: e.Actor, Client: e.Client, From: from, Why: why, Chain: e.Chain, Command: audit.MaskCommand(e.Command, secrets), Folder: folder, Path: path, Session: firstNonEmpty(e.Session, agentSession(e)), Use: e.ID}
 	if e.Event == "denied" {
 		// What a person did or declined just now is no news to them.
 		if who == "" && !contains([]string{"git", "aws", "kube", "mcp-server", "ssh"}, e.Via) || e.Via == "touch-id" || e.Via == "commit-check" {
@@ -267,16 +313,15 @@ func (a *App) firstAlerts() *alerts.State {
 // learn what is usual, as the other alerts do.
 func (a *App) watchHosts(e *audit.Entry, secrets []redact.Secret) {
 	now := a.Now().UTC()
-	folder := ""
-	if dir := e.Cwd; dir != "" && dir != "/" && filepath.IsAbs(dir) {
-		folder = printable(tilde(dir))
-	}
+	folder, path := whereUsed(e)
+	chain := chainNames(chainFrom(os.Getppid()))
 	_ = alerts.Update(alertsFile(), a.firstAlerts, func(s *alerts.State) bool {
 		for _, t := range e.Tokens {
 			for _, h := range e.Hosts {
 				if s.LearnHost(t, h, now) {
 					it := alerts.Item{ID: audit.NewID(), At: now, Kind: "host", Host: h, Tokens: []string{t}, Who: e.Actor, Client: e.Client,
-						From: programOf(e.Command), Command: audit.MaskCommand(e.Command, secrets), Folder: folder}
+						From: programOf(e.Command), Command: audit.MaskCommand(e.Command, secrets), Folder: folder,
+						Path: path, Chain: chain, Session: firstNonEmpty(e.Session, agentSession(e)), Use: e.ID}
 					s.Tell(it)
 				}
 			}
