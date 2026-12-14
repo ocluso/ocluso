@@ -1,9 +1,33 @@
 name: CI
 
+# Runs only when something it tests has changed: not for the website, the docs or the
+# Raycast extension, which no step here looks at. Two docs are listed again because tests
+# read them, and README.md isn't left out for the same reason. The last match counts.
+# Keep both lists the same.
 on:
   push:
     branches: [main]
+    paths:
+      - '**'
+      - '!site/**'
+      - '!raycast/**'
+      - '!docs/**'
+      - 'docs/COMPANIES.md'
+      - 'docs/log-receiver/**'
+      - '!LICENSE'
+      - '!NOTICE'
+      - '!SECURITY.md'
   pull_request:
+    paths:
+      - '**'
+      - '!site/**'
+      - '!raycast/**'
+      - '!docs/**'
+      - 'docs/COMPANIES.md'
+      - 'docs/log-receiver/**'
+      - '!LICENSE'
+      - '!NOTICE'
+      - '!SECURITY.md'
 
 permissions:
   contents: read
