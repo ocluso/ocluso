@@ -397,7 +397,17 @@ shows the same in a terminal: which key, the command, and what started it, such 
   safe from that. Malware can also pass for a program you use.
 - For a Kubernetes login it names the cluster. Ocluso gives such a login only to the clusters it was saved for, so the
   address was checked already. Whether you wanted it used is still yours to say.
-- All of this stays on your computer.
+- All of this stays on your computer, unless you ask Claude.
+
+**Ask Claude** in an alert, or `ocluso alerts ask`, gets you an opinion from Claude Code: whose address it is, who probably
+started it, and what would settle it.
+
+- Claude gets the address, the command, the folder, what started it, and what else used keys within ten minutes in the same
+  conversation or folder. It gets names of keys, never a key. `ocluso alerts ask --show` prints it all and sends nothing.
+- Claude can search the web and nothing else. It can't read files, run commands or answer the alert.
+- For a cluster at Azure, AWS or Google Cloud, Ocluso looks whether your own account has it, with `az`, `aws` or `gcloud`
+  as you are signed in there. These commands only list.
+- It is an opinion. The command in an alert was written by the program in question, and can try to mislead Claude.
 
 ### Hosts contacted while using a key
 

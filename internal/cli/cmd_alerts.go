@@ -22,12 +22,13 @@ func (a *App) cmdAlerts(in []string) error {
 	if err := a.refuseAgent("alerts"); err != nil {
 		return err
 	}
-	p, err := parse(in, []spec{{"json", "", kBool}, {"all", "a", kBool}}, false)
+	p, err := parse(in, []spec{{"json", "", kBool}, {"all", "a", kBool}, {"show", "", kBool}}, false)
 	if err != nil {
 		return err
 	}
-	if len(p.pos) > 0 && p.pos[0] != "ok" {
-		return usagef("usage: ocluso alerts [--all] [--json], or: ocluso alerts ok [ID...]")
+	asks := len(p.pos) > 0 && p.pos[0] == "ask"
+	if len(p.pos) > 0 && p.pos[0] != "ok" && !asks || p.has("show") && !asks {
+		return usagef("usage: ocluso alerts [--all] [--json], or: ocluso alerts ok [ID...], or: ocluso alerts ask [ID] [--show]")
 	}
 	s, err := alerts.Load(alertsFile())
 	if err != nil {
@@ -35,6 +36,9 @@ func (a *App) cmdAlerts(in []string) error {
 	}
 	if s == nil {
 		s = &alerts.State{}
+	}
+	if asks {
+		return a.cmdAlertsAsk(s, p)
 	}
 	if len(p.pos) > 0 {
 		n := 0

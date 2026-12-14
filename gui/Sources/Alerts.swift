@@ -133,6 +133,25 @@ struct AlertsResponse: Codable {
         }
     }
 
+    /// What Claude said about an alert. Kept while the app runs.
+    struct Asked: Decodable {
+        struct Cloud: Decodable { var ok: Bool; var text: String }
+        var answer: String
+        var cloud: Cloud? // the CLI looked in the user's own cloud account
+        var sent: String
+    }
+    enum Asking { case waiting, said(Asked), failed(String) }
+    @Published private(set) var asking: [String: Asking] = [:]
+    /// Claude's app alone can't answer here: this takes Claude Code's command.
+    static var hasClaude: Bool { CLI.finds("claude") }
+
+    func ask(_ id: String) async {
+        if case .waiting = asking[id] { return }
+        asking[id] = .waiting
+        let r = await CLI.run(["alerts", "ask", id, "--json"], timeout: 150) // the CLI gives up after two minutes
+        if let a = r.json(Asked.self) { asking[id] = .said(a) } else { asking[id] = .failed(r.timedOut ? "Claude did not answer in time" : r.message) }
+    }
+
     func ok(_ ids: [String]) async {
         guard !ids.isEmpty else { return }
         let r = await CLI.run(["alerts", "ok"] + ids)
@@ -193,6 +212,8 @@ struct AlertsResponse: Codable {
 struct AlertDetail: View {
     let item: AlertsResponse.Item
     @ObservedObject private var watch = AlertWatch.shared
+    /// Not while it thinks or once it has answered; again after a failure.
+    private var canAsk: Bool { switch watch.asking[item.id] { case nil, .failed: return true; default: return false } }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -205,15 +226,51 @@ struct AlertDetail: View {
                     }
                 }
             }
+            if let a = watch.asking[item.id] { ClaudeSays(state: a) }
             HStack(spacing: 8) {
                 Button("That's Fine") { Task { await watch.ok([item.id]); watch.opened = nil } }.buttonStyle(MainButton(strong: false))
                     .help("It was you or something you expect: don't mention it again")
                 Button("Not Me: Revoke Keys\u{2026}") { watch.opened = nil; Nav.shared.go(.breakIn) }.buttonStyle(MainButton(strong: false)).foregroundStyle(Theme.bad)
                     .help("Revoke the keys it could have used, and replace them")
+                if AlertWatch.hasClaude, canAsk {
+                    Button("Ask Claude") { Task { await watch.ask(item.id) } }.buttonStyle(MainButton(strong: false))
+                        .help("Claude Code gives its opinion. It gets the address, the command, the folder and what else used keys around then, never a key")
+                }
                 Spacer(minLength: 8)
                 Button("Decide Later") { watch.opened = nil }.buttonStyle(LinkButton()).keyboardShortcut(.cancelAction)
             }
         }
         .padding(.leading, 40).padding(.trailing, 14).padding(.top, 2).padding(.bottom, 12)
+    }
+}
+
+/// Claude's opinion on an alert. It only reads like one: the two answers stay the user's.
+struct ClaudeSays: View {
+    let state: AlertWatch.Asking
+    @State private var shows = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 5) {
+            switch state {
+            case .waiting:
+                HStack(spacing: 7) { ProgressView().controlSize(.small); Text("Asking Claude\u{2026}").foregroundStyle(Theme.soft) }
+            case .failed(let why):
+                Text(Outside.text(why, lines: true, max: 400)).foregroundStyle(Theme.warn)
+            case .said(let a):
+                if let c = a.cloud { Text((c.ok ? "\u{2713} " : "") + Outside.text(c.text, max: 300)).foregroundStyle(Theme.ink) }
+                Text(Outside.text(a.answer, lines: true, max: 1600)).foregroundStyle(Theme.ink).textSelection(.enabled)
+                HStack(spacing: 10) {
+                    Text("Claude\u{2019}s opinion, which can be wrong").foregroundStyle(Theme.faint)
+                    Button(shows ? "Hide What It Got" : "Show What It Got") { shows.toggle() }.buttonStyle(LinkButton())
+                }
+                if shows {
+                    ScrollView { Text(Outside.text(a.sent, lines: true, max: 20000)).font(.ui(size: 11, design: .monospaced)).foregroundStyle(Theme.soft).textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading) }
+                        .frame(maxHeight: 180)
+                }
+            }
+        }
+        .font(.ui(size: 12.5)).fixedSize(horizontal: false, vertical: true)
+        .padding(10).frame(maxWidth: 620, alignment: .leading)
+        .background(Theme.field, in: Theme.shape).overlay(Theme.shape.strokeBorder(Theme.edge, lineWidth: 1))
     }
 }
