@@ -7,11 +7,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"net"
 	"os"
 	"os/exec"
-	"path/filepath"
-	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -21,8 +18,6 @@ import (
 	"github.com/DeeAjayi/ocluso/internal/audit"
 	"github.com/DeeAjayi/ocluso/internal/checks"
 	"github.com/DeeAjayi/ocluso/internal/commitcheck"
-	"github.com/DeeAjayi/ocluso/internal/config"
-	"github.com/DeeAjayi/ocluso/internal/runner"
 	"github.com/DeeAjayi/ocluso/internal/store"
 )
 
@@ -78,14 +73,9 @@ func (a *App) cmdAlertsAsk(s *alerts.State, p *args) error {
 	if len(p.pos) > 2 {
 		return usagef("usage: ocluso alerts ask [ID] [--show] [--json]")
 	}
-	var it *alerts.Item
-	for i := range s.Items {
-		if x := &s.Items[i]; len(p.pos) == 2 && x.ID == p.pos[1] || len(p.pos) == 1 && x.Open && x.Kind != "refused" {
-			it = x // the newest
-		}
-	}
-	if it == nil && len(p.pos) == 2 {
-		return fmt.Errorf("there is no alert %s; see: ocluso alerts --json", printable(p.pos[1]))
+	it, err := pickAlert(s, p.pos[1:], func(x *alerts.Item) bool { return x.Kind != "refused" })
+	if err != nil {
+		return err
 	}
 	if it == nil {
 		return errors.New("there is no alert to ask about")
@@ -101,7 +91,7 @@ func (a *App) cmdAlertsAsk(s *alerts.State, p *args) error {
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	defer cancel()
 	facts := a.askFacts(f, it)
-	cloud := cloudSays(ctx, facts.Address)
+	cloud := cloudSays(ctx, it)
 	if cloud != nil {
 		facts.Cloud = cloud.Text
 	}
@@ -261,76 +251,4 @@ func askClaude(ctx context.Context, claude, text string) (string, error) {
 		return r
 	}, answer)
 	return shortenText(answer, 1500), nil
-}
-
-// --- the user's own cloud account ----------------------------------------------
-
-var eksHost = regexp.MustCompile(`(?i)^[0-9a-f]+\.[a-z0-9]+\.([a-z0-9-]+)\.eks\.amazonaws\.com$`)
-
-// cloudSays looks for a cluster's address in the account the user is signed in
-// to, with fixed commands that only list. nil: nothing to say.
-func cloudSays(ctx context.Context, server string) *checks.Place {
-	_, host, ok := strings.Cut(strings.ToLower(server), "://")
-	if !ok {
-		return nil // only clusters have a whole address
-	}
-	host, _, _ = strings.Cut(host, "/")
-	if h, _, err := net.SplitHostPort(host); err == nil {
-		host = h
-	}
-	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
-	defer cancel()
-	list := func(into any, name string, args ...string) bool {
-		bin, err := runner.LookPath(name, config.ShimDir())
-		if err != nil || !filepath.IsAbs(bin) {
-			return false
-		}
-		cmd := exec.CommandContext(ctx, bin, args...)
-		cmd.WaitDelay = time.Second
-		cmd.Env = append(os.Environ(), "AWS_PAGER=", "CLOUDSDK_CORE_DISABLE_PROMPTS=1", "AZURE_EXTENSION_USE_DYNAMIC_INSTALL=no")
-		out, err := cmd.Output()
-		return err == nil && json.Unmarshal(out, into) == nil
-	}
-	found := func(format string, v ...any) *checks.Place {
-		return &checks.Place{OK: true, Text: fmt.Sprintf(format, v...)}
-	}
-	switch m := eksHost.FindStringSubmatch(host); {
-	case strings.HasSuffix(host, ".azmk8s.io"):
-		var l []struct{ Name, Group, Host, Private string }
-		if !list(&l, "az", "aks", "list", "--only-show-errors", "--output", "json", "--query", "[].{name:name,group:resourceGroup,host:fqdn,private:privateFqdn}") {
-			return nil
-		}
-		for _, c := range l {
-			if strings.EqualFold(c.Host, host) || strings.EqualFold(c.Private, host) {
-				return found("Your Azure account has this cluster: %s, in the resource group %s", printable(c.Name), printable(c.Group))
-			}
-		}
-		return &checks.Place{Text: "Not in the Azure subscription az uses now. It can be in another one"}
-	case m != nil:
-		var l struct{ Clusters []string }
-		if !list(&l, "aws", "eks", "list-clusters", "--region", m[1], "--output", "json") {
-			return nil
-		}
-		for i, n := range l.Clusters {
-			var at string
-			if i == 20 || !list(&at, "aws", "eks", "describe-cluster", "--name", n, "--region", m[1], "--query", "cluster.endpoint", "--output", "json") {
-				return nil // not all were seen
-			}
-			if strings.EqualFold(strings.TrimPrefix(at, "https://"), host) {
-				return found("Your AWS account has this cluster: %s, in %s", printable(n), m[1])
-			}
-		}
-		return &checks.Place{Text: "Not in the AWS account aws uses now. It can be in another one"}
-	case net.ParseIP(host) != nil && !net.ParseIP(host).IsPrivate() && !net.ParseIP(host).IsLoopback():
-		var l []struct{ Name, Location, Endpoint string }
-		if !list(&l, "gcloud", "container", "clusters", "list", "--format", "json(name,location,endpoint)") {
-			return nil
-		}
-		for _, c := range l {
-			if c.Endpoint == host {
-				return found("Your Google Cloud project has this cluster: %s, in %s", printable(c.Name), printable(c.Location))
-			}
-		}
-	}
-	return nil // an address that is only a number can be anybody's
 }

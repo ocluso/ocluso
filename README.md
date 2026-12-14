@@ -398,16 +398,20 @@ shows the same in a terminal: which key, the command, the folder it ran in, and 
   safe from that. Malware can also pass for a program you use.
 - For a Kubernetes login it names the cluster. Ocluso gives such a login only to the clusters it was saved for, so the
   address was checked already. Whether you wanted it used is still yours to say.
-- All of this stays on your computer, unless you ask Claude.
+- All of this stays on your computer, unless you ask Claude or look in your cloud account.
+
+**Look in My Azure Account** (or AWS, or Google Cloud), or `ocluso alerts cloud`, looks whether your own account has the
+cluster in the alert. It needs no AI. Ocluso runs `az`, `aws` or `gcloud` as you are signed in there, with commands that
+only list. The button shows if that program is installed. "Not in" means not in the subscription, account or project the
+program uses now. A Google cluster's address is only a number, so there it can also belong to somebody else.
 
 **Ask Claude** in an alert, or `ocluso alerts ask`, gets you an opinion from Claude Code: whose address it is, who probably
-started it, and what would settle it.
+started it, and what would settle it. The button shows if Claude Code is installed; everything else in an alert works without.
 
 - Claude gets the address, the command, the folder, what started it, and what else used keys within ten minutes in the same
   conversation or folder. It gets names of keys, never a key. `ocluso alerts ask --show` prints it all and sends nothing.
 - Claude can search the web and nothing else. It can't read files, run commands or answer the alert.
-- For a cluster at Azure, AWS or Google Cloud, Ocluso looks whether your own account has it, with `az`, `aws` or `gcloud`
-  as you are signed in there. These commands only list.
+- For a cluster at Azure, AWS or Google Cloud, Ocluso first looks in your own account as above, and tells Claude the answer.
 - It is an opinion. The command in an alert was written by the program in question, and can try to mislead Claude.
 
 ### Hosts contacted while using a key
