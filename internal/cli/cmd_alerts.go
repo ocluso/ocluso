@@ -3,11 +3,19 @@ package cli
 import (
 	"encoding/json"
 	"errors"
-	"github.com/DeeAjayi/ocluso/internal/audit"
 	"strings"
 
 	"github.com/DeeAjayi/ocluso/internal/alerts"
+	"github.com/DeeAjayi/ocluso/internal/audit"
+	"github.com/DeeAjayi/ocluso/internal/checks"
+	"github.com/DeeAjayi/ocluso/internal/store"
 )
+
+// alertView is an alert with what can be said now about the host in it.
+type alertView struct {
+	alerts.Item
+	Place *checks.Place `json:"place,omitempty"`
+}
 
 // cmdAlerts shows what was new or refused, and takes the user's answer.
 func (a *App) cmdAlerts(in []string) error {
@@ -44,10 +52,18 @@ func (a *App) cmdAlerts(in []string) error {
 		a.printf("%s marked as seen.\n", plural(n, "alert"))
 		return nil
 	}
-	items := []alerts.Item{}
+	f, err := a.load()
+	if err != nil {
+		f = &store.File{} // then there is less to say about a host
+	}
+	items := []alertView{}
 	for i := len(s.Items) - 1; i >= 0; i-- { // newest first
 		if s.Items[i].Open || p.has("all") {
-			items = append(items, s.Items[i])
+			v := alertView{Item: s.Items[i]}
+			if v.Kind == "host" && len(v.Tokens) == 1 {
+				v.Place = checks.PlaceOf(f.Get(v.Tokens[0]), v.Host)
+			}
+			items = append(items, v)
 		}
 	}
 	if p.has("json") {
@@ -58,7 +74,10 @@ func (a *App) cmdAlerts(in []string) error {
 		return nil
 	}
 	for _, it := range items {
-		a.printf("%s  %s\n", it.At.Local().Format("2 Jan 15:04"), alertLine(it))
+		a.printf("%s  %s\n", it.At.Local().Format("2 Jan 15:04"), alertLine(it.Item))
+		if it.Place != nil {
+			a.printf("              %s\n", it.Place.Text)
+		}
 		if it.Kind == "new" && it.Why != "" {
 			a.printf("              Look at this one: %s\n", it.Why)
 		}

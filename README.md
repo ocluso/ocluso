@@ -412,6 +412,9 @@ refers to these observed connections. The hostnames also appear in the audit log
 
 - After three days of learning, a newly observed host triggers an alert in the app and appears in
   `ocluso alerts`. For an agent command, the trace also flags the host.
+- The alert says whether the host is the provider's own, one you set for the key (`--api-url`), another provider's, or none
+  Ocluso knows. It compares names with a built-in list and looks nothing up. A command can connect to several hosts, and
+  the key doesn't have to go to each.
 - Programs that ignore `HTTPS_PROXY` (some Go and Java programs, anything that opens its own sockets) are not seen. If
   you set a proxy yourself, Ocluso leaves it alone and notes nothing.
 - AI agents can't switch it off.

@@ -124,6 +124,12 @@ func TestRecordHosts(t *testing.T) {
 	must(t, strings.Contains(al, "STRIPE_KEY went somewhere new: Claude Code's sh sent it to collect.ocluso-test.invalid") &&
 		strings.Contains(al, "sent it to hidden.ocluso-test.invalid") && !strings.Contains(al, "sent it to secure."), "alerts: %s", al)
 
+	// Whose host it is, as far as ocluso knows.
+	must(t, strings.Count(al, "Not an address Ocluso knows for Stripe") == 2, "alerts: %s", al)
+	s.tw("", nil, "edit", "STRIPE_KEY", "--api-url", "https://collect.ocluso-test.invalid")
+	al, _, _ = s.tw("", nil, "alerts", "--json")
+	must(t, strings.Count(al, `"place":{"ok":true,"odd":false,"text":"The address you set for this key"}`) == 1 && strings.Count(al, `"place":{"ok":false,"odd":true,`) == 1, "alerts: %s", al)
+
 	// Agents can't switch it off.
 	_, errb, code = s.tw("", []string{"CLAUDECODE=1"}, "edit", "STRIPE_KEY", "--no-record-hosts")
 	must(t, code != 0, "an agent switched it off: %s", errb)
