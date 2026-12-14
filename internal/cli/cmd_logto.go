@@ -2,9 +2,12 @@ package cli
 
 import (
 	"context"
+	"crypto/x509"
 	"encoding/json"
+	"encoding/pem"
 	"errors"
 	"fmt"
+	"io"
 	"net/url"
 	"os"
 	"os/exec"
@@ -40,6 +43,7 @@ type logTarget struct {
 	by string        // "company" or "you"
 	q  shiplog.Queue //
 	d  *shiplog.Dest // without the token
+	ca string        // the name of the file with the server's own certificates
 }
 
 func companyQueue() shiplog.Queue { return shiplog.Queue{Dir: filepath.Join(config.Dir(), "ship")} }
@@ -57,12 +61,16 @@ func logTargets(f *store.File) []logTarget {
 	pol, _ := policy.Current()
 	var out []logTarget
 	if d := destOf(pol.LogTo, pol.LogLevel); d != nil {
-		out = append(out, logTarget{"company", companyQueue(), d})
+		out = append(out, logTarget{by: "company", q: companyQueue(), d: d})
 	}
 	if f != nil && f.Settings.LogTo != nil {
 		if d := destOf(f.Settings.LogTo.URL, f.Settings.LogTo.Level); d != nil {
 			moveOwnQueue(pol.LogTo == "")
-			out = append(out, logTarget{"you", ownQueue(), d})
+			t := logTarget{by: "you", q: ownQueue(), d: d}
+			if c := f.Settings.LogTo.CAFile; c != "" {
+				t.ca = filepath.Base(c)
+			}
+			out = append(out, t)
 		}
 	}
 	return out
@@ -418,18 +426,25 @@ func (a *App) logToOn(p *args, old *store.LogTo, before, company *logTarget, to,
 		return usagef("%v", err)
 	}
 	s := &store.LogTo{URL: u.String(), Level: level, Store: keyring.PlatformDefault(), Service: config.KeychainService()}
-	if c := p.str("ca-file"); c != "" {
-		abs, err := filepath.Abs(c)
-		if err != nil {
-			return err
-		}
-		b, err := os.ReadFile(abs)
-		if err != nil {
-			return err
-		}
-		s.CAFile, s.CASum = abs, sum(b)
-	} else if old != nil && old.URL == s.URL {
+	var ca []byte                                                   // the server's own certificates
+	if old != nil && before != nil && before.d.URL.Host == u.Host { // what belongs to this server stays
 		s.CAFile, s.CASum, s.Store, s.Service = old.CAFile, old.CASum, old.Store, old.Service
+	}
+	switch c := p.str("ca-file"); {
+	case c != "":
+		if ca, err = certificates(c); err != nil {
+			return err
+		}
+		s.CAFile, s.CASum = logCAPath(filepath.Base(c), ca), sum(ca)
+	case p.has("ca-file"): // --ca-file "": none any more
+		s.CAFile, s.CASum = "", ""
+	case s.CAFile != "":
+		if ca, err = os.ReadFile(s.CAFile); err != nil {
+			return err
+		}
+		if sum(ca) != s.CASum {
+			return fmt.Errorf("the certificate file %s has changed; if that is right, add --ca-file %s", printable(s.CAFile), shellQuote(s.CAFile))
+		}
 	}
 	what := "the time, the key's name, who used it (you or which AI agent) and whether it worked"
 	if level != "names" {
@@ -473,15 +488,8 @@ func (a *App) logToOn(p *args, old *store.LogTo, before, company *logTarget, to,
 	if try.CA, err = pol.CA(); err != nil {
 		return err
 	}
-	if s.CAFile != "" {
-		b, err := os.ReadFile(s.CAFile)
-		if err != nil {
-			return err
-		}
-		if sum(b) != s.CASum {
-			return fmt.Errorf("the certificate file %s has changed; if that is right, add --ca-file %s", printable(s.CAFile), shellQuote(s.CAFile))
-		}
-		try.CA = append(append(append([]byte{}, try.CA...), '\n'), b...)
+	if len(ca) > 0 {
+		try.CA = append(append(append([]byte{}, try.CA...), '\n'), ca...)
 	}
 	x, err := ownQueue().Info()
 	if err != nil {
@@ -505,15 +513,85 @@ func (a *App) logToOn(p *args, old *store.LogTo, before, company *logTarget, to,
 			return err
 		}
 	}
+	if p.str("ca-file") != "" {
+		if err := os.MkdirAll(filepath.Dir(s.CAFile), 0o700); err != nil {
+			return err
+		}
+		if err := os.WriteFile(s.CAFile, ca, 0o600); err != nil {
+			return err
+		}
+	}
 	if err := a.update(func(f *store.File) error { f.Settings.LogTo = s; return nil }); err != nil {
 		return err
 	}
+	tidyLogCA(s.CAFile)
 	moveOwnQueue(company == nil)
 	ownQueue().Beat()
 	a.audit(audit.Entry{Event: "log-to", Via: "cli", Result: "on: " + u.String() + " (" + level + ")"})
 	x, _ = ownQueue().Info()
 	a.printf("On. This device is %s there. Switch it off: ocluso log --to off\n", x.Device)
 	return nil
+}
+
+// Ocluso keeps a copy of the certificates of the person's own log server: the
+// file they chose may be in Downloads, where it doesn't stay, and where the
+// sender would have to ask for access. The folder has the content's hash in
+// its name, so a new copy never overwrites the one in use.
+func logCADir() string { return filepath.Join(config.Dir(), "log-ca") }
+
+func logCAPath(name string, ca []byte) string {
+	return filepath.Join(logCADir(), sum(ca)[:12], name)
+}
+
+// tidyLogCA removes the copies that are not in use.
+func tidyLogCA(used string) {
+	copies, _ := filepath.Glob(filepath.Join(logCADir(), "*", "*"))
+	for _, c := range copies {
+		if c != used {
+			os.Remove(c)
+			os.Remove(filepath.Dir(c)) // only if it is empty
+		}
+	}
+	os.Remove(logCADir())
+}
+
+// certificates reads a file as PEM or DER and returns only its certificates,
+// as PEM: a private key in the same file is not copied.
+func certificates(file string) ([]byte, error) {
+	f, err := os.Open(file)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	const most = 4 << 20 // a whole system's certificates are a quarter of a megabyte
+	b, err := io.ReadAll(io.LimitReader(f, most))
+	if err != nil {
+		return nil, err
+	}
+	var out []byte
+	add := func(der []byte) {
+		if cs, err := x509.ParseCertificates(der); err == nil {
+			for _, c := range cs {
+				out = append(out, pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: c.Raw})...)
+			}
+		}
+	}
+	for rest := b; ; {
+		var block *pem.Block
+		if block, rest = pem.Decode(rest); block == nil {
+			break
+		}
+		if block.Type == "CERTIFICATE" {
+			add(block.Bytes)
+		}
+	}
+	if out == nil {
+		add(b)
+	}
+	if out == nil {
+		return nil, fmt.Errorf("%s holds no certificate", printable(file))
+	}
+	return out, nil
 }
 
 // tellOff tells the person's own receiver that it gets nothing more: that is
@@ -544,6 +622,7 @@ func (a *App) logToOff(f *store.File, own *logTarget) error {
 	if b, err := logStore(f.Settings.LogTo); err == nil {
 		b.Delete(logTokenName)
 	}
+	tidyLogCA("")
 	ownQueue().Clear()
 	a.printf("Off. Nothing more is sent to %s.\n", d.URL.Host)
 	if err != nil {
@@ -557,6 +636,7 @@ type destStatus struct {
 	To    string `json:"to"`
 	Level string `json:"level"`
 	By    string `json:"by"`
+	CA    string `json:"ca,omitempty"` // the name of the file with the server's own certificates
 	shiplog.Info
 }
 
@@ -567,7 +647,7 @@ func (a *App) logToStatus(p *args, ts []logTarget) error {
 		if err != nil {
 			return err
 		}
-		all = append(all, destStatus{t.d.URL.String(), t.d.Level, t.by, x})
+		all = append(all, destStatus{t.d.URL.String(), t.d.Level, t.by, t.ca, x})
 	}
 	if p.has("json") {
 		// The first place at the top, as before there could be two.
@@ -597,6 +677,9 @@ func (a *App) logToStatus(p *args, ts []logTarget) error {
 		}
 		a.printf("Your activity is sent to %s (%s).\n", x.To, who)
 		a.printf("  what           %s. See it: ocluso log --to --preview --level %s\n", "level "+x.Level+": "+levelSays[x.Level], x.Level)
+		if x.CA != "" {
+			a.printf("  certificate    %s, the server's own\n", printable(x.CA))
+		}
 		a.printf("  this device    %s\n", firstNonEmpty(x.Device, "no id yet"))
 		last := "never"
 		if x.OK != nil {

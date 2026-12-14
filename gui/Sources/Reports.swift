@@ -215,6 +215,7 @@ struct LogPlace: Codable, Equatable, Identifiable {
     var to: String
     var level: String
     var by: String // company | you
+    var ca: String? // the name of the file with the server's own certificate
     var last_success: Date?
     var backlog: Int
     var dropped: Int

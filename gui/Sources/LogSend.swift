@@ -149,6 +149,9 @@ struct SendLogView: View {
     @State private var address = ""
     @State private var token = ""
     @State private var level = "names"
+    @State private var certificate: URL? // chosen now
+    @State private var noCertificate = false // the one from before was taken away
+    @State private var unknownServer = false // its certificate is the problem
     @State private var line: [String: Any]?
     @State private var working = false
     @State private var error: String?
@@ -161,6 +164,12 @@ struct SendLogView: View {
         if let r = a.range(of: "://") { a = String(a[r.upperBound...]) } // pasted with its scheme
         return product.scheme + a
     }
+    /// The token and the certificate belong to a server, so they stay for as long as its name does.
+    private var sameServer: Bool {
+        func host(_ s: String) -> String { LogProduct.address(of: s.trimmingCharacters(in: .whitespacesAndNewlines)).components(separatedBy: "/")[0].lowercased() }
+        return old.map { host($0.address) == host(address) } ?? false
+    }
+    private var certificateName: String? { certificate?.lastPathComponent ?? (sameServer && !noCertificate ? old?.ca : nil) }
     private var ready: Bool { !working && !address.trimmingCharacters(in: .whitespaces).isEmpty && !KeyShape.matches(address) }
 
     var body: some View {
@@ -174,9 +183,10 @@ struct SendLogView: View {
                 TextField("Address", text: $address, prompt: Text(product.hint)).focused($typing).modifier(FieldLook(on: typing)).accessibilityLabel("Address")
                     .onChange(of: address) { _, s in typed(s) }
                 if let t = product.token {
-                    SecureField("Token", text: $token, prompt: Text(old != nil && old?.product == product ? "Unchanged" : t)).modifier(FieldLook()).accessibilityLabel(t)
+                    SecureField("Token", text: $token, prompt: Text(sameServer ? "Unchanged" : t)).modifier(FieldLook()).accessibilityLabel(t)
                         .help("Kept in your keychain. Only sent to this address")
                 }
+                certificateRow
                 if let w = product.warning { Text(w).font(.ui(size: 12)).foregroundStyle(Theme.warn).fixedSize(horizontal: false, vertical: true) }
             }
             .disabled(working)
@@ -195,7 +205,12 @@ struct SendLogView: View {
                     Text("Your company gets its own copy at level \(c.level), as before.").font(.ui(size: 11.5)).foregroundStyle(Theme.faint)
                 }
             }
-            if let e = error { InlineError(text: e) }
+            if let e = error {
+                HStack(alignment: .firstTextBaseline, spacing: 10) {
+                    InlineError(text: e)
+                    if unknownServer { Spacer(minLength: 0); Button("Choose Certificate…") { choose() }.buttonStyle(PillButton()) }
+                }
+            }
             HStack(spacing: 8) {
                 if working { ProgressView().controlSize(.small); Text("Sending a test line…").font(.ui(size: 12)).foregroundStyle(Theme.soft) }
                 Spacer()
@@ -212,20 +227,51 @@ struct SendLogView: View {
         .task(id: level) { line = await Self.preview(level) }
     }
 
+    /// Most servers don't need it, so it is only a link until there is one.
+    @ViewBuilder private var certificateRow: some View {
+        if let n = certificateName {
+            HStack(spacing: 8) {
+                Image(systemName: "checkmark.seal").foregroundStyle(Theme.soft).accessibilityHidden(true)
+                Text(Outside.text(n, max: 60)).font(.ui(size: 12.5)).foregroundStyle(Theme.ink).lineLimit(1).truncationMode(.middle).accessibilityLabel("Certificate \(Outside.text(n, max: 60))")
+                Spacer(minLength: 0)
+                Button("Change…") { choose() }.buttonStyle(LinkButton())
+                Button("Remove") { certificate = nil; noCertificate = true; clearError() }.buttonStyle(LinkButton(quiet: true))
+            }
+            .help("Ocluso trusts this certificate for this server only, and keeps its own copy")
+        } else {
+            Button("Add the server's own certificate…") { choose() }.buttonStyle(LinkButton(quiet: true))
+                .help("Only for a server of yours or your company's that signs its own. Log tools on the internet don't need it")
+        }
+    }
+
+    private func choose() {
+        guard let u = AppCommands.chooseFile("Choose the certificate of the server, or of who signed it (.pem, .crt or .cer)") else { return }
+        certificate = u; noCertificate = false; clearError()
+    }
+    private func clearError() { error = nil; unknownServer = false }
+
     /// An address pasted as the docs and `ocluso log --to` have it also says which kind of server it is.
     private func typed(_ s: String) {
-        error = nil
+        clearError()
         if let p = LogProduct.pasted(s) { product = p; address = LogProduct.address(of: s.trimmingCharacters(in: .whitespacesAndNewlines)) }
     }
 
     private func save() async {
         guard !LogProduct.isPlain(address) else { error = "The address must start with https://, or anybody on the way could read along."; return }
-        working = true; error = nil
+        working = true; clearError()
         defer { working = false }
         var args = ["log", "--to", url, "--level", level, "--yes"]
+        if let c = certificate { args += ["--ca-file", c.path] } else if noCertificate { args += ["--ca-file", ""] }
         if !token.isEmpty { args.append("--stdin") }
         let r = await store.perform(args, stdin: token.isEmpty ? nil : token)
         guard r.ok else {
+            // "x509: certificate signed by unknown authority", "x509: “Acme” certificate is not trusted"
+            if r.message.contains("x509"), r.message.contains("unknown authority") || r.message.contains("not trusted") {
+                unknownServer = true
+                error = certificateName == nil ? "This Mac doesn't know who signed the server's certificate. If the server is yours or your company's, choose its certificate."
+                    : "That is not the certificate of this server, or of who signed it."
+                return
+            }
             error = old != nil && r.message.hasPrefix("not switched on: ") ? "Not changed: " + r.message.dropFirst(17) : KeyWords.sentence(r.message)
             return
         }
