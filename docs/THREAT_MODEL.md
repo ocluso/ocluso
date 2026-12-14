@@ -153,6 +153,8 @@ Other limits:
   with an option or a variable is refused, but a remote buildx builder or a changed docker context is not noticed, nor is a `host` block in your own terraform settings. The scripts `npm publish` runs can read npm's token.
 - **Alerts are clues.** They come after the key was handed out, only for requests through ocluso, and go by the names and places of
   programs, which malware can imitate. `alerts.json` is a file you own, so a program running as you can edit it.
+- **Claude's opinion on an alert can be steered.** The command in the alert comes from the program in question. So Claude is
+  started without tools other than a web search, and can't answer the alert. At worst it says something wrong.
 - **`hacked --cancel` goes by the provider's word and one check.** Sessions and other keys a thief made meanwhile stay. A
   temporary AWS key made from a key that was switched off can go on working until it ends.
 - **Which keys count as production or admin** is decided by name, format and known rights. Others aren't noticed.
