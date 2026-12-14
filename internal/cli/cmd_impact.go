@@ -168,8 +168,8 @@ func impactSteps(t *store.Token, v impactView) []string {
 	case t.From != "":
 		steps = append(steps, fmt.Sprintf("Replace the value in %s (%s)", storeLabel(t.Store), printable(t.From)),
 			"Then: ocluso rotate "+name+" --check")
-	case t.Kube != nil && t.Kube.Cert != "":
-		steps = append(steps, "Put the new certificate in kubeconfig the way you got the first", "Then: ocluso kube move")
+	case t.Kube.Whole():
+		steps = append(steps, "Put the new login in kubeconfig the way you got the first", "Then: ocluso kube move")
 	case t.KeyFile != nil:
 		steps = append(steps, "Get a new key file", "Then: ocluso keep FILE --replace "+name)
 	case t.Provider == "gitlab":

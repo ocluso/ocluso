@@ -39,6 +39,10 @@ struct Token: Codable, Identifiable, Hashable {
     var command_env: [String: [String]]?
     var store: String?
     var store_label: String? // what to call it, if the CLI says so
+    /// A Kubernetes login. One with a certificate is more than one value.
+    struct Kube: Codable, Hashable { var cert: String?; var box: String? }
+    var kube: Kube?
+    var isWholeLogin: Bool { kube?.cert != nil || kube?.box != nil }
     var login: String? // the program this is the own login of: gh, npm, aws:PROFILE
     var from: String? // a reference such as "vault://…" if the value stays in another secret manager
     var aws_profile: String? // temporary credentials for this AWS profile; nothing stored
@@ -127,8 +131,8 @@ struct Token: Codable, Identifiable, Hashable {
     }
     /// False for AWS profiles, which have no value to copy or replace.
     var hasValue: Bool { aws_profile == nil }
-    var canCopy: Bool { hasValue && !isElsewhere && !asksTouchID && key_file == nil } // in a terminal: ocluso copy NAME
-    var canReplace: Bool { hasValue && !isElsewhere && key_file == nil }
+    var canCopy: Bool { hasValue && !isElsewhere && !asksTouchID && key_file == nil && !isWholeLogin } // in a terminal: ocluso copy NAME
+    var canReplace: Bool { hasValue && !isElsewhere && key_file == nil && !isWholeLogin }
     /// Something the user has to act on. A check that could not run is usually
     /// just being offline, so it is not enough on its own.
     /// An old copy elsewhere is not a reason to replace the key; its page says so.

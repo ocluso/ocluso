@@ -330,6 +330,11 @@ func (d *doctor) keychain() {
 func (d *doctor) keyFiles() {
 	ssh := 0
 	for _, t := range d.f.Tokens {
+		if t.Kube != nil && t.Kube.Box != "" {
+			if _, err := os.Stat(boxPath(t.Kube.Box)); err != nil {
+				d.fail("key-files", t.Name, "its login is missing from "+tilde(filepath.Dir(boxPath("x"))), "get a new login into your kubeconfig, then: ocluso kube move")
+			}
+		}
 		if t.KeyFile == nil {
 			continue
 		}

@@ -518,6 +518,9 @@ func (a *App) cmdEdit(in []string) error {
 	if !p.has("from") && (p.has("force") && !touch || p.has("check") || p.has("field")) {
 		return usagef("--force, --check and --field only go with --from; to check a token: ocluso check %s", name)
 	}
+	if f, err := a.load(); err == nil && p.has("keep-in") && f.Get(name) != nil && f.Get(name).Kube.Whole() {
+		return fmt.Errorf("--keep-in doesn't go with %s: a spare of a Kubernetes login is a new one from its cluster", name)
+	}
 	if f, err := a.load(); err == nil && f.Get(name) != nil && f.Get(name).KeyFile != nil {
 		for _, o := range []string{"from", "keep-in", "provider", "api-url", "stand-in", "base-url", "check-cmd", "check-url", "check-header", "with"} {
 			if p.has(o) {
@@ -643,8 +646,8 @@ func (a *App) cmdRotate(in []string) error {
 	if t.From != "" {
 		return a.rotateFrom(t, p)
 	}
-	if t.Kube != nil && t.Kube.Cert != "" {
-		return fmt.Errorf("%s is a Kubernetes certificate login. Put the new one in kubeconfig the way you got the first (for example with your cluster's own tool), then run: ocluso kube move", name)
+	if t.Kube.Whole() {
+		return fmt.Errorf("%s is a whole Kubernetes login, not one key. Put the new one in kubeconfig the way you got the first (for example with your cluster's own tool), then run: ocluso kube move", name)
 	}
 	if t.KeyFile != nil {
 		return fmt.Errorf("%s is a key file. Get a new one, then: ocluso keep FILE --replace %s", name, name)
@@ -903,6 +906,9 @@ func (a *App) cmdRemove(in []string) (err error) {
 	}
 	if err := a.update(func(f *store.File) error { f.Remove(name); a.syncShims(f); return nil }); err != nil {
 		return err
+	}
+	if k := f.Get(name).Kube; k != nil && k.Box != "" {
+		os.Remove(boxPath(k.Box))
 	}
 	if f.Get(name).KeyFile != nil {
 		os.Remove(boxPath(f.Get(name).KeyFile.Box))

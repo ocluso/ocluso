@@ -219,6 +219,9 @@ func (a *App) quietSecrets(f *store.File, wait time.Duration) quiet {
 	}
 	wg.Wait()
 	for i, n := range ask {
+		if errs[i] == nil {
+			values[i] = toFind(f.Get(n), values[i])
+		}
 		switch {
 		case errs[i] != nil:
 			q.failed = append(q.failed, n)

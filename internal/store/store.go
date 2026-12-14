@@ -180,11 +180,16 @@ type KubeLogin struct {
 	User     string        `json:"user"`               // its name in kubeconfig
 	Cert     string        `json:"cert,omitempty"`     // client-certificate-data (public); the value is then the private key
 	Key      string        `json:"key_type,omitempty"` // PEM type of that key
+	Box      string        `json:"box,omitempty"`      // set if the login is in a box, as key files are; the value is then the key to that
 	Clusters []KubeCluster `json:"clusters"`           // where it may be sent
 	Files    []string      `json:"files"`              // kubeconfig files it was taken out of
 
 	rest jsonkeep.Rest
 }
+
+// Whole reports whether the login is more than one value, so that a new one
+// comes out of a kubeconfig file and can't be pasted.
+func (l *KubeLogin) Whole() bool { return l != nil && (l.Cert != "" || l.Box != "") }
 
 // KeyFile describes a file that is a key. Commands get a path to it, and an
 // SSH key is never handed out at all: ocluso signs for ssh.

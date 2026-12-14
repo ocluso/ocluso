@@ -527,7 +527,11 @@ ocluso kube protect prod         # AI agents may not use the context "prod"
   belongs to. If a cluster gets a new address or certificate, run `ocluso kube approve`. For a
   client it doesn't know (Lens, a Terraform provider): `ocluso kube allow /path/of/program`.
 - Left alone, with the reason: user name and password (kubectl can't get those from a command),
-  files in git, unusual layouts, and logins that already use a command, such as EKS, GKE and AKS.
+  files in git, unusual layouts, and logins that already use a command, such as EKS, GKE and
+  AKS with Entra sign-in.
+- **AKS without Entra sign-in:** `az aks get-credentials` writes a certificate and a token, with full rights and valid for
+  years. `move` takes both. It writes them again the next time you run it, so run `move` again after that. Better, if the
+  cluster is yours: turn on Entra sign-in, then turn off local accounts.
 - After moving, kubectl signs in to one of those clusters to see that it works. If it can't, your file is
   put back. `--no-check` skips that.
 - The login is for Kubernetes clients only. `ocluso run -t`, `.env` and config files can't use it.

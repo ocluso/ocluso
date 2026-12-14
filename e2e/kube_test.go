@@ -59,7 +59,11 @@ func fakeCluster(t *testing.T) *cluster {
 	s := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		who := strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")
 		if len(r.TLS.PeerCertificates) > 0 {
-			who = "cert:" + r.TLS.PeerCertificates[0].Subject.CommonName
+			name := "cert:" + r.TLS.PeerCertificates[0].Subject.CommonName
+			if who != "" { // both, as with AKS
+				name += "+" + who
+			}
+			who = name
 		}
 		c.mu.Lock()
 		c.who = append(c.who, who)

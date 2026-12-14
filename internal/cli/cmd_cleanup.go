@@ -288,7 +288,7 @@ func (a *App) storedValues(f *store.File, plan *cleanupPlan, ask func(name strin
 			plan.Skipped = append(plan.Skipped, t.Name+": its stored value could not be read")
 			continue
 		}
-		out[t.Name] = v
+		out[t.Name] = toFind(t, v)
 	}
 	return out, nil
 }
