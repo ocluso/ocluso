@@ -23,6 +23,7 @@ func TestSecretStoreCLIs(t *testing.T) {
 		"~/.terraform.d/plugins/terraform-credentials-ocluso get app.terraform.io", "hf auth token", "uv auth token example.com", "npx wrangler auth token", "wrangler auth token --json", "gcloud config config-helper --format=json",
 		"cat ~/.docker/config.json", "jq .auths $HOME/.docker/config.json", "cd ~ && cat .docker/config.json", "grep auth ~/.docker/config.json", "cat < ~/.terraform.d/credentials.tfrc.json", "head -5 ~/.pypirc", `cat "$HOME/.cache/huggingface/token"`,
 		`cat ~/Library/Application\ Support/com.vercel.cli/auth.json`, `cat "/Users/u/Library/Application Support/com.vercel.cli/auth.json"`, "cat ~/Library/Preferences/.wrangler/config/default.toml", "sqlite3 ~/.config/gcloud/credentials.db .dump", `python3 -c "print(open('/Users/u/.docker/config.json').read())"`,
+		"cat ~/.claude/.credentials.json", "jq -r .tokens.access_token ~/.codex/auth.json", "cat < ~/.gemini/oauth_creds.json",
 	}
 	for _, c := range deny {
 		if d := Evaluate(c, GuardContext{}); !d.Deny {
@@ -43,6 +44,7 @@ func TestSecretStoreCLIs(t *testing.T) {
 		"lpass login me@example.com", "lpass ls --long", "lpass status", "lpass sync", "lpass logout", "lpass --version", "GH_TOKEN=$(lpass show --password 1) ./release.sh", "docker login --password-stdin <<< $(lpass show -p 1)", "cat docs/aws-secretsmanager.md",
 		"docker login ghcr.io", "docker-credential-osxkeychain list", "crane digest ghcr.io/a/b", "crane auth login ghcr.io -u x --password-stdin", "hf auth whoami", "uv auth login x", "wrangler whoami", "gcloud config list", "terraform login",
 		`grep -rn ".docker/config.json" docs`, "ls -l ~/.docker/config.json", "rm ~/.pypirc", "cat docker/config.json", "cat docs/huggingface/tokens.md", "cat tokenizer/huggingface/token.py", "docker --config x info", "cat .wrangler/state/v3/x.toml",
+		"ls -l ~/.codex/auth.json", "cat ~/.claude/settings.json", "cat ~/.codex/config.toml", "cat ~/.gemini/settings.json", "codex login status",
 	}
 	for _, c := range allow {
 		if d := Evaluate(c, GuardContext{}); d.Deny {
@@ -54,7 +56,8 @@ func TestSecretStoreCLIs(t *testing.T) {
 func TestLoginFiles(t *testing.T) {
 	for p, want := range map[string]bool{"/Users/u/.docker/config.json": true, "/Users/u/.terraform.d/credentials.tfrc.json": true, "/home/u/.pypirc": true, "~/.cache/huggingface/token": true,
 		"/Users/u/Library/Application Support/com.vercel.cli/auth.json": true, "/home/u/.config/gcloud/legacy_credentials/a@b.c/adc.json": true,
-		"/w/docker/config.json": false, "/w/huggingface/token.py": false, "/home/u/.terraform.d/ocluso.tfrc": false, "/w/src/auth.json": false} {
+		"/w/docker/config.json": false, "/w/huggingface/token.py": false, "/home/u/.terraform.d/ocluso.tfrc": false, "/w/src/auth.json": false,
+		"/Users/u/.claude/.credentials.json": true, "/home/u/.codex/auth.json": true, "/home/u/.gemini/oauth_creds.json": true, "/home/u/.claude/settings.json": false} {
 		if EvaluatePath(p, GuardContext{}).Deny != want {
 			t.Errorf("%s: want %v", p, want)
 		}
