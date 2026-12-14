@@ -80,6 +80,24 @@ kubectl get pods
 
 Each command gets temporary AWS credentials. See [AWS](aws.md).
 
+## AKS
+
+What `az aks get-credentials` writes depends on the cluster:
+
+| The cluster | In your kubeconfig | What to do |
+|---|---|---|
+| With Entra sign-in | a command, `kubelogin` | nothing: there is no key. `kubelogin convert-kubeconfig -l azurecli` uses your `az login` |
+| Without it | a certificate and a token with full rights over the cluster, valid for years | `ocluso kube move` |
+
+```bash
+az aks get-credentials --resource-group shop-rg --name shop-az
+ocluso kube move --context shop-az
+```
+
+`move` takes the certificate's key and the token together, and kubectl gets both, as before. They are too large for the keychain's own tool, so they are kept encrypted in `~/.config/ocluso/keyfiles`, with a key that is in your keychain. `get-credentials` writes a plain login again each time, so run `move` again after it; the login in ocluso is then replaced.
+
+Moving doesn't end the old login. If somebody may have copied it, [rotate the cluster's certificates](https://learn.microsoft.com/azure/aks/certificate-rotation). If the cluster is yours, the better fix is to [turn on Entra sign-in and then turn off local accounts](https://learn.microsoft.com/azure/aks/local-accounts): Azure then gives out no such login any more.
+
 ## Secrets without a password on disk
 
 Put a reference in the manifest, using `stringData:`:

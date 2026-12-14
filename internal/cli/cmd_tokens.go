@@ -507,6 +507,14 @@ func (a *App) cmdEdit(in []string) error {
 	}
 	name := p.pos[0]
 	touch := p.has("touch-id") || p.has("no-touch-id") || p.has("keep-in")
+	// Before anything is asked of 1Password or another manager.
+	if f, err := a.load(); err == nil && f.Get(name) != nil && f.Get(name).Kube.Whole() {
+		for _, o := range []string{"keep-in", "from"} {
+			if p.has(o) {
+				return fmt.Errorf("--%s doesn't go with %s: it is a whole Kubernetes login, not one key", o, name)
+			}
+		}
+	}
 	if err := a.checkTouchOptions(p); err != nil {
 		return err
 	}
@@ -643,8 +651,8 @@ func (a *App) cmdRotate(in []string) error {
 	if t.From != "" {
 		return a.rotateFrom(t, p)
 	}
-	if t.Kube != nil && t.Kube.Cert != "" {
-		return fmt.Errorf("%s is a Kubernetes certificate login. Put the new one in kubeconfig the way you got the first (for example with your cluster's own tool), then run: ocluso kube move", name)
+	if t.Kube.Whole() {
+		return fmt.Errorf("%s is a whole Kubernetes login, not one key. Put the new one in kubeconfig the way you got the first (for example with your cluster's own tool), then run: ocluso kube move", name)
 	}
 	if t.KeyFile != nil {
 		return fmt.Errorf("%s is a key file. Get a new one, then: ocluso keep FILE --replace %s", name, name)
@@ -903,6 +911,9 @@ func (a *App) cmdRemove(in []string) (err error) {
 	}
 	if err := a.update(func(f *store.File) error { f.Remove(name); a.syncShims(f); return nil }); err != nil {
 		return err
+	}
+	if k := f.Get(name).Kube; k != nil && k.Box != "" {
+		os.Remove(boxPath(k.Box))
 	}
 	if f.Get(name).KeyFile != nil {
 		os.Remove(boxPath(f.Get(name).KeyFile.Box))

@@ -2,7 +2,6 @@ package cli
 
 import (
 	"encoding/json"
-	"encoding/pem"
 	"errors"
 	"fmt"
 	"net/url"
@@ -191,9 +190,16 @@ func (a *App) cmdKubeLogin(in []string) error {
 	if err != nil {
 		return firstErr(approvalErr(err), fmt.Errorf("cannot read %s: %w", t.Name, err))
 	}
-	status := map[string]string{"token": v}
-	if t.Kube.Cert != "" {
-		status = map[string]string{"clientCertificateData": string(decode64(t.Kube.Cert)), "clientKeyData": string(pem.EncodeToMemory(&pem.Block{Type: t.Kube.Key, Bytes: decode64(v)}))}
+	s, err := openKube(t, v)
+	if err != nil {
+		return fmt.Errorf("cannot read %s: %w", t.Name, err)
+	}
+	status := map[string]string{}
+	if s.Token != "" {
+		status["token"] = s.Token
+	}
+	if s.Key != "" {
+		status["clientCertificateData"], status["clientKeyData"] = string(decode64(t.Kube.Cert)), string(s.keyPEM(t.Kube))
 	}
 	a.audit(audit.Entry{Event: "access", Via: "kube", Tokens: []string{t.Name}, Command: filepath.Base(client) + " -> " + c.Server})
 	return json.NewEncoder(a.Stdout).Encode(map[string]any{"apiVersion": info.APIVersion, "kind": "ExecCredential", "status": status})

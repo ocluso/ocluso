@@ -24,6 +24,7 @@ import (
 
 	"github.com/DeeAjayi/ocluso/internal/audit"
 	"github.com/DeeAjayi/ocluso/internal/config"
+	"github.com/DeeAjayi/ocluso/internal/keyfile"
 	"github.com/DeeAjayi/ocluso/internal/kubeconf"
 	"github.com/DeeAjayi/ocluso/internal/rcscan"
 	"github.com/DeeAjayi/ocluso/internal/runner"
@@ -211,7 +212,7 @@ type kubeUser struct {
 	f        *kubeFile
 	want     map[string]string // the fields to take out
 	plain    []string          // everything secret in the entry, also what can't be moved
-	value    string            // what to store
+	secret   kubeSecret        // what to store
 	login    store.KubeLogin
 	ours     bool // ocluso's command is there too, from an older login
 	expires  *time.Time
@@ -283,19 +284,15 @@ func (u *kubeUser) classify(m map[string]any, tracked bool) {
 	u.login.User = u.User
 	key, crt := u.want["client-key-data"], u.want["client-certificate-data"]
 	switch {
-	case u.want["token"] != "" && key+crt != "":
-		u.Reason = "it has both a token and a certificate"
+	case u.want["token"] != "" && validateValue(u.want["token"]) != nil:
+		u.Reason = "its token has several lines"
 		return
-	case u.want["token"] != "":
-		u.value = u.want["token"]
-		if validateValue(u.value) != nil {
-			u.Reason = "its token has several lines"
-			return
-		}
-	case key == "" || crt == "":
+	case (key == "") != (crt == ""):
 		u.Reason = "it has only half of a certificate login"
 		return
-	default:
+	}
+	u.secret.Token = u.want["token"]
+	if key != "" {
 		// The keychain takes one short line, so keep the key without its
 		// wrapping, if that can be put back exactly.
 		raw, err := base64.StdEncoding.DecodeString(key)
@@ -304,7 +301,7 @@ func (u *kubeUser) classify(m map[string]any, tracked bool) {
 			u.Reason = "its private key is in an unusual form"
 			return
 		}
-		u.value, u.login.Key, u.login.Cert = base64.StdEncoding.EncodeToString(block.Bytes), block.Type, crt
+		u.secret.Key, u.login.Key, u.login.Cert = base64.StdEncoding.EncodeToString(block.Bytes), block.Type, crt
 		if b, _ := pem.Decode(decode64(crt)); b != nil {
 			if c, err := x509.ParseCertificate(b.Bytes); err == nil {
 				u.expires = &c.NotAfter
@@ -434,6 +431,13 @@ func (a *App) kubeMove(p *args) error {
 	var todo []*kubeUser
 	known := false
 	files := kubeFiles()
+	if len(files) == 0 {
+		where := filepath.Join(config.Home(), ".kube", "config")
+		if k := os.Getenv("KUBECONFIG"); k != "" {
+			where = k + " (from $KUBECONFIG)"
+		}
+		return fmt.Errorf("there is no kubeconfig file at %s", printable(tilde(where)))
+	}
 	for _, k := range files {
 		if k.err != nil {
 			a.printf("%s was left alone: %v\n", printable(tilde(k.path)), k.err)
@@ -547,11 +551,15 @@ func (a *App) moveKube(u *kubeUser, noAgents bool) (string, error) {
 		return "", err
 	}
 	a.kr = nil // reopen: it may have been built before this token
-	kr, err := a.keyring()
+	f, err := a.load()
 	if err != nil {
 		return "", err
 	}
-	if got, err := kr.Fetch(name); err != nil || got != u.value {
+	t := f.Get(name)
+	if t == nil || t.Kube == nil {
+		return "", fmt.Errorf("%s was changed by another command just now, so kubeconfig was not changed", name)
+	}
+	if got, err := a.fetchKube(t); err != nil || got != u.secret || t.Kube.Cert != u.login.Cert {
 		return "", errors.New("the stored login could not be read back, so kubeconfig was not changed")
 	}
 	bin, err := selfPath()
@@ -588,7 +596,7 @@ func refersTo(path, name string) bool {
 // the same cluster in the same file, which no longer asks for t. Two clusters
 // often both have a user called "default".
 func (u *kubeUser) replaces(t *store.Token) bool {
-	if t.Kube.User != u.User || !contains(t.Kube.Files, u.f.real) || (t.Kube.Cert == "") != (u.login.Cert == "") {
+	if t.Kube.User != u.User || !contains(t.Kube.Files, u.f.real) || (t.Kube.Cert == "") != (u.login.Cert == "") || (t.Kube.Box != "") != u.secret.boxed() {
 		return false
 	}
 	same := false
@@ -624,27 +632,27 @@ func (a *App) storeKube(u *kubeUser, noAgents bool) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	kr, err := a.keyring()
-	if err != nil {
-		return "", err
-	}
 	var old *store.Token
 	for _, t := range f.Tokens {
 		if t.Kube == nil {
 			continue
 		}
-		if v, err := kr.Fetch(t.Name); err == nil && v == u.value && t.Kube.Cert == u.login.Cert {
-			return t.Name, a.updateKube(t.Name, u, noAgents, true)
+		if s, err := a.fetchKube(t); err == nil && s == u.secret && t.Kube.Cert == u.login.Cert {
+			u.login.Box = t.Kube.Box
+			return t.Name, a.updateKube(t.Name, u, noAgents, true, nil)
 		}
 		if u.replaces(t) {
 			old = t
 		}
 	}
+	if old != nil && u.secret.boxed() {
+		return old.Name, a.replaceKubeBox(old.Name, u, noAgents)
+	}
 	if old != nil {
-		if _, err := a.rotateValue(old.Name, u.value, nil, "cli"); err != nil {
+		if _, err := a.rotateValue(old.Name, u.secret.plain(), nil, "cli"); err != nil {
 			return "", err
 		}
-		return old.Name, a.updateKube(old.Name, u, noAgents, false)
+		return old.Name, a.updateKube(old.Name, u, noAgents, false, nil)
 	}
 	base := "kube-" + strings.Trim(strings.ToLower(notNameRe.ReplaceAllString(u.User, "-")), "-")
 	if len(base) > 60 {
@@ -664,17 +672,29 @@ func (a *App) storeKube(u *kubeUser, noAgents bool) (string, error) {
 		if f.Get(name) != nil || f.Conflict(t) != nil {
 			continue
 		}
-		_, _, err := a.storeNewToken(t, u.value, "", u.login.Cert == "", "cli")
+		value := u.secret.plain()
+		if u.secret.boxed() {
+			value = keyfile.NewKey()
+			if l.Box, err = writeKubeBox(name, value, u.secret); err != nil {
+				return "", err
+			}
+		}
+		if _, _, err = a.storeNewToken(t, value, "", u.login.Cert == "" && l.Box == "", "cli"); err != nil && l.Box != "" {
+			os.Remove(boxPath(l.Box))
+		}
 		return name, err
 	}
 	return "", errors.New("no free name")
 }
 
-func (a *App) updateKube(name string, u *kubeUser, noAgents, keep bool) error {
+func (a *App) updateKube(name string, u *kubeUser, noAgents, keep bool, first func(*store.Token)) error {
 	return a.update(func(f *store.File) error {
 		t := f.Get(name)
 		if t == nil || t.Kube == nil {
 			return fmt.Errorf("%s was changed by another command just now; try again", name)
+		}
+		if first != nil {
+			first(t)
 		}
 		old := t.Kube.Clusters
 		l := u.login
@@ -832,18 +852,16 @@ func (a *App) kubeRestore(p *args) error {
 	if !a.confirm("Write this login back in plain text?") {
 		return errors.New("aborted; nothing changed")
 	}
-	kr, err := a.keyring()
-	if err != nil {
-		return err
-	}
-	v, err := kr.Fetch(t.Name)
+	s, err := a.fetchKube(t)
 	if err != nil {
 		return fmt.Errorf("cannot read %s: %w", t.Name, err)
 	}
-	fields := [][2]string{{"token", v}}
-	if t.Kube.Cert != "" {
-		key := pem.EncodeToMemory(&pem.Block{Type: t.Kube.Key, Bytes: decode64(v)})
-		fields = [][2]string{{"client-certificate-data", t.Kube.Cert}, {"client-key-data", base64.StdEncoding.EncodeToString(key)}}
+	var fields [][2]string
+	if s.Key != "" {
+		fields = [][2]string{{"client-certificate-data", t.Kube.Cert}, {"client-key-data", base64.StdEncoding.EncodeToString(s.keyPEM(t.Kube))}}
+	}
+	if s.Token != "" {
+		fields = append(fields, [2]string{"token", s.Token})
 	}
 	for _, u := range where {
 		err := editKube(u.f, u.User, func(text string) (string, error) { return kubeconf.SetSecrets(text, u.User, fields) }, func(m map[string]any) bool {

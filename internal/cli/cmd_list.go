@@ -147,7 +147,7 @@ func fixFor(v tokenView) string {
 	switch {
 	case v.AWSProfile != "":
 		return "ocluso login " + v.Name
-	case v.Kube != nil && v.Kube.Cert != "":
+	case v.Kube.Whole():
 		return "get a new login into your kubeconfig, then: ocluso kube move"
 	case v.KeyFile != nil:
 		if v.SSH() {

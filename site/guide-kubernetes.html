@@ -46,7 +46,7 @@
 <main id="main" class="wrap article"><article class="doc">
 <p class="meta"><a href="integrations.html">Integrations</a></p>
 <h1 class="doc-title">kubectl, Helm and kubeconfig with ocluso</h1>
-<p class="meta"><time datetime="2026-12-10">10 December 2026</time> · 6 min read</p>
+<p class="meta"><time datetime="2026-12-10">10 December 2026</time> · 7 min read</p>
 <p class="doc-lede">A kubeconfig often holds a bearer token or a client private key in plain text, readable by every program you run. Ocluso moves the login into your keychain, gives it only to Kubernetes clients talking to the right cluster, and can keep AI agents away from a context.</p>
 <figure class="diagram"><img src="diagram-kubernetes.svg?v=dev" alt="kubectl reads the context in ~/.kube/config, whose login is now an exec entry that runs ocluso. Ocluso checks that a Kubernetes client is about to talk to the right cluster, refuses agents in a protected context, and otherwise reads the login from the keychain for kubectl to sign in with." width="460" height="658" loading="lazy"></figure>
 <h2 id="at-a-glance">At a glance</h2>
@@ -77,6 +77,13 @@ k9s</code></pre></figure>
 <figure class="code"><pre><code>ocluso add aws-dev --aws-profile dev --for aws,kubectl,helm
 kubectl get pods</code></pre></figure>
 <p>Each command gets temporary AWS credentials. See <a href="guide-aws.html">AWS</a>.</p>
+<h2 id="aks">AKS</h2>
+<p>What <code>az aks get-credentials</code> writes depends on the cluster:</p>
+<div class="table-wrap"><table><thead><tr><th scope="col">The cluster</th><th scope="col">In your kubeconfig</th><th scope="col">What to do</th></tr></thead><tbody><tr><th scope="row">With Entra sign-in</th><td>a command, <code>kubelogin</code></td><td>nothing: there is no key. <code>kubelogin convert-kubeconfig -l azurecli</code> uses your <code>az login</code></td></tr><tr><th scope="row">Without it</th><td>a certificate and a token with full rights over the cluster, valid for years</td><td><code>ocluso kube move</code></td></tr></tbody></table></div>
+<figure class="code"><pre><code>az aks get-credentials --resource-group shop-rg --name shop-az
+ocluso kube move --context shop-az</code></pre></figure>
+<p><code>move</code> takes the certificate's key and the token together, and kubectl gets both, as before. They are too large for the keychain's own tool, so they are kept encrypted in <code>~/.config/ocluso/keyfiles</code>, with a key that is in your keychain. <code>get-credentials</code> writes a plain login again each time, so run <code>move</code> again after it; the login in ocluso is then replaced.</p>
+<p>Moving doesn't end the old login. If somebody may have copied it, <a href="https://learn.microsoft.com/azure/aks/certificate-rotation">rotate the cluster's certificates</a>. If the cluster is yours, the better fix is to <a href="https://learn.microsoft.com/azure/aks/local-accounts">turn on Entra sign-in and then turn off local accounts</a>: Azure then gives out no such login any more.</p>
 <h2 id="secrets-without-a-password-on-disk">Secrets without a password on disk</h2>
 <p>Put a reference in the manifest, using <code>stringData:</code>:</p>
 <figure class="code"><pre><code># secret.yaml

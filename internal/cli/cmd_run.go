@@ -565,6 +565,9 @@ func (a *App) cmdCopy(in []string) error {
 	if t.KeyFile != nil {
 		return fmt.Errorf("%s is a key file. To write it to disk: ocluso keep --back %s", t.Name, t.Name)
 	}
+	if t.Kube.Whole() {
+		return fmt.Errorf("%s is a whole Kubernetes login, not one key. To write it back to your kubeconfig: ocluso kube restore %s", t.Name, t.Name)
+	}
 	a.want(t.Name)
 	if err := copyRefused(t, ""); err != nil {
 		return err
