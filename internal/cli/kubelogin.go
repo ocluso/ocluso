@@ -11,6 +11,7 @@ import (
 	"regexp"
 	"strings"
 
+	"github.com/DeeAjayi/ocluso/internal/alerts"
 	"github.com/DeeAjayi/ocluso/internal/audit"
 	"github.com/DeeAjayi/ocluso/internal/policy"
 	"github.com/DeeAjayi/ocluso/internal/store"
@@ -166,12 +167,8 @@ func (a *App) cmdKubeLogin(in []string) error {
 	}
 	c := info.Spec.Cluster
 	now := store.KubeCluster{Server: c.Server, ServerName: c.ServerName, Insecure: c.Insecure, CA: digestCA(c.CAData), Proxy: c.Proxy}
-	known := false
-	for _, k := range t.Kube.Clusters {
-		k.Context = ""
-		known = known || k == now
-	}
-	if !known {
+	to := savedFor(t.Kube.Clusters, now)
+	if to == nil {
 		return deny(fmt.Sprintf("it does not belong to %s, or that cluster's certificate changed. If this is your cluster: ocluso kube approve", printable(c.Server)))
 	}
 	if a.Agent && f.Settings.KubeLost {
@@ -181,7 +178,7 @@ func (a *App) cmdKubeLogin(in []string) error {
 		return deny("the context " + printable(x) + " is off-limits to AI agents. Ask the user to run this command")
 	}
 	a.askFor = filepath.Base(client) + " to " + c.Server // for a Touch ID prompt
-	a.use.program, a.use.via = client, "kube"
+	a.use.program, a.use.via, a.use.cluster = client, "kube", to
 	kr, err := a.keyring()
 	if err != nil {
 		return err
@@ -203,6 +200,25 @@ func (a *App) cmdKubeLogin(in []string) error {
 	}
 	a.audit(audit.Entry{Event: "access", Via: "kube", Tokens: []string{t.Name}, Command: filepath.Base(client) + " -> " + c.Server})
 	return json.NewEncoder(a.Stdout).Encode(map[string]any{"apiVersion": info.APIVersion, "kind": "ExecCredential", "status": status})
+}
+
+// savedFor returns c as an alert shows it, or nil if it is not one of clusters.
+// Everything but the context's name has to be the same.
+func savedFor(clusters []store.KubeCluster, c store.KubeCluster) *alerts.Cluster {
+	var to *alerts.Cluster
+	for _, k := range clusters {
+		name := k.Context
+		if k.Context = ""; k != c {
+			continue
+		}
+		if to == nil {
+			to = &alerts.Cluster{Contexts: []string{}, Server: c.Server, Unchecked: c.Insecure || !strings.HasPrefix(strings.ToLower(c.Server), "https://")}
+		}
+		if name != "" && !contains(to.Contexts, name) {
+			to.Contexts = append(to.Contexts, name)
+		}
+	}
+	return to
 }
 
 // sameServer compares cluster addresses the way a connection would. The path

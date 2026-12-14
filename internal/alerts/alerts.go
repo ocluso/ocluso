@@ -50,6 +50,7 @@ type Item struct {
 	ID      string    `json:"id"`
 	Kind    string    `json:"kind"`           // new | refused | host (a key went to a host it never went to)
 	Host    string    `json:"host,omitempty"` // with kind host
+	Cluster *Cluster  `json:"cluster,omitempty"`
 	At      time.Time `json:"at"`
 	Tokens  []string  `json:"tokens,omitempty"`
 	Who     string    `json:"who,omitempty"` // as in Use
@@ -62,6 +63,16 @@ type Item struct {
 	Count   int       `json:"count"` // how often a refusal was repeated
 	Last    time.Time `json:"last"`
 	Open    bool      `json:"open"` // the user has not answered
+}
+
+// Cluster is where a Kubernetes login went. There is one only after ocluso
+// compared it with the clusters the login was saved for.
+type Cluster struct {
+	Contexts []string `json:"contexts"` // its names in kubeconfig, when the login was saved
+	Server   string   `json:"server"`
+	// Unchecked: the address is right, but the client was told not to look at
+	// the cluster's certificate, so anything could have answered there.
+	Unchecked bool `json:"unchecked,omitempty"`
 }
 
 // State is the file.

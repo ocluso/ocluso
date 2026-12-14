@@ -395,6 +395,8 @@ shows the same in a terminal: which key, the command, and what started it, such 
   package install starts (`npm install`, `npx`, `pip`…), and a program in a temporary folder.
 - It sees what goes through ocluso. A program that reads the keychain itself sets off nothing; only keys behind Touch ID are
   safe from that. Malware can also pass for a program you use.
+- For a Kubernetes login it names the cluster. Ocluso gives such a login only to the clusters it was saved for, so the
+  address was checked already. Whether you wanted it used is still yours to say.
 - All of this stays on your computer.
 
 ### Hosts contacted while using a key

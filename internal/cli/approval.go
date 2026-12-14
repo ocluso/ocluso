@@ -12,6 +12,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/DeeAjayi/ocluso/internal/alerts"
 	"github.com/DeeAjayi/ocluso/internal/approve"
 	"github.com/DeeAjayi/ocluso/internal/audit"
 	"github.com/DeeAjayi/ocluso/internal/awsprofile"
@@ -62,9 +63,10 @@ const approveByEnv = "OCLUSO_APPROVE_BY"
 
 // keyUse is what a question to a person needs to know about the command.
 type keyUse struct {
-	program string    // file name or path
-	via     string    // for the log
-	by      time.Time // when whoever waits for the answer gives up, if known
+	program string          // file name or path
+	via     string          // for the log
+	cluster *alerts.Cluster // where a Kubernetes login goes
+	by      time.Time       // when whoever waits for the answer gives up, if known
 	ctx     context.Context
 	tick    func(float64, string)         // shows an MCP client that we are alive
 	entry   func(audit.Entry) audit.Entry // adds who is asking, for the SSH agent

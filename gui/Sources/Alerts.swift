@@ -6,6 +6,27 @@ struct AlertsResponse: Codable {
         var id: String
         var kind: String // new | refused | host (a key went somewhere it never went)
         var host: String?
+        /// Where a Kubernetes login went. The CLI compared it with the clusters the login was saved for.
+        struct Cluster: Codable, Hashable {
+            var contexts: [String]
+            var server: String
+            var unchecked: Bool? // the client doesn't look at the cluster's certificate
+
+            var name: String? { contexts.isEmpty ? nil : Outside.name(contexts.joined(separator: ", "), max: 80) }
+            /// Without what nearly every cluster has in common.
+            var address: String {
+                var s = Outside.text(server, max: 200)
+                if s.hasPrefix("https://") { s.removeFirst(8) }
+                if s.hasSuffix(":443") { s.removeLast(4) }
+                return s
+            }
+            var check: String {
+                unchecked == true
+                    ? "The address this login was saved for, but the cluster\u{2019}s certificate is not checked"
+                    : "\u{2713} The cluster this login was saved for"
+            }
+        }
+        var cluster: Cluster?
         var at: Date
         var last: Date
         var tokens: [String]?
@@ -46,7 +67,7 @@ struct AlertsResponse: Codable {
             if kind == "host" { return sentBy + (folder.map { " In \(Outside.name($0, max: 60))." } ?? "") }
             if kind == "refused" { return (tokens?.isEmpty == false ? "\(keys): " : "") + Outside.text(why ?? "", max: 120) }
             if serious { return "Check this: \(Outside.text(why ?? "", max: 120))." }
-            return folder.map { "In \(Outside.name($0, max: 60)). " } ?? ""
+            return (cluster?.name.map { "For the cluster \($0). " } ?? "") + (folder.map { "In \(Outside.name($0, max: 60)). " } ?? "")
         }
     }
     var alerts: [Item]
@@ -138,7 +159,11 @@ struct AlertsResponse: Codable {
     /// What there is to know about it, a line each.
     static func lines(_ a: AlertsResponse.Item) -> [(label: String, text: String, mono: Bool)] {
         var l: [(String, String, Bool)] = [("", a.kind == "host" ? a.sentBy : (a.serious ? a.text : "Was that you?"), false)]
-        if let c = a.command, !c.isEmpty { l.append(("Command", Outside.text(c, max: 200), true)) }
+        if let c = a.cluster { // the command would only say the address again
+            if let n = c.name { l.append(("Cluster", "\(n), from your kubeconfig", false)) }
+            l.append((c.name == nil ? "Cluster" : "", c.check, false))
+            l.append(("Address", c.address, true))
+        } else if let c = a.command, !c.isEmpty { l.append(("Command", Outside.text(c, max: 200), true)) }
         if let f = a.folder, !f.isEmpty { l.append(("Folder", Outside.name(f, max: 100), false)) }
         if let c = a.chain, !c.isEmpty { l.append(("Started by", c.map { Outside.name($0, max: 40) }.joined(separator: " \u{2190} "), false)) }
         l.append(("When", a.at.formatted(date: .abbreviated, time: .shortened), false))
