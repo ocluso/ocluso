@@ -27,6 +27,14 @@ struct AlertsResponse: Codable {
             }
         }
         var cluster: Cluster?
+        /// For kind host: how it compares with where the key belongs. The CLI says it, and looks nothing up.
+        struct Place: Codable, Hashable {
+            var ok: Bool
+            var odd: Bool // it belongs elsewhere, as far as the CLI knows
+            var text: String
+            var says: String { Outside.text(text, max: 120).replacingOccurrences(of: "'", with: "\u{2019}") }
+        }
+        var place: Place?
         var at: Date
         var last: Date
         var tokens: [String]?
@@ -64,7 +72,7 @@ struct AlertsResponse: Codable {
             return "\(by) sent it to \(Outside.name(host ?? "", max: 80))."
         }
         var text: String {
-            if kind == "host" { return sentBy + (folder.map { " In \(Outside.name($0, max: 60))." } ?? "") }
+            if kind == "host" { return sentBy + (place.map { " \($0.says)." } ?? "") + (folder.map { " In \(Outside.name($0, max: 60))." } ?? "") }
             if kind == "refused" { return (tokens?.isEmpty == false ? "\(keys): " : "") + Outside.text(why ?? "", max: 120) }
             if serious { return "Check this: \(Outside.text(why ?? "", max: 120))." }
             return (cluster?.name.map { "For the cluster \($0). " } ?? "") + (folder.map { "In \(Outside.name($0, max: 60)). " } ?? "")
@@ -156,17 +164,27 @@ struct AlertsResponse: Codable {
         opened = id
     }
 
+    struct Line {
+        let label, text: String
+        let mono, odd: Bool // odd: worth a second look
+        init(_ label: String, _ text: String, mono: Bool = false, odd: Bool = false) { (self.label, self.text, self.mono, self.odd) = (label, text, mono, odd) }
+    }
+
     /// What there is to know about it, a line each.
-    static func lines(_ a: AlertsResponse.Item) -> [(label: String, text: String, mono: Bool)] {
-        var l: [(String, String, Bool)] = [("", a.kind == "host" ? a.sentBy : (a.serious ? a.text : "Was that you?"), false)]
+    static func lines(_ a: AlertsResponse.Item) -> [Line] {
+        var l = [Line("", a.kind == "host" ? a.sentBy : (a.serious ? a.text : "Was that you?"))]
+        if a.kind == "host" {
+            l.append(Line("Address", Outside.text(a.host ?? "", max: 200), mono: true))
+            if let p = a.place { l.append(Line("", (p.ok ? "\u{2713} " : "") + p.says, odd: p.odd)) }
+        }
         if let c = a.cluster { // the command would only say the address again
-            if let n = c.name { l.append(("Cluster", "\(n), from your kubeconfig", false)) }
-            l.append((c.name == nil ? "Cluster" : "", c.check, false))
-            l.append(("Address", c.address, true))
-        } else if let c = a.command, !c.isEmpty { l.append(("Command", Outside.text(c, max: 200), true)) }
-        if let f = a.folder, !f.isEmpty { l.append(("Folder", Outside.name(f, max: 100), false)) }
-        if let c = a.chain, !c.isEmpty { l.append(("Started by", c.map { Outside.name($0, max: 40) }.joined(separator: " \u{2190} "), false)) }
-        l.append(("When", a.at.formatted(date: .abbreviated, time: .shortened), false))
+            if let n = c.name { l.append(Line("Cluster", "\(n), from your kubeconfig")) }
+            l.append(Line(c.name == nil ? "Cluster" : "", c.check, odd: c.unchecked == true))
+            l.append(Line("Address", c.address, mono: true))
+        } else if let c = a.command, !c.isEmpty { l.append(Line("Command", Outside.text(c, max: 200), mono: true)) }
+        if let f = a.folder, !f.isEmpty { l.append(Line("Folder", Outside.name(f, max: 100))) }
+        if let c = a.chain, !c.isEmpty { l.append(Line("Started by", c.map { Outside.name($0, max: 40) }.joined(separator: " \u{2190} "))) }
+        l.append(Line("When", a.at.formatted(date: .abbreviated, time: .shortened)))
         return l
     }
 }
@@ -182,7 +200,7 @@ struct AlertDetail: View {
                 ForEach(Array(AlertWatch.lines(item).enumerated()), id: \.offset) { _, l in
                     GridRow {
                         Text(l.label).font(.ui(size: 12)).foregroundStyle(Theme.faint)
-                        Text(l.text).font(.ui(size: l.mono ? 12 : 12.5, design: l.mono ? .monospaced : .default)).foregroundStyle(l.label.isEmpty ? Theme.ink : Theme.soft)
+                        Text(l.text).font(.ui(size: l.mono ? 12 : 12.5, design: l.mono ? .monospaced : .default)).foregroundStyle(l.odd ? Theme.warn : l.label.isEmpty ? Theme.ink : Theme.soft)
                             .textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
                     }
                 }
