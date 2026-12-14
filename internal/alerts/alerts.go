@@ -48,7 +48,7 @@ func (u Use) key() string {
 // Item is something to tell the user.
 type Item struct {
 	ID      string    `json:"id"`
-	Kind    string    `json:"kind"`           // new | refused | host (a key went to a host it never went to)
+	Kind    string    `json:"kind"`           // new | refused | host (a command that had the key connected to a new host)
 	Host    string    `json:"host,omitempty"` // with kind host
 	Cluster *Cluster  `json:"cluster,omitempty"`
 	At      time.Time `json:"at"`

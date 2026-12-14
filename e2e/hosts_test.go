@@ -109,7 +109,7 @@ func TestRecordHosts(t *testing.T) {
 		Flags []struct{ Kind, Level, Text, Ref string }
 	}
 	must(t, json.Unmarshal([]byte(o), &tr) == nil, "trace: %s", o)
-	must(t, strings.Contains(tr.Then, "It went to") && strings.Contains(tr.Then, "collect.ocluso-test.invalid"), "then: %+v", tr)
+	must(t, strings.Contains(tr.Then, "It connected to") && strings.Contains(tr.Then, "collect.ocluso-test.invalid"), "then: %+v", tr)
 	newHost := 0
 	for _, f := range tr.Flags {
 		if f.Kind == "sends" && strings.Contains(f.Text, "collect.ocluso-test.invalid") { // once, from the command or from the recording
@@ -120,12 +120,12 @@ func TestRecordHosts(t *testing.T) {
 	}
 	must(t, newHost == 1, "new host not flagged: %+v", tr.Flags)
 	// A host the command made up as it ran is only known from the recording.
-	must(t, strings.Contains(o, "hidden.ocluso-test.invalid through sh"), "recorded host not flagged: %+v", tr.Flags)
+	must(t, strings.Contains(o, "sh connected to hidden.ocluso-test.invalid while it had STRIPE_KEY"), "recorded host not flagged: %+v", tr.Flags)
 
 	// And you hear of it: once per new host, never for one it went to before.
 	al, _, _ := s.tw("", nil, "alerts")
-	must(t, strings.Contains(al, "STRIPE_KEY went somewhere new: Claude Code's sh sent it to collect.ocluso-test.invalid") &&
-		strings.Contains(al, "sent it to hidden.ocluso-test.invalid") && !strings.Contains(al, "sent it to secure."), "alerts: %s", al)
+	must(t, strings.Contains(al, "New host: Claude Code's sh connected to collect.ocluso-test.invalid while it had STRIPE_KEY") &&
+		strings.Contains(al, "connected to hidden.ocluso-test.invalid") && !strings.Contains(al, "connected to secure."), "alerts: %s", al)
 
 	// Where it ran, what started it, and which use in the log it was.
 	type item struct {

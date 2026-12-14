@@ -308,7 +308,7 @@ func (a *App) firstAlerts() *alerts.State {
 	return s
 }
 
-// watchHosts tells the user when a key went to a host it never went to before
+// watchHosts tells the user when a command that had a key connected to a host no command with that key did before
 // (keys with --record-hosts). The first days after a key's first host only
 // learn what is usual, as the other alerts do.
 func (a *App) watchHosts(e *audit.Entry, secrets []redact.Secret) {

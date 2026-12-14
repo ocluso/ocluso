@@ -40,7 +40,7 @@ struct StatRow<Content: View>: View {
     }
 }
 
-/// Needs you: keys, uses and blocks in the last day, and hosts a key went to for the first time.
+/// Needs you: keys, uses and blocks in the last day, and hosts that commands with a key connected to for the first time.
 struct HomeTiles: View {
     let width: CGFloat
     @EnvironmentObject var store: TokenStore
@@ -64,7 +64,7 @@ struct HomeTiles: View {
             StatTile(label: "New hosts", value: recording || !hosts.isEmpty ? "\(hosts.count)" : "–",
                      sub: hosts.first.map { Outside.name($0.host ?? "", max: 40) } ?? (recording ? "none" : "off for every key"),
                      tint: hosts.isEmpty ? nil : Theme.warn,
-                     help: recording ? "Hosts a key went to for the first time, not answered yet" : "Turn on “Note where it goes” on a key's page to hear when it goes somewhere new") {
+                     help: recording ? "Hosts a command connected to for the first time while it had a key, not answered yet" : "Turn on “Note where it goes” on a key's page to hear when a command that has it connects to a new host") {
                 if let a = hosts.first { alerts.review(a.id) } else { nav.go(.vault) }
             }
         }

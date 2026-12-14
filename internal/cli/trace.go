@@ -360,7 +360,7 @@ func explainUse(out *traceOut, focus audit.Entry, later, all []audit.Entry) {
 		out.Summary = cmd + " got " + key + " and finished after " + span(took)
 	}
 	if len(end.Hosts) > 0 {
-		out.Then = strings.TrimSpace("It went to " + strings.Join(end.Hosts, ", ") + ". " + out.Then)
+		out.Then = strings.TrimSpace("It connected to " + strings.Join(end.Hosts, ", ") + ". " + out.Then)
 	}
 	if end.Hidden > 0 {
 		h := "The key showed up in its output " + plural(int(end.Hidden), "time") + " and was hidden."
@@ -653,7 +653,7 @@ func traceFlags(session, all []audit.Entry) []traceFlag {
 				for _, h := range e.Hosts {
 					if recorded[k] && !hosts[k+"\x00"+h] && !sent[k+"\x00"+h] {
 						sent[k+"\x00"+h] = true
-						flags = append(flags, traceFlag{"sends", "warn", fmt.Sprintf("%s went to %s through %s, which no command sent it to before", k, h, filepath.Base(firstWord(e.Command))), traceRef(e)})
+						flags = append(flags, traceFlag{"sends", "warn", fmt.Sprintf("%s connected to %s while it had %s; no command with that key did before", filepath.Base(firstWord(e.Command)), h, k), traceRef(e)})
 					}
 				}
 			}

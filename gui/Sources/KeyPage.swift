@@ -758,7 +758,7 @@ struct HostRow: View {
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
                     Text(Outside.name(host.host, max: 80)).font(.ui(size: 13, weight: .medium, design: .monospaced)).foregroundStyle(Theme.ink).lineLimit(1).truncationMode(.middle).textSelection(.enabled)
                     if let a = alert {
-                        Button { AlertWatch.shared.review(a.id) } label: { Badge(text: "new", tint: Theme.warn, help: "It never went here before \(Fmt.ago(host.first)). Click to say whether that was you") }.buttonStyle(.plain)
+                        Button { AlertWatch.shared.review(a.id) } label: { Badge(text: "new", tint: Theme.warn, help: "No command with this key connected here before \(Fmt.ago(host.first)). Click to say whether that was you") }.buttonStyle(.plain)
                     }
                 }
                 Text(detail).font(.ui(size: 12)).foregroundStyle(Theme.soft).lineLimit(1).truncationMode(.tail)
@@ -788,7 +788,7 @@ struct RecordHosts: View {
         HStack(spacing: 10) {
             VStack(alignment: .leading, spacing: 2) {
                 Text("Note where it goes").font(.ui(size: 13)).foregroundStyle(Theme.ink)
-                Text(token.record_hosts == true ? "You hear when it goes somewhere new" : "Off").font(.ui(size: 12)).foregroundStyle(Theme.soft)
+                Text(token.record_hosts == true ? "You hear when a command with it reaches a new host" : "Off").font(.ui(size: 12)).foregroundStyle(Theme.soft)
             }
             Spacer(minLength: 8)
             Toggle("Note where it goes", isOn: Binding(get: { token.record_hosts == true }, set: { on in Task { await set(on) } }))

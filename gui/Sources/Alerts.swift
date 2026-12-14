@@ -4,7 +4,7 @@ import SwiftUI
 struct AlertsResponse: Codable {
     struct Item: Codable, Hashable, Identifiable {
         var id: String
-        var kind: String // new | refused | host (a key went somewhere it never went)
+        var kind: String // new | refused | host (a command that had the key connected to a new host)
         var host: String?
         /// Where a Kubernetes login went. The CLI compared it with the clusters the login was saved for.
         struct Cluster: Codable, Hashable {
@@ -54,6 +54,7 @@ struct AlertsResponse: Codable {
 
         var isAgent: Bool { !["", "human"].contains(who ?? "") }
         var name: String {
+            if isAgent, client == nil, let w = who, Agents.known.contains(w) { return Agents.label(w) } // our own words: no quotes
             if isAgent { return client.map { Outside.name($0, max: 30) } ?? Outside.name(Agents.label(who ?? ""), max: 30) }
             let f = from ?? ""
             return f.isEmpty || f == "the background" ? "A background program" : Outside.name(f, max: 60)
@@ -66,18 +67,19 @@ struct AlertsResponse: Codable {
         var title: String {
             switch kind {
             case "refused": return "\(name) was stopped"
-            case "host": return "\(keys) went somewhere new"
+            case "host": return "\(program) with \(keys) reached a new host"
             default: return "\(name) used \(keys) for the first time"
             }
         }
-        /// For kind host: who sent it where.
-        var sentBy: String {
-            let program = Outside.name(from ?? "", max: 40)
-            let by = isAgent ? "\(name)\u{2019}s \(program.isEmpty ? "command" : program)" : (program.isEmpty ? "A command" : program)
-            return "\(by) sent it to \(Outside.name(host ?? "", max: 80))."
+        /// For kind host: the command's program.
+        var program: String { from.map { $0.isEmpty ? "A command" : Outside.name($0, max: 40) } ?? "A command" }
+        /// For kind host: what connected where. Whether it sent the key there isn't known.
+        var reached: String {
+            let by = isAgent ? "\(name)\u{2019}s \(from?.isEmpty == false ? program : "command")" : program
+            return "\(by) connected to \(Outside.name(host ?? "", max: 80)) while it had \(keys)."
         }
         var text: String {
-            if kind == "host" { return sentBy + (place.map { " \($0.says)." } ?? "") + (folder.map { " In \(Outside.name($0, max: 60))." } ?? "") }
+            if kind == "host" { return reached + (place.map { " \($0.says)." } ?? "") + (folder.map { " In \(Outside.name($0, max: 60))." } ?? "") }
             if kind == "refused" { return (tokens?.isEmpty == false ? "\(keys): " : "") + Outside.text(why ?? "", max: 120) }
             if serious { return "Check this: \(Outside.text(why ?? "", max: 120))." }
             return (cluster?.name.map { "For the cluster \($0). " } ?? "") + (folder.map { "In \(Outside.name($0, max: 60)). " } ?? "")
@@ -168,7 +170,7 @@ struct AlertsResponse: Codable {
     var tips: [Tip] {
         items.filter { $0.kind == "new" || $0.kind == "host" }.prefix(3).map { a in
             a.kind == "host"
-                ? Tip(id: "alert-\(a.id)", symbol: "arrow.up.forward", title: "\(a.keys) went to \(Outside.name(a.host ?? "", max: 50))", short: "somewhere new",
+                ? Tip(id: "alert-\(a.id)", symbol: "arrow.up.forward", title: "\(a.program) with \(a.keys) reached \(Outside.name(a.host ?? "", max: 50))", short: "new host",
                       text: "\(a.text) Was that you?", button: "Review", command: "ocluso alerts", hideable: false) { AlertWatch.shared.review(a.id) }
                 : Tip(id: "alert-\(a.id)", symbol: a.serious ? "eye" : "sparkles", title: "\(a.name) used \(a.keys) for the first time", short: "",
                       text: "For the first time, \(Fmt.ago(a.at)). \(a.serious ? a.text : "Was that you?")", button: "Review", command: "ocluso alerts", hideable: false) { AlertWatch.shared.review(a.id) }
@@ -196,7 +198,7 @@ struct AlertsResponse: Codable {
 
     /// What there is to know about it, a line each.
     static func lines(_ a: AlertsResponse.Item) -> [Line] {
-        var l = [Line("", a.kind == "host" ? a.sentBy : (a.serious ? a.text : "Was that you?"))]
+        var l = [Line("", a.kind == "host" ? a.reached : (a.serious ? a.text : "Was that you?"))]
         if a.kind == "host" {
             l.append(Line("Address", Outside.text(a.host ?? "", max: 200), mono: true))
             if let p = a.place { l.append(Line("", (p.ok ? "\u{2713} " : "") + p.says, odd: p.odd)) }

@@ -488,7 +488,7 @@ private struct KeyRow: View {
         HStack(spacing: 6) {
             if hosts.isEmpty { Text(t.record_hosts == true ? "nothing yet" : "not noted").foregroundStyle(Theme.faint) }
             else { Text(hosts.count == 1 ? Outside.name(hosts[0].host, max: 40) : "\(hosts.count) hosts").foregroundStyle(Theme.soft).truncationMode(.middle) }
-            if fresh > 0 { Badge(text: "\(fresh) new", tint: Theme.warn, help: "Went somewhere new; see Needs you") }
+            if fresh > 0 { Badge(text: "\(fresh) new", tint: Theme.warn, help: "A command with this key reached a new host; see Needs you") }
         }
         .help(hosts.map(\.host).joined(separator: ", "))
     }

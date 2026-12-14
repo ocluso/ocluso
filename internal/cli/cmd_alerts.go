@@ -122,7 +122,8 @@ func alertLine(it alerts.Item) string {
 		if it.Who != "human" && it.Who != "" {
 			by = actorName(audit.Entry{Actor: it.Who, Client: it.Client}) + "'s " + by
 		}
-		return keys + " went somewhere new: " + by + " sent it to " + printable(it.Host)
+		// The recorder sees connections, not what was sent over them.
+		return "New host: " + by + " connected to " + printable(it.Host) + " while it had " + keys
 	}
 	if it.Kind == "refused" {
 		s := who + " was refused " + firstNonEmpty(keys, "something") + ": " + printable(it.Why)
