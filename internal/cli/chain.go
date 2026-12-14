@@ -205,6 +205,9 @@ func (a *App) watch(e *audit.Entry, secrets []redact.Secret) {
 		_ = alerts.Update(alertsFile(), a.firstAlerts, func(s *alerts.State) bool { s.Tell(it); return true })
 		return
 	}
+	if e.Via == "kube" {
+		it.Cluster = a.use.cluster
+	}
 	var uses []alerts.Use
 	for _, t := range e.Tokens {
 		uses = append(uses, alerts.Use{Token: t, Who: who, From: from, Window: window, Why: why})

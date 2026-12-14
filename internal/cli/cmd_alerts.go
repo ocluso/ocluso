@@ -62,7 +62,16 @@ func (a *App) cmdAlerts(in []string) error {
 		if it.Kind == "new" && it.Why != "" {
 			a.printf("              Look at this one: %s\n", it.Why)
 		}
-		if it.Command != "" {
+		if c := it.Cluster; c != nil {
+			name, login := "", "the cluster this login was saved for"
+			if len(c.Contexts) > 0 {
+				name = shortenText(printable(strings.Join(c.Contexts, ", ")), 60) + ", "
+			}
+			if c.Unchecked {
+				login = "the address this login was saved for, but the cluster's certificate is not checked"
+			}
+			a.printf("              to %s%s\n              %s\n", name, login, shortenText(printable(c.Server), 100))
+		} else if it.Command != "" {
 			a.printf("              %s\n", shortenText(printable(it.Command), 100))
 		}
 		if len(it.Chain) > 1 {

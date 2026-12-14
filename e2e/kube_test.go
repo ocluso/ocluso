@@ -187,6 +187,15 @@ func TestKube(t *testing.T) {
 	out, _, _ = s.tw("", nil, "list", "--json")
 	must(t, strings.Contains(out, `"expires_at"`), "the certificate's expiry is not known: %s", out)
 
+	// An alert names the cluster, and not only its address.
+	s.learned()
+	_, errb, code = k([]string{"CURSOR_AGENT=1"}, "--context", "prod", "get", "--raw", "/version")
+	must(t, code == 0, "cursor: %s", errb)
+	out, _, _ = s.tw("", nil, "alerts")
+	must(t, strings.Contains(out, "cursor used kube-cert-user for the first time") && strings.Contains(out, "to prod, the cluster this login was saved for\n              "+two.url+"\n"), "alert: %s", out)
+	out, _, _ = s.tw("", nil, "alerts", "--json")
+	must(t, strings.Contains(out, `"cluster":{"contexts":["prod"],"server":"`+two.url+`"}`), "alert: %s", out)
+
 	// Sent nowhere else, and to nobody else.
 	evil := fakeCluster(t)
 	info := `KUBERNETES_EXEC_INFO={"apiVersion":"client.authentication.k8s.io/v1","spec":{"cluster":{"server":"` + one.url + `","certificate-authority-data":"` + one.ca + `"}}}`
