@@ -82,6 +82,17 @@ func (l *login) one() string {
 	return l.Tool
 }
 
+// toolsOf returns the tools that names such as aws:dev and docker are about,
+// each once.
+func toolsOf(names []string) (out []string) {
+	for _, n := range names {
+		if t, _, _ := strings.Cut(n, ":"); !contains(out, t) {
+			out = append(out, t)
+		}
+	}
+	return out
+}
+
 func (a *App) cmdLogins(in []string) error {
 	if err := a.refuseAgent("other programs' logins"); err != nil {
 		return err
@@ -99,7 +110,7 @@ func (a *App) cmdLogins(in []string) error {
 		verb, tools = p.pos[0], p.pos[1:]
 	}
 	for _, t := range tools {
-		if tool, profile, ok := strings.Cut(t, ":"); ok && contains(loginMany, tool) && profile != "" && (verb == "restore" || verb == "drop") {
+		if tool, profile, ok := strings.Cut(t, ":"); ok && contains(loginMany, tool) && profile != "" && verb != "" {
 			continue // one profile or host
 		}
 		if !contains(loginTools, t) {
@@ -236,8 +247,19 @@ const noShims = "ocluso's shims are not on PATH here, or come after the program 
 func (a *App) moveLogins(f *store.File, tools []string, p *args) error {
 	var todo []*login
 	failed := 0
-	for _, l := range a.findLogins(f, tools, true) {
-		if l.State == "open" {
+	found := a.findLogins(f, toolsOf(tools), true)
+	for _, t := range tools {
+		if strings.Contains(t, ":") && !slices.ContainsFunc(found, func(l *login) bool { return l.one() == t }) {
+			return fmt.Errorf("there is no login called %s here. To see them all: ocluso logins", printable(t))
+		}
+	}
+	for _, l := range found {
+		if !contains(tools, l.Tool) && !contains(tools, l.one()) {
+			continue
+		}
+		if l.State == "moved" && contains(tools, l.one()) && contains(loginMany, l.Tool) {
+			a.printf("  %-9s %-28s kept by ocluso already, as %s\n", l.Tool, printable(l.What), l.Token)
+		} else if l.State == "open" {
 			todo = append(todo, l)
 		} else if l.unread { // it looked as if it could be moved
 			failed++
@@ -283,7 +305,15 @@ func (a *App) moveLogins(f *store.File, tools []string, p *args) error {
 				"     ocluso run -e TFE_TOKEN=%s -- terraform apply\n", hostKey(loginTerraform, l.profile))
 		}
 	}
-	a.printf("Undo: ocluso logins restore %s\n", strings.Join(keys(said), " "))
+	undo := map[string]bool{}
+	for _, l := range todo {
+		if contains(tools, l.Tool) {
+			undo[l.Tool] = true
+		} else {
+			undo[shellQuoteIf(l.one())] = true
+		}
+	}
+	a.printf("Undo: ocluso logins restore %s\n", strings.Join(keys(undo), " "))
 	if p.has("dry-run") {
 		return nil
 	}
@@ -404,12 +434,7 @@ func (a *App) forgetReturned(tool string, names ...string) error {
 
 func (a *App) returnLogins(f *store.File, tools []string, drop bool, p *args) error {
 	var todo []*login
-	kinds := []string{}
-	for _, t := range tools {
-		k, _, _ := strings.Cut(t, ":")
-		kinds = append(kinds, k)
-	}
-	for _, l := range a.findLogins(f, kinds, false) {
+	for _, l := range a.findLogins(f, toolsOf(tools), false) {
 		if l.State == "moved" && (contains(tools, l.Tool) || contains(tools, l.one())) {
 			todo = append(todo, l)
 		}

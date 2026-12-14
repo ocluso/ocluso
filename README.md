@@ -450,6 +450,7 @@ These programs keep a login of their own where any program can take it: in a fil
 ocluso logins                  # what is there
 ocluso logins move --dry-run   # what would change
 ocluso logins move             # asks first
+ocluso logins move aws:dev     # only one profile, registry or host
 ocluso logins restore gh       # undo
 ```
 
