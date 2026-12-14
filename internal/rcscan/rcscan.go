@@ -50,11 +50,12 @@ var (
 
 // Scan checks the default files under home (following `source` one level).
 func Scan(home string) []Finding {
-	files := startFiles(home)
+	files := StartFiles(home)
 	return ScanFiles(home, files)
 }
 
-func startFiles(home string) (files []string) {
+// StartFiles lists the startup files there can be, without sourced ones.
+func StartFiles(home string) (files []string) {
 	for _, f := range DefaultFiles {
 		files = append(files, filepath.Join(home, f))
 	}
@@ -74,7 +75,7 @@ func ScanFiles(home string, files []string) []Finding {
 
 // Files lists the startup files Scan reads, including sourced ones.
 func Files(home string) []string {
-	files := startFiles(home)
+	files := StartFiles(home)
 	_, read := scanFiles(home, files)
 	return read
 }

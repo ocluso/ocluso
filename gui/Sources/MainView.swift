@@ -272,7 +272,7 @@ struct Sidebar: View {
         case .access: return ("", false, "Which agent may use which key (⌘4)")
         case .projects: let c = store.projects.filter { $0.state != "trusted" }.count; return (n(c), false, c > 0 ? "\(c) folders want keys and wait for your approval (⌘5)" : "Folders that ask for keys (⌘5)")
         case .integrations: let p = store.problems.count; return (n(p), p > 0, p > 0 ? "\(Fmt.count(p, "thing")) to fix in your setup (⌘6)" : "Your AI agents and what they used (⌘6)") // a count is for what needs you
-        case .clean: let p = store.plainKeys; return (n(p.shell + p.env + p.mcp + p.files + Logins.shared.open.count), false, "Keys still in plain text (⌘7)")
+        case .clean: let p = store.plainKeys; return (n(p.shell + p.env + p.mcp + p.files + PlainWatch.shared.others.reduce(0) { $0 + $1.count } + Logins.shared.open.count), false, "Keys still in plain text (⌘7)")
         case .breakIn: return ("", false, "Think someone got in? Revoke your keys (⌘8)")
         }
     }

@@ -125,9 +125,31 @@ case $- in *i*) if [ -n "${BASH_VERSION:-}${ZSH_VERSION:-}" ]; then
         history -r "$tw_file"
       fi
     }
+    # A key exported in this terminal goes to every program started here. Say so
+    # once, at the next prompt. What your startup files export was there before
+    # the first prompt, and is not said here. direnv loads and unloads its own.
+    _ocluso_env() {
+      [ -z "${DIRENV_DIR:-}${OCLUSO_NO_ENV_NOTE:-}" ] || return 0
+      local tw_name tw_all tw_first="${_ocluso_envseen+no}" IFS=" "
+      if [ -n "${ZSH_VERSION:-}" ]; then eval "tw_all=\"\${(kj: :)parameters[(R)*export*]}\""; else tw_all="$(compgen -e)"; tw_all="${tw_all//[[:space:]]/ }"; fi
+      [ "$tw_all" != "${_ocluso_envall:-}" ] || return 0
+      _ocluso_envall="$tw_all"
+      set --
+      while [ -n "$tw_all" ]; do
+        tw_name="${tw_all%% *}"
+        case "$tw_all" in *" "*) tw_all="${tw_all#* }" ;; *) tw_all="" ;; esac
+        case " ${_ocluso_envseen:-} " in *" $tw_name "*) continue ;; esac
+        _ocluso_envseen="${_ocluso_envseen:-} $tw_name"
+        set -- "$@" "$tw_name"
+      done
+      [ -n "$tw_first" ] && [ $# -gt 0 ] && command -v ocluso >/dev/null 2>&1 || return 0
+      command ocluso _plain-env "$@" </dev/null
+      return 0
+    }
     _ocluso_scrub() {
       local tw_n=0 tw_name tw_hist=0
       [ -z "${OCLUSO_ACTIVE:-}" ] || return 0
+      [ "${1:-}" = init ] || _ocluso_env
       if [ ! -s "$_ocluso_scrubfile" ]; then _ocluso_seen=0; return 0; fi
       while IFS= read -r tw_name; do
         tw_n=$((tw_n + 1))

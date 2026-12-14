@@ -91,6 +91,10 @@ func (a *App) Run(argv []string) int {
 		err = a.cmdAsk(rest)
 	case "_detect":
 		err = a.cmdDetect(rest)
+	case "_plain":
+		err = a.cmdPlain(rest)
+	case "_plain-env":
+		err = a.cmdPlainEnv(rest)
 	case "_audit-copy":
 		err = a.cmdAuditCopy(rest)
 	case "_ship":

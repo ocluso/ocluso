@@ -385,6 +385,28 @@ ocluso hacked --cancel             # asks once, then cancels them all at the sam
   Touch ID.
 - Cancelling is safe on a computer you don't trust. Making the new keys there isn't.
 
+### When a new key appears in plain text
+
+The Mac app tells you, once, when a key that wasn't there before turns up in a file any program can read:
+
+- your shell files and shell history, and commands Claude Code saved
+- `.env`, `.tfvars`, `.npmrc`, `.yarnrc.yml` and compose files, and MCP settings, in projects Ocluso or Claude Code knows
+- your own MCP settings
+- kubeconfig, and the logins that AWS, Docker, Terraform, npm, gh, Hugging Face, PyPI, Vercel, Wrangler and gcloud keep in files
+- `~/.netrc` and `~/.git-credentials`
+
+What was there at the first look is not news: **Clean up** lists it. Switch it off in Settings > Alerts.
+
+An **open terminal** (zsh, bash) says it itself, at the next prompt after you export a key there, with the command that moves
+it. Terminals opened before an `ocluso setup` that includes this don't. `export OCLUSO_NO_ENV_NOTE=1` in your shell file
+switches it off.
+
+- Left out: temporary AWS keys, clusters on your own computer (kind, minikube), keys direnv loads, temporary folders, and
+  projects in Desktop, Documents or Downloads, where macOS would ask you first. Kubeconfig needs `kubectl` installed.
+- It can take a minute or so, and a project new to Ocluso up to an hour. Only the app watches; while it is closed, nothing
+  does, and you hear of it when it opens again.
+- Ocluso remembers names and places only, in `~/.config/ocluso/plain.json`. All of this stays on your computer.
+
 ### When something new uses a key
 
 The Mac app tells you when a program or an AI agent uses a key for the first time, and when one is refused. `ocluso alerts`

@@ -56,7 +56,7 @@ const (
 // Those after terraform are only shown; see logins_left.go.
 var loginTools = []string{loginGH, loginNPM, loginAWS, loginDocker, loginTerraform, "hf", "pypi", "vercel", "wrangler", "gcloud"}
 
-var loginMoves = loginTools[:5]
+var loginMoves, leftTools = loginTools[:5], loginTools[5:]
 
 // loginMany are the tools that can have several logins, each with a name.
 var loginMany = []string{loginAWS, loginDocker, loginTerraform}
@@ -72,6 +72,7 @@ type login struct {
 	value, id string // id: AWS access key ID
 	unread    bool   // gh did not give it
 	profile   string // or the host
+	safe      bool   // no key that lasts is in plain text
 }
 
 // one names a single login of a tool that can have several.
@@ -1333,7 +1334,7 @@ func (a *App) awsLogins(f *store.File) (out []*login) {
 		case "aws_secret_access_key":
 			l.value = value
 		case "aws_session_token", "aws_security_token":
-			l.State, l.Why = "left", "a temporary key, which ends by itself"
+			l.State, l.Why, l.safe = "left", "a temporary key, which ends by itself", true
 		case "credential_process": // a command of its own, perhaps ours
 			l.State, l.Why = "left", "a plain key stands next to its credential_process, and wins"
 			if strings.HasSuffix(value, " aws-login "+profile) {

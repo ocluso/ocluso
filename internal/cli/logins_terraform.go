@@ -72,7 +72,7 @@ func (a *App) terraformLogins(f *store.File) (out []*login) {
 	text := string(readPlain(terraformFile(), 1<<20))
 	var c terraformConfig
 	if text != "" && json.Unmarshal([]byte(text), &c) != nil {
-		return []*login{{Tool: loginTerraform, What: tilde(terraformFile()), State: "left", Why: errOdd.Error()}}
+		return []*login{{Tool: loginTerraform, What: tilde(terraformFile()), State: "left", Why: errOdd.Error(), safe: true}}
 	}
 	other, byHand := "", map[string]string{}
 	if tfHelperRe.MatchString(text) {

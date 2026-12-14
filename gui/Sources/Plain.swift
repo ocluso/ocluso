@@ -6,6 +6,7 @@ struct PlainPage: View {
     @EnvironmentObject var store: TokenStore
     @ObservedObject private var nav = Nav.shared
     @ObservedObject private var logins = Logins.shared
+    @ObservedObject private var plain = PlainWatch.shared
 
     private struct Place: Identifiable {
         let id: String
@@ -13,6 +14,8 @@ struct PlainPage: View {
         let title: String
         let detail: String
         let keys: [String]
+        var unnamed = 0 // keys besides those
+        var count: Int { max(keys.count + unnamed, 1) }
         var what = ""
         var note = ""
         let button: String
@@ -54,13 +57,33 @@ struct PlainPage: View {
                              note: f.stored.map { "Also in Ocluso as \($0), so this copy can go." } ?? (f.isSSH ? "Any program can copy it. Kept in Ocluso, ssh and git work as before." : (f.locked == true ? "It has a password of its own, but any program can copy it." : "Any program can read it.")),
                              button: f.isSSH ? "Protect" : "Move into Ocluso") { [store] in store.sheet = .keep(path: f.path, replacing: nil) })
         }
+        for s in plain.others { out.append(other(s)) }
         return out
+    }
+
+    /// What only a command, or the user, can clean up.
+    private func other(_ s: PlainResponse.Spot) -> Place {
+        let file = (s.file as NSString).lastPathComponent
+        let (symbol, title, note): (String, String, String) = switch s.place {
+        case "kubernetes": ("server.rack", "Kubernetes logins", "kubectl reads them from this file, and so can any program.")
+        case "history": ("clock.arrow.circlepath", "Shell history", "Typed in a command once. Replace each at its provider; ocluso cleanup takes out those Ocluso stores.")
+        case "saved_commands": ("sparkles", "Commands Claude Code saved", "Saved when you chose \u{201C}don\u{2019}t ask again\u{201D}.")
+        case "passwords": ("key.fill", "Passwords in \(file)", "Take out those you no longer need.")
+        default: ("doc.text.fill", "\(file) in \(Folder.name((s.file as NSString).deletingLastPathComponent))", "")
+        }
+        return Place(id: "other-" + s.id, symbol: symbol, title: title, detail: Folder.short(s.file), keys: s.names ?? [], unnamed: s.more ?? 0, what: s.isLogin ? s.what : "",
+                     note: note, button: s.fix == nil ? "Show in Finder" : "Copy Command") { [store] in
+            guard let fix = s.fix else { return Nav.reveal(s.file) }
+            NSPasteboard.general.clearContents()
+            NSPasteboard.general.setString(fix, forType: .string)
+            store.succeeded("Copied. Paste it in a terminal: \(fix)")
+        }
     }
 
     var body: some View {
         let all = places
         let ssh = store.looseFiles.filter(CleanUp.lists)
-        let left = all.reduce(ssh.count) { $0 + max($1.keys.count, 1) }
+        let left = all.reduce(ssh.count) { $0 + $1.count }
         let safe = store.tokens.count
         let taken = logins.open.count
         let share = safe + left == 0 ? 1 : Double(safe) / Double(safe + left)
@@ -106,7 +129,7 @@ struct PlainPage: View {
             VStack(alignment: .leading, spacing: 7) {
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
                     Text(p.title).font(.ui(size: 13, weight: .semibold)).foregroundStyle(Theme.ink).lineLimit(2)
-                    Text(p.what.isEmpty ? Fmt.count(max(p.keys.count, 1), "key") : p.what).font(.ui(size: 12)).foregroundStyle(Theme.warn).fixedSize()
+                    Text(p.what.isEmpty ? Fmt.count(p.count, "key") : p.what).font(.ui(size: 12)).foregroundStyle(Theme.warn).fixedSize()
                 }
                 if !p.detail.isEmpty { Text(p.detail).font(.ui(size: 12, design: .monospaced)).foregroundStyle(Theme.soft).lineLimit(1).truncationMode(.middle).help(p.detail) }
                 if !p.keys.isEmpty { ChipRow(items: Array(p.keys.prefix(8)) + (p.keys.count > 8 ? ["+\(p.keys.count - 8)"] : [])) }
