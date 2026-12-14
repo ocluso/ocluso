@@ -86,3 +86,39 @@ func TestGHAuthWithLinkedKey(t *testing.T) {
 	must(t, code == 0 && strings.Contains(out, "signed"), "gh auth login with a folder's key: %s%s", out, errb)
 	s.assertNoLeak(key)
 }
+
+// git asks for a login it doesn't have: what an agent is told to run has to
+// reach git with the key, not with its masked value.
+func TestGitHintForAgents(t *testing.T) {
+	s := newSandbox(t)
+	key := randomToken("ghp_", 36)
+	gh := filepath.Join(s.fakebin, "gh")
+	os.WriteFile(gh, []byte(ghOwn), 0o755)
+	_, errb, code := s.tw(key, nil, "add", "GITHUB_TOKEN", "--for", "gh")
+	must(t, code == 0, "add: %s", errb)
+	env := append(s.withShims(), "CLAUDECODE=1", "GH_TOKEN=", "GITHUB_TOKEN=", "GIT_CONFIG_NOSYSTEM=1", "GIT_TERMINAL_PROMPT=0", "GIT_ASKPASS=true")
+
+	// 1 if git got the key itself, 0 if it got anything else.
+	login := func(options string) string {
+		t.Helper()
+		out, _, _ := s.tw("protocol=https\nhost=github.com\nusername=x-access-token\n\n", env, "run", "-t", "GITHUB_TOKEN", "--",
+			"/bin/sh", "-c", "git "+options+` credential fill | grep -cxF "password=$GITHUB_TOKEN"`)
+		return strings.TrimSpace(out)
+	}
+	const throughShim = "-c credential.helper= -c credential.helper='!gh auth git-credential'"
+	must(t, login("") == "0", "git has no login yet")
+	must(t, login(throughShim) == "0", "gh through the shim gives an agent the key")
+
+	// What `gh auth setup-git` writes: gh by its full path.
+	os.WriteFile(filepath.Join(s.home, ".gitconfig"), []byte("[credential \"https://github.com\"]\n\thelper = \n\thelper = !"+gh+" auth git-credential\n"), 0o644)
+	must(t, login("") == "1", "after gh auth setup-git, git didn't get the key")
+
+	in := `{"conversation_id":"g","tool_input":{"command":"git push"},"failure_type":"error","error_message":"fatal: could not read Username for 'https://github.com': terminal prompts disabled"}`
+	hint, _, _ := s.run(s.home, in, s.env(env...), twBin, "hook", "cursor-after-tool")
+	must(t, strings.Contains(hint, "ocluso run -t GITHUB_TOKEN -- ") && strings.Contains(hint, "gh auth setup-git") && !strings.Contains(hint, "git-credential"), "hint: %s", hint)
+
+	in = `{"tool_name":"Bash","tool_input":{"command":"git clone https://x:$GITHUB_TOKEN@github.com/a/b"}}`
+	out, errb, _ := s.run(s.home, in, s.env(env...), twBin, "hook", "claude-pre-tool-use")
+	must(t, strings.Contains(out+errb, "ocluso run -t GITHUB_TOKEN -- git clone") && !strings.Contains(out+errb, "git-credential"), "guard: %s%s", out, errb)
+	s.assertNoLeak(key)
+}
