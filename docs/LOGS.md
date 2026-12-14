@@ -91,6 +91,15 @@ before). `ocluso log --to off` switches off only the person's own; the company's
 In the Mac app, the Activity page shows each address with when it last took lines, what is waiting and what went wrong, and "Send to your own too"
 sets one up: it shows one of your last uses as it would arrive at each level, and sends a test line before it switches on.
 
+## A server that signs its own certificate
+
+A log server on the internet needs nothing here. If yours has a certificate from your company or from yourself, give ocluso that certificate, or that
+of who signed it: in the app's sheet with "Add the server's own certificate", or with `ocluso log --to URL --ca-file FILE`. PEM and DER (`.cer` from
+Keychain Access) both work. It is trusted for this address only, next to the system's. Ocluso keeps its own copy of the certificates in the file, so
+you can delete the file. The certificate stays when you change the level or the path, is left out for another host, and is taken away with
+`--ca-file ""`. Before 0.15, ocluso read the file you named every time, and only PEM. For your company's `log_to`, use `ca_file` in the
+[policy](COMPANIES.md).
+
 ## Log products
 
 From ocluso 0.11, it speaks to these itself. The part before `+https` says which. Older versions refuse a policy with such an address, so

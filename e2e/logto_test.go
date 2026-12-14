@@ -2,6 +2,7 @@ package e2e
 
 import (
 	"crypto/ecdsa"
+	"crypto/ed25519"
 	"crypto/elliptic"
 	"crypto/rand"
 	"crypto/x509"
@@ -10,10 +11,13 @@ import (
 	"encoding/pem"
 	"math/big"
 	"net"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -277,6 +281,56 @@ func TestLogToOwnQueueMoves(t *testing.T) {
 	must(t, err != nil, "the old queue is still there")
 }
 
+// A server with a certificate of its own: refused until its certificate is
+// given, as PEM or DER. It stays when only the level or the path changes, can
+// be taken away, and goes when sending is switched off.
+func TestLogToPrivateCertificate(t *testing.T) {
+	s := newSandbox(t)
+	var got atomic.Int64
+	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { got.Add(1) }))
+	defer srv.Close()
+	der := srv.Certificate().Raw
+	_, key, _ := ed25519.GenerateKey(rand.Reader)
+	kd, _ := x509.MarshalPKCS8PrivateKey(key)
+	pemCert := string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der}))
+	asDER := s.put("server.cer", string(der))
+	withKey := s.put("both.pem", string(pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: kd}))+pemCert)
+	nothing := s.put("notes.txt", "not a certificate")
+	on := func(args ...string) (string, int) {
+		_, errb, code := s.tw("", nil, append([]string{"log", "--to", srv.URL + "/in", "--yes"}, args...)...)
+		return errb, code
+	}
+	copies := func() []string {
+		l, _ := filepath.Glob(filepath.Join(s.home, ".config", "ocluso", "log-ca", "*", "*"))
+		return l
+	}
+	name := func() string {
+		var x struct{ CA string }
+		out, _, _ := s.tw("", nil, "log", "--to", "--json")
+		json.Unmarshal([]byte(out), &x)
+		return x.CA
+	}
+
+	errb, code := on()
+	must(t, code != 0 && strings.Contains(errb, "certificate") && got.Load() == 0, "without: %s", errb)
+	errb, code = on("--ca-file", nothing)
+	must(t, code != 0 && strings.Contains(errb, "holds no certificate") && len(copies()) == 0, "no certificate: %s", errb)
+	errb, code = on("--ca-file", asDER)
+	must(t, code == 0 && name() == "server.cer" && got.Load() > 0, "DER: %s", errb)
+	errb, code = on("--ca-file", withKey)
+	must(t, code == 0 && name() == "both.pem" && len(copies()) == 1, "PEM: %s %v", errb, copies())
+	b, _ := os.ReadFile(copies()[0])
+	must(t, string(b) == pemCert, "more than the certificate was copied")
+
+	os.Remove(withKey)
+	_, errb, code = s.tw("", nil, "log", "--to", srv.URL+"/other", "--level", "full", "--yes")
+	must(t, code == 0 && name() == "both.pem", "another path and level: %s", errb)
+	errb, code = on("--ca-file", "")
+	must(t, code != 0 && name() == "both.pem", "taken away although it is needed: %s", errb)
+	_, errb, code = s.tw("", nil, "log", "--to", "off")
+	must(t, code == 0 && name() == "" && len(copies()) == 0, "off: %s %v", errb, copies())
+}
+
 // The certificates are gone: nothing can be sent, and doctor says so.
 func TestLogToBrokenSetup(t *testing.T) {
 	s := newSandbox(t)
@@ -293,8 +347,14 @@ func TestLogToBrokenSetup(t *testing.T) {
 	// The token is found wherever it was put when sending was switched on.
 	_, errb, code = s.tw("", append(api, "OCLUSO_SERVICE=elsewhere"), "log", "--to", "--send")
 	must(t, code == 0, "another service: %s", errb)
+	// Ocluso has a copy: the file that was chosen may go.
 	os.Remove(ca)
 	s.tw("", api, "run", "-t", "GITHUB_TOKEN", "--", "true")
+	out, _, _ = s.tw("", api, "doctor")
+	must(t, !strings.Contains(out, "nothing can be sent"), "doctor: %s", out)
+	copies, _ := filepath.Glob(filepath.Join(s.home, ".config", "ocluso", "log-ca", "*", "ca.pem"))
+	must(t, len(copies) == 1, "copies: %v", copies)
+	os.Remove(copies[0])
 	out, _, _ = s.tw("", api, "doctor")
 	must(t, strings.Contains(out, "nothing can be sent"), "doctor: %s", out)
 }
