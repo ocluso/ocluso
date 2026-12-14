@@ -1,7 +1,9 @@
 package e2e
 
 import (
+	"crypto/sha256"
 	"encoding/json"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -10,7 +12,13 @@ import (
 	"time"
 )
 
-type finding struct{ ID, Title, Status, Detail, Fix string }
+type finding struct {
+	ID, Title, Status, Detail, Fix string
+	Files                          []struct {
+		Tool  string
+		Paths []string
+	}
+}
 
 // doctor runs `ocluso doctor` in a shell that has read the startup files, after
 // running script there, and returns what is wrong.
@@ -43,6 +51,35 @@ func (s *sandbox) doctor(script string, extra ...string) (bad []finding, raw str
 	}
 	must(s.t, code == worst && r.OK == (worst == 0), "exit %d, worst %d", code, worst)
 	return bad, out
+}
+
+// doctorAfterUpdate: the files setup wrote differ from what this ocluso wants.
+func (s *sandbox) doctorAfterUpdate(t *testing.T) {
+	t.Helper()
+	conf := filepath.Join(s.home, ".config", "ocluso")
+	initsh, manifest := filepath.Join(conf, "shell", "init.sh"), filepath.Join(conf, "setup-manifest.json")
+	setupOf := func() finding {
+		t.Helper()
+		bad, raw := s.doctor("")
+		must(t, len(bad) == 1 && bad[0].ID == "setup" && bad[0].Fix == "ocluso setup", "%+v\n%s", bad, raw)
+		return bad[0]
+	}
+	b, err := os.ReadFile(initsh)
+	must(t, err == nil, "%v", err)
+	os.WriteFile(initsh, append(b, "# old\n"...), 0o600)
+	f := setupOf()
+	must(t, f.Detail == "ocluso's part is missing or out of date for your shell (~/.config/ocluso/shell/init.sh)", "changed by hand: %s", f.Detail)
+
+	// An older ocluso wrote that file, and recorded it.
+	record, _ := os.ReadFile(manifest)
+	old := strings.ReplaceAll(string(record), fmt.Sprintf("%x", sha256.Sum256(b)), fmt.Sprintf("%x", sha256.Sum256(append(b[:len(b):len(b)], "# old\n"...))))
+	must(t, old != string(record), "init.sh is not in the record: %s", record)
+	os.WriteFile(manifest, []byte(old), 0o600)
+	f = setupOf()
+	must(t, f.Detail == "ocluso was updated, but your shell still uses the older setup (~/.config/ocluso/shell/init.sh)", "updated: %s", f.Detail)
+	must(t, len(f.Files) == 1 && f.Files[0].Tool == "Shell" && len(f.Files[0].Paths) == 1, "files: %+v", f.Files)
+	s.shell(s.home, "ocluso setup --yes")
+	must(t, s.countBad("") == 0, "setup did not fix it")
 }
 
 // Every finding is caused on purpose, and the suggested fix is typed as is.
@@ -129,6 +166,7 @@ func TestDoctorFixesWork(t *testing.T) {
 	b, _ := os.ReadFile(initsh)
 	os.WriteFile(initsh, append(b, "# old\n"...), 0o600)
 	fixed("setup out of date", "setup", "", "", "")
+	s.doctorAfterUpdate(t)
 
 	s.shell(s.home, "cd "+s.krDir+" && rm -rf ocluso/*")
 	fixed("no stored value", "values", "", val+"2", "")

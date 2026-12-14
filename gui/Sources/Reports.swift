@@ -175,6 +175,9 @@ struct DoctorResponse: Codable, Equatable {
         var status: String // ok | warn | fail
         var detail: String?
         var fix: String? // to show, never to run
+        /// The files it is about, by tool, if `detail` only counts them.
+        struct Files: Codable, Hashable { var tool: String; var paths: [String] }
+        var files: [Files]?
     }
     var ok: Bool
     var checks: [Check]
