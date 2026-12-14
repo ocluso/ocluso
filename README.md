@@ -418,8 +418,9 @@ ocluso where STRIPE_KEY                 # show the observed hosts
 ```
 
 With `--record-hosts`, Ocluso records the hostnames that a command connects to through its local
-proxy while the command has the credential. HTTPS traffic stays encrypted. The **Sent to** label
-refers to these observed connections. The hostnames also appear in the audit log and command traces.
+proxy while the command has the credential. HTTPS traffic stays encrypted. The **Connected to** label
+(**Sent to** before 0.15) lists these connections; whether the key itself went there is not known.
+The hostnames also appear in the audit log and command traces.
 
 - After three days of learning, a newly observed host triggers an alert in the app and appears in
   `ocluso alerts`. For an agent command, the trace also flags the host.

@@ -50,7 +50,7 @@ func TestRecordHosts(t *testing.T) {
 
 	// where says where it went, also as JSON.
 	o, _, _ := s.tw("", nil, "where", "STRIPE_KEY")
-	must(t, strings.Contains(o, "Sent to ") && strings.Contains(o, "plain.ocluso-test.invalid 1") && strings.Contains(o, "secure.ocluso-test.invalid 1"), "where: %s", o)
+	must(t, strings.Contains(o, "Connected to ") && strings.Contains(o, "plain.ocluso-test.invalid 1") && strings.Contains(o, "secure.ocluso-test.invalid 1"), "where: %s", o)
 	var w struct {
 		Tokens []struct {
 			Record bool `json:"record_hosts"`

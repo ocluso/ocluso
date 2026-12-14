@@ -37,14 +37,14 @@ type pastUses struct {
 	Since   *time.Time `json:"since,omitempty"` // the oldest entry counted
 	Folders []string   `json:"folders,omitempty"`
 	Uses    []pastUse  `json:"uses,omitempty"`
-	Hosts   []pastHost `json:"hosts,omitempty"` // where keys with --record-hosts went
+	Hosts   []pastHost `json:"hosts,omitempty"` // where commands connected, for keys with --record-hosts
 
 	rows    map[[3]string]int // token, folder, server -> index in Uses
 	hostRow map[[2]string]int // token, host -> index in Hosts
 	folders map[string]bool
 }
 
-// pastHost is a host a key was sent to, as its commands' "end" entries say.
+// pastHost is a host that commands with a key connected to, as its commands' "end" entries say.
 type pastHost struct {
 	Token    string    `json:"token"`
 	Host     string    `json:"host"`

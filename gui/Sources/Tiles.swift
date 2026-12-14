@@ -64,7 +64,7 @@ struct HomeTiles: View {
             StatTile(label: "New hosts", value: recording || !hosts.isEmpty ? "\(hosts.count)" : "–",
                      sub: hosts.first.map { Outside.name($0.host ?? "", max: 40) } ?? (recording ? "none" : "off for every key"),
                      tint: hosts.isEmpty ? nil : Theme.warn,
-                     help: recording ? "Hosts a command connected to for the first time while it had a key, not answered yet" : "Turn on “Note where it goes” on a key's page to hear when a command that has it connects to a new host") {
+                     help: recording ? "Hosts a command connected to for the first time while it had a key, not answered yet" : "Turn on “Note which hosts it reaches” on a key's page to hear when a command that has it connects to a new host") {
                 if let a = hosts.first { alerts.review(a.id) } else { nav.go(.vault) }
             }
         }
@@ -98,7 +98,7 @@ struct KeyTiles: View {
             StatTile(label: "Folders", value: "\(folders)", sub: places.first.map { Folder.name($0.folder) } ?? "none yet")
             StatTile(label: "Hosts", value: token.record_hosts == true || !hosts.isEmpty ? "\(hosts.count)" : "–",
                      sub: hosts.first.map { Outside.name($0.host, max: 40) } ?? (token.record_hosts == true ? "none yet" : "not noted"),
-                     help: "Turn on “Note where it goes” to see where it is sent")
+                     help: "Turn on “Note which hosts it reaches” to see what commands with this key connect to")
             StatTile(label: "Blocked today", value: "\(blockedToday)", sub: blockedToday == 0 ? "nothing was refused" : "see below",
                      tint: blockedToday > 0 ? Theme.warn : nil)
         }

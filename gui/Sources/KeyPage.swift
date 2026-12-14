@@ -143,7 +143,7 @@ struct KeyPage: View {
                     Text(blocked.isEmpty ? "Not used yet. Every use through Ocluso and every blocked attempt shows up here." : "Not used yet.").font(.ui(size: 13)).foregroundStyle(Theme.soft).fixedSize(horizontal: false, vertical: true).padding(.top, 2)
                 }
             }
-            SentTo(token: t)
+            ConnectedTo(token: t)
             changes(t, tasks, today: !now.isEmpty)
         }
     }
@@ -717,8 +717,8 @@ struct ReplaceImpact: View {
     }
 }
 
-/// Where the key went: the hosts its commands connected to, for a key with --record-hosts.
-struct SentTo: View {
+/// The hosts its commands connected to while they had the key, for a key with --record-hosts.
+struct ConnectedTo: View {
     let token: Token
     @EnvironmentObject var store: TokenStore
     @ObservedObject private var alerts = AlertWatch.shared
@@ -729,7 +729,7 @@ struct SentTo: View {
         let hosts = e?.sent_to ?? []
         if token.record_hosts == true || !hosts.isEmpty {
             VStack(alignment: .leading, spacing: 0) {
-                Heading(text: "Sent to", detail: hosts.count > 1 ? Fmt.count(hosts.count, "host") : "").padding(.bottom, 4)
+                Heading(text: "Connected to", detail: hosts.count > 1 ? Fmt.count(hosts.count, "host") : "").padding(.bottom, 4)
                     .help("The hosts commands connected to while they had this key. Ocluso only sees the name; nothing is decrypted")
                 if hosts.isEmpty {
                     Text("Nothing yet. The hosts show up after its next use.").font(.ui(size: 13)).foregroundStyle(Theme.soft).padding(.top, 2)
@@ -747,10 +747,10 @@ struct SentTo: View {
     }
 }
 
-/// One host: its name, who sent the key there with what, how often, and when last.
+/// One host: its name, who connected there with what, how often, and when last.
 struct HostRow: View {
     let host: WhereResponse.Host
-    var alert: AlertsResponse.Item? // still open: it went there for the first time lately
+    var alert: AlertsResponse.Item? // still open: the first connection there was lately
     var body: some View {
         HStack(spacing: 10) {
             Image(systemName: "arrow.up.forward").font(.ui(size: 11, weight: .semibold)).foregroundStyle(Theme.soft).frame(width: 16).accessibilityHidden(true)
@@ -787,11 +787,11 @@ struct RecordHosts: View {
     var body: some View {
         HStack(spacing: 10) {
             VStack(alignment: .leading, spacing: 2) {
-                Text("Note where it goes").font(.ui(size: 13)).foregroundStyle(Theme.ink)
-                Text(token.record_hosts == true ? "You hear when a command with it reaches a new host" : "Off").font(.ui(size: 12)).foregroundStyle(Theme.soft)
+                Text("Note which hosts it reaches").font(.ui(size: 13)).foregroundStyle(Theme.ink)
+                Text(token.record_hosts == true ? "You get an alert for a new one" : "Off").font(.ui(size: 12)).foregroundStyle(Theme.soft)
             }
             Spacer(minLength: 8)
-            Toggle("Note where it goes", isOn: Binding(get: { token.record_hosts == true }, set: { on in Task { await set(on) } }))
+            Toggle("Note which hosts it reaches", isOn: Binding(get: { token.record_hosts == true }, set: { on in Task { await set(on) } }))
                 .labelsHidden().toggleStyle(.switch).controlSize(.small)
         }
         .help("Commands that get this key go through a small proxy on this Mac that notes each host they connect to. Nothing is decrypted, and a proxy you set yourself is left alone")

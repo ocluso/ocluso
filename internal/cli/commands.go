@@ -63,7 +63,7 @@ var metaOpts = []option{
 	{"every", "", "15m|1h", "with Touch ID: ask once per this long for each terminal or AI agent conversation, up to 12h (0: at every use)", ""},
 	{"stand-in", "", "", "programs never get the real key, only a stand-in (OpenAI, Anthropic, Gemini, Groq)", ""},
 	{"no-stand-in", "", "", "undo --stand-in", ""},
-	{"record-hosts", "", "", "note which hosts commands send it to (through a local proxy; nothing is decrypted)", ""},
+	{"record-hosts", "", "", "note which hosts commands connect to while they have it (through a local proxy; nothing is decrypted)", ""},
 	{"no-record-hosts", "", "", "undo --record-hosts", ""},
 	{"short-lived", "", "", "AWS keys: commands get a temporary key for an hour, never this one (it can't use IAM)", ""},
 	{"no-short-lived", "", "", "undo --short-lived", ""},

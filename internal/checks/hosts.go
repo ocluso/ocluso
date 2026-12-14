@@ -70,7 +70,7 @@ func owner(host string) *Provider {
 	return nil
 }
 
-// Place is what can be said about a host a key went to.
+// Place is what can be said about a host that a command with a key connected to.
 type Place struct {
 	OK   bool   `json:"ok"`  // the key belongs there
 	Odd  bool   `json:"odd"` // it belongs elsewhere, as far as ocluso knows. Neither: no idea where it belongs
