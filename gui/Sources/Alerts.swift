@@ -27,6 +27,7 @@ struct AlertsResponse: Codable {
             }
         }
         var cluster: Cluster?
+        var cloud: String? // "Azure", "AWS" or "Google Cloud": the CLI can look for the cluster in the user's account there
         /// For kind host: how it compares with where the key belongs. The CLI says it, and looks nothing up.
         struct Place: Codable, Hashable {
             var ok: Bool
@@ -159,6 +160,17 @@ struct AlertsResponse: Codable {
         if let a = r.json(Asked.self) { asking[id] = .said(a) } else { asking[id] = .failed(r.timedOut ? "Claude did not answer in time" : r.message) }
     }
 
+    /// What the user's own cloud account says about an alert's cluster. Kept while the app runs.
+    enum Looking { case waiting, said(AlertsResponse.Item.Place), failed(String) }
+    @Published private(set) var looking: [String: Looking] = [:]
+
+    func look(_ id: String) async {
+        if case .waiting = looking[id] { return }
+        looking[id] = .waiting
+        let r = await CLI.run(["alerts", "cloud", id, "--json"], timeout: 40) // the CLI gives up after 30 seconds
+        if let p = r.json(AlertsResponse.Item.Place.self) { looking[id] = .said(p) } else { looking[id] = .failed(r.timedOut ? "The cloud did not answer in time" : r.message) }
+    }
+
     func ok(_ ids: [String]) async {
         guard !ids.isEmpty else { return }
         let r = await CLI.run(["alerts", "ok"] + ids)
@@ -223,6 +235,7 @@ struct AlertDetail: View {
     @ObservedObject private var watch = AlertWatch.shared
     @ObservedObject private var names = SessionNames.shared // a conversation's title comes a moment later
     /// Not while it thinks or once it has answered; again after a failure.
+    private var looked: Bool { if case .said = watch.looking[item.id] { return true } else { return false } }
     private var canAsk: Bool { switch watch.asking[item.id] { case nil, .failed: return true; default: return false } }
 
     var body: some View {
@@ -234,9 +247,12 @@ struct AlertDetail: View {
                         Text(l.text).font(.ui(size: l.mono ? 12 : 12.5, design: l.mono ? .monospaced : .default)).foregroundStyle(l.odd ? Theme.warn : l.label.isEmpty ? Theme.ink : Theme.soft)
                             .textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
                     }
+                    if l.label == "Address", item.cluster != nil, let c = item.cloud {
+                        GridRow(alignment: .firstTextBaseline) { Text(""); InCloud(cloud: c, state: watch.looking[item.id]) { Task { await watch.look(item.id) } } }
+                    }
                 }
             }
-            if let a = watch.asking[item.id] { ClaudeSays(state: a) }
+            if let a = watch.asking[item.id] { ClaudeSays(state: a, looked: looked) }
             HStack(spacing: 8) {
                 Button("That's Fine") { Task { await watch.ok([item.id]); watch.opened = nil } }.buttonStyle(MainButton(strong: false))
                     .help("It was you or something you expect: don't mention it again")
@@ -258,9 +274,33 @@ struct AlertDetail: View {
     }
 }
 
+/// Whether the user's own cloud account has the cluster: the button, then the answer in its place.
+struct InCloud: View {
+    let cloud: String
+    let state: AlertWatch.Looking?
+    let look: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            switch state {
+            case .waiting: HStack(spacing: 7) { ProgressView().controlSize(.small); Text("Looking in your account\u{2026}").foregroundStyle(Theme.soft) }
+            case .said(let p): Text((p.ok ? "\u{2713} " : "") + Outside.text(p.text, max: 300)).foregroundStyle(Theme.ink)
+            case .failed(let why): Text(Outside.text(why, lines: true, max: 400)).foregroundStyle(Theme.warn); button
+            case nil: button
+            }
+        }
+        .font(.ui(size: 12.5)).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
+    }
+    private var button: some View {
+        Button("Look in My \(Outside.text(cloud, max: 20)) Account", action: look).buttonStyle(LinkButton())
+            .help("Looks whether your own account has this cluster, as you are signed in to it in the terminal. It only lists your clusters")
+    }
+}
+
 /// Claude's opinion on an alert. It only reads like one: the two answers stay the user's.
 struct ClaudeSays: View {
     let state: AlertWatch.Asking
+    var looked = false // the account's answer is on the card already
     @State private var shows = false
 
     var body: some View {
@@ -271,7 +311,7 @@ struct ClaudeSays: View {
             case .failed(let why):
                 Text(Outside.text(why, lines: true, max: 400)).foregroundStyle(Theme.warn)
             case .said(let a):
-                if let c = a.cloud { Text((c.ok ? "\u{2713} " : "") + Outside.text(c.text, max: 300)).foregroundStyle(Theme.ink) }
+                if let c = a.cloud, !looked { Text((c.ok ? "\u{2713} " : "") + Outside.text(c.text, max: 300)).foregroundStyle(Theme.ink) }
                 Text(Outside.text(a.answer, lines: true, max: 1600)).foregroundStyle(Theme.ink).textSelection(.enabled)
                 HStack(spacing: 10) {
                     Text("Claude\u{2019}s opinion, which can be wrong").foregroundStyle(Theme.faint)

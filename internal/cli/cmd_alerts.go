@@ -15,6 +15,7 @@ import (
 type alertView struct {
 	alerts.Item
 	Place *checks.Place `json:"place,omitempty"`
+	Cloud string        `json:"cloud,omitempty"` // "Azure": `alerts cloud` can look there
 }
 
 // cmdAlerts shows what was new or refused, and takes the user's answer.
@@ -27,8 +28,9 @@ func (a *App) cmdAlerts(in []string) error {
 		return err
 	}
 	asks := len(p.pos) > 0 && p.pos[0] == "ask"
-	if len(p.pos) > 0 && p.pos[0] != "ok" && !asks || p.has("show") && !asks {
-		return usagef("usage: ocluso alerts [--all] [--json], or: ocluso alerts ok [ID...], or: ocluso alerts ask [ID] [--show]")
+	looks := len(p.pos) > 0 && p.pos[0] == "cloud"
+	if len(p.pos) > 0 && p.pos[0] != "ok" && !asks && !looks || p.has("show") && !asks {
+		return usagef("usage: ocluso alerts [--all] [--json], or: ocluso alerts ok [ID...], or: ocluso alerts ask [ID] [--show], or: ocluso alerts cloud [ID]")
 	}
 	s, err := alerts.Load(alertsFile())
 	if err != nil {
@@ -42,6 +44,9 @@ func (a *App) cmdAlerts(in []string) error {
 	}
 	if asks {
 		return a.cmdAlertsAsk(s, p)
+	}
+	if looks {
+		return a.cmdAlertsCloud(s, p)
 	}
 	if len(p.pos) > 0 {
 		n := 0
@@ -70,6 +75,9 @@ func (a *App) cmdAlerts(in []string) error {
 			if v.Kind == "host" && len(v.Tokens) == 1 {
 				v.Place = checks.PlaceOf(f.Get(v.Tokens[0]), v.Host)
 			}
+			if c, ok := cloudOf(&v.Item); ok && c.bin() != "" {
+				v.Cloud = c.cloud
+			}
 			items = append(items, v)
 		}
 	}
@@ -97,6 +105,9 @@ func (a *App) cmdAlerts(in []string) error {
 				login = "the address this login was saved for, but the cluster's certificate is not checked"
 			}
 			a.printf("              to %s%s\n              %s\n", name, login, shortenText(printable(c.Server), 100))
+			if it.Cloud != "" && it.Open {
+				a.printf("              Is it yours? ocluso alerts cloud %s\n", it.ID)
+			}
 		} else if it.Command != "" {
 			a.printf("              %s\n", shortenText(printable(it.Command), 100))
 		}
