@@ -142,7 +142,7 @@ func (a *App) cmdAlertsAsk(s *alerts.State, p *args) error {
 		}
 		a.printf("Asking Claude. It gets what `ocluso alerts ask --show` prints, and no key.\n")
 	}
-	answer, err := askClaude(ctx, claude, askSystem, text)
+	answer, err := askClaude(ctx, claude, askSystem, text, 1500)
 	if err != nil {
 		return err
 	}
@@ -249,7 +249,8 @@ func (x askFacts) text() (string, error) {
 
 // askClaude starts Claude Code for one answer, in an empty folder, so that no
 // project's settings apply, and with a web search as its only tool.
-func askClaude(ctx context.Context, claude, system, text string) (string, error) {
+// most is how much of the answer is kept: a group's answer is JSON, and cut short it doesn't parse.
+func askClaude(ctx context.Context, claude, system, text string, most int) (string, error) {
 	dir, err := os.MkdirTemp("", "ocluso-ask-")
 	if err != nil {
 		return "", err
@@ -276,7 +277,7 @@ func askClaude(ctx context.Context, claude, system, text string) (string, error)
 		why := firstNonEmpty(firstNonEmpty(answer, strings.TrimSpace(errb.String())), "it gave no answer")
 		return "", fmt.Errorf("Claude could not answer: %s", shortenText(printable(why), 300))
 	}
-	return shortenText(safeText(answer), 1500), nil
+	return shortenText(safeText(answer), most), nil
 }
 
 // safeText leaves out what plays tricks in a terminal.
@@ -346,7 +347,7 @@ func (a *App) cmdAlertsAskGroup(s *alerts.State, p *args) error {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	defer cancel()
-	answer, err := askClaude(ctx, claude, askGroupSystem, text)
+	answer, err := askClaude(ctx, claude, askGroupSystem, text, 64000)
 	if err != nil {
 		return err
 	}

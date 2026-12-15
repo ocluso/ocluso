@@ -80,6 +80,12 @@ func TestAlertGroups(t *testing.T) {
 	must(t, strings.TrimSpace(asked.Sent) == strings.TrimSpace(shown) && strings.Contains(string(sent), "kms.eu-central-1") && !strings.Contains(string(sent), v), "sent: %s", sent)
 	must(t, len(s.alertIDs()) == 6, "asking answered something")
 
+	// A long answer, as for 13 hosts, is read whole.
+	long := strings.Repeat("x", 3000)
+	s.fake("claude", `printf '%s' '{"type":"result","is_error":false,"result":"{\"summary\":\"`+long+`\",\"hosts\":[{\"address\":\"kms.eu-central-1.amazonaws.com\",\"verdict\":\"expected\",\"why\":\"AWS API\"}]}"}'`)
+	o, errb, code = s.tw("", nil, "alerts", "ask", "lam", "--group", "--json")
+	must(t, code == 0 && json.Unmarshal([]byte(o), &asked) == nil && len(asked.Hosts) == 1 && asked.Hosts[0].ID == "kms", "long answer: %s %s", shortened(o), errb)
+
 	// One answer for the group, and AWS from now on for tofu with this key.
 	out, errb, code = s.tw("", nil, "alerts", "ok", "--group", "lam")
 	must(t, code == 0 && strings.Contains(out, "3 alerts marked as seen") && strings.Contains(out, "tofu with GITHUB_TOKEN may reach AWS's own services") && strings.Contains(out, "still get one"), "ok: %s %s", out, errb)
@@ -108,3 +114,5 @@ func TestAlertGroups(t *testing.T) {
 	must(t, strings.Contains(out, "Nothing is allowed"), "after remove: %s", out)
 	s.assertNoLeak(v)
 }
+
+func shortened(s string) string { return s[:min(len(s), 400)] }
