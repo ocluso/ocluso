@@ -30,7 +30,7 @@ var hiding = map[Kind][]string{
 	},
 	Shell: {
 		"export GITHUB_TOKEN=§", "GITHUB_TOKEN=\"§\" gh pr list", "alias d='STRIPE_SECRET=§ deploy'", "curl -H 'Authorization: Bearer §' https://x.example", "#export OPENAI_API_KEY=§",
-		"set -gx MY_TOKEN §", "set -x DB_PASSWORD \"§\"", "mysql --password=§", "tool --api-key §", "curl -u me:§ https://x.example", "git clone https://me:§@github.com/a/b", "export dbPassword=§", "TOKEN=abc\"§\"", "TOKEN=\"a\"'§'b", "TOKEN='§",
+		"set -gx MY_TOKEN §", "set -x DB_PASSWORD \"§\"", "mysql --password=§", "tool --api-key §", "curl -u me:§ https://x.example", "git clone https://me:§@github.com/a/b", "export dbPassword=§", "k=$(tool --api-key §)", "`tool --token §`", "x;tool --token=§", "TOKEN=abc\"§\"", "TOKEN=\"a\"'§'b", "TOKEN='§",
 	},
 	Config: {
 		`{"mcpServers":{"a":{"command":"npx","env":{"ANYTHING":"§"}}}}`, "{\n \"env\": {\n  \"PLAIN\": \"§\",\n  \"B\": \"c\"\n }\n}", `{"headers":{"X-Custom":"§"}}`, `{"headers":["X-Custom: §"]}`,
@@ -123,6 +123,18 @@ func TestBlankKeepsNames(t *testing.T) {
 	for kind, form := range map[Kind]string{Env: "OPENAI_API_KEY=§ # mine", Shell: "export OPENAI_API_KEY=\"§\"", Config: `  "OPENAI_API_KEY": "§",`} {
 		if got, want := Blank(kind, strings.Replace(form, "§", key, 1), nil), strings.Replace(form, "§", Dots, 1); got != want && kind != Env || kind == Env && !strings.HasPrefix(got, "OPENAI_API_KEY="+Dots) {
 			t.Errorf("%s: %q, not %q", kind, got, want)
+		}
+	}
+}
+
+// A key can look like a flag inside: "-…Pw…" was taken for --password, and
+// the next line for its value.
+func TestBlankFlagInsideKey(t *testing.T) {
+	key := "sk-proj-lJfuPj9yg5je0vqa5FfNEYSO4c4APwV0Jo85QuL27go4VeF7"
+	for _, next := range []string{"STRIPE_KEY=ocluso://STRIPE_KEY", "PORT=3000"} {
+		src := "OPENAI_API_KEY=" + key + "\n" + next + "\n"
+		if got, want := Blank(Env, src, nil), "OPENAI_API_KEY="+Dots+"\n"+next+"\n"; got != want {
+			t.Errorf("%q, not %q", got, want)
 		}
 	}
 }
