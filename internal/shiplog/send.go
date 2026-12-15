@@ -213,7 +213,11 @@ var errOff = errors.New("sending is off")
 // beat makes the sign of life; daily is when it may take long. Without beat
 // there is none.
 func (q Queue) Run(ctx context.Context, dest func() (*Dest, error), beat func(daily bool) Record, linger time.Duration) error {
-	if err := os.MkdirAll(q.Dir, 0o700); err != nil {
+	// Its own folder, never ocluso's: that one is gone when ocluso was removed,
+	// or a test has ended.
+	if err := os.Mkdir(q.Dir, 0o700); errors.Is(err, os.ErrNotExist) {
+		return nil
+	} else if err != nil && !errors.Is(err, os.ErrExist) {
 		return err
 	}
 	lock, err := os.OpenFile(q.path("sending"), os.O_CREATE|os.O_RDWR|syscall.O_NOFOLLOW, 0o600)
@@ -432,7 +436,7 @@ func (q Queue) heartbeat(lock *os.File, to func() (*Dest, error), beat func(bool
 
 // Beat makes the next Run send a heartbeat.
 func (q Queue) Beat() error {
-	f, s, done, err := q.open(patient)
+	f, s, done, err := q.create(patient)
 	if err != nil {
 		return err
 	}
@@ -443,7 +447,7 @@ func (q Queue) Beat() error {
 
 // Clear forgets what is waiting, for when sending is switched off.
 func (q Queue) Clear() error {
-	f, s, done, err := q.open(patient)
+	f, s, done, err := q.create(patient)
 	if err != nil {
 		return err
 	}

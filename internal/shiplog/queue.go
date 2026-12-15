@@ -206,13 +206,20 @@ func (q Queue) path(n string) string { return filepath.Join(q.Dir, n) }
 // ErrBusy means another process held the queue for too long.
 var ErrBusy = errors.New("the queue is busy")
 
-// open locks the queue and reads its state. A state file that was copied here
-// from another disk (a backup, a new laptop) gets a new device id: two
-// machines must never count on under the same one.
-func (q Queue) open(patience time.Duration) (*os.File, *state, func(), error) {
+// create is open for a command, which makes the queue's folder if need be.
+func (q Queue) create(patience time.Duration) (*os.File, *state, func(), error) {
 	if err := os.MkdirAll(q.Dir, 0o700); err != nil {
 		return nil, nil, nil, err
 	}
+	return q.open(patience)
+}
+
+// open locks the queue and reads its state. A state file that was copied here
+// from another disk (a backup, a new laptop) gets a new device id: two
+// machines must never count on under the same one. It makes no folder: the
+// sender, which outlives the command that started it, must not bring back one
+// that was deleted.
+func (q Queue) open(patience time.Duration) (*os.File, *state, func(), error) {
 	lock, err := os.OpenFile(q.path("lock"), os.O_CREATE|os.O_RDWR|syscall.O_NOFOLLOW, 0o600)
 	if err != nil {
 		return nil, nil, nil, err
@@ -407,7 +414,7 @@ func (q Queue) write(r Record) error {
 // if the machine stops in between, the receiver sees a gap, never two
 // different lines with one number.
 func (q Queue) Add(r Record) error {
-	f, s, done, err := q.open(quick)
+	f, s, done, err := q.create(quick)
 	if errors.Is(err, ErrBusy) {
 		return q.later(r)
 	}
@@ -596,7 +603,7 @@ func (q Queue) Info() (Info, error) {
 
 // Check is Info that also finds out whether the queue can be used.
 func (q Queue) Check() (Info, error) {
-	_, s, done, err := q.open(patient)
+	_, s, done, err := q.create(patient)
 	if err != nil {
 		return Info{}, err
 	}

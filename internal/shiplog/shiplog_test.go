@@ -334,9 +334,32 @@ func TestClockChanges(t *testing.T) {
 	}
 }
 
+// The sender outlives the command that started it. When ocluso's folder is
+// deleted meanwhile, it must not make it again: TestLogToProduct failed on
+// that now and then, as the sender wrote into the folder being removed.
+func TestSenderLeavesDeletedFolder(t *testing.T) {
+	home := filepath.Join(t.TempDir(), "ocluso")
+	q := Queue{filepath.Join(home, "ship")}
+	if err := q.Add(Record{Event: "access"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.RemoveAll(home); err != nil {
+		t.Fatal(err)
+	}
+	dest := func() (*Dest, error) { return nil, errors.New("unreachable") }
+	if err := q.Run(context.Background(), dest, func(bool) Record { return Record{Version: "t"} }, 0); err != nil {
+		t.Error(err)
+	}
+	q.failed(errors.New("unreachable"))
+	q.sameMachine()
+	if _, err := os.Lstat(home); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("the sender made %s again: %v", home, err)
+	}
+}
+
 func TestSlowHolderDoesNotHoldUpCommands(t *testing.T) {
 	q := Queue{filepath.Join(t.TempDir(), "ship")}
-	_, _, done, err := q.open(quick)
+	_, _, done, err := q.create(quick)
 	if err != nil {
 		t.Fatal(err)
 	}
