@@ -26,6 +26,7 @@ type projectGate struct {
 	ready *project.Project // proj in terms of the user's own tokens; set only if approved
 	open  []string         // approved, but no token stands for it yet
 	uses  map[string]string
+	asked bool // the user said no to it just now
 }
 
 // trusted returns the declaration only if the user approved it as it stands.
@@ -113,7 +114,11 @@ func (a *App) lookupProject(dir string) (projectGate, error) {
 // denyProject tells the user (or agent) that a declaration was ignored, and
 // records it. Called only when the declaration would have applied.
 func (a *App) denyProject(g projectGate, via, command, cwd string) {
-	a.eprintf("ocluso: %s\n", a.untrustedMsg(g))
+	if g.asked { // the file is on the screen already
+		a.eprintf("ocluso: not trusted, so %s goes on without %s. Later: ocluso trust\n", filepath.Base(firstWord(command)), displayNames(g.proj.TokenNames()))
+	} else {
+		a.eprintf("ocluso: %s\n", a.untrustedMsg(g))
+	}
 	a.audit(audit.Entry{Event: "denied", Via: via, Tokens: g.proj.TokenNames(), Command: command, Cwd: cwd,
 		Result: "project file not trusted (" + g.state + ")"})
 }
@@ -132,6 +137,24 @@ func (a *App) untrustedMsg(g projectGate) string {
 	}
 	return fmt.Sprintf("%s %s, so the tokens it requests (%s) were NOT injected. %s",
 		project.Printable(g.proj.Path), why, requested, fix)
+}
+
+// trustNow is for a person who typed a command in a folder whose file is not
+// approved, or changed since: it shows the same review as `ocluso trust` and
+// asks, so they need not stop, approve and type the command again. Agents,
+// scripts and CI get the refusal as before. It reports whether the file is
+// approved now, and whether the user was asked.
+func (a *App) trustNow(g projectGate, cmd string) (trusted, asked bool) {
+	if !g.blocked() || !a.atTerminal() || os.Getenv("CI") != "" {
+		return false, false
+	}
+	a.eprintf("ocluso: %s gets the keys of this folder once you allow them.\n", cmd)
+	err := a.trustRepo(g.proj.Path, false, cmd)
+	var no exitError
+	if err != nil && !errors.As(err, &no) { // a no is said by denyProject
+		a.eprintf("ocluso: %v\n", err)
+	}
+	return err == nil, true
 }
 
 // requestedForAgent names the requested tokens that exist on this machine
@@ -209,7 +232,11 @@ func (a *App) describeRequest(r *repoFile, f *store.File) {
 	proj := r.proj
 	a.printf("%s asks for:\n", printable(proj.Path))
 	for _, n := range proj.TokenNames() {
-		a.describeKey(fmt.Sprintf("  token    %-28s", displayName(n)), r.keys[n], f)
+		name := displayName(n)
+		if r.state == project.TrustChanged && !contains(r.grant.Tokens, n) {
+			name += " (new)" // what the change asks for
+		}
+		a.describeKey(fmt.Sprintf("  token    %-28s", name), r.keys[n], f)
 	}
 	envs := make([]string, 0, len(proj.Env))
 	for e := range proj.Env {
@@ -273,6 +300,13 @@ func (a *App) cmdTrust(in []string) error {
 	if done, err := a.trustConfig(p, dir); done {
 		return err
 	}
+	return a.trustRepo(dir, p.has("yes"), "")
+}
+
+// trustRepo shows what the files at dir ask for and, once the user says yes
+// (or yes was given), approves them: `ocluso trust`, and a shim that asks
+// before it starts cmd (then the command goes on, so nothing says how to start).
+func (a *App) trustRepo(dir string, yes bool, cmd string) error {
 	pl, err := a.planRepo(dir, false, false)
 	if err != nil {
 		return err
@@ -285,7 +319,9 @@ func (a *App) cmdTrust(in []string) error {
 	for _, r := range pl.files {
 		open, justPaste := r.open()
 		if r.state == project.TrustOK && (!open || justPaste) {
-			a.printf("%s is already trusted.\n", printable(r.path()))
+			if cmd == "" {
+				a.printf("%s is already trusted.\n", printable(r.path()))
+			}
 			continue
 		}
 		ask = append(ask, r)
@@ -297,7 +333,7 @@ func (a *App) cmdTrust(in []string) error {
 		if len(ask) > 1 {
 			what = "these files"
 		}
-		if !p.has("yes") {
+		if !yes {
 			if !a.stdinTTY() {
 				return errors.New("trust asks for confirmation, so run it in a terminal (or pass --yes after reading the request above)")
 			}
@@ -313,16 +349,22 @@ func (a *App) cmdTrust(in []string) error {
 				}
 			}
 		}
-		if err := a.approveRepo(pl, ask, !p.has("yes")); err != nil {
+		if err := a.approveRepo(pl, ask, !yes); err != nil {
 			return err
 		}
-		a.printf("Trusted. Undo with: ocluso untrust%s\n", dirArg(dir))
+		if cmd != "" {
+			a.printf("Trusted (undo: ocluso untrust%s). Going on with %s.\n\n", dirArg(dir), cmd)
+		} else {
+			a.printf("Trusted. Undo with: ocluso untrust%s\n", dirArg(dir))
+		}
 	}
 	if len(pl.link) > 0 { // approved earlier counts too: the file said which commands
 		if err := a.addShim(pl.link...); err != nil {
 			return err
 		}
-		a.printReady(pl.link)
+		if cmd == "" {
+			a.printReady(pl.link)
+		}
 	}
 	for _, r := range ask {
 		if r.env != nil && contains(defaultEnvFiles, filepath.Base(r.env.Path)) {

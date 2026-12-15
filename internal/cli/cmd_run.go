@@ -170,6 +170,16 @@ func (a *App) cmdRun(in []string) (int, error) {
 				return exitErr, err
 			}
 		}
+		if ok, asked := a.trustNow(gate, filepath.Base(argv[0])); ok {
+			if gate, err = a.lookupProject("."); err != nil {
+				return exitErr, err
+			}
+			if nf, err := a.load(); err == nil {
+				f = nf
+			}
+		} else {
+			gate.asked = asked
+		}
 		// Only a declaration the user approved on this machine is honoured.
 		proj := gate.trusted()
 		if msg := gate.openMsg(); msg != "" {
@@ -363,6 +373,18 @@ func (a *App) cmdShimExec(in []string) (int, error) {
 		}
 		if perr != nil {
 			a.eprintf("ocluso: warning: %v\n", perr)
+		}
+		if gate.blocked() && gate.proj.AppliesTo(filepath.Base(cmd)) {
+			if ok, asked := a.trustNow(gate, filepath.Base(cmd)); ok {
+				if g, err := a.lookupProject(at); err == nil {
+					gate = g
+				}
+				if nf, err := a.load(); err == nil {
+					f = nf
+				}
+			} else {
+				gate.asked = asked
+			}
 		}
 		// Tokens the user bound to this command are always injected; what the
 		// repository's file asks for is injected only once the user trusts it.

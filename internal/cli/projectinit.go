@@ -31,6 +31,7 @@ func readKeys(f *store.File, dir string) []codekeys.Use {
 	}
 	uses := templateKeys(f, dir, want)
 	code, _ := codekeys.Scan(dir, want)
+	code = append(code, providerKeys(f, dir)...)
 	for _, k := range code {
 		if !slices.ContainsFunc(uses, func(u codekeys.Use) bool { return u.Name == k.Name }) {
 			uses = append(uses, k)
@@ -38,6 +39,20 @@ func readKeys(f *store.File, dir string) []codekeys.Use {
 	}
 	sort.SliceStable(uses, func(i, j int) bool { return findToken(f, uses[i].Name) != nil && findToken(f, uses[j].Name) == nil })
 	return uses
+}
+
+// providerKeys are the user's keys named after a Terraform provider that
+// ocluso has no entry for: provider "border0" {} reads BORDER0_TOKEN.
+func providerKeys(f *store.File, dir string) (out []codekeys.Use) {
+	for _, p := range codekeys.Providers(dir) {
+		up := strings.ToUpper(strings.ReplaceAll(p.Name, "-", "_")) + "_"
+		for _, t := range f.Tokens {
+			if (strings.HasPrefix(strings.ToUpper(t.Name), up) || strings.EqualFold(t.Provider, p.Name)) && !project.UnsafeVar(t.Name) {
+				out = append(out, codekeys.Use{Name: t.Name, File: p.File, Line: p.Line})
+			}
+		}
+	}
+	return out
 }
 
 // chooseProjectKeys shows them and asks which the file should name.
@@ -53,30 +68,36 @@ func (a *App) chooseProjectKeys(f *store.File, dir string) ([]string, error) {
 			have = append(have, k.Name)
 		}
 	}
-	if len(all) == 0 {
-		return nil, errors.New("found no code here that reads a key. Say which keys this project needs, by the names in `ocluso list`: ocluso project init GITHUB_TOKEN")
-	}
-	if !a.atTerminal() {
+	switch {
+	case len(all) == 0 && !a.atTerminal():
+		return nil, errors.New("found no code here that reads a key. Name the keys this project needs, as `ocluso list` shows them: ocluso project init NAME [NAME...]")
+	case !a.atTerminal():
 		return nil, fmt.Errorf("say which keys this project needs. Its code reads: %s\n  For example: ocluso project init %s", strings.Join(all, ", "), firstNonEmpty(strings.Join(have, " "), all[0]))
-	}
-	a.printf("The code in this folder reads:\n")
-	for i, k := range found {
-		is := "not in ocluso"
-		if findToken(f, k.Name) != nil {
-			is = "in ocluso"
-		}
-		a.printf("  %2d  %-28s %-14s %s:%d\n", i+1, k.Name, is, printable(k.File), k.Line)
 	}
 	tty, err := os.OpenFile("/dev/tty", os.O_RDWR, 0)
 	if err != nil {
 		return nil, err
 	}
 	defer tty.Close()
-	a.printf("\nWhich of them do you need on your own machine?\n")
+	hint := "Type numbers or names"
+	if len(all) == 0 {
+		// Nothing to show, but the user knows: ask rather than send them off.
+		a.printf("Found no code here that reads a key. Which keys does this project need? Their names are in `ocluso list`.\n")
+		hint = "Type names"
+	} else {
+		a.printf("The code in this folder reads:\n")
+		for i, k := range found {
+			is := "not in ocluso"
+			if findToken(f, k.Name) != nil {
+				is = "in ocluso"
+			}
+			a.printf("  %2d  %-28s %-14s %s:%d\n", i+1, k.Name, is, printable(k.File), k.Line)
+		}
+		a.printf("\nWhich of them do you need on your own machine?\n")
+	}
 	if len(have) == 0 && len(all) == 1 {
 		have = all
 	}
-	hint := "Type numbers or names"
 	if len(have) > 0 {
 		hint = "Return for " + strings.Join(have, " ") + ", or type numbers or names"
 	}
