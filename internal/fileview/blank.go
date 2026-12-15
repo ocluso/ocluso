@@ -64,7 +64,7 @@ var (
 	headRe     = regexp.MustCompile(`(["']?)([A-Za-z_][\w.\-/:@]*)["']?[ \t]*[=:][ \t]*`)
 	fishSetRe  = regexp.MustCompile(`(?m)\b()set[ \t]+(?:-\S+[ \t]+)*([A-Za-z_]\w*)[ \t]+`)
 	quotedRe   = regexp.MustCompile(`"(?:[^"\\]|\\(?s:.))*"|'(?:[^'\\]|\\(?s:.))*'`)
-	flagRe     = regexp.MustCompile(`--?([A-Za-z][\w\-]*)(?:=|["']\s*,\s*["']|["']\s*\n\s*-\s*["']?|\s+)["']?([^\s"',\]]+)`)
+	flagRe     = regexp.MustCompile(`(?:^|[^\w.~+/-])--?([A-Za-z][\w\-]*)(?:=|["']\s*,\s*["']|["']\s*\n\s*-\s*["']?|\s+)["']?([^\s"',\]]+)`) // starts a word: "-…Pw…" in a key is no --password
 	userPassRe = regexp.MustCompile(`(?:^|[\s"'])(?:-u|--user)(?:=|["']\s*,\s*["']|\s+["']?)[^\s"':]*:([^\s"',\]]+)`)
 	schemeRe   = regexp.MustCompile(`(?i)\b(?:bearer|basic|token|digest)\s+([A-Za-z0-9._~+/=\-]{6,})`)
 	urlPassRe  = regexp.MustCompile(`://[^/\s"'@:]*:([^/\s"'@]+(?:@[^/\s"'@]+)*)@`)
