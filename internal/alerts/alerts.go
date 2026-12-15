@@ -85,6 +85,39 @@ type State struct {
 	Known  map[string]time.Time `json:"known"`          // Use.key -> last seen, about
 	Used   map[string]bool      `json:"used"`           // keys that were ever used
 	Items  []Item               `json:"items,omitempty"`
+	// Allowed are the user's answers for a whole company: a program with a key
+	// may reach that company's own services without an alert.
+	Allowed []Allow `json:"allowed,omitempty"`
+}
+
+// Allow says that Program, with Token, may reach the services of Owner (a
+// name from checks.HostOwner). Names a customer picks there are never covered.
+type Allow struct {
+	ID      string    `json:"id"`
+	Token   string    `json:"token"`
+	Program string    `json:"program"`
+	Owner   string    `json:"owner"`
+	Label   string    `json:"label"` // "AWS"
+	At      time.Time `json:"at"`
+}
+
+// Allows reports whether the user said that program with token may reach owner.
+func (s *State) Allows(token, program, owner string) bool {
+	for _, a := range s.Allowed {
+		if a.Token == token && a.Program == program && a.Owner == owner {
+			return true
+		}
+	}
+	return false
+}
+
+// Allow adds a, unless the same is there already. It reports whether it was added.
+func (s *State) Allow(a Allow) bool {
+	if s.Allows(a.Token, a.Program, a.Owner) {
+		return false
+	}
+	s.Allowed = append(s.Allowed, a)
+	return true
 }
 
 // Load reads the state, nil if there is none yet.
@@ -156,11 +189,11 @@ func Update(path string, first func() *State, fn func(*State) bool) error {
 }
 
 func (s *State) trim() {
-	// Many refusals must not push out something new that the user hasn't seen.
+	// Many refusals must not push out something new that the user hasn't answered.
 	if n := len(s.Items) - keepItems; n > 0 {
 		var left []Item
 		for _, it := range s.Items {
-			if n > 0 && !(it.Open && it.Kind == "new") {
+			if n > 0 && !(it.Open && it.Kind != "refused") {
 				n--
 				continue
 			}

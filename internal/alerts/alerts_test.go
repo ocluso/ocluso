@@ -2,6 +2,7 @@ package alerts
 
 import (
 	"errors"
+	"fmt"
 	"path/filepath"
 	"sync"
 	"testing"
@@ -107,5 +108,29 @@ func TestLearnHost(t *testing.T) {
 	}
 	if s.LearnHost("OTHER", "c.example", later) {
 		t.Fatal("another key starts learning of its own")
+	}
+}
+
+func TestAllow(t *testing.T) {
+	s := &State{}
+	a := Allow{ID: "1", Token: "K", Program: "tofu", Owner: "aws", Label: "AWS"}
+	if !s.Allow(a) || s.Allow(a) || len(s.Allowed) != 1 {
+		t.Fatalf("added twice: %+v", s.Allowed)
+	}
+	if !s.Allows("K", "tofu", "aws") || s.Allows("K", "terraform", "aws") || s.Allows("OTHER", "tofu", "aws") || s.Allows("K", "tofu", "google") {
+		t.Fatal("allows more or less than it was told")
+	}
+}
+
+// An unanswered host alert stays, as one about something new does.
+func TestHostAlertsStay(t *testing.T) {
+	s := &State{Known: map[string]time.Time{}, Used: map[string]bool{}}
+	s.Tell(Item{ID: "host", Kind: "host", Host: "x.example", At: time.Now()})
+	for i := range keepItems + 20 {
+		s.Tell(Item{ID: fmt.Sprint(i), Kind: "refused", Why: fmt.Sprint(i), At: time.Now()})
+	}
+	s.trim()
+	if s.Items[0].ID != "host" || len(s.Items) != keepItems {
+		t.Fatalf("pushed out: %d, first %s", len(s.Items), s.Items[0].ID)
 	}
 }

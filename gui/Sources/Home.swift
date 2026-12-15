@@ -250,7 +250,13 @@ struct NeedRow: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             row
-            if let a = openAlert { AlertDetail(item: a).background(selected ? Theme.selection : .clear).transition(.opacity) }
+            if let a = openAlert {
+                let group = alerts.members(a)
+                Group {
+                    if group.count > 1 { AlertGroupDetail(items: group).id(a.group) } else { AlertDetail(item: a) }
+                }
+                .background(selected ? Theme.selection : .clear).transition(.opacity)
+            }
         }
     }
 

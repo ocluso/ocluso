@@ -436,6 +436,30 @@ started it, and what would settle it. The button shows if Claude Code is install
 - For a cluster at Azure, AWS or Google Cloud, Ocluso first looks in your own account as above, and tells Claude the answer.
 - It is an opinion. The command in an alert was written by the program in question, and can try to mislead Claude.
 
+### Many new hosts at once
+
+One `tofu plan` over three regions can reach a dozen AWS addresses, one for each service and region. New hosts of one
+program with one key at one company are one alert: *tofu with GITHUB_TOKEN reached 13 AWS addresses*.
+
+```bash
+ocluso alerts                    # each group with its hosts
+ocluso alerts ok --group ID      # all of them; for a company Ocluso knows, its services from now on
+ocluso alerts ask ID --group     # Claude's word on each host
+ocluso alerts allowed            # what you allowed that way; --remove ID takes it back
+```
+
+- The company comes from the host's name: AWS, Google, Azure and the providers in `ocluso providers`. Anything else is
+  grouped by its domain, and an answer for it covers only the hosts in the alert.
+- **Fine: All AWS for tofu** answers the group, and from then on tofu with that key may reach AWS's own services without an
+  alert. Only that program with that key.
+- Names a customer picks, such as an S3 bucket or a function's address, are marked. Anybody can get one, so an answer for
+  the company never covers them: a new bucket is an alert again.
+- Ocluso sees host names only. A request to `s3.us-east-1.amazonaws.com` names its bucket inside, and one to
+  `sqs.us-east-1.amazonaws.com` can go to somebody else's account; Ocluso can't look inside either. That was so before
+  for any host it knew, and an answer for a company makes it so for all of that company's services.
+- In the app, tick hosts and answer only those. **Ask Claude** ticks the ones Claude calls expected and says why for
+  each; nothing is answered until you click.
+
 ### Hosts contacted while using a key
 
 ```sh

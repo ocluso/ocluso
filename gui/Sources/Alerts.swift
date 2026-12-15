@@ -36,6 +36,15 @@ struct AlertsResponse: Codable {
             var says: String { Outside.text(text, max: 120).replacingOccurrences(of: "'", with: "\u{2019}") }
         }
         var place: Place?
+        /// For kind host: alerts of one program with one key at one company share it, and one answer takes them all.
+        var group: String?
+        /// For kind host: who runs the host.
+        struct Owner: Codable, Hashable {
+            var label: String // "AWS", or "tailscale.com"
+            var covers: Bool // a company the CLI knows: an answer for the group also covers its own services from now on
+            var picked: Bool? // a name a customer of it picked, such as a bucket: never covered
+        }
+        var owner: Owner?
         var at: Date
         var last: Date
         var tokens: [String]?
@@ -171,6 +180,33 @@ struct AlertsResponse: Codable {
         if let p = r.json(AlertsResponse.Item.Place.self) { looking[id] = .said(p) } else { looking[id] = .failed(r.timedOut ? "The cloud did not answer in time" : r.message) }
     }
 
+    /// Every open host alert of that program with that key at that company. For a company the CLI knows, its own services from now on.
+    func okGroup(_ id: String) async {
+        let r = await CLI.run(["alerts", "ok", "--group", id])
+        if !r.ok { TokenStore.shared.failed(r.message) }
+        await refresh()
+    }
+
+    /// What Claude said about each host of a group. Kept while the app runs, by group.
+    struct GroupAsked: Decodable {
+        struct Host: Decodable { var id: String; var address: String; var verdict: String; var why: String }
+        var summary: String
+        var hosts: [Host]
+        var sent: String
+    }
+    enum GroupAsking { case waiting, said(GroupAsked), failed(String) }
+    @Published private(set) var groupAsking: [String: GroupAsking] = [:]
+
+    func askGroup(_ a: AlertsResponse.Item) async -> GroupAsked? {
+        let g = a.group ?? a.id
+        if case .waiting = groupAsking[g] { return nil }
+        groupAsking[g] = .waiting
+        let r = await CLI.run(["alerts", "ask", a.id, "--group", "--json"], timeout: 150) // the CLI gives up after two minutes
+        guard let x = r.json(GroupAsked.self) else { groupAsking[g] = .failed(r.timedOut ? "Claude did not answer in time" : r.message); return nil }
+        groupAsking[g] = .said(x)
+        return x
+    }
+
     func ok(_ ids: [String]) async {
         guard !ids.isEmpty else { return }
         let r = await CLI.run(["alerts", "ok"] + ids)
@@ -178,10 +214,27 @@ struct AlertsResponse: Codable {
         await refresh()
     }
 
-    /// Home shows what was new until it is answered. What was refused is in Activity.
+    /// The open host alerts of a's program with its key at its company, newest first. Just a, for any other.
+    func members(_ a: AlertsResponse.Item) -> [AlertsResponse.Item] {
+        guard let g = a.group else { return [a] }
+        let l = items.filter { $0.group == g }
+        return l.isEmpty ? [a] : l
+    }
+    /// The alert that stands for its group on Needs you: the newest.
+    private func leader(_ id: String) -> String {
+        guard let g = items.first(where: { $0.id == id })?.group else { return id }
+        return items.first { $0.group == g }?.id ?? id
+    }
+
+    /// Home shows what was new until it is answered, one row for each group. What was refused is in Activity.
     var tips: [Tip] {
-        items.filter { $0.kind == "new" || $0.kind == "host" }.prefix(3).map { a in
-            a.kind == "host"
+        var seen = Set<String>()
+        return items.filter { ($0.kind == "new" || $0.kind == "host") && ($0.group.map { seen.insert($0).inserted } ?? true) }.prefix(3).map { a in
+            let n = members(a).count
+            return a.kind == "host" && n > 1
+                ? Tip(id: "alert-\(a.id)", symbol: "arrow.up.forward", title: "\(a.program) with \(a.keys) reached \(n) \(Outside.name(a.owner?.label ?? "", max: 40)) addresses", short: "new hosts",
+                      text: "\(a.program) connected to \(n) new hosts at \(Outside.name(a.owner?.label ?? "", max: 40)) while it had \(a.keys). Was that you?", button: "Review", command: "ocluso alerts", hideable: false) { AlertWatch.shared.review(a.id) }
+                : a.kind == "host"
                 ? Tip(id: "alert-\(a.id)", symbol: "arrow.up.forward", title: "\(a.program) with \(a.keys) reached \(Outside.name(a.host ?? "", max: 50))", short: "new host",
                       text: "\(a.text) Was that you?", button: "Review", command: "ocluso alerts", hideable: false) { AlertWatch.shared.review(a.id) }
                 : Tip(id: "alert-\(a.id)", symbol: a.serious ? "eye" : "sparkles", title: "\(a.name) used \(a.keys) for the first time", short: "",
@@ -194,6 +247,7 @@ struct AlertsResponse: Codable {
 
     /// Opens the alert in its row on Needs you, with what happened and the two answers. Closing it answers nothing.
     func review(_ id: String) {
+        let id = leader(id) // a group opens in its one row
         TokenStore.shared.show()
         guard let a = items.first(where: { $0.id == id }) else { return Nav.shared.go(.activity) } // answered already
         if a.kind == "refused" { Task { await ok([id]) }; return Nav.shared.go(.activity) }
@@ -315,6 +369,138 @@ struct ClaudeSays: View {
                 Text(Outside.text(a.answer, lines: true, max: 1600)).foregroundStyle(Theme.ink).textSelection(.enabled)
                 HStack(spacing: 10) {
                     Text("Claude\u{2019}s opinion, which can be wrong").foregroundStyle(Theme.faint)
+                    Button(shows ? "Hide What It Got" : "Show What It Got") { shows.toggle() }.buttonStyle(LinkButton())
+                }
+                if shows {
+                    ScrollView { Text(Outside.text(a.sent, lines: true, max: 20000)).font(.ui(size: 11, design: .monospaced)).foregroundStyle(Theme.soft).textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading) }
+                        .frame(maxHeight: 180)
+                }
+            }
+        }
+        .font(.ui(size: 12.5)).fixedSize(horizontal: false, vertical: true)
+        .padding(10).frame(maxWidth: 620, alignment: .leading)
+        .background(Theme.field, in: Theme.shape).overlay(Theme.shape.strokeBorder(Theme.edge, lineWidth: 1))
+    }
+}
+
+/// Several new hosts of one program with one key at one company, opened in their row:
+/// one answer for all of them, or tick some. Claude can tick the ones it expects; the user still answers.
+struct AlertGroupDetail: View {
+    let items: [AlertsResponse.Item] // newest first
+    @ObservedObject private var watch = AlertWatch.shared
+    @ObservedObject private var names = SessionNames.shared
+    @State private var picked: Set<String> = []
+
+    private var lead: AlertsResponse.Item { items[0] }
+    private var label: String { Outside.name(lead.owner?.label ?? "", max: 40) }
+    private var covers: Bool { lead.owner?.covers == true }
+    private var key: String { lead.group ?? lead.id }
+    private var asked: AlertWatch.GroupAsked? { if case .said(let a) = watch.groupAsking[key] { return a } else { return nil } }
+    private var canAsk: Bool { switch watch.groupAsking[key] { case nil, .failed: return true; default: return false } }
+    private var by: String { lead.isAgent ? "\(lead.name)\u{2019}s \(lead.program)" : lead.program }
+    /// What is the same for all of them: command, project, folder, conversation, what started it.
+    private var shared: [AlertWatch.Line] { AlertWatch.lines(lead).filter { !$0.label.isEmpty && $0.label != "Address" && $0.label != "When" } }
+    private var when: String {
+        let first = items.map(\.at).min() ?? lead.at
+        let f = first.formatted(date: .abbreviated, time: .shortened)
+        return first == lead.at ? f : "\(f) to \(lead.at.formatted(date: .omitted, time: .shortened))"
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("\(by) connected to \(items.count) new \(label) addresses while it had \(lead.keys).").font(.ui(size: 12.5)).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
+            if let p = items.first(where: { $0.owner?.picked != true })?.place {
+                Text((p.ok ? "\u{2713} " : "") + p.says).font(.ui(size: 12.5)).foregroundStyle(p.odd ? Theme.warn : Theme.soft)
+            }
+            VStack(alignment: .leading, spacing: 4) {
+                ForEach(items) { a in host(a) }
+            }
+            .padding(.vertical, 2)
+            Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 4) {
+                ForEach(Array((shared + [AlertWatch.Line("When", when)]).enumerated()), id: \.offset) { _, l in
+                    GridRow(alignment: .firstTextBaseline) {
+                        Text(l.label).font(.ui(size: 12)).foregroundStyle(Theme.faint)
+                        Text(l.text).font(.ui(size: l.mono ? 12 : 12.5, design: l.mono ? .monospaced : .default)).foregroundStyle(Theme.soft)
+                            .textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+            }
+            if let s = watch.groupAsking[key] { ClaudeGroupSays(state: s) }
+            HStack(spacing: 8) {
+                Button(covers ? "Fine: All \(label) for \(lead.program)" : "That\u{2019}s Fine: All \(items.count)") {
+                    Task { await watch.okGroup(lead.id); watch.opened = nil }
+                }
+                .buttonStyle(MainButton(strong: false))
+                .help(covers
+                    ? "These \(items.count), and from now on \(lead.program) with \(lead.keys) may reach \(label)\u{2019}s own services without an alert. Names its customers pick, such as buckets, still get one. Undo: ocluso alerts allowed"
+                    : "These \(items.count). A new host there still gets an alert")
+                if !picked.isEmpty, picked.count < items.count {
+                    Button("That\u{2019}s Fine (\(picked.count))") {
+                        let ids = Array(picked)
+                        Task {
+                            await watch.ok(ids)
+                            picked = []
+                            watch.opened = watch.items.first { $0.group == lead.group }?.id // the rest stay open in their row
+                        }
+                    }
+                    .buttonStyle(MainButton(strong: false)).help("Only the ticked ones. A new host there still gets an alert")
+                }
+                Button("Not Me: Revoke Keys\u{2026}") { watch.opened = nil; Nav.shared.go(.breakIn) }.buttonStyle(MainButton(strong: false)).foregroundStyle(Theme.bad)
+                    .help("Revoke the keys it could have used, and replace them")
+                if AlertWatch.hasClaude, canAsk {
+                    Button("Ask Claude") {
+                        Task { if let x = await watch.askGroup(lead) { picked = Set(x.hosts.filter { $0.verdict == "expected" }.map(\.id)) } }
+                    }
+                    .buttonStyle(MainButton(strong: false))
+                    .help("Claude Code gives its opinion on each host and ticks the ones it expects. Nothing is answered until you click. It gets the addresses, the command, the folder and what else used keys around then, never a key")
+                }
+                Spacer(minLength: 8)
+                if let u = lead.use, !u.isEmpty {
+                    Button("Trace") { Nav.shared.open(.trace(u)) }.buttonStyle(LinkButton())
+                        .help("What happened around the newest one: the rest of the conversation, and why Ocluso let it through")
+                }
+                Button("Decide Later") { watch.opened = nil }.buttonStyle(LinkButton()).keyboardShortcut(.cancelAction)
+            }
+        }
+        .padding(.leading, 40).padding(.trailing, 14).padding(.top, 2).padding(.bottom, 12)
+    }
+
+    /// One host: a tick, its name, and what Claude said about it.
+    private func host(_ a: AlertsResponse.Item) -> some View {
+        let v = asked?.hosts.first { $0.id == a.id }
+        return HStack(alignment: .firstTextBaseline, spacing: 8) {
+            Toggle(isOn: Binding(get: { picked.contains(a.id) }, set: { if $0 { picked.insert(a.id) } else { picked.remove(a.id) } })) { EmptyView() }
+                .toggleStyle(.checkbox).labelsHidden().accessibilityLabel(Outside.name(a.host ?? "", max: 120))
+            Text(Outside.name(a.host ?? "", max: 120)).font(.ui(size: 12, design: .monospaced)).foregroundStyle(Theme.ink).lineLimit(1).truncationMode(.middle).textSelection(.enabled)
+            if a.owner?.picked == true {
+                Badge(text: "a customer\u{2019}s name", tint: Theme.warn, help: "Anybody can get a name like this at \(label), so an answer for \(label) never covers it")
+            }
+            if let v {
+                Text(Self.word(v.verdict)).font(.ui(size: 12, weight: .medium)).foregroundStyle(Self.tint(v.verdict)).fixedSize()
+                Text(Outside.text(v.why, max: 200)).font(.ui(size: 12)).foregroundStyle(Theme.soft).lineLimit(1).truncationMode(.tail).help(Outside.text(v.why, max: 400))
+            }
+        }
+    }
+    static func word(_ v: String) -> String { v == "expected" ? "Looks expected" : v == "wrong" ? "Looks wrong" : "Can\u{2019}t tell" }
+    static func tint(_ v: String) -> Color { v == "expected" ? Theme.good : v == "wrong" ? Theme.bad : Theme.faint }
+}
+
+/// Claude's word on a group. It only ticks boxes: the answer stays the user's.
+struct ClaudeGroupSays: View {
+    let state: AlertWatch.GroupAsking
+    @State private var shows = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 5) {
+            switch state {
+            case .waiting:
+                HStack(spacing: 7) { ProgressView().controlSize(.small); Text("Asking Claude\u{2026}").foregroundStyle(Theme.soft) }
+            case .failed(let why):
+                Text(Outside.text(why, lines: true, max: 400)).foregroundStyle(Theme.warn)
+            case .said(let a):
+                Text(Outside.text(a.summary, lines: true, max: 800)).foregroundStyle(Theme.ink).textSelection(.enabled)
+                HStack(spacing: 10) {
+                    Text("Claude\u{2019}s opinion, which can be wrong. It ticked what it expects; nothing is answered until you click").foregroundStyle(Theme.faint)
                     Button(shows ? "Hide What It Got" : "Show What It Got") { shows.toggle() }.buttonStyle(LinkButton())
                 }
                 if shows {
