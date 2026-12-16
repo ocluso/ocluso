@@ -434,7 +434,7 @@ struct AlertGroupDetail: View {
                 .help(covers
                     ? "These \(items.count), and from now on \(lead.program) with \(lead.keys) may reach \(label)\u{2019}s own services without an alert. Names its customers pick, such as buckets, still get one. Undo: ocluso alerts allowed"
                     : "These \(items.count). A new host there still gets an alert")
-                if !picked.isEmpty, picked.count < items.count {
+                if !picked.isEmpty { // also all of them: answered, without allowing the company from now on
                     Button("That\u{2019}s Fine (\(picked.count))") {
                         let ids = Array(picked)
                         Task {
