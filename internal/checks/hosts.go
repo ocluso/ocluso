@@ -94,6 +94,11 @@ func PlaceOf(t *store.Token, host string) *Place {
 	if mine != nil && mine.API == "" { // a JWT, or a check of the user's own
 		mine = nil
 	}
+	if theirs == nil { // a cloud's own service, such as oauth2.googleapis.com
+		if o := HostOwner(host); o.Known && !o.Resource && (mine == nil || o.Name != mine.Name) {
+			theirs = &Provider{Name: o.Name, Label: o.Label}
+		}
+	}
 	switch {
 	case mine == nil && theirs == nil:
 		return nil

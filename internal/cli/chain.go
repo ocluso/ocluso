@@ -12,6 +12,7 @@ import (
 	"github.com/DeeAjayi/ocluso/internal/agent"
 	"github.com/DeeAjayi/ocluso/internal/alerts"
 	"github.com/DeeAjayi/ocluso/internal/audit"
+	"github.com/DeeAjayi/ocluso/internal/checks"
 	"github.com/DeeAjayi/ocluso/internal/config"
 	"github.com/DeeAjayi/ocluso/internal/redact"
 )
@@ -308,6 +309,13 @@ func (a *App) firstAlerts() *alerts.State {
 	return s
 }
 
+// allowedHost reports whether the user said that program with token may reach
+// the company that runs host. Never for a name a customer picked there.
+func allowedHost(s *alerts.State, token, program, host string) bool {
+	o := checks.HostOwner(host)
+	return program != "" && o.Known && !o.Resource && s.Allows(token, program, o.Name)
+}
+
 // watchHosts tells the user when a command that had a key connected to a host no command with that key did before
 // (keys with --record-hosts). The first days after a key's first host only
 // learn what is usual, as the other alerts do.
@@ -318,7 +326,7 @@ func (a *App) watchHosts(e *audit.Entry, secrets []redact.Secret) {
 	_ = alerts.Update(alertsFile(), a.firstAlerts, func(s *alerts.State) bool {
 		for _, t := range e.Tokens {
 			for _, h := range e.Hosts {
-				if s.LearnHost(t, h, now) {
+				if s.LearnHost(t, h, now) && !allowedHost(s, t, programOf(e.Command), h) {
 					it := alerts.Item{ID: audit.NewID(), At: now, Kind: "host", Host: h, Tokens: []string{t}, Who: e.Actor, Client: e.Client,
 						From: programOf(e.Command), Command: audit.MaskCommand(e.Command, secrets), Folder: folder,
 						Path: path, Chain: chain, Session: firstNonEmpty(e.Session, agentSession(e)), Use: e.ID}

@@ -124,8 +124,9 @@ func TestRecordHosts(t *testing.T) {
 
 	// And you hear of it: once per new host, never for one it went to before.
 	al, _, _ := s.tw("", nil, "alerts")
-	must(t, strings.Contains(al, "New host: Claude Code's sh connected to collect.ocluso-test.invalid while it had STRIPE_KEY") &&
-		strings.Contains(al, "connected to hidden.ocluso-test.invalid") && !strings.Contains(al, "connected to secure."), "alerts: %s", al)
+	// Both are at one domain, so they are one group with one answer.
+	must(t, strings.Contains(al, "New hosts: Claude Code's sh connected to 2 ocluso-test.invalid addresses while it had STRIPE_KEY") &&
+		strings.Contains(al, "  collect.ocluso-test.invalid\n") && strings.Contains(al, "  hidden.ocluso-test.invalid\n") && !strings.Contains(al, "secure."), "alerts: %s", al)
 
 	// Where it ran, what started it, and which use in the log it was.
 	type item struct {
@@ -163,7 +164,7 @@ func TestRecordHosts(t *testing.T) {
 	must(t, old.Path == it.Path && old.Folder == it.Folder && old.Use == it.Use && old.Session == it.Session && strings.Join(old.Chain, " ") == strings.Join(it.Chain, " "), "from the log: %+v, was %+v", old, it)
 
 	// Whose host it is, as far as ocluso knows.
-	must(t, strings.Count(al, "Not an address Ocluso knows for Stripe") == 2, "alerts: %s", al)
+	must(t, strings.Count(al, "Not an address Ocluso knows for Stripe") == 1, "alerts: %s", al) // the same for both, so said once for the group
 	s.tw("", nil, "edit", "STRIPE_KEY", "--api-url", "https://collect.ocluso-test.invalid")
 	al, _, _ = s.tw("", nil, "alerts", "--json")
 	must(t, strings.Count(al, `"place":{"ok":true,"odd":false,"text":"The address you set for this key"}`) == 1 && strings.Count(al, `"place":{"ok":false,"odd":true,`) == 1, "alerts: %s", al)
