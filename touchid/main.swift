@@ -11,6 +11,11 @@
 //   … with "ask":{…}                        -> … ,"for":3600          asks in ocluso's own window, see
 //                                              window.swift; "for": how long you chose, 0 for this once
 //   {"do":"watch"}                         -> {"event":"locked"}     when the screen locks
+//   {"do":"new-signing"}                   -> {"blob":…,"pub":…}   a signing key; asks nothing
+//   {"do":"sign","blob":…,"data":…,"reason":…,"wait":60} -> {"signature":…}   asks you
+//
+// A signature is checked with the public key alone, so ocluso can check its
+// rules at every command without asking; only signing new rules asks.
 //
 // The blob is the enclave's own encrypted form of a key that can't leave this
 // Mac's chip. No certificate or entitlement is involved, so another program
@@ -21,12 +26,13 @@ import Foundation
 import LocalAuthentication
 
 typealias EnclaveKey = SecureEnclave.P256.KeyAgreement.PrivateKey
+typealias SigningKey = SecureEnclave.P256.Signing.PrivateKey
 
 struct Item: Decodable { var blob, eph: String }
 
 struct Request: Decodable {
     var `do`: String
-    var blob, eph, reason: String?
+    var blob, eph, reason, data: String?
     var items: [Item]?
     var ask: Ask?
     var wait: Double?
@@ -153,6 +159,36 @@ case "watch":
     FileHandle.standardOutput.write(Data("{\"event\":\"watching\"}\n".utf8))
     RunLoop.main.run()
     answer(["event": "ended"])
+case "new-signing":
+    guard SecureEnclave.isAvailable else { answer(["error": "no-enclave"]) }
+    do {
+        guard let ac = SecAccessControlCreateWithFlags(nil, kSecAttrAccessibleWhenUnlockedThisDeviceOnly, [.privateKeyUsage, .userPresence], nil) else { answer(["error": "failed"]) }
+        let key = try SigningKey(accessControl: ac)
+        answer(["blob": key.dataRepresentation.base64EncodedString(), "pub": key.publicKey.x963Representation.base64EncodedString()])
+    } catch { answer(["error": "failed", "detail": "\(error)"]) }
+case "sign":
+    guard let blob = Data(base64Encoded: r.blob ?? ""), !blob.isEmpty, let data = Data(base64Encoded: r.data ?? "") else { answer(["error": "bad request"]) }
+    let who = missingPerson()
+    if !who.isEmpty { answer(["error": "nobody", "detail": who]) }
+    let context = LAContext()
+    context.touchIDAuthenticationAllowableReuseDuration = 0
+    DispatchQueue.global().asyncAfter(deadline: .now() + (r.wait ?? 60)) {
+        context.invalidate()
+        answer(["error": "timeout"])
+    }
+    guard let ac = SecAccessControlCreateWithFlags(nil, kSecAttrAccessibleWhenUnlockedThisDeviceOnly, [.privateKeyUsage, .userPresence], nil) else { answer(["error": "failed"]) }
+    context.evaluateAccessControl(ac, operation: .useKeySign, localizedReason: r.reason ?? "sign ocluso's rules") { ok, error in
+        if !ok {
+            let e = (error ?? NSError(domain: LAError.errorDomain, code: LAError.authenticationFailed.rawValue)) as NSError
+            let no = [LAError.userCancel, .systemCancel, .appCancel, .authenticationFailed, .userFallback, .biometryLockout].map(\.rawValue)
+            answer(["error": e.domain == LAError.errorDomain && no.contains(e.code) ? "cancelled" : "refused", "detail": "\(e.domain) \(e.code)"])
+        }
+        do {
+            let key = try SigningKey(dataRepresentation: blob, authenticationContext: context)
+            answer(["signature": try key.signature(for: data).derRepresentation.base64EncodedString()])
+        } catch { answer(["error": "other-mac", "detail": "\(error)"]) }
+    }
+    RunLoop.main.run()
 default:
     answer(["error": "bad request"])
 }

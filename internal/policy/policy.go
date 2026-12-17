@@ -298,3 +298,41 @@ func (x *Policy) Ask() string {
 	}
 	return " (your company's policy; see: ocluso policy)"
 }
+
+// --- the rules lock --------------------------------------------------------------
+//
+// `ocluso rules lock` pins the public key that signs a user's rules in a file
+// next to the company's, written once with the admin password. A program
+// running as the user can then neither re-sign the rules with a key of its own
+// nor delete them to go back to "no rules".
+
+// RulesLock is the file.
+type RulesLock struct {
+	Version int    `json:"version"`
+	Pub     []byte `json:"pub"` // the signing key's public half
+}
+
+// RulesLockPath is the user's lock file.
+func RulesLockPath(uid int) string {
+	return filepath.Join(filepath.Dir(Path()), fmt.Sprintf("rules-lock-%d.json", uid))
+}
+
+// ReadRulesLock reads the user's lock file. exists is false if there is none;
+// why says why one that is there doesn't count (not owned by root).
+func ReadRulesLock(uid int) (l *RulesLock, exists bool, why string, err error) {
+	p := RulesLockPath(uid)
+	if _, err := os.Lstat(p); errors.Is(err, os.ErrNotExist) {
+		return nil, false, "", nil
+	}
+	b, why, err := readOwned(p)
+	if why != "" || err != nil {
+		return nil, true, why, err
+	}
+	var x RulesLock
+	d := json.NewDecoder(bytes.NewReader(b))
+	d.DisallowUnknownFields()
+	if err := d.Decode(&x); err != nil || x.Version != 1 || len(x.Pub) != 65 {
+		return nil, true, "", fmt.Errorf("%s can't be read", p)
+	}
+	return &x, true, "", nil
+}

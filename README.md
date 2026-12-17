@@ -140,6 +140,7 @@ secret managers, SSH keys, version managers, scripts and cron, and log tools:
 | `hacked` / `hacked --cancel [NAME…]` | A break-in? Every key, the worst first, and cancel them at once. Humans only. See [below](#after-a-break-in) |
 | `alerts` / `alerts ok` | Did something new use a key, or was anything refused? Humans only. See [below](#when-something-new-uses-a-key) |
 | `logins` / `logins move [gh\|npm\|aws\|docker\|terraform]` | Take over the logins those programs keep themselves. Humans only. See [below](#logins-of-gh-npm-aws-docker-and-terraform) |
+| `rules` / `rules init` / `rules test -- CMD` / `rules apply` / `rules lock` / `rules report` | What a key may do: reads go through, secrets and releases ask. This version only watches. See [below](#rules-what-a-key-may-do) |
 | `lock` / `lock DIR --every 1h` / `lock DIR --off` / `lock --list` | Every key used in a folder asks for Touch ID, once per window. Alone: close every open window now. See [below](#touch-id-once-an-hour) |
 | `protect [NAME…]` | Make production and admin keys ask before they are used. Humans only. See [below](#production-and-admin-keys) |
 | `scan-rc` | Report tokens exported in shell rc files (never edits them) |
@@ -983,6 +984,56 @@ ocluso lock --list                              # what asks, and what is open
 - The choice stays on this Mac. A repository can't turn it off, and AI agents can't choose folders; anyone can close what is open.
 - **While a window is open,** a small ocluso process keeps the opened keys in memory, and a program running as you that
   passes for that terminal or agent can get them. For keys that should never be open without a question, keep asking at every use.
+
+### Rules: what a key may do
+
+A command either gets a key or it doesn't. Rules go further: `gh pr list` goes through, `gh secret set` asks for
+Touch ID, an AI agent may read but not push.
+
+```sh
+ocluso rules init                                  # writes ~/.config/ocluso/rules.toml, in watch mode
+ocluso rules test -- gh secret set DEPLOY_KEY      # what would happen, and which rule says so
+ocluso rules test --agent claude-code -- git push origin main
+ocluso rules apply                                 # shows the changes, signs them with Touch ID
+ocluso rules report                                # how often the rules would have asked
+```
+
+```toml
+watch = true                     # record what would happen, change nothing
+
+[key.GITHUB_TOKEN]               # or [provider.github], or a name with *
+read    = "allow"                # gh pr list, git fetch
+write   = "touch-id 15m"         # gh pr create, git push
+admin   = "touch-id each"        # gh secret set, gh release create, git push --force, deletes
+unknown = "touch-id each"        # what ocluso can't sort
+
+[key.GITHUB_TOKEN.agents]        # stricter for AI agents
+write = "deny"
+
+[key.GITHUB_TOKEN.ssh]           # stricter over SSH
+read = "touch-id each"
+
+[[key.GITHUB_TOKEN.rule]]        # your own
+command = "gh release *"
+do      = "deny"
+```
+
+- **This version only watches.** Every use of a key that has rules is decided, and the decision goes to the log
+  (`ocluso log --event rules`). Nothing is asked or refused yet. `rules report` says how many prompts a day the rules
+  would cost, before anyone feels them.
+- **Classes.** ocluso knows every gh command (from gh's own source) and git. `gh api` is sorted by its method and
+  path, and a GraphQL query by every field of it, so `gh api -X PUT …/actions/secrets/X` is admin like
+  `gh secret set`. Deletes that can't be undone, `pr merge --admin` and `repo sync --force` are admin too. Every
+  other program is unknown for now.
+- **The strictest rule wins.** Rules for AI agents and for SSH only make things stricter. Touch ID can't be asked
+  over SSH, so there a rule that asks refuses.
+- **A file anyone running as you can change decides nothing on its own.** `rules apply` signs the rules with a key
+  in the Secure Enclave, after Touch ID. After that, a change to the file counts only where it is stricter, until you
+  apply it, and a signed copy that doesn't check out makes every action ask. `rules lock` pins the signing key in a
+  root-owned file (your admin password, once), so that deleting ocluso's files makes every action ask instead of
+  removing the rules.
+- **Honest limit.** Sorting a command line is a guess, and a program can do with a key whatever the key allows.
+  Later versions hand out a key cut down to the class, and check each request on its way to GitHub.
 
 ### Keys kept in another secret manager
 

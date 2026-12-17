@@ -495,6 +495,7 @@ func (s *mcpServer) runCommand(ctx context.Context, a *App, raw json.RawMessage,
 		}
 	}()
 	a.lendFiles = true // guardLent removes them if this server is stopped
+	a.ruleCmd = ruleWords(args.Command)
 	r, err := a.resolveTokens(f, sel.names, sel.aliases, explicit, "")
 	if r != nil {
 		defer r.keys.close()

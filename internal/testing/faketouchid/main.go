@@ -6,9 +6,12 @@ package main
 
 import (
 	"crypto/ecdh"
+	"crypto/ecdsa"
+	"crypto/elliptic"
 	"crypto/hkdf"
 	"crypto/rand"
 	"crypto/sha256"
+	"crypto/x509"
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
@@ -23,10 +26,10 @@ import (
 func main() {
 	dir := os.Getenv("FAKE_TOUCHID_DIR")
 	var r struct {
-		Do, Reason string
-		Blob, Eph  []byte
-		Items      []struct{ Blob, Eph []byte }
-		Ask        *struct {
+		Do, Reason      string
+		Blob, Eph, Data []byte
+		Items           []struct{ Blob, Eph []byte }
+		Ask             *struct {
 			Usual  float64
 			Preset bool
 		}
@@ -97,6 +100,35 @@ func main() {
 			out(map[string]any{"secret": keys[0], "for": lasts})
 		}
 		out(map[string]any{"secrets": keys, "for": lasts})
+	case "new-signing":
+		k, _ := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+		id := make([]byte, 140)
+		rand.Read(id)
+		der, _ := x509.MarshalECPrivateKey(k)
+		os.WriteFile(filepath.Join(dir, hex.EncodeToString(id[:8])), der, 0o600)
+		pub, _ := k.PublicKey.Bytes()
+		out(map[string]any{"blob": id, "pub": pub})
+	case "sign":
+		if person != "" {
+			out(map[string]any{"error": "nobody", "detail": person})
+		}
+		if len(r.Blob) < 8 {
+			out(map[string]any{"error": "bad request"})
+		}
+		der, err := os.ReadFile(filepath.Join(dir, hex.EncodeToString(r.Blob[:8])))
+		if err != nil {
+			out(map[string]any{"error": "other-mac"})
+		}
+		f, _ := os.OpenFile(filepath.Join(dir, "prompts"), os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600)
+		fmt.Fprintln(f, strings.ReplaceAll(r.Reason, "\n", " "))
+		f.Close()
+		if say == "cancelled" || say == "timeout" {
+			out(map[string]any{"error": say})
+		}
+		k, _ := x509.ParseECPrivateKey(der)
+		h := sha256.Sum256(r.Data)
+		sig, _ := ecdsa.SignASN1(rand.Reader, k, h[:])
+		out(map[string]any{"signature": sig})
 	case "watch": // the file "screen" holding "locked" locks it
 		if b, _ := os.ReadFile(filepath.Join(dir, "screen")); strings.TrimSpace(string(b)) == "locked" {
 			out(map[string]any{"event": "locked"})

@@ -68,6 +68,8 @@ type App struct {
 	rulesRead, rulesWarned bool
 	rulesSets              []*rules.Set
 	rulesErr               error
+	rulesNote              string // something to know about the rules in force (rules_signed.go)
+	rulesAlarm             bool   // they couldn't be checked, so every action asks
 }
 
 // NewApp builds an App from the real environment.

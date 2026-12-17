@@ -90,3 +90,103 @@ func ruleEntries(s *sandbox) []ruleEntry {
 	}
 	return l.Entries
 }
+
+// Signed rules: apply asks for Touch ID; afterwards the file counts only
+// where it is stricter; a tampered copy makes everything ask; the lock makes a
+// deleted copy ask too.
+func TestRulesSigned(t *testing.T) {
+	b := newTouchBox(t)
+	policyDir := filepath.Join(b.root, "policy")
+	os.MkdirAll(policyDir, 0o755)
+	b.env = append(b.env, "OCLUSO_TEST_POLICY="+filepath.Join(policyDir, "policy.json"))
+	v := randomToken("ghp_", 36)
+	out, code := b.do(v+"\n", "add", "GITHUB_TOKEN", "--for", "gh")
+	must(t, code == 0, "add: %s", out)
+	os.WriteFile(filepath.Join(b.fakebin, "gh"), []byte("#!/bin/sh\necho \"gh ran: $*\"\n"), 0o755)
+	rulesFile := filepath.Join(b.home, ".config", "ocluso", "rules.toml")
+	applied := filepath.Join(b.home, ".config", "ocluso", "rules.applied.json")
+	last := func() string {
+		es := ruleEntries(b.sandbox)
+		if len(es) == 0 {
+			return ""
+		}
+		return es[len(es)-1].Result
+	}
+
+	b.do("", "rules", "init")
+	out, _ = b.do("", "rules", "explain")
+	must(t, strings.Contains(out, "not applied yet"), "explain before apply: %s", out)
+
+	// An agent can't apply; a person can, with Touch ID.
+	out, code = b.agent("rules", "apply")
+	must(t, code != 0, "an agent applied the rules: %s", out)
+	b.person("cancelled")
+	out, code = b.do("", "rules", "apply")
+	_, err := os.Stat(applied)
+	must(t, code != 0 && os.IsNotExist(err), "applied without Touch ID: %s", out)
+	b.prompts()
+	b.person("yes")
+	out, code = b.do("", "rules", "apply")
+	must(t, code == 0 && strings.Contains(out, "+ admin   = \"touch-id each\"") && strings.Contains(out, "Applied"), "apply: %d %s", code, out)
+	p := b.prompts()
+	must(t, len(p) == 1 && strings.Contains(p[0], "apply new rules"), "prompts: %v", p)
+	out, _ = b.do("", "rules", "apply")
+	must(t, strings.Contains(out, "Nothing changed"), "apply again: %s", out)
+
+	// Loosening the file doesn't count until it is applied.
+	os.WriteFile(rulesFile, []byte("watch = true\n[key.GITHUB_TOKEN]\nadmin = \"allow\"\n"), 0o600)
+	out, code = b.do("", "shim-exec", "gh", "secret", "set", "X")
+	must(t, code == 0 && strings.Contains(last(), "would touch-id each: admin, gh secret set"), "loosened: %s / %s", out, last())
+	out, _ = b.do("", "rules", "explain")
+	must(t, strings.Contains(out, "changed since it was applied"), "explain after a change: %s", out)
+	// Tightening counts at once.
+	os.WriteFile(rulesFile, []byte(rules0+"\n[key.GITHUB_TOKEN.ssh]\nwrite = \"deny\"\n[[key.GITHUB_TOKEN.rule]]\ncommand = \"gh pr list\"\ndo = \"deny\"\n"), 0o600)
+	b.do("", "shim-exec", "gh", "pr", "list")
+	must(t, strings.Contains(last(), "would deny: read, gh pr list"), "tightened: %s", last())
+	// Deleting the file doesn't remove the rules.
+	os.Remove(rulesFile)
+	b.do("", "shim-exec", "gh", "release", "create", "v1")
+	must(t, strings.Contains(last(), "would touch-id each: admin, gh release create"), "file deleted: %s", last())
+
+	// A tampered copy: everything asks, and the user is told.
+	raw, _ := os.ReadFile(applied)
+	var rec map[string]any
+	json.Unmarshal(raw, &rec)
+	rec["content"] = "watch = true\n[key.GITHUB_TOKEN]\nadmin = \"allow\"\n"
+	raw, _ = json.Marshal(rec)
+	os.WriteFile(applied, raw, 0o600)
+	out, code = b.do("", "shim-exec", "gh", "issue", "list")
+	must(t, code == 0 && strings.Contains(out, "doesn't match its signature"), "tampered: %s", out)
+	must(t, strings.Contains(last(), "would touch-id each: read, gh issue list"), "tampered decision: %s", last())
+
+	// Lock, then delete the copy: everything asks.
+	os.WriteFile(rulesFile, []byte(rules0), 0o600)
+	out, code = b.do("", "rules", "apply")
+	must(t, code == 0, "re-apply: %s", out)
+	out, code = b.agent("rules", "lock")
+	must(t, code != 0, "an agent locked: %s", out)
+	out, code = b.do("", "rules", "lock")
+	must(t, code == 0 && strings.Contains(out, "Locked"), "lock: %s", out)
+	os.Remove(applied)
+	out, _ = b.do("", "shim-exec", "gh", "pr", "view", "1")
+	must(t, strings.Contains(out, "rules are locked") && strings.Contains(last(), "would touch-id each: read, gh pr view"), "locked, copy deleted: %s / %s", out, last())
+	// Without the record of its key, apply can't sign for the lock.
+	out, code = b.do("", "rules", "apply")
+	must(t, code != 0 && strings.Contains(out, "lock --off"), "apply with a lost key: %s", out)
+	out, code = b.do("", "rules", "lock", "--off")
+	must(t, code == 0, "unlock: %s", out)
+	out, code = b.do("", "rules", "apply")
+	must(t, code == 0, "apply after unlock: %s", out)
+	b.assertNoLeak(v)
+}
+
+// rules0 is the example's rules, without comments.
+const rules0 = `watch = true
+[key.GITHUB_TOKEN]
+read    = "allow"
+write   = "touch-id 15m"
+admin   = "touch-id each"
+unknown = "touch-id each"
+[key.GITHUB_TOKEN.agents]
+write = "deny"
+`

@@ -33,15 +33,8 @@ func (a *App) ruleSets() ([]*rules.Set, error) {
 		return a.rulesSets, a.rulesErr
 	}
 	a.rulesRead = true
-	s, err := rules.Load(rulesPath(), config.Home())
-	if err != nil {
-		a.rulesErr = err
-		return nil, err
-	}
-	if s != nil {
-		a.rulesSets = []*rules.Set{s}
-	}
-	return a.rulesSets, nil
+	a.rulesSets, a.rulesNote, a.rulesAlarm, a.rulesErr = loadRules()
+	return a.rulesSets, a.rulesErr
 }
 
 // ruleWho says who is asking: a person or which agent, and whether over SSH.
@@ -67,6 +60,21 @@ func overSSH() bool {
 	return false
 }
 
+// ruleWords splits a shell command for the rules. Anything a shell would do
+// more with than split at spaces (quotes, pipes, variables, several commands)
+// stays a shell script, which no pack knows: unknown, the strict default.
+func ruleWords(cmd string) []string {
+	if strings.TrimSpace(cmd) == "" {
+		return nil
+	}
+	f := strings.Fields(cmd)
+	// VAR=value before the program changes what it does (GH_HOST=…).
+	if strings.ContainsAny(cmd, ";|&$`()<>*?[]{}~\"'\\\n#") || strings.Contains(f[0], "=") {
+		return []string{"sh", "-c", cmd}
+	}
+	return f
+}
+
 // checkRules decides the use of t by the command that is about to run, and
 // records what would happen. It never stops the command: this version only
 // watches.
@@ -84,6 +92,10 @@ func (a *App) checkRules(t *store.Token) {
 	}
 	if len(sets) == 0 {
 		return
+	}
+	if a.rulesAlarm && !a.rulesWarned {
+		a.rulesWarned = true
+		a.eprintf("ocluso: warning: %s\n", a.rulesNote)
 	}
 	dir, _ := os.Getwd()
 	act := rules.Classify(a.ruleCmd[0], a.ruleCmd[1:])
@@ -121,7 +133,7 @@ func ruleOf(result string) (decision, class, label string, ok bool) {
 	return decision, class, label, true
 }
 
-var rulesSpecs = []spec{{"key", "t", kString}, {"agent", "", kString}, {"ssh", "", kBool}, {"days", "", kString}, {"json", "", kBool}, {"force", "", kBool}}
+var rulesSpecs = []spec{{"key", "t", kString}, {"agent", "", kString}, {"ssh", "", kBool}, {"days", "", kString}, {"json", "", kBool}, {"force", "", kBool}, {"off", "", kBool}}
 
 func (a *App) cmdRules(in []string) error {
 	sub := ""
@@ -141,6 +153,10 @@ func (a *App) cmdRules(in []string) error {
 		return a.rulesTest(p)
 	case "report":
 		return a.rulesReport(p)
+	case "apply":
+		return a.rulesApply()
+	case "lock":
+		return a.rulesLock(p.has("off"))
 	}
 	return usagef("unknown: ocluso rules %s. Try: ocluso rules explain | init | test -- COMMAND | report", sub)
 }
@@ -162,7 +178,7 @@ func (a *App) rulesInit(p *args) error {
 	}
 	a.audit(audit.Entry{Event: "edit", Via: "cli", Command: cmdline(), Result: "rules: wrote the example", Extra: true})
 	a.printf("Wrote %s, in watch mode: it records what would happen and changes nothing.\n", path)
-	a.printf("Edit it, then: ocluso rules test -- gh secret set X\n")
+	a.printf("Edit it, try it with ocluso rules test -- gh secret set X, then sign it with ocluso rules apply (Touch ID).\n")
 	return nil
 }
 
@@ -174,11 +190,17 @@ func (a *App) rulesExplain(p *args) error {
 	case err != nil:
 		a.printf("%s can't be used: %v\nUntil it is fixed, keys behave as if there were no rules.\n", path, err)
 		return exitError{exitErr, ""}
+	case len(sets) == 0 && a.rulesNote != "":
+		a.printf("No rules count: %s.\n", a.rulesNote)
+		return nil
 	case len(sets) == 0:
 		a.printf("No rules: every command that gets a key gets it as before.\nStart with: ocluso rules init\n")
 		return nil
 	}
 	a.printf("Rules: %s\n", path)
+	if a.rulesNote != "" {
+		a.printf("Note: %s.\n", a.rulesNote)
+	}
 	a.printf("This version only watches: it records what would happen (ocluso rules report) and asks nothing.\n\n")
 	want := ""
 	if len(p.pos) > 0 {
