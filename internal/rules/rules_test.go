@@ -28,17 +28,17 @@ func TestExampleParses(t *testing.T) {
 
 func TestParseRefuses(t *testing.T) {
 	for _, src := range []string{
-		"color = \"red\"\n",                                    // unknown top-level setting
-		"[key.A]\nread = \"maybe\"\n",                          // unknown decision
-		"[key.A]\nreed = \"allow\"\n",                          // misspelt class
-		"[key.A]\nread = allow\n",                              // no quotes
-		"[key.A]\nread = \"allow\"\nread = \"deny\"\n",         // twice
-		"[key.A]\n[key.A]\n",                                   // table twice
-		"[keys.A]\n",                                           // unknown table
-		"[key.A.robots]\n",                                     // unknown part
-		"[key.A.rule]\ncommand = \"gh\"\ndo = \"deny\"\n",      // single brackets
-		"[[key.A.rule]]\ncommand = \"gh\"\n",                   // no do
-		"[[key.A.rule]]\ndo = \"deny\"\n",                      // no command
+		"color = \"red\"\n",                               // unknown top-level setting
+		"[key.A]\nread = \"maybe\"\n",                     // unknown decision
+		"[key.A]\nreed = \"allow\"\n",                     // misspelt class
+		"[key.A]\nread = allow\n",                         // no quotes
+		"[key.A]\nread = \"allow\"\nread = \"deny\"\n",    // twice
+		"[key.A]\n[key.A]\n",                              // table twice
+		"[keys.A]\n",                                      // unknown table
+		"[key.A.robots]\n",                                // unknown part
+		"[key.A.rule]\ncommand = \"gh\"\ndo = \"deny\"\n", // single brackets
+		"[[key.A.rule]]\ncommand = \"gh\"\n",              // no do
+		"[[key.A.rule]]\ndo = \"deny\"\n",                 // no command
 		"[[key.A.rule]]\ncommand = \"gh\"\ndo = \"deny\"\nrequest = \"PUT x\"\n", // gateway not built
 		"[[key.A.rule]]\ncommand = \"gh\"\ndo = \"deny\"\nwho = \"robots\"\n",
 		"[[key.A.rule]]\ncommand = \"gh\"\ndo = \"deny\"\nfolder = \"relative/dir\"\n",
@@ -332,7 +332,7 @@ func TestMatchCommand(t *testing.T) {
 		{"gh release *", "gh release create v1", true},
 		{"gh release *", "gh release", true},
 		{"gh release", "gh release create", false},
-		{"gh secret set", "gh -R o/r secret set", true}, // -R's value is skipped
+		{"gh secret set", "gh -R o/r secret set", true},    // -R's value is skipped
 		{"gh secret set", "gh -R o/r secret set X", false}, // "X" is one word more
 		{"gh secret set *", "gh -R o/r secret set X", true},
 		{"git push *", "git -C /x push origin main", true},

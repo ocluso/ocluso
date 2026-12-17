@@ -117,6 +117,7 @@ func (a *App) cmdRun(in []string) (int, error) {
 	}
 	a.askFor = strings.Join(argv, " ")
 	a.use.program, a.use.via = argv[0], "run"
+	a.ruleCmd = argv
 	if err := a.kubeGate(f, argv); err != nil {
 		return exitErr, err
 	}
@@ -337,6 +338,7 @@ func (a *App) cmdShimExec(in []string) (int, error) {
 	}
 	a.askFor = strings.Join(in, " ")
 	a.use.program, a.use.via = cmd, "shim"
+	a.ruleCmd = in
 	if a.Agent { // first, so that no variable skips it
 		f, err := a.load()
 		if err == nil {

@@ -25,6 +25,7 @@ import (
 	"github.com/DeeAjayi/ocluso/internal/policy"
 	"github.com/DeeAjayi/ocluso/internal/project"
 	"github.com/DeeAjayi/ocluso/internal/redact"
+	"github.com/DeeAjayi/ocluso/internal/rules"
 	"github.com/DeeAjayi/ocluso/internal/runner"
 	"github.com/DeeAjayi/ocluso/internal/sources"
 	"github.com/DeeAjayi/ocluso/internal/store"
@@ -63,6 +64,10 @@ type App struct {
 	timed                  *timedState
 	asker                  func() (id, label string) // whom this process acts for, if not itself (the SSH agent)
 	noWindows              bool                      // callers can't be told apart, so no approval may last (the broker)
+	ruleCmd                []string                  // the command keys are for, for the rules (see rules.go)
+	rulesRead, rulesWarned bool
+	rulesSets              []*rules.Set
+	rulesErr               error
 }
 
 // NewApp builds an App from the real environment.
@@ -562,6 +567,7 @@ func (a *App) resolveTokens(f *store.File, names []string, aliases map[string]st
 			a.eprintf("ocluso: %s (not injected)\n", msg)
 			continue
 		}
+		a.checkRules(t)
 		if v := a.held(t); v != "" {
 			vars := t.EnvFor(cmd)
 			for e, n := range aliases {

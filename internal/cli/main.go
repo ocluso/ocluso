@@ -113,6 +113,8 @@ func (a *App) Run(argv []string) int {
 		err = a.cmdSSHAgent()
 	case "_unlock":
 		err = a.cmdUnlockHolder()
+	case "rules":
+		err = a.cmdRules(rest)
 	case "lock":
 		err = a.cmdLock(rest)
 	case "kube":
