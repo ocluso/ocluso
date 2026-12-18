@@ -199,8 +199,12 @@ In increasing order of strength and friction:
    silent reads: `security`, scripts, a detached process, edited settings. It does **not** stop
    - a command you approve from leaking the key (files, network, scrambled output), or another
      program from reading that command's environment while it runs;
-   - a program from showing its own prompt with a reassuring text. There is no Apple certificate
-     behind the helper, so any program running as you can load the locked copy and ask;
+   - a program from showing its own prompt with a reassuring text. The enclave key isn't tied to
+     ocluso's helper, so any program running as you can load the locked copy with code of its own and
+     ask, under a name of its choosing. A helper signed with a Team ID (the app's) answers only the
+     ocluso it came with, signed by the same team, so nothing else can show ocluso's own window with
+     its own words. A helper signed ad hoc (built from source, and the CLI archives today) answers
+     any program, which can then show ocluso's window with made-up text;
    - someone who replaced `ocluso`, its helper or your shell files, and waits for your next approval;
    - a program running as you from deleting the key.
 
