@@ -4,11 +4,13 @@ import SwiftUI
 struct MainView: View {
     @EnvironmentObject var store: TokenStore
     @Environment(\.openWindow) private var openWindow
+    @ObservedObject private var nav = Nav.shared
+    @ObservedObject private var setup = SetupRun.shared
 
     var body: some View {
         WindowContent()
-            .ignoresSafeArea()
             .background(WindowSetup())
+            .toolbar { if !nav.firstRun(store, setup) { MainToolbar(store: store, nav: nav) } }
             .sheet(item: $store.sheet, onDismiss: { Nav.shared.focusSearch += 1 }) { kind in
                 SheetContent(kind: kind).environmentObject(store).tint(Theme.accent)
             }
@@ -56,26 +58,29 @@ struct MainLayout: View {
     @ObservedObject private var nav = Nav.shared
     @ObservedObject private var setup = SetupRun.shared
 
-    /// The setup has the window to itself until the user leaves it.
-    private var firstRun: Bool { (store.tokens.isEmpty && !setup.skipped || setup.active) && store.asks.isEmpty && store.loadState == .loaded && nav.page == .keys && nav.opened == nil && nav.q.isEmpty }
+    private var firstRun: Bool { nav.firstRun(store, setup) }
 
     var body: some View {
-        GeometryReader { _ in
-            HStack(spacing: 0) {
+        GeometryReader { g in
+            Group {
                 if firstRun {
                     Welcome()
                 } else {
-                    if !nav.sidebarHidden { Sidebar() }
                     VStack(spacing: 0) {
-                        CommandBar()
+                        if nav.isSubpage, nav.opened == nil, nav.q.isEmpty {
+                            SectionBackBar(nav: nav, title: nav.section.rawValue) { nav.go(section: nav.section) }
+                        } else if nav.q.isEmpty {
+                            OlderPages(nav: nav)
+                        }
                         content.frame(maxWidth: .infinity, maxHeight: .infinity)
                     }
                 }
             }
-            .padding(.top, nav.topInset)
             .overlay(alignment: .bottom) { VStack(spacing: 8) { Banners(); Toast() }.padding(.bottom, 14) }
+            .onAppear { nav.width = g.size.width }
+            .onChange(of: g.size.width) { _, w in if abs(nav.width - w) > 1 { nav.width = w } }
         }
-        .background(Theme.bg.ignoresSafeArea())
+        .background(Palette.window.ignoresSafeArea()) // the system window colour, as the toolbar
         .background(WindowTitle(title: windowTitle))
         .tint(Theme.accent)
         .id(store.textSize)
@@ -198,137 +203,6 @@ struct SheetContent: View {
 
 // MARK: - Frame
 
-/// The places, each with how much is there, and where your keys are kept.
-struct Sidebar: View {
-    @EnvironmentObject var store: TokenStore
-    @ObservedObject private var nav = Nav.shared
-
-    private static func symbol(_ p: Nav.Page) -> String {
-        switch p {
-        case .keys: return "tray"
-        case .vault: return "key"
-        case .activity: return "waveform.path.ecg"
-        case .access: return "square.grid.3x3"
-        case .projects: return "folder"
-        case .integrations: return "cpu"
-        case .clean: return "eye"
-        case .breakIn: return "exclamationmark.triangle"
-        }
-    }
-
-    /// Three groups, each with a small title. Nothing important sits at the bottom, where a window's edge can hide it.
-    private static let groups: [(String, [Nav.Page])] = [("Keys", [.keys, .vault, .activity]), ("Who and where", [.access, .projects, .integrations]), ("Protect", [.clean, .breakIn])]
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 1) {
-            HStack(spacing: 9) {
-                Mark(size: 20)
-                VStack(alignment: .leading, spacing: 0) {
-                    Text("Ocluso").font(.ui(size: 14, weight: .semibold)).foregroundStyle(Theme.ink)
-                    Text(store.storesInUse).font(.ui(size: 11.5)).foregroundStyle(Theme.soft).lineLimit(1)
-                }
-            }
-            .padding(.horizontal, 8).padding(.bottom, 6)
-            .help(store.tokens.isEmpty ? "No keys yet" : "\(store.storesInUse) holds your \(Fmt.count(store.tokens.count, "key"))")
-            if store.notes.first != nil {
-                Button { nav.go(.integrations) } label: { Text("Claude Code's guard is off").font(.ui(size: 12)).foregroundStyle(Theme.warn) }
-                    .buttonStyle(.plain).padding(.horizontal, 8).help(KeyWords.sentence(store.notes.first?.detail ?? "") + ". Click to see your agents")
-            }
-            ForEach(Self.groups, id: \.0) { g in
-                Text(g.0).font(.ui(size: 11, weight: .medium)).foregroundStyle(Theme.faint).padding(.horizontal, 8).padding(.top, 12).padding(.bottom, 3).accessibilityAddTraits(.isHeader)
-                ForEach(g.1, id: \.self) { item($0) }
-            }
-            Spacer(minLength: 8)
-        }
-        .padding(.horizontal, 10).padding(.top, nav.fullScreen ? 18 : 50).padding(.bottom, 10)
-        .frame(width: S(184))
-        .background(SidebarBackground())
-    }
-
-    private func line(_ symbol: String, _ title: String, _ detail: String, _ warn: Bool) -> some View {
-        HStack(spacing: 9) {
-            Image(systemName: symbol).font(.ui(size: 13)).frame(width: S(18))
-            Text(title).font(.ui(size: 13, weight: .medium))
-            Spacer(minLength: 4)
-            Text(detail).font(.ui(size: 12)).monospacedDigit().foregroundStyle(warn ? Theme.blocked : Theme.soft)
-        }
-        .lineLimit(1)
-    }
-
-    private func item(_ p: Nav.Page) -> some View {
-        let on = nav.page == p
-        let d = detail(p)
-        return Button { nav.go(p) } label: { line(Self.symbol(p), p.rawValue, d.text, d.warn) }
-            .buttonStyle(SideButton(on: on)).help(d.help)
-            .accessibilityElement(children: .ignore).accessibilityLabel(p.rawValue + (d.text.isEmpty ? "" : ", \(d.text)" + (d.warn ? " stopped" : ""))).accessibilityAddTraits(on ? [.isButton, .isSelected] : .isButton)
-            .accessibilityAction { nav.go(p) }
-    }
-    private func detail(_ p: Nav.Page) -> (text: String, warn: Bool, help: String) {
-        func n(_ x: Int) -> String { x > 0 ? "\(x)" : "" }
-        switch p {
-        case .keys: return (n(nav.needs.count), false, "What needs you (⌘1)")
-        case .vault: return (n(store.tokens.count), false, "All your keys (⌘2)")
-        case .activity: let b = store.newBlockedCount; return (n(b), b > 0, b > 0 ? "\(b) stopped since you last looked (⌘3)" : "Who used which key (⌘3)")
-        case .access: return ("", false, "Which agent may use which key (⌘4)")
-        case .projects: let c = store.projects.filter { $0.state != "trusted" }.count; return (n(c), false, c > 0 ? "\(c) folders want keys and wait for your approval (⌘5)" : "Folders that ask for keys (⌘5)")
-        case .integrations: let p = store.problems.count; return (n(p), p > 0, p > 0 ? "\(Fmt.count(p, "thing")) to fix in your setup (⌘6)" : "Your AI agents and what they used (⌘6)") // a count is for what needs you
-        case .clean: let p = store.plainKeys; return (n(p.shell + p.env + p.mcp + p.files + PlainWatch.shared.others.reduce(0) { $0 + $1.count } + Logins.shared.open.count), false, "Keys still in plain text (⌘7)")
-        case .breakIn: return ("", false, "Think someone got in? Revoke your keys (⌘8)")
-        }
-    }
-}
-
-private struct SideButton: ButtonStyle {
-    let on: Bool
-    func makeBody(configuration c: Configuration) -> some View { Face(c: c, on: on) }
-    struct Face: View {
-        let c: ButtonStyleConfiguration
-        let on: Bool
-        @State private var over = false
-        var body: some View {
-            c.label.foregroundStyle(on || over ? Theme.ink : Theme.soft)
-                .padding(.horizontal, 8).frame(maxWidth: .infinity, minHeight: S(30), alignment: .leading)
-                .background { if on { Theme.shape.fill(Theme.raised).strokeBorder(Theme.line) } }
-                .contentShape(Rectangle()).contentShape(.focusEffect, Theme.shape).onHover { over = $0 }
-        }
-    }
-}
-
-/// Along the top: one field to find things with, or to paste a key into, and the button for adding one.
-struct CommandBar: View {
-    @EnvironmentObject var store: TokenStore
-    @ObservedObject private var nav = Nav.shared
-
-    var body: some View {
-        VStack(spacing: 0) {
-            // As Apple's toolbars: the sidebar's button on the leading side, search and the main action on the trailing side.
-            HStack(spacing: 10) {
-                Button { nav.sidebarHidden.toggle() } label: { Image(systemName: "sidebar.left").font(.ui(size: 14)) }
-                    .buttonStyle(IconButton()).help(nav.sidebarHidden ? "Show the sidebar (⌃⌘S)" : "Hide the sidebar (⌃⌘S)").accessibilityLabel(nav.sidebarHidden ? "Show sidebar" : "Hide sidebar")
-                Spacer(minLength: 8)
-                FindField(capsule: true) { SearchField(text: $nav.query, prompt: prompt, focus: nav.focusSearch) } trailing: {
-                    if store.busy { ProgressView().controlSize(.mini).accessibilityLabel("Working") } else { KeyCap(text: "⌘F") }
-                }
-                .frame(maxWidth: S(420))
-                AddKeyButton { store.sheet = .add }.disabled(store.loadState == .cliMissing)
-            }
-            .padding(.horizontal, 20).padding(.leading, nav.sidebarHidden && !nav.fullScreen ? 70 : 0) // clear of the window buttons
-            .frame(maxWidth: .infinity, minHeight: max(52, S(48)))
-            if !LiquidGlass.on { Hairline() }
-        }
-        .fixedSize(horizontal: false, vertical: true)
-        .background(DragArea())
-    }
-
-    private var prompt: String {
-        switch nav.page {
-        case .keys, .vault, .clean, .breakIn, .access, .projects: return "Find, or paste a key to add it"
-        case .activity: return "Find in activity"
-        case .integrations: return "Find an agent or MCP server"
-        }
-    }
-}
-
 /// The box around a search field.
 struct FindField<Field: View, Trailing: View>: View {
     var capsule = false // in the toolbar: a capsule, of glass where macOS has it
@@ -358,22 +232,6 @@ extension View {
         } else {
             background(fallback, in: shape).overlay(shape.strokeBorder(Theme.line))
         }
-    }
-}
-
-/// The window's main action: a teal capsule of glass on macOS 26, the app's own teal button before.
-struct AddKeyButton: View {
-    let action: () -> Void
-    var body: some View {
-        Group {
-            if #available(macOS 26.0, *) {
-                Button(action: action) { Label("Add key", systemImage: "plus").font(.ui(size: 12.5, weight: .semibold)).foregroundStyle(Theme.onFill).padding(.horizontal, 4) }
-                    .buttonStyle(.glassProminent).tint(Theme.fill).controlSize(.large)
-            } else {
-                Button(action: action) { Label("Add key", systemImage: "plus") }.buttonStyle(MainButton())
-            }
-        }
-        .help("Add a key (⌘N)").accessibilityLabel("Add a key")
     }
 }
 
@@ -411,23 +269,6 @@ struct Toast: View {
                     Theme.shape.fill(Theme.raised).strokeBorder(Theme.edge).shadow(color: .black.opacity(scheme == .dark ? 0.5 : 0.14), radius: 12, y: 4)
                 }
                 .fixedSize()
-        }
-    }
-}
-
-/// Moves the window like a title bar does.
-private struct DragArea: NSViewRepresentable {
-    func makeNSView(context: Context) -> NSView { Area() }
-    func updateNSView(_ v: NSView, context: Context) {}
-    private final class Area: NSView {
-        override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
-        override func mouseDown(with e: NSEvent) {
-            guard e.clickCount == 2 else { window?.performDrag(with: e); return }
-            switch UserDefaults.standard.string(forKey: "AppleActionOnDoubleClick") { // System Settings > Desktop & Dock
-            case "Minimize": window?.performMiniaturize(nil)
-            case "None": break
-            default: window?.performZoom(nil)
-            }
         }
     }
 }
@@ -515,50 +356,20 @@ struct SearchField: NSViewRepresentable {
     }
 }
 
-/// Title bar details SwiftUI has no words for, and arrows when a button has the keyboard.
+/// Window details SwiftUI has no words for, and arrows when a button has the keyboard.
 struct WindowSetup: NSViewRepresentable {
     func makeNSView(context: Context) -> NSView { Probe() }
     func updateNSView(_ v: NSView, context: Context) {}
 
     private final class Probe: NSView {
         private var monitor: Any?
-        private var watching: [NSObjectProtocol] = []
         override func viewDidMoveToWindow() {
             super.viewDidMoveToWindow()
             if let m = monitor { NSEvent.removeMonitor(m); monitor = nil }
             guard let w = window else { return }
+            // The native unified toolbar holds the sections, search and the main button (APP_DESIGN §3).
             w.titleVisibility = .hidden
-            w.titlebarAppearsTransparent = true
-            w.styleMask.insert(.fullSizeContentView)
-            // An empty toolbar makes the title bar as tall as the search field, which centres the window buttons.
-            let bar = NSToolbar(identifier: "main")
-            bar.showsBaselineSeparator = false
-            w.toolbar = bar
             w.toolbarStyle = .unified
-            w.titlebarSeparatorStyle = .none
-            // In full screen macOS draws the title bar as a band of its own, on top of whatever is under it,
-            // and on some Macs it stays there. So the toolbar goes, the band gets the window's own
-            // colour, and the page starts below it.
-            w.backgroundColor = NSColor(Theme.bg)
-            for o in watching { NotificationCenter.default.removeObserver(o) }
-            let full = { [weak w] (on: Bool) in
-                guard let w else { return }
-                if on { w.toolbar = nil } else if w.toolbar == nil { w.toolbar = bar }
-                Nav.shared.fullScreen = on
-                let measure = { [weak w] in
-                    guard let w else { return }
-                    Nav.shared.topInset = w.styleMask.contains(.fullScreen) ? max(0, w.frame.height - w.contentLayoutRect.maxY) : 0
-                }
-                measure()
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.6, execute: measure)
-            }
-            let nc = NotificationCenter.default
-            watching = [
-                nc.addObserver(forName: NSWindow.willEnterFullScreenNotification, object: w, queue: .main) { _ in MainActor.assumeIsolated { full(true) } },
-                nc.addObserver(forName: NSWindow.didEnterFullScreenNotification, object: w, queue: .main) { _ in MainActor.assumeIsolated { full(true) } },
-                nc.addObserver(forName: NSWindow.didExitFullScreenNotification, object: w, queue: .main) { _ in MainActor.assumeIsolated { full(false) } },
-            ]
-            if w.styleMask.contains(.fullScreen) { full(true) }
             monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak w] e in
                 guard let w, e.window === w, w.isKeyWindow, w.attachedSheet == nil, !(w.firstResponder is NSText),
                       e.modifierFlags.intersection([.command, .option, .control, .shift]).isEmpty else { return e }
@@ -840,16 +651,5 @@ struct WindowTitle: NSViewRepresentable {
     func makeNSView(context: Context) -> NSView { NSView() }
     func updateNSView(_ v: NSView, context: Context) {
         DispatchQueue.main.async { if let w = v.window, w.title != title { w.title = title } }
-    }
-}
-
-/// Behind the sidebar: on macOS 26 a pane of glass that floats inside the window, as Apple's own sidebars do.
-struct SidebarBackground: View {
-    var body: some View {
-        if #available(macOS 26.0, *) {
-            Color.clear.glassEffect(.regular, in: .rect(cornerRadius: 16)).padding(6)
-        } else {
-            Theme.pane.overlay(alignment: .trailing) { Rectangle().fill(Theme.line).frame(width: 1) }
-        }
     }
 }

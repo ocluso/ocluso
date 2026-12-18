@@ -30,8 +30,8 @@ enum Theme {
     static let soft = dynamic(0x566061, 0xA0A7A8, strong: (0x2E3937, 0xD0DBD9))
     static let faint = dynamic(0x657071, 0x8B9394, strong: (0x2E3937, 0xD0DBD9)) // labels over columns, hints
     static let accent = dynamic(0x0A7566, 0x5EEAD4, strong: (0x054F45, 0x8AF5E3)) // links, and what is happening now
-    static let fill = dynamic(0x0C1011, 0x5EEAD4)    // the main button
-    static let onFill = dynamic(0xFFFFFF, 0x04211D)  // text on it
+    static let fill = dynamic(0x14B8A6, 0x5EEAD4)    // the main button: mint in both themes (APP_DESIGN §4)
+    static let onFill = dynamic(0x04201C, 0x04201C)  // text on it: 6.9:1 light, 11.6:1 dark
     static let selection = dynamic(0xE9F1F0, 0x1A2221)
     static let hover = dynamic(0xF3F5F5, 0x17191B)
     static let good = dynamic(0x0A7F6E, 0x2CC4AE, strong: (0x075B4F, 0x7BE6D6))

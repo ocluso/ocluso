@@ -835,7 +835,7 @@ private struct LaneRow: View {
                     .lineLimit(1)
                 }
                 .frame(width: names - 12, alignment: .leading).padding(.trailing, 12)
-                Lane(day: day).frame(height: 24)
+                DayLane(day: day).frame(height: 24)
                 Text(day.live ? "now" : (day.last.map { Fmt.ago($0).replacingOccurrences(of: " ago", with: "") } ?? "")).font(.ui(size: 12, weight: day.live ? .semibold : .regular)).monospacedDigit()
                     .foregroundStyle(day.live ? Theme.accent : Theme.soft).lineLimit(1).frame(width: S(52), alignment: .trailing)
             }
@@ -864,7 +864,7 @@ struct LaneAxis: View {
 }
 
 /// 24 hours from left to right: a tick for each command with a key, a diamond for each stopped attempt.
-struct Lane: View {
+struct DayLane: View {
     let day: AgentDay
     var ground = Theme.bg
     var body: some View {
@@ -1056,7 +1056,7 @@ struct AgentRow: View {
                         .help("The sessions that used a key today")
                 }
                 if day.last != nil {
-                    VStack(spacing: 3) { Lane(day: day).frame(height: 24); if axis { LaneAxis() } }
+                    VStack(spacing: 3) { DayLane(day: day).frame(height: 24); if axis { LaneAxis() } }
                         .accessibilityElement().accessibilityLabel("\(Fmt.count(day.uses.count, "command")) with a key and \(day.blocked.count) stopped in the last 24 hours")
                 }
                 if !keys.isEmpty {
