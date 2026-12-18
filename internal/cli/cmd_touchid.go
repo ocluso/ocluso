@@ -97,6 +97,10 @@ func (a *App) touchAsk(name, what string) *touchid.Ask {
 		return &touchid.Ask{Who: a.askerName(), Title: "Check that you can open " + name + ".\nNothing is handed out."}
 	}
 	q := a.windowAsk([]string{name})
+	if title := a.scopeTitle[name]; title != "" { // kept to other folders: this once
+		q.Title = title
+		return q
+	}
 	if a.askFor != "" && a.timed != nil && !a.noWindows {
 		offer(q, 8*time.Hour, unlock.Default)
 	}

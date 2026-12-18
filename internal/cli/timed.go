@@ -236,6 +236,9 @@ func (a *App) unlockTokens(toks []*store.Token) error {
 	dir := a.workDir()
 	var todo []*store.Token
 	for _, t := range toks {
+		if a.outside(t) { // asked about on its own, where it is read
+			continue
+		}
 		if !a.timed.allowed(a.stateKey(dir), t.Name) {
 			todo = append(todo, t)
 		}
@@ -386,7 +389,7 @@ func (a *App) keepWindow(scope, place string, names []string, every time.Duratio
 // keepOpenKey is told that the person let one key's approval last, though the
 // key asks at every use. It changes no setting: after the window it asks again.
 func (a *App) keepOpenKey(name, sum, value string, lasts time.Duration) {
-	if a.timed == nil || a.noWindows {
+	if a.timed == nil || a.noWindows || a.scopeTitle[name] != "" {
 		return
 	}
 	a.keepWindow("key:"+name, name, []string{name}, lasts, map[string]unlock.Key{name: {Value: value, Sum: sum}})

@@ -159,7 +159,8 @@ type selection struct {
 	must    []string // tokens without which the command must not run
 }
 
-// applyUses swaps in the tokens chosen for dir. The usual token must never
+// applyUses swaps in the tokens chosen for dir, and the keys kept to its
+// folders (see scope.go). The usual token must never
 // step in for the chosen one, so anything else that supplies the same
 // variables is dropped, and inherited values are cleared. typed marks names
 // the user gave (-t, -e): a variable set with -e is left as typed. all adds
@@ -180,7 +181,9 @@ func applyUses(f *store.File, dir, cmd string, names []string, aliases map[strin
 		byAlias[v] = true
 	}
 	drop := map[string]bool{}
-	for _, c := range usesIn(f, dir) {
+	choices := usesIn(f, dir)
+	choices = append(choices, onlyChoices(f, dir, choices)...)
+	for _, c := range choices {
 		give, hit, skip := map[string]bool{}, all, false
 		gone := map[string]bool{}
 		for k, v := range aliases {
@@ -240,6 +243,7 @@ func applyUses(f *store.File, dir, cmd string, names []string, aliases map[strin
 		}
 	}
 	if len(sel.must) == 0 {
+		keepOut(f, dir, cmd, &sel, typed)
 		return sel
 	}
 	sel.names = nil
@@ -253,6 +257,7 @@ func applyUses(f *store.File, dir, cmd string, names []string, aliases map[strin
 			sel.names = append(sel.names, n)
 		}
 	}
+	keepOut(f, dir, cmd, &sel, typed)
 	return sel
 }
 
@@ -305,6 +310,9 @@ func (a *App) cmdUse(in []string) error {
 		t := f.Get(to)
 		if t == nil {
 			return noToken(f, to)
+		}
+		if elsewhere(t, root) {
+			return fmt.Errorf("%s is kept to other folders (%s), so this folder can't use it. To let it: ocluso edit %s --only %s", to, scopeText(t), to, strings.Join(append(tildes(t.Only), "."), ","))
 		}
 		usual := findToken(f, from)
 		if usual == nil && !store.ValidEnvName(from) {
