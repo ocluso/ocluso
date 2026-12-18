@@ -204,7 +204,7 @@ func (x *timedBox) asked() (a struct {
 	Keys                                 []string
 	Offers                               []float64
 	Usual                                float64
-	Preset                               bool
+	Preset, Cut                          bool
 }) {
 	x.t.Helper()
 	p := filepath.Join(x.mac, "ask")
@@ -219,6 +219,23 @@ func (x *timedBox) asked() (a struct {
 
 func (x *timedBox) lasts(choice string) {
 	os.WriteFile(filepath.Join(x.mac, "for"), []byte(choice), 0o600)
+}
+
+// A command longer than the window shows can only be allowed this once: what
+// is cut off can't be judged, so it mustn't open a window for later commands.
+func TestLongCommandOnlyOnce(t *testing.T) {
+	x, _, _ := newTimedBox(t)
+	x.lasts("long")
+	script := `[ -n "$PROD" ] && echo GOT; : ` + strings.Repeat("padding ", 60)
+	out, errb, _ := x.run(x.proj, "", x.sandbox.env(append(append([]string{}, x.env...), claude1...)...), twBin, "run", "-t", "PROD", "--", "sh", "-c", script)
+	must(t, strings.Contains(out, "GOT"), "%s%s", out, errb)
+	a := x.asked()
+	must(t, a.Cut && len(a.Offers) == 0 && strings.HasSuffix(a.Command, "…"), "the window says %+v", a)
+	must(t, !strings.Contains(out+errb, "is open for"), "a cut command opened a window: %s%s", out, errb)
+
+	_, got := x.uses(x.proj, claude1, "PROD")
+	a = x.asked()
+	must(t, got && !a.Cut && len(a.Offers) > 0, "a short command lost its choice: %+v", a)
 }
 
 // A key that asks at every use: the window offers an hour, for this once.

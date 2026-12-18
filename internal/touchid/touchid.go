@@ -143,6 +143,9 @@ type Ask struct {
 	Offers []float64 `json:"offers,omitempty"`
 	Usual  float64   `json:"usual,omitempty"`  // the one of them shown first
 	Preset bool      `json:"preset,omitempty"` // that is chosen already, as the settings say
+	// The command was longer than the window shows. What is cut off can't be
+	// judged, so the window says so and offers this once only.
+	Cut bool `json:"cut,omitempty"`
 }
 
 type request struct {
