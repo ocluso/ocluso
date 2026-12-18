@@ -694,8 +694,9 @@ ocluso integrations      # tools and MCP servers: added, partly added, missing
 
 It lists your shell and AI tools, all of which `ocluso setup` connects. Then every MCP server:
 protected, key in plain text, needs a look, or no key found, each with its fix. "Protected" means
-the server starts through ocluso, you approved it, its tokens are stored and nothing else in its
-entry looks like a key. Anything unclear is "needs a look". It reads the apps' own settings, Codex's
+the server starts through ocluso, you approved it, its tokens are stored, nothing else in its
+entry looks like a key, and a package it downloads at start (npx, uvx, pnpm dlx, pipx run…) has an exact
+version. Without one, each start runs whatever the registry has then, with your keys. Anything unclear is "needs a look". It reads the apps' own settings, Codex's
 `config.toml` included, and files such as `.mcp.json` in project folders that ocluso or Claude Code
 has been used in. It changes nothing.
 
