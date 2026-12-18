@@ -196,7 +196,7 @@ func (a *App) timedGate(name string) error {
 	if t == nil {
 		return nil
 	}
-	return a.unlockTokens([]*store.Token{t})
+	return a.unlockTokens(f, []*store.Token{t})
 }
 
 // unlockNames is timedGate for all the keys of one command, so that it asks
@@ -220,16 +220,20 @@ func (a *App) unlockNames(f *store.File, names []string, aliases map[string]stri
 	for _, n := range aliases {
 		add(n)
 	}
-	return a.unlockTokens(toks)
+	return a.unlockTokens(f, toks)
 }
 
 type timedGroup struct {
 	scope, place string
 	every        time.Duration
 	toks         []*store.Token
+	level        bool // the key's level asks, not a folder or its own Touch ID (see levels.go)
 }
 
-func (a *App) unlockTokens(toks []*store.Token) error {
+// unlockTokens asks once for the keys that need it here: those of a timed
+// folder, Touch ID keys that ask once per window, and keys whose level asks
+// before they are handed out. f has the floor.
+func (a *App) unlockTokens(f *store.File, toks []*store.Token) error {
 	if a.timed == nil {
 		return nil
 	}
@@ -251,6 +255,13 @@ func (a *App) unlockTokens(toks []*store.Token) error {
 	var order []string
 	for _, t := range todo {
 		scope, every, place := timedScope(ts, t, dir, a.noWindows)
+		level := scope == "" && levelAsks(f, t)
+		if level && a.noWindows {
+			return notThroughBroker(f, t)
+		}
+		if level {
+			scope, every, place = "key:"+t.Name, levelEvery(ts, t), t.Name
+		}
 		if scope == "" { // it asks at every use, whatever was opened elsewhere
 			if isTouch(t) {
 				a.giveOpenKey(t.Name)
@@ -260,7 +271,7 @@ func (a *App) unlockTokens(toks []*store.Token) error {
 		}
 		g := groups[scope]
 		if g == nil {
-			g = &timedGroup{scope: scope, place: place, every: every}
+			g = &timedGroup{scope: scope, place: place, every: every, level: level}
 			groups[scope] = g
 			order = append(order, scope)
 		}
@@ -334,12 +345,16 @@ func (a *App) openGroup(g *timedGroup) error {
 		}
 	}
 	q := a.windowAsk(names)
-	offer(q, g.every, g.every) // shorter is fine; longer takes a change of the setting
-	q.Preset = true
+	if g.every > 0 {
+		offer(q, g.every, g.every) // shorter is fine; longer takes a change of the setting
+		q.Preset = true
+	} else if a.askFor != "" { // a level that asks at every use, as a Touch ID key does
+		offer(q, 8*time.Hour, unlock.Default)
+	}
 	if strings.HasPrefix(g.scope, "dir:") {
 		q.Title = q.Who + " wants to use the keys in\n" + g.place
 	}
-	values, sums, lasts, err := b.OpenAll(touches, "the keys in "+g.place, a.timedReason(g, touches, g.every), q)
+	values, sums, lasts, err := b.OpenAll(touches, groupLabel(g), a.groupReason(g, touches, q), q)
 	if err != nil {
 		return a.timedDeclined(g, err)
 	}
