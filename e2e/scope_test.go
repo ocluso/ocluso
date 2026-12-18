@@ -215,12 +215,15 @@ func TestOnlyKeyElsewhereTouchID(t *testing.T) {
 	out, code = in(repo, nil, "run", "-t", "MINE_GH", "--", "sh", "-c", check)
 	must(t, code == 0 && strings.Contains(out, "GOT"), "touch key in its folder: %s", out)
 	b.prompts()
+	// In its folder the person may keep it open for a while; that window
+	// doesn't answer for elsewhere, and no new one is opened there.
+	before, _ := b.do("", "log", "--json", "-n", "200")
 	for i := 0; i < 2; i++ {
 		out, code = in(other, nil, "run", "-t", "MINE_GH", "--", "sh", "-c", check)
 		p := b.prompts()
 		must(t, code == 0 && strings.Contains(out, "GOT") && len(p) == 1, "touch key elsewhere, run %d: %s %v", i, out, p)
 	}
-	log, _ := b.do("", "log", "--json", "-n", "100")
-	must(t, !strings.Contains(log, "open in "), "a window was opened elsewhere: %s", log)
+	after, _ := b.do("", "log", "--json", "-n", "200")
+	must(t, strings.Count(after, "open in ") == strings.Count(before, "open in "), "a window was opened elsewhere: %s", after)
 	b.assertNoLeak(mine)
 }
