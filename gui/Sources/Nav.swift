@@ -56,6 +56,8 @@ final class Nav: ObservableObject {
     /// The page that is open on top of the one the rail shows: a key, a folder, an agent. nil is that page itself.
     /// It opens where you are, so Back leads to where you came from.
     @Published var opened: Item?
+    /// The section's older page, shown under its new one until step 4 replaces it ("Key cards", "Folder list").
+    @Published var classic = false
     /// The window's width, so the toolbar can drop the section names before it overflows.
     @Published var width: CGFloat = 1000
     /// Opened with the global shortcut, so Escape puts it away again.
@@ -270,6 +272,7 @@ final class Nav: ObservableObject {
 
     /// The rail: to a page itself, also from something open on top of it.
     func go(_ p: Page) {
+        classic = false
         page = p
         opened = nil
         focusSearch += 1
@@ -285,7 +288,7 @@ final class Nav: ObservableObject {
     /// Escape: clear the search, then close what is open, then back to the section an older page sits in,
     /// then Home, then put a summoned window away.
     func escape() {
-        if !query.isEmpty { query = "" } else if opened != nil { close() } else if isSubpage { go(section: section) } else if page != .keys { go(section: .home) } else if summoned { NSApp.hide(nil) }
+        if !query.isEmpty { query = "" } else if opened != nil { close() } else if classic { classic = false } else if isSubpage { go(section: section) } else if page != .keys { go(section: .home) } else if summoned { NSApp.hide(nil) }
     }
 
     /// The setup has the window to itself until the user leaves it.

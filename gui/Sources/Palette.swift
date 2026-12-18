@@ -9,6 +9,8 @@ enum Palette {
     // MARK: Frame
 
     static let window = Color(nsColor: .windowBackgroundColor)
+    /// The toolbar band, as the canvas draws it.
+    static let toolbar = dynamic(0xF2F2F4, 0x2A2A2B)
     /// Grouped boxes: the timeline, need cards, Simple rows.
     static let box = dynamic(0xF7F7F9, 0x262628, strong: (0xFFFFFF, 0x1E1E1E))
     static let separator = Color(nsColor: .separatorColor)

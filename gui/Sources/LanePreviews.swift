@@ -28,14 +28,8 @@ private func laneNote(_ l: LaneData) -> (String?, Color) {
     return (nil, Palette.faint)
 }
 
-private func laneTint(_ l: LaneData) -> Color {
-    switch l.actor {
-    case "claude-code": return Palette.amber
-    case "codex": return Palette.blue
-    case "gemini-cli": return Palette.green
-    default: return Palette.soft
-    }
-}
+/// Badges stay neutral: amber, blue and green mean states, not agents.
+private func laneTint(_ l: LaneData) -> Color { Palette.soft }
 
 /// Home's Detailed picture, as step 3 will build it: conversations this hour flowing into the keys they reached.
 struct LaneMapSample: View {

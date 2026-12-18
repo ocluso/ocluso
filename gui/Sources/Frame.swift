@@ -38,9 +38,15 @@ extension Nav {
     }
 
     /// An older page reached from a section, which shows the way back to it.
-    var isSubpage: Bool { page != section.root }
+    var isSubpage: Bool { page != section.root || classic }
 
     func go(section s: Section) { go(s.root) }
+
+    /// The section shows its new Detailed picture rather than its older page.
+    var mapShown: Bool {
+        guard !classic, opened == nil, q.isEmpty, ViewMode.current == .detailed else { return false }
+        return [.keys, .vault, .projects].contains(page)
+    }
 }
 
 /// Simple shows cards and sentences; Detailed shows lanes and lines. One setting for every screen.
@@ -51,6 +57,7 @@ enum ViewMode: String {
     static let standard = ViewMode.detailed
     /// The one-time "Switch to Simple" hint has been answered.
     static let hintKey = "simpleHintDone"
+    static var current: ViewMode { UserDefaults.standard.string(forKey: key).flatMap(ViewMode.init) ?? standard }
 }
 
 // MARK: - Toolbar
@@ -60,15 +67,19 @@ struct MainToolbar: ToolbarContent {
     @ObservedObject var store: TokenStore
     @ObservedObject var nav: Nav
 
+    // As drawn on the canvas: each control has its own field-coloured shape, so macOS 26's glass
+    // behind toolbar items is turned off.
     var body: some ToolbarContent {
-        ToolbarItem(placement: .navigation) { SectionSwitch(store: store, nav: nav) }
-        if #available(macOS 26.0, *) { ToolbarSpacer(.flexible) } // the rest sits at the trailing edge
-        ToolbarItem(placement: .primaryAction) { ViewModeSwitch() }
-        ToolbarItem(placement: .primaryAction) { ToolbarSearch(nav: nav, busy: store.busy) }
         if #available(macOS 26.0, *) {
-            // The main button stands on its own, not in the search field's glass.
+            ToolbarItem(placement: .navigation) { SectionSwitch(store: store, nav: nav).padding(.leading, 10) }.sharedBackgroundVisibility(.hidden)
+            ToolbarSpacer(.flexible)
+            ToolbarItem(placement: .primaryAction) { ViewModeSwitch() }.sharedBackgroundVisibility(.hidden)
+            ToolbarItem(placement: .primaryAction) { ToolbarSearch(nav: nav, busy: store.busy) }.sharedBackgroundVisibility(.hidden)
             ToolbarItem(placement: .primaryAction) { MainActionButton(store: store, section: nav.section) }.sharedBackgroundVisibility(.hidden)
         } else {
+            ToolbarItem(placement: .navigation) { SectionSwitch(store: store, nav: nav).padding(.leading, 10) }
+            ToolbarItem(placement: .primaryAction) { ViewModeSwitch() }
+            ToolbarItem(placement: .primaryAction) { ToolbarSearch(nav: nav, busy: store.busy) }
             ToolbarItem(placement: .primaryAction) { MainActionButton(store: store, section: nav.section) }
         }
     }
@@ -83,7 +94,7 @@ struct SectionSwitch: View {
         HStack(spacing: 2) {
             ForEach(Nav.Section.allCases) { s in segment(s) }
         }
-        .padding(2)
+        .segmentGroup()
         .accessibilityElement(children: .contain).accessibilityLabel("Sections")
     }
 
@@ -92,8 +103,8 @@ struct SectionSwitch: View {
         let n = count(s)
         return Button { store.show(); nav.go(section: s) } label: {
             HStack(spacing: 6) {
-                Image(systemName: s.symbol).font(.system(size: 13, weight: .regular)).frame(width: 16)
-                if nav.width >= Self.namesFrom { Text(s.rawValue).font(.system(size: 13, weight: on ? .semibold : .regular)) }
+                Image(systemName: s.symbol).font(.system(size: 12.5, weight: .regular)).frame(width: 15)
+                if nav.width >= Self.namesFrom { Text(s.rawValue).font(.system(size: 13, weight: on ? .medium : .regular)) }
                 if n > 0 { Text("\(n)").font(.system(size: 11, weight: .semibold)).monospacedDigit().foregroundStyle(Palette.amber) }
             }
             .foregroundStyle(on ? Palette.ink : Palette.soft)
@@ -121,28 +132,80 @@ struct SectionSwitch: View {
     }
 }
 
-/// The chosen segment: a raised capsule, as in a system segmented control.
+/// The chosen segment, as the canvas draws it: a raised 6-point box with a hairline and a small shadow.
 private struct SelectedSegment: View {
     @Environment(\.colorScheme) private var scheme
     var body: some View {
-        Capsule(style: .continuous)
-            .fill(scheme == .dark ? Color.white.opacity(0.16) : Color.white)
-            .shadow(color: .black.opacity(scheme == .dark ? 0.3 : 0.12), radius: 1, y: 0.5)
-            .overlay(Capsule(style: .continuous).strokeBorder(Color.black.opacity(scheme == .dark ? 0 : 0.06), lineWidth: 0.5))
+        let shape = RoundedRectangle(cornerRadius: 6, style: .continuous)
+        shape.fill(scheme == .dark ? Color.white.opacity(0.12) : Color.white)
+            .overlay(shape.strokeBorder(scheme == .dark ? Color.white.opacity(0.18) : Color.black.opacity(0.12), lineWidth: 0.5))
+            .shadow(color: .black.opacity(0.2), radius: 1, y: 1)
     }
 }
 
-/// Simple or Detailed, as two symbols.
+extension View {
+    /// The field-coloured, 8-point box a group of segments sits in.
+    func segmentGroup() -> some View {
+        padding(2).background(Palette.field, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+    }
+}
+
+/// Simple or Detailed: two symbols in one group. Detailed is lanes flowing into a line, as on the canvas.
 struct ViewModeSwitch: View {
     @AppStorage(ViewMode.key) private var mode = ViewMode.standard
     @AppStorage(ViewMode.hintKey) private var hintDone = false
     var body: some View {
-        Picker("View", selection: Binding(get: { mode }, set: { mode = $0; hintDone = true })) {
-            Label("Simple", systemImage: "rectangle.grid.1x2").tag(ViewMode.simple).help("Simple: cards and sentences (⌘⇧S)")
-            Label("Detailed", systemImage: "chart.line.flattrend.xyaxis").tag(ViewMode.detailed).help("Detailed: lanes and lines (⌘⇧S)")
+        HStack(spacing: 2) {
+            button(.simple, "Simple view: cards and sentences") { SimpleGlyph() }
+            button(.detailed, "Detailed view: lanes and lines") { DetailedGlyph() }
         }
-        .pickerStyle(.segmented).labelStyle(.iconOnly)
-        .help(mode == .simple ? "Simple view (⌘⇧S)" : "Detailed view (⌘⇧S)")
+        .segmentGroup()
+        .accessibilityElement(children: .contain).accessibilityLabel("View")
+    }
+
+    private func button<G: View>(_ m: ViewMode, _ help: String, @ViewBuilder glyph: () -> G) -> some View {
+        let on = mode == m
+        return Button { mode = m; hintDone = true } label: {
+            glyph().frame(width: 15, height: 15)
+                .foregroundStyle(on ? Palette.ink : Palette.faint)
+                .frame(width: 34, height: 26)
+                .background { if on { SelectedSegment() } }
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .help(help + " (⌘⇧S)")
+        .accessibilityLabel(m == .simple ? "Simple view" : "Detailed view")
+        .accessibilityAddTraits(on ? [.isButton, .isSelected] : .isButton)
+    }
+}
+
+/// Two stacked rounded boxes (the canvas's Simple symbol), drawn in a 24-point grid.
+struct SimpleGlyph: View {
+    var body: some View {
+        Canvas { ctx, size in
+            let k = size.width / 24
+            for y in [4.0, 13.0] {
+                ctx.stroke(Path(roundedRect: CGRect(x: 3 * k, y: y * k, width: 18 * k, height: 7 * k), cornerRadius: 2 * k),
+                           with: .foreground, lineWidth: 1.8 * k)
+            }
+        }
+    }
+}
+
+/// Three lanes, one flowing into a line on the right (the canvas's Detailed symbol), in a 24-point grid.
+struct DetailedGlyph: View {
+    var body: some View {
+        Canvas { ctx, size in
+            let k = size.width / 24
+            func p(_ x: CGFloat, _ y: CGFloat) -> CGPoint { CGPoint(x: x * k, y: y * k) }
+            var path = Path()
+            path.move(to: p(3, 7)); path.addLine(to: p(9, 7))
+            path.move(to: p(3, 12)); path.addLine(to: p(12, 12))
+            path.move(to: p(3, 17)); path.addLine(to: p(8, 17))
+            path.move(to: p(14, 7)); path.addCurve(to: p(21, 17), control1: p(17, 7), control2: p(17, 17))
+            path.move(to: p(17, 12)); path.addLine(to: p(21, 12))
+            ctx.stroke(path, with: .foreground, style: StrokeStyle(lineWidth: 1.8 * k, lineCap: .round))
+        }
     }
 }
 
@@ -153,21 +216,14 @@ struct ToolbarSearch: View {
     var busy: Bool
     var body: some View {
         HStack(spacing: 6) {
-            Image(systemName: "magnifyingglass").font(.system(size: 12)).foregroundStyle(Palette.faint).accessibilityHidden(true)
-            SearchField(text: $nav.query, prompt: prompt, focus: nav.focusSearch).frame(height: 18)
+            Image(systemName: "magnifyingglass").font(.system(size: 11, weight: .semibold)).foregroundStyle(Palette.faint).accessibilityHidden(true)
+            SearchField(text: $nav.query, prompt: "Search", focus: nav.focusSearch).frame(height: 18)
             if busy { ProgressView().controlSize(.mini).accessibilityLabel("Working") }
         }
         .padding(.horizontal, 8)
-        .frame(width: nav.width < 900 ? 160 : 220, height: 28)
-        .background { if !LiquidGlass.on { RoundedRectangle(cornerRadius: 7, style: .continuous).fill(Palette.field) } } // on macOS 26 the toolbar's glass is the field
-    }
-
-    private var prompt: String {
-        switch nav.page {
-        case .activity: return "Search activity"
-        case .integrations: return "Search agents"
-        default: return "Search, or paste a key"
-        }
+        .frame(width: nav.width < 900 ? 160 : 200, height: 28)
+        .background(Palette.field, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+        .help("Search, or paste a key to add it (⌘F)")
     }
 }
 
@@ -219,14 +275,14 @@ struct MintButton: ButtonStyle {
             c.label.labelStyle(Tight()).lineLimit(1).fixedSize()
                 .foregroundStyle(Palette.onMint)
                 .padding(.horizontal, 12).frame(height: 28)
-                .background(Palette.mintFill.opacity(c.isPressed ? 0.8 : over ? 0.92 : 1), in: RoundedRectangle(cornerRadius: LiquidGlass.on ? 14 : 7, style: .continuous))
+                .background(Palette.mintFill.opacity(c.isPressed ? 0.8 : over ? 0.92 : 1), in: RoundedRectangle(cornerRadius: 7, style: .continuous))
                 .opacity(enabled ? 1 : 0.45)
                 .contentShape(Rectangle()).onHover { over = $0 }
         }
     }
     private struct Tight: LabelStyle {
         func makeBody(configuration: Configuration) -> some View {
-            HStack(spacing: 5) { configuration.icon.font(.system(size: 11, weight: .bold)); configuration.title }
+            HStack(spacing: 5) { configuration.icon.font(.system(size: 11, weight: .heavy)); configuration.title.font(.system(size: 13, weight: .medium)) }
         }
     }
 }
@@ -266,7 +322,7 @@ struct OlderPages: View {
         }
     }
     var body: some View {
-        if !pages.isEmpty, !nav.isSubpage, nav.opened == nil {
+        if !pages.isEmpty, !nav.isSubpage, nav.opened == nil, !nav.mapShown {
             HStack(spacing: 16) {
                 Spacer(minLength: 0)
                 ForEach(pages, id: \.self) { p in

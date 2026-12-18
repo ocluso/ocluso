@@ -51,7 +51,9 @@ struct LaneData: Identifiable, Hashable {
     var span: LaneSpan
     var slots: [UseSlot]
     var marks: [LaneMark]
-    var reach: [String: Reach] // by key
+    var reach: [String: Reach] // by what the line reaches: a key, or who used one
+    /// The agent's own id for the conversation, when it gave one.
+    var session: String?
     var total: Int { slots.reduce(0) { $0 + $1.uses } }
     var stopped: Int { marks.filter { $0.kind == .stopped }.count }
     /// Two letters for the lane's badge.
@@ -70,39 +72,19 @@ struct LaneData: Identifiable, Hashable {
 enum Lanes {
     /// One lane per agent conversation: its own session id, or else who and in which folder, as
     /// `ActivityTask.group` tells them apart. Newest activity first; "You" last.
-    /// `newHosts` are places a key went for the first time (from `alerts --json`).
+    /// `newHosts` are places a key went for the first time, or the log ids of those uses (from `alerts --json`).
     static func conversations(_ entries: [AuditEntry], span: LaneSpan, now: Date, newHosts: Set<String> = []) -> [LaneData] {
         let start = now.addingTimeInterval(-span.length)
         var lanes: [String: LaneData] = [:]
         var last: [String: Date] = [:]
-        for e in entries where e.time >= start && e.time < now {
-            let kind: MarkKind?
-            switch e.event {
-            case "access": kind = (e.hosts ?? []).contains(where: newHosts.contains) ? .newPlace : nil
-            case "denied": kind = .stopped
-            case "request": kind = .asking
-            default: continue
-            }
+        for e in entries where e.time >= start && e.time < now && onLane(e) {
             let folder = e.cwd.map(Folder.short) ?? ""
             let id = e.session.map { "s:" + $0 } ?? "\(e.actor)|\(e.client ?? "")|\(folder)"
             let slot = min(span.slots - 1, max(0, Int(e.time.timeIntervalSince(start) / span.slotLength)))
             var lane = lanes[id] ?? LaneData(id: id, title: title(e, folder: folder), folder: folder, actor: e.actor, span: span,
                                              slots: Array(repeating: UseSlot(), count: span.slots), marks: [], reach: [:])
-            let keys = e.tokens ?? []
-            if e.event == "access" {
-                lane.slots[slot].uses += 1
-                for k in keys { lane.slots[slot].byKey[k, default: 0] += 1; lane.reach[k, default: Reach()].uses += 1 }
-            }
-            if let kind {
-                for k in keys {
-                    switch kind {
-                    case .stopped: lane.reach[k, default: Reach()].stopped += 1
-                    case .asking: lane.reach[k, default: Reach()].asking += 1
-                    case .newPlace: lane.reach[k, default: Reach()].newPlace += 1
-                    }
-                }
-                lane.marks.append(LaneMark(id: e.id, slot: slot, kind: kind, key: keys.first, text: markText(e, kind)))
-            }
+            for k in e.tokens ?? [] { lane.add(e, kind: mark(e, newHosts), slot: slot, to: k) }
+            lane.session = lane.session ?? e.session
             lanes[id] = lane
             last[id] = max(last[id] ?? .distantPast, e.time)
         }
@@ -117,15 +99,6 @@ enum Lanes {
         let who = e.actor == "human" ? "You · Terminal" : Agents.label(e.client?.lowercased() ?? e.actor)
         guard e.actor != "human" else { return who }
         return folder.isEmpty ? who : "\(who) · \(Folder.name(folder))"
-    }
-
-    private static func markText(_ e: AuditEntry, _ kind: MarkKind) -> String {
-        let key = (e.tokens ?? []).first ?? "a key"
-        switch kind {
-        case .stopped: return "Stopped: " + (e.command.map { Outside.name($0, max: 60) } ?? key)
-        case .newPlace: return "\(key) → \((e.hosts ?? []).first ?? "a new place") (new)"
-        case .asking: return "Asked for \(key)"
-        }
     }
 
     /// Where a slot starts, for a label.
@@ -147,10 +120,11 @@ struct UseBars: View {
     /// The slot whose minute popover is open.
     var picked: Int?
     var onPick: ((Int) -> Void)?
+    /// 28 on a lane; less on a session's thin lane.
+    var maxHeight: CGFloat = 28
 
-    static let maxHeight: CGFloat = 28
     static let busy = 20
-    static func height(_ n: Int) -> CGFloat { n == 0 ? 0 : min(maxHeight, 4 + 7 * CGFloat(Double(n).squareRoot())) }
+    static func height(_ n: Int, max: CGFloat = 28) -> CGFloat { n == 0 ? 0 : min(max, (4 + 7 * CGFloat(Double(n).squareRoot())) * max / 28) }
 
     var body: some View {
         GeometryReader { g in
@@ -160,7 +134,7 @@ struct UseBars: View {
                 ctx.fill(Path(CGRect(x: 0, y: size.height - 1, width: size.width, height: 1)), with: .color(Palette.track))
                 for (i, s) in slots.enumerated() where s.uses > 0 {
                     let lit = focus.map { s.byKey[$0] ?? 0 } // nil: no key is lit
-                    let h = Self.height(lit.flatMap { $0 > 0 ? $0 : nil } ?? s.uses)
+                    let h = Self.height(lit.flatMap { $0 > 0 ? $0 : nil } ?? s.uses, max: maxHeight)
                     let colour: Color = i == picked || (lit ?? 0) > 0 ? Palette.mintFill : s.uses > Self.busy ? Palette.amberFill : Palette.bar
                     let rect = CGRect(x: CGFloat(i) * w, y: size.height - 1 - h, width: max(w - 1, 1), height: h)
                     var c = ctx
@@ -174,7 +148,7 @@ struct UseBars: View {
                 if slots.indices.contains(i), slots[i].uses > 0 { onPick?(i) }
             }, including: onPick == nil ? .none : .all)
         }
-        .frame(height: Self.maxHeight + 1)
+        .frame(height: maxHeight + 1)
         .accessibilityElement()
         .accessibilityLabel(summary)
         .accessibilityChartDescriptor(self)
@@ -269,42 +243,62 @@ struct Lane: View {
 
     var body: some View {
         HStack(spacing: 0) {
-            Button { onFocus?() } label: { label }.buttonStyle(.plain)
+            Button { onFocus?() } label: { LaneLabel(lane: lane, note: note, noteTone: noteTone, tint: tint) }.buttonStyle(.plain)
                 .frame(width: Self.labelWidth, alignment: .leading)
-            VStack(spacing: 0) {
-                EventMarks(marks: lane.marks, slots: lane.span.slots, focus: focus)
-                UseBars(slots: lane.slots, span: lane.span, now: now, focus: focus, picked: picked, onPick: onPick)
-            }
-            .padding(.bottom, 4)
+            LaneTrack(lane: lane, focus: focus, picked: picked, now: now, onPick: onPick)
         }
         .frame(height: height)
         .opacity(dimmed ? 0.35 : 1)
         .accessibilityElement(children: .combine)
-        .accessibilityLabel(spoken)
+        .accessibilityLabel(LaneLabel.spoken(lane, note: note))
     }
+}
 
-    private var label: some View {
+/// The marks and bars of a lane, without its label.
+struct LaneTrack: View {
+    let lane: LaneData
+    var focus: String?
+    var picked: Int?
+    var now = Date()
+    var maxHeight: CGFloat = 28
+    var onPick: ((Int) -> Void)?
+    var body: some View {
+        VStack(spacing: 0) {
+            if maxHeight >= 28 { EventMarks(marks: lane.marks, slots: lane.span.slots, focus: focus) }
+            UseBars(slots: lane.slots, span: lane.span, now: now, focus: focus, picked: picked, onPick: onPick, maxHeight: maxHeight)
+        }
+        .padding(.bottom, 4)
+    }
+}
+
+/// A conversation's label: a badge, its name, its folder, one note.
+struct LaneLabel: View {
+    let lane: LaneData
+    var note: String?
+    var noteTone: Color = Palette.faint
+    var tint: Color = Palette.soft
+    var body: some View {
         HStack(spacing: 12) {
             Text(lane.badge).font(.ui(size: 11, weight: .semibold)).foregroundStyle(tint)
                 .frame(width: 34, height: 34)
                 .background(Palette.field, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
                 .overlay(RoundedRectangle(cornerRadius: 9, style: .continuous).strokeBorder(Palette.separator))
             VStack(alignment: .leading, spacing: 1) {
-                Text(lane.title).font(.ui(size: 12.5, weight: .semibold)).foregroundStyle(Palette.ink)
-                if !lane.folder.isEmpty { Text(lane.folder).font(.mono(size: 10.5)).foregroundStyle(Palette.faint) }
-                Text(noteText).font(.ui(size: 10.5, weight: .semibold)).foregroundStyle(note == nil ? Palette.faint : noteTone)
+                Text(lane.title).font(.ui(size: 12.5, weight: .semibold)).foregroundStyle(Palette.ink).truncationMode(.tail)
+                if !lane.folder.isEmpty { Text(lane.folder).font(.mono(size: 10.5)).foregroundStyle(Palette.faint).truncationMode(.middle) }
+                Text(note ?? Self.uses(lane)).font(.ui(size: 10.5, weight: .semibold)).foregroundStyle(note == nil ? Palette.faint : noteTone)
             }
-            .lineLimit(1).truncationMode(.middle)
+            .lineLimit(1)
         }
         .contentShape(Rectangle())
     }
 
-    private var noteText: String { note ?? "\(Fmt.count(lane.total, "use")) \(lane.span == .hour ? "this hour" : "today")" }
+    static func uses(_ lane: LaneData) -> String { "\(Fmt.count(lane.total, "use")) \(lane.span == .hour ? "this hour" : "today")" }
 
     /// "Codex · release 1.4, 60 uses this hour, 6 times usual, stopped once".
-    private var spoken: String {
-        var parts = [lane.title, noteText]
-        if note != nil { parts.insert("\(Fmt.count(lane.total, "use")) \(lane.span == .hour ? "this hour" : "today")", at: 1) }
+    static func spoken(_ lane: LaneData, note: String?) -> String {
+        var parts = [lane.title, uses(lane)]
+        if let note { parts.append(note) }
         let s = lane.stopped
         if s > 0 { parts.append(s == 1 ? "stopped once" : "stopped \(s) times") }
         if lane.marks.contains(where: { $0.kind == .newPlace }) { parts.append("went somewhere new") }
@@ -324,6 +318,7 @@ enum FlowStyle: Hashable {
 /// A line from a lane's end (left edge) into a node (right edge), in the lines layer's own coordinates.
 struct FlowLink: Identifiable, Hashable {
     var id: String
+    var lane = ""
     var fromY: CGFloat
     var toY: CGFloat
     var key: String
@@ -349,6 +344,8 @@ struct FlowLink: Identifiable, Hashable {
 struct FlowLines: View {
     let links: [FlowLink]
     var focus: String?
+    /// A lane picked from its label: only its lines stay bright.
+    var focusLane: String?
     /// Counts below this are left unwritten: the width says enough.
     var labelFrom = 5
 
@@ -362,14 +359,15 @@ struct FlowLines: View {
                 p.move(to: from)
                 p.addCurve(to: to, control1: CGPoint(x: mid, y: from.y), control2: CGPoint(x: mid, y: to.y))
                 let (colour, dash) = look(l)
-                let opacity = focus == nil ? (l.style == .used || l.style == .unused ? 0.45 : 1) : focus == l.key ? 1 : 0.07
+                let quiet = l.style == .used || l.style == .unused ? 0.45 : 1
+                let opacity = focusLane.map { $0 == l.lane ? 1 : 0.07 } ?? (focus == nil ? quiet : focus == l.key ? 1 : 0.07)
                 var c = ctx
                 c.opacity = opacity
                 let lit = focus == l.key
                 c.stroke(p, with: .color(lit && l.style == .used ? Palette.mintFill : colour),
                          style: StrokeStyle(lineWidth: FlowLink.width(l.count, l.style), lineCap: .round, dash: dash))
                 if l.count >= labelFrom, l.style != .unused {
-                    labels.append((Self.point(at: 0.75, from: from, to: to, mid: mid), "\(l.count)", l.style == .hot ? Palette.amber : Palette.soft, focus == nil || lit ? 1 : 0.1))
+                    labels.append((Self.point(at: 0.75, from: from, to: to, mid: mid), "\(l.count)", l.style == .hot ? Palette.amber : Palette.soft, opacity < 0.1 ? 0.1 : 1))
                 }
             }
             // Labels never sit on top of each other.

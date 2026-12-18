@@ -11,6 +11,8 @@ struct MainView: View {
         WindowContent()
             .background(WindowSetup())
             .toolbar { if !nav.firstRun(store, setup) { MainToolbar(store: store, nav: nav) } }
+            .toolbarBackground(Palette.toolbar, for: .windowToolbar)
+            .toolbarBackground(.visible, for: .windowToolbar)
             .sheet(item: $store.sheet, onDismiss: { Nav.shared.focusSearch += 1 }) { kind in
                 SheetContent(kind: kind).environmentObject(store).tint(Theme.accent)
             }
@@ -57,6 +59,7 @@ struct MainLayout: View {
     @EnvironmentObject var store: TokenStore
     @ObservedObject private var nav = Nav.shared
     @ObservedObject private var setup = SetupRun.shared
+    @AppStorage(ViewMode.key) private var viewMode = ViewMode.standard
 
     private var firstRun: Bool { nav.firstRun(store, setup) }
 
@@ -116,6 +119,12 @@ struct MainLayout: View {
             VStack(spacing: 0) {
                 BackBar()
                 opened(item).frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+        } else if nav.mapShown, viewMode == .detailed {
+            switch nav.page {
+            case .vault: KeysMap()
+            case .projects: ProjectsMap()
+            default: HomeMap()
             }
         } else if nav.page == .activity {
             ActivityView()
