@@ -139,9 +139,9 @@ struct OclusoApp: App {
     var body: some Scene {
         Window("Ocluso", id: "main") {
             MainView().environmentObject(store)
-                .frame(minWidth: 760, minHeight: 480 - 66) // the title bar (66 points on macOS 26) comes on top
+                .frame(minWidth: 760, minHeight: 414) // APP_DESIGN §6, under the toolbar
         }
-        .windowStyle(.hiddenTitleBar)
+        .windowToolbarStyle(.unified(showsTitle: false))
         .defaultSize(width: 1000, height: 640)
         .commands { AppCommands(store: store) }
 

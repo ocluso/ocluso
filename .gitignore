@@ -4,3 +4,4 @@ bin/
 .DS_Store
 
 gui/release.env
+gui/.build/

@@ -1,0 +1,142 @@
+import SwiftUI
+
+/// Home in Detailed (APP_DESIGN.md §6, canvas "Combo"): one lane per agent conversation over the last hour,
+/// flowing into the keys it reached. Clicking a key lights its bars in every lane.
+struct HomeMap: View {
+    @EnvironmentObject var store: TokenStore
+    @ObservedObject private var nav = Nav.shared
+    @ObservedObject private var usual = Usual.shared
+    @ObservedObject private var alerts = AlertWatch.shared
+    @ObservedObject private var names = SessionNames.shared
+    @AppStorage(ViewMode.key) private var mode = ViewMode.standard
+    @AppStorage(ViewMode.hintKey) private var hintDone = false
+    @State private var focus: String?
+    @State private var focusLane: String?
+
+    var body: some View {
+        TimelineView(.periodic(from: .now, by: 60)) { t in page(now: t.date) }
+        .task { await usual.refresh() }
+
+    }
+
+    @ViewBuilder private func page(now: Date) -> some View {
+        let lanes = Lanes.conversations(store.activity, span: .hour, now: now, newHosts: Self.newHosts(alerts.items))
+        let hot = hotKeys(lanes, now: now)
+        Scroll {
+            VStack(alignment: .leading, spacing: 16) {
+                top(lanes, hot: hot)
+                if SimpleHint.shows(mode: mode, done: hintDone, newHome: true) { SimpleHint() }
+                ForEach(asks) { AskCard(need: $0) }
+                MapBox {
+                    if lanes.isEmpty {
+                        quiet
+                    } else {
+                        LaneMap(rows: rows(lanes, hot: hot), nodes: nodes(lanes, hot: hot), axis: axisLabels(.hour, now: now),
+                                nodesTitle: "Keys it reached · this hour", now: now, focus: $focus, focusLane: $focusLane) { n in
+                            nav.open(.key(n.id))
+                        }
+                    }
+                } foot: {
+                    LegendItem(look: .bar, text: "uses in that minute")
+                    LegendItem(look: .stopped, text: "stopped or refused")
+                    LegendItem(look: .newPlace, text: "new place")
+                    LegendItem(look: .asking, text: "asking now")
+                    Spacer(minLength: 8)
+                    MapLink(title: "History") { nav.go(.activity) }
+                    if needCount > 0 { MapLink(title: needCount == 1 ? "1 thing needs you" : "\(needCount) things need you") { nav.classic = true } }
+                    MapLink(title: "All \(Fmt.count(store.tokens.count, "key"))") { nav.go(section: .keys) }
+                }
+            }
+            .page()
+        }
+    }
+
+    // MARK: Words
+
+    private func top(_ lanes: [LaneData], hot: [String: (key: String, times: Double)]) -> some View {
+        let agents = lanes.filter { $0.actor != "human" }
+        let text = agents.isEmpty ? "No agent used a key this hour." : agents.count == 1 ? "1 agent conversation at work." : "\(agents.count) agent conversations at work."
+        let warn = hot.isEmpty ? nil : hot.count == 1 ? "1 is far above its usual rate." : "\(hot.count) are far above their usual rate."
+        return HStack(alignment: .bottom, spacing: 16) {
+            MapHeadline(eyebrow: "Right now", text: text, warn: warn)
+            Spacer(minLength: 0)
+            if let (id, h) = hot.first, let lane = lanes.first(where: { $0.id == id }) {
+                Button { focus = nil; focusLane = focusLane == id ? nil : id } label: {
+                    HStack(spacing: 8) {
+                        Circle().fill(Palette.amberFill).frame(width: 8, height: 8)
+                        Text("One \(Agents.label(lane.actor)) conversation uses \(h.key) \(Int(h.times.rounded()))× more than usual")
+                            .font(.ui(size: 12)).foregroundStyle(Palette.ink).lineLimit(1)
+                    }
+                    .padding(.horizontal, 12).frame(height: 32)
+                    .background(Palette.amberBg, in: Capsule())
+                    .overlay(Capsule().strokeBorder(Palette.amberEdge))
+                }
+                .buttonStyle(.plain).help("Show only this conversation's lines")
+            }
+        }
+    }
+
+    private var quiet: some View {
+        VStack(spacing: 6) {
+            Text("Nothing used a key in the last hour").font(.ui(size: 13, weight: .semibold)).foregroundStyle(Palette.ink)
+            Text("Conversations show up here, minute by minute, as soon as they use one.").font(.ui(size: 12)).foregroundStyle(Palette.faint)
+        }
+        .frame(maxWidth: .infinity).padding(.vertical, 40)
+    }
+
+    private var asks: [Need] { store.asks.map(Need.ask) }
+    private var needCount: Int { nav.needs.filter { if case .ask = $0 { return false }; return true }.count }
+
+    // MARK: Data
+
+    static func newHosts(_ items: [AlertsResponse.Item]) -> Set<String> {
+        Set(items.flatMap { [$0.host, $0.use].compactMap { $0 } })
+    }
+
+    /// Lanes far above their usual rate: lane id -> the key and how many times usual.
+    private func hotKeys(_ lanes: [LaneData], now: Date) -> [String: (key: String, times: Double)] {
+        var out: [String: (key: String, times: Double)] = [:]
+        for l in lanes {
+            for (k, r) in l.reach {
+                if let x = usual.farAbove(k, uses: r.uses, at: now), x > (out[l.id]?.times ?? 0) { out[l.id] = (k, x) }
+            }
+        }
+        return out
+    }
+
+    private func rows(_ lanes: [LaneData], hot: [String: (key: String, times: Double)]) -> [MapRow] {
+        lanes.map { l in
+            var lane = l
+            if let s = l.session, let n = names.name(s) { lane.title = "\(Agents.label(l.actor)) · \(Outside.name(n, max: 40))" }
+            let h = hot[l.id]
+            let note = h.map { h in "\(l.reach[h.key]?.uses ?? 0) uses of \(h.key) · usually ~\(Int((usual.usual(h.key, at: Date()) ?? 0).rounded()))" }
+            let label = Button { focus = nil; focusLane = focusLane == l.id ? nil : l.id } label: {
+                LaneLabel(lane: lane, note: note, noteTone: Palette.amber)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(LaneLabel.spoken(lane, note: note))
+            .accessibilityHint("Shows only this conversation's lines")
+            return MapRow(lane: lane, height: 64, hot: h.map { [$0.key] } ?? [], label: AnyView(label))
+        }
+    }
+
+    private func nodes(_ lanes: [LaneData], hot: [String: (key: String, times: Double)]) -> [MapNode] {
+        var total: [String: Reach] = [:]
+        for l in lanes { for (k, r) in l.reach { total[k, default: Reach()].uses += r.uses; total[k, default: Reach()].stopped += r.stopped; total[k, default: Reach()].asking += r.asking } }
+        let hotByKey = Dictionary(hot.values.map { ($0.key, $0.times) }, uniquingKeysWith: max)
+        func node(_ k: String, _ r: Reach) -> (MapNode, Int) {
+            let t = store.tokens.first { $0.name == k }
+            let open = t == nil ? nil : "Open \(k)"
+            if r.asking > 0 { return (MapNode(id: k, name: k, state: "asked for now", tone: .warn, openTitle: open), 0) }
+            if let x = hotByKey[k] { return (MapNode(id: k, name: k, state: "\(r.uses) this hour · \(Int(x.rounded()))× usual", tone: .warn, openTitle: open), 1) }
+            guard let t else { return (MapNode(id: k, name: k, state: "not in ocluso", tone: .quiet), 4) }
+            if t.rank == 0 { return (MapNode(id: k, name: k, state: KeyWords.short(t), tone: .bad, openTitle: open), 2) }
+            if t.needsAttention { return (MapNode(id: k, name: k, state: KeyWords.short(t), tone: .warn, openTitle: open), 3) }
+            if r.uses == 0 { return (MapNode(id: k, name: k, state: "refused \(Fmt.count(r.stopped, "time"))", tone: .bad, openTitle: open), 2) }
+            return (MapNode(id: k, name: k, state: "working · \(Fmt.count(r.uses, "use"))", openTitle: open), 5)
+        }
+        return total.map { node($0.key, $0.value) }
+            .sorted { ($0.1, -(total[$0.0.id]?.uses ?? 0), $0.0.id) < ($1.1, -(total[$1.0.id]?.uses ?? 0), $1.0.id) }
+            .map(\.0)
+    }
+}
