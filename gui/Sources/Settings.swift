@@ -7,6 +7,7 @@ struct SettingsView: View {
     @ObservedObject private var alerts = AlertWatch.shared
     @ObservedObject private var events = LogWatch.shared
     @ObservedObject private var plain = PlainWatch.shared
+    @ObservedObject private var switches = SafetySwitches.shared
     @State private var launchAtLogin = SMAppService.mainApp.status == .enabled
     @State private var backend = "keychain"
     @State private var savedBackend = "keychain" // what the CLI last reported
@@ -53,15 +54,19 @@ struct SettingsView: View {
                 Text("1Password asks by itself. \(Seatbelt.text)").font(.caption).foregroundStyle(.secondary)
             }
             Section("Alerts") {
-                Toggle("Tell me when something new uses a key", isOn: $alerts.on)
+                safety("alerts", "Tell me when something new uses a key")
                 Text("Also when one is refused. It learns for three days first, and only sees what goes through Ocluso.").font(.caption).foregroundStyle(.secondary)
-                Toggle("Tell me when a new key appears in plain text", isOn: $plain.on)
+                safety("plain", "Tell me when a new key appears in plain text")
                 Text("In shell files and history, .env and other project files, MCP settings, kubeconfig, and the logins of AWS, Docker and others. Open terminals say it themselves.").font(.caption).foregroundStyle(.secondary)
-                Toggle("Tell me when a project is created, approved or changed", isOn: $events.projects)
+                safety("projects", "Tell me when a project is created, approved or changed")
                 Toggle("Tell me when a key is added, replaced or deleted outside this app", isOn: $events.keyChanges)
+                Text(switches.loaded
+                     ? "Kept by ocluso, where AI agents can\u{2019}t change them. Turning one off \(switches.touchID ? "takes Touch ID and " : "")is logged, and Ocluso shows it until it\u{2019}s on again."
+                     : "Update the ocluso command to change these. Until then they stay on.")
+                    .font(.caption).foregroundStyle(.secondary)
             }
             Section("Downloads") {
-                Toggle("Watch Downloads for key files", isOn: $store.watchDownloads)
+                safety("downloads", "Watch Downloads for key files")
                 Toggle("Store them by itself, then tell me", isOn: $store.autoKeep).disabled(!store.watchDownloads)
                 Text("Only what arrives while Ocluso is open. SSH keys, AWS keys and files with a password always ask first. macOS asks you once to let Ocluso look into Downloads.").font(.caption).foregroundStyle(.secondary)
             }
@@ -93,12 +98,22 @@ struct SettingsView: View {
             }
         }
         .formStyle(.grouped)
+        .task { await switches.load() }
         .padding(.vertical, 8)
         .task {
             await store.refreshSetup()
             savedBackend = store.defaultStore
             backend = savedBackend
             backendBusy = false
+        }
+    }
+
+    /// A safety switch: ocluso keeps it, and a switch that is off says since when and by what.
+    @ViewBuilder private func safety(_ id: String, _ label: String) -> some View {
+        Toggle(label, isOn: switches.binding(id))
+            .disabled(!switches.loaded || switches.busy.contains(id))
+        if let s = switches.state[id], s.warn == true {
+            Label(s.offText, systemImage: "bell.slash").font(.caption).foregroundStyle(Theme.warn)
         }
     }
 }

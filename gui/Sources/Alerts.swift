@@ -105,11 +105,12 @@ struct AlertsResponse: Codable {
     private var stamp: Date?
     private var timer: Timer?
 
-    /// The user's choice, in Settings.
-    @Published var on = UserDefaults.standard.object(forKey: "alerts") as? Bool ?? true { didSet { UserDefaults.standard.set(on, forKey: "alerts") } }
+    /// The user's choice, kept by ocluso where agents can't change it (`ocluso notify alerts`).
+    var on: Bool { SafetySwitches.shared.on("alerts") }
     /// Everything up to here was announced. The first start announces nothing old.
     private var told: Date {
-        get { UserDefaults.standard.object(forKey: "alertsTold") as? Date ?? .distantPast }
+        // Never later than now: a date in the future would keep every new alert quiet.
+        get { min(UserDefaults.standard.object(forKey: "alertsTold") as? Date ?? .distantPast, Date()) }
         set { UserDefaults.standard.set(newValue, forKey: "alertsTold") }
     }
 

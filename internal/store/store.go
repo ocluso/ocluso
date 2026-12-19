@@ -439,6 +439,22 @@ type Settings struct {
 	CommitHooks map[string]string `json:"commit_hooks,omitempty"`
 	// Floor is the level every key has at least ("" = standard). New keys start there.
 	Floor string `json:"floor,omitempty"`
+	// Notify holds the Mac app's safety switches: what it tells the user about.
+	// They live here, not in the app's preferences, because agents can't
+	// change this file and every change is logged (ocluso notify).
+	Notify Notify `json:"notify,omitzero"`
+}
+
+// Notify is the Mac app's safety switches. The zero value is the default, so
+// a file that never had them is safe: alerts on, plain-text alerts on, project
+// notifications on, the Downloads watch off (it asks first).
+type Notify struct {
+	AlertsOff   bool `json:"alerts_off,omitempty"`   // new uses of keys, refused requests
+	PlainOff    bool `json:"plain_off,omitempty"`    // a key appeared in plain text
+	Downloads   bool `json:"downloads,omitempty"`    // key files that land in ~/Downloads
+	ProjectsOff bool `json:"projects_off,omitempty"` // projects made, approved or withdrawn outside the app
+	// FromApp: the app's old preferences were carried over once (ocluso notify --from-app).
+	FromApp bool `json:"from_app,omitempty"`
 }
 
 // MCPLaunch is an approved MCP server start, with {{ocluso:NAME}} in place of keys.
