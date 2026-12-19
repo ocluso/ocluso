@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -126,8 +127,16 @@ func (p *parser) header(s string) error {
 		return err
 	}
 	p.seen = map[string]bool{}
+	if len(parts) == 1 && parts[0] == "rule" {
+		if !list {
+			return fmt.Errorf("rules are [[rule]], with two brackets: there can be several")
+		}
+		p.key, p.table = nil, parts
+		p.part, p.rule, p.ruleAt = "rule", &Rule{Top: true, Index: len(p.set.Rules) + 1}, "[[rule]] number "+fmt.Sprint(len(p.set.Rules)+1)
+		return nil
+	}
 	if len(parts) < 2 || parts[0] != "key" && parts[0] != "provider" {
-		return fmt.Errorf("unknown table [%s]: tables are [key.NAME] or [provider.NAME], with .agents, .ssh or [[….rule]]", inner)
+		return fmt.Errorf("unknown table [%s]: tables are [[rule]], [key.NAME] or [provider.NAME], with .agents, .ssh or [[….rule]]", inner)
 	}
 	kr := p.keyRules(parts[0] == "provider", parts[1])
 	p.key, p.table, p.part = kr, parts, ""
@@ -151,7 +160,7 @@ func (p *parser) header(s string) error {
 			kr.Remote = map[Class]Decision{}
 		}
 	case len(parts) == 3 && list && parts[2] == "rule":
-		p.part, p.rule, p.ruleAt = "rule", &Rule{}, "[["+inner+"]]"
+		p.part, p.rule, p.ruleAt = "rule", &Rule{Index: len(kr.Rules) + 1}, "[["+inner+"]]"
 	case len(parts) == 3 && parts[2] == "rule":
 		return fmt.Errorf("rules are [[%s]], with two brackets: there can be several", inner)
 	default:
@@ -171,6 +180,9 @@ func (p *parser) keyRules(provider bool, name string) *KeyRules {
 }
 
 func (p *parser) assign(name, v string) error {
+	if p.part == "rule" {
+		return p.ruleSetting(name, v)
+	}
 	if p.key == nil { // top level
 		switch name {
 		case "watch":
@@ -188,39 +200,6 @@ func (p *parser) assign(name, v string) error {
 	s, err := parseString(v)
 	if err != nil {
 		return fmt.Errorf("%s: %w", name, err)
-	}
-	if p.part == "rule" {
-		switch name {
-		case "command":
-			if len(strings.Fields(s)) == 0 {
-				return fmt.Errorf("command is empty")
-			}
-			p.rule.Command = s
-		case "do":
-			d, err := ParseDecision(s)
-			if err != nil {
-				return err
-			}
-			p.rule.Do, p.seen["#do"] = d, true
-		case "who":
-			if s != "agents" && s != "people" && s != "ssh" {
-				return fmt.Errorf("who = %q: say agents, people or ssh, or leave it out", s)
-			}
-			p.rule.Who = s
-		case "folder":
-			if strings.HasPrefix(s, "~/") && p.home != "" {
-				s = filepath.Join(p.home, s[2:])
-			}
-			if !filepath.IsAbs(s) {
-				return fmt.Errorf("folder %q: give a full path, or one starting with ~/", s)
-			}
-			p.rule.Folder = filepath.Clean(s)
-		case "request":
-			return fmt.Errorf("request rules are checked by ocluso's gateway, which this version doesn't have yet. Use command for now")
-		default:
-			return fmt.Errorf("unknown setting %q in a rule: command, do, who and folder are known", name)
-		}
-		return nil
 	}
 	c, ok := ParseClass(name)
 	if !ok {
@@ -241,16 +220,137 @@ func (p *parser) assign(name, v string) error {
 	return nil
 }
 
+func (p *parser) ruleSetting(name, v string) error {
+	r := p.rule
+	if name == "keys" || name == "class" || name == "when" {
+		list, err := parseStrings(v)
+		if err != nil {
+			return fmt.Errorf("%s: %w", name, err)
+		}
+		switch name {
+		case "keys":
+			if !r.Top {
+				return fmt.Errorf("keys goes in a [[rule]] at the top; this table is about %s already", p.key.Label())
+			}
+			for _, k := range list {
+				if strings.TrimSpace(k) == "" {
+					return fmt.Errorf("keys: an empty name")
+				}
+			}
+			r.Keys = list
+		case "class":
+			for _, c := range list {
+				x, ok := ParseClass(c)
+				if !ok {
+					return fmt.Errorf("class %q: say read, write, admin or unknown", c)
+				}
+				r.Classes = append(r.Classes, x)
+			}
+		case "when":
+			w, err := ParseWhen(list)
+			if err != nil {
+				return err
+			}
+			r.When = w
+		}
+		return nil
+	}
+	s, err := parseString(v)
+	if err != nil {
+		return fmt.Errorf("%s: %w", name, err)
+	}
+	switch name {
+	case "command":
+		if len(strings.Fields(s)) == 0 {
+			return fmt.Errorf("command is empty")
+		}
+		r.Command = s
+	case "do", "decision":
+		if p.seen["#do"] {
+			return fmt.Errorf("do and decision are the same; give one")
+		}
+		d, err := ParseDecision(s)
+		if err != nil {
+			return err
+		}
+		r.Do, p.seen["#do"] = d, true
+	case "who":
+		if s != "agents" && s != "people" && s != "ssh" {
+			return fmt.Errorf("who = %q: say agents, people or ssh, or leave it out", s)
+		}
+		r.Who = s
+	case "folder":
+		if strings.HasPrefix(s, "~/") && p.home != "" {
+			s = filepath.Join(p.home, s[2:])
+		}
+		if !filepath.IsAbs(s) {
+			return fmt.Errorf("folder %q: give a full path, or one starting with ~/", s)
+		}
+		r.Folder = filepath.Clean(s)
+	case "provider":
+		if !r.Top {
+			return fmt.Errorf("provider goes in a [[rule]] at the top")
+		}
+		r.Provider = strings.ToLower(s)
+	case "action":
+		if !slices.Contains(actionNames, s) {
+			return errNoAction
+		}
+		r.Action = s
+	case "tz":
+		z, err := NamedZone(s)
+		if err != nil {
+			return err
+		}
+		r.TZ = &z
+	case "rate":
+		x, err := ParseRate(s)
+		if err != nil {
+			return err
+		}
+		r.Rate = x
+	case "then":
+		if s != "pause" && s != "notify" {
+			return fmt.Errorf("then = %q: say pause or notify", s)
+		}
+		r.Then = s
+	case "request":
+		return fmt.Errorf("request rules are checked by ocluso's gateway, which this version doesn't have yet. Use command for now")
+	default:
+		known := "command, class, action, who, folder, when, tz, rate, decision and then are known"
+		if r.Top {
+			known = "keys, provider, " + known
+		}
+		return fmt.Errorf("unknown setting %q in a rule: %s", name, known)
+	}
+	return nil
+}
+
 func (p *parser) endRule() error {
 	if p.rule == nil {
 		return nil
 	}
 	r := p.rule
 	p.rule = nil
-	if r.Command == "" || !p.seen["#do"] {
-		return fmt.Errorf("%s needs both command and do", p.ruleAt)
+	switch {
+	case !p.seen["#do"]:
+		return fmt.Errorf("%s needs a decision (do = \"deny\", or decision = …)", p.ruleAt)
+	case r.Command == "" && len(r.Classes) == 0 && r.Action == "" && r.When == nil && r.Rate == nil && (r.Top || r.Who == "" && r.Folder == ""):
+		return fmt.Errorf("%s needs a condition: command, class, action, when or rate", p.ruleAt)
+	case r.Top && len(r.Keys) == 0 && r.Provider == "" && r.Who == "" && r.Folder == "" && r.Action == "" && r.Rate == nil && r.Command == "":
+		return fmt.Errorf("%s would hold for every key, for everyone: say keys, provider, who or folder", p.ruleAt)
+	case r.TZ != nil && r.When == nil:
+		return fmt.Errorf("%s: tz goes with when", p.ruleAt)
+	case r.Then == "pause" && r.Who != "agents":
+		return fmt.Errorf("%s: then = \"pause\" pauses an AI agent's conversation, so it needs who = \"agents\"", p.ruleAt)
+	case r.Rate != nil && r.Rate.Repos && r.Action != "clone":
+		return fmt.Errorf("%s: a rate of repos counts clones and fetches, so it needs action = \"clone\"", p.ruleAt)
 	}
-	p.key.Rules = append(p.key.Rules, *r)
+	if r.Top {
+		p.set.Rules = append(p.set.Rules, *r)
+	} else {
+		p.key.Rules = append(p.key.Rules, *r)
+	}
 	return nil
 }
 
@@ -347,6 +447,47 @@ func parseString(v string) (string, error) {
 		return s, nil
 	}
 	return "", fmt.Errorf("expected a value in quotes, like \"allow\"")
+}
+
+// parseStrings reads a string, or a list of them on one line: ["a", "b"].
+func parseStrings(v string) ([]string, error) {
+	if !strings.HasPrefix(v, "[") {
+		s, err := parseString(v)
+		if err != nil {
+			return nil, err
+		}
+		return []string{s}, nil
+	}
+	if !strings.HasSuffix(v, "]") {
+		return nil, fmt.Errorf("a list ends with ] on the same line")
+	}
+	inner := strings.TrimSpace(v[1 : len(v)-1])
+	var out []string
+	for inner != "" {
+		if inner[0] != '"' && inner[0] != '\'' {
+			return nil, fmt.Errorf("expected values in quotes, like [\"a\", \"b\"]")
+		}
+		end := strings.IndexByte(inner[1:], inner[0])
+		if end < 0 {
+			return nil, fmt.Errorf("a quote isn't closed")
+		}
+		s, err := parseString(inner[:end+2])
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, s)
+		inner = strings.TrimSpace(inner[end+2:])
+		if inner != "" {
+			if inner[0] != ',' {
+				return nil, fmt.Errorf("values in a list are separated by commas")
+			}
+			inner = strings.TrimSpace(inner[1:])
+		}
+	}
+	if len(out) == 0 {
+		return nil, fmt.Errorf("the list is empty")
+	}
+	return out, nil
 }
 
 func parseBool(v string) (bool, error) {

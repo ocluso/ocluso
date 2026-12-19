@@ -75,35 +75,37 @@ func ruleWords(cmd string) []string {
 	return f
 }
 
-// checkRules decides the use of t by the command that is about to run, and
-// records what would happen. It never stops the command: this version only
-// watches.
-func (a *App) checkRules(t *store.Token) {
-	if len(a.ruleCmd) == 0 || t == nil {
-		return
+// checkRules decides the use of t by the command that is about to run. In
+// watch mode it only records what would happen; otherwise it acts on the
+// decision (rules_enforce.go). nil: the key may be used.
+func (a *App) checkRules(t *store.Token) error {
+	if len(a.ruleCmd) == 0 || t == nil || a.checking {
+		return nil
 	}
 	sets, err := a.ruleSets()
 	if err != nil {
-		if !a.rulesWarned {
-			a.rulesWarned = true
-			a.eprintf("ocluso: warning: %v. The rules are ignored until it is fixed (ocluso rules explain).\n", err)
-		}
-		return
+		// A rule that is skipped silently is worse than none: keys stop until the file is fixed.
+		e := audit.Entry{Event: "denied", Via: firstNonEmpty(a.use.via, "cli"), Tokens: []string{t.Name}, Command: a.asked(), Cwd: a.askDir, Result: "rules: the rules can't be read: " + err.Error()}
+		a.audit(e)
+		return notApproved{msg: fmt.Sprintf("%s was not used: the rules can't be read (%v). Fix %s, or ask the user to", t.Name, err, tilde(rulesPath()))}
 	}
 	if len(sets) == 0 {
-		return
+		return nil
 	}
 	if a.rulesAlarm && !a.rulesWarned {
 		a.rulesWarned = true
 		a.eprintf("ocluso: warning: %s\n", a.rulesNote)
 	}
-	dir, _ := os.Getwd()
-	act := rules.Classify(a.ruleCmd[0], a.ruleCmd[1:])
-	r := rules.Decide(sets, rules.Use{Key: t.Name, Provider: t.Provider, Action: act, Who: a.ruleWho(), Folder: dir})
-	if !r.Ruled || r.Decision.Kind == rules.Allow && !r.RemoteRefused {
-		return
+	u := a.ruleUse(t)
+	r := rules.Decide(sets, u)
+	if !r.Ruled || r.Decision.Kind == rules.Allow && !r.RemoteRefused && len(r.Then) == 0 {
+		return nil
 	}
-	a.audit(audit.Entry{Event: "rules", Via: a.use.via, Tokens: []string{t.Name}, Command: cmdline(), Result: ruleLine(act, r), Extra: true})
+	if r.Watch {
+		a.audit(audit.Entry{Event: "rules", Via: a.use.via, Tokens: []string{t.Name}, Command: cmdline(), Result: ruleLine(u.Action, r), Extra: true})
+		return nil
+	}
+	return a.enforce(t, sets, u, r)
 }
 
 // ruleLine is the log's Result for a decision: "would touch-id each: admin,
@@ -238,13 +240,7 @@ func (a *App) ruledKeys(f *store.File, sets []*rules.Set) (out []ruledKey) {
 	}
 	for _, t := range f.Tokens {
 		for _, s := range sets {
-			covered := false
-			for _, k := range s.Keys {
-				if k.Covers(t.Name, t.Provider) {
-					covered = true
-				}
-			}
-			if covered {
+			if s.Covers(t.Name, t.Provider) {
 				out = append(out, ruledKey{t.Name, t.Provider})
 				break
 			}
