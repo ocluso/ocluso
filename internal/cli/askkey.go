@@ -338,6 +338,11 @@ func (a *App) moreHooks(name string, in map[string]any) error {
 			return say(map[string]any{"continue": false, "user_message": why})
 		}
 		return say(map[string]any{"continue": true})
+	case "claude-session-end": // the conversation is over: its Touch ID windows go with it
+		if a.session != "" {
+			_, _ = a.closeConversation(a.session, "hook")
+		}
+		return nil
 	case "claude-post-failure":
 		return context("PostToolUseFailure", true)
 	case "codex-post-tool-use":
