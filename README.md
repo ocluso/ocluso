@@ -672,6 +672,21 @@ doesn't run, so your usual account never steps in. It goes by the folder you are
 `tofu -chdir=client-repo` from elsewhere uses your usual token. For AWS, store each account as a
 profile and choose between those. `ocluso use` shows what applies; `--remove NAME` undoes it.
 
+### A key for some projects only
+
+```bash
+cd ~/client-repo && ocluso add client-openai --env OPENAI_API_KEY --only .
+ocluso edit client-openai --only ~/client-repo,~/client-admin --elsewhere touch-id
+```
+
+The key is given only in those folders, the folders under them and their git worktrees. There
+it stands in for your usual key for the same variable, as `ocluso use` would; your usual key
+stays `$OPENAI_API_KEY` everywhere else. Anywhere else the key itself is refused, also with
+`ocluso run -t` and through MCP, and the refusal is logged. The command never gets another key
+in its place. With `--elsewhere touch-id` it asks for Touch ID each time instead, and never for
+a while; agents are refused. `--everywhere` makes it a key for every folder again. Only you can
+change this, not an agent.
+
 ### Keys in MCP server settings
 
 Many MCP servers are set up with a key written in a file such as `~/.cursor/mcp.json`.
