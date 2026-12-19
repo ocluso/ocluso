@@ -368,6 +368,11 @@ func (a *App) cmdShimExec(in []string) (int, error) {
 	// The keys of a folder are for what works in it: npm --prefix other, or
 	// docker compose -f other/compose.yml, gets the other folder's or none.
 	at, unsure := workDir(filepath.Base(cmd), in[1:])
+	if unsure != "" { // keys kept to some folders are only for where it is plain
+		a.scopeUnsure = unsure
+	} else if at != physical(".") {
+		a.scopeAt = at
+	}
 	if f != nil {
 		gate, perr := projectGate{}, error(nil)
 		if unsure == "" {

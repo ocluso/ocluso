@@ -68,8 +68,13 @@ type App struct {
 	rulesRead, rulesWarned bool
 	rulesSets              []*rules.Set
 	rulesErr               error
-	rulesNote              string // something to know about the rules in force (rules_signed.go)
-	rulesAlarm             bool   // they couldn't be checked, so every action asks
+	rulesNote              string            // something to know about the rules in force (rules_signed.go)
+	rulesAlarm             bool              // they couldn't be checked, so every action asks
+	scopeAt                string            // a shim: the folder the program works in, if not this one (see scope.go)
+	scopeUnsure            string            // a shim: why that folder can't be told
+	scopeOK                map[string]bool   // keys kept to other folders that the person let this command use
+	scopeTitle             map[string]string // Touch ID keys kept to other folders: what their prompt says
+	checking               bool              // reads are for checking keys with their providers, not for a command
 }
 
 // NewApp builds an App from the real environment.

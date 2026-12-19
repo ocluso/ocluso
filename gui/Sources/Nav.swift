@@ -56,12 +56,10 @@ final class Nav: ObservableObject {
     /// The page that is open on top of the one the rail shows: a key, a folder, an agent. nil is that page itself.
     /// It opens where you are, so Back leads to where you came from.
     @Published var opened: Item?
-    /// The window fills the screen, so there are no window buttons to leave room for.
-    @Published var fullScreen = false
-    /// View > Hide Sidebar. Kept across launches.
-    @Published var sidebarHidden = UserDefaults.standard.bool(forKey: "sidebarHidden") { didSet { UserDefaults.standard.set(sidebarHidden, forKey: "sidebarHidden") } }
-    /// How much of the top a title bar covers in full screen, where macOS keeps one showing.
-    @Published var topInset: CGFloat = 0
+    /// The section's older page, shown under its new one until step 4 replaces it ("Key cards", "Folder list").
+    @Published var classic = false
+    /// The window's width, so the toolbar can drop the section names before it overflows.
+    @Published var width: CGFloat = 1000
     /// Opened with the global shortcut, so Escape puts it away again.
     var summoned = false
     /// The first-run page's one button.
@@ -274,6 +272,7 @@ final class Nav: ObservableObject {
 
     /// The rail: to a page itself, also from something open on top of it.
     func go(_ p: Page) {
+        classic = false
         page = p
         opened = nil
         focusSearch += 1
@@ -286,9 +285,15 @@ final class Nav: ObservableObject {
         chosen[page] = rows[min(max(at + step, 0), rows.count - 1)]
     }
 
-    /// Escape: clear the search, then go back to the keys, then put a summoned window away.
+    /// Escape: clear the search, then close what is open, then back to the section an older page sits in,
+    /// then Home, then put a summoned window away.
     func escape() {
-        if !query.isEmpty { query = "" } else if opened != nil { close() } else if page != .keys { page = .keys } else if summoned { NSApp.hide(nil) }
+        if !query.isEmpty { query = "" } else if opened != nil { close() } else if classic { classic = false } else if isSubpage { go(section: section) } else if page != .keys { go(section: .home) } else if summoned { NSApp.hide(nil) }
+    }
+
+    /// The setup has the window to itself until the user leaves it.
+    func firstRun(_ store: TokenStore, _ setup: SetupRun) -> Bool {
+        (store.tokens.isEmpty && !setup.skipped || setup.active) && store.asks.isEmpty && store.loadState == .loaded && page == .keys && opened == nil && q.isEmpty
     }
 
     // MARK: Doing things

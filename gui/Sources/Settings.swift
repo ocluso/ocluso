@@ -14,6 +14,7 @@ struct SettingsView: View {
     @State private var backendError: String?
     @State private var savedLaunchAtLogin = SMAppService.mainApp.status == .enabled
     @State private var loginError: String?
+    @AppStorage(ViewMode.key) private var viewMode = ViewMode.standard
 
     var body: some View {
         Form {
@@ -65,8 +66,9 @@ struct SettingsView: View {
                 Text("Only what arrives while Ocluso is open. SSH keys, AWS keys and files with a password always ask first. macOS asks you once to let Ocluso look into Downloads.").font(.caption).foregroundStyle(.secondary)
             }
             Section("Look") {
+                Picker("View", selection: $viewMode) { Text("Detailed").tag(ViewMode.detailed); Text("Simple").tag(ViewMode.simple) }.pickerStyle(.segmented)
                 Picker("Text size", selection: $store.textSize) { ForEach(Theme.textSizes, id: \.id) { Text($0.name).tag($0.id) } }.pickerStyle(.segmented)
-                Text("Also ⌘+ and ⌘− in the window. Light or dark, contrast and motion follow your Mac's own settings.").font(.caption).foregroundStyle(.secondary)
+                Text("Detailed shows lanes and lines, Simple cards and sentences; also ⌘⇧S. Text size: also ⌘+ and ⌘−. Light or dark, contrast and motion follow your Mac's own settings.").font(.caption).foregroundStyle(.secondary)
             }
             Section("General") {
                 Toggle("Open Ocluso from anywhere with \(HotKey.label)", isOn: $store.shortcutOn)

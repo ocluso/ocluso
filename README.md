@@ -673,6 +673,21 @@ doesn't run, so your usual account never steps in. It goes by the folder you are
 `tofu -chdir=client-repo` from elsewhere uses your usual token. For AWS, store each account as a
 profile and choose between those. `ocluso use` shows what applies; `--remove NAME` undoes it.
 
+### A key for some projects only
+
+```bash
+cd ~/client-repo && ocluso add client-openai --env OPENAI_API_KEY --only .
+ocluso edit client-openai --only ~/client-repo,~/client-admin --elsewhere touch-id
+```
+
+The key is given only in those folders, the folders under them and their git worktrees. There
+it stands in for your usual key for the same variable, as `ocluso use` would; your usual key
+stays `$OPENAI_API_KEY` everywhere else. Anywhere else the key itself is refused, also with
+`ocluso run -t` and through MCP, and the refusal is logged. The command never gets another key
+in its place. With `--elsewhere touch-id` it asks for Touch ID each time instead, and never for
+a while; agents are refused. `--everywhere` makes it a key for every folder again. Only you can
+change this, not an agent.
+
 ### Keys in MCP server settings
 
 Many MCP servers are set up with a key written in a file such as `~/.cursor/mcp.json`.
@@ -695,8 +710,9 @@ ocluso integrations      # tools and MCP servers: added, partly added, missing
 
 It lists your shell and AI tools, all of which `ocluso setup` connects. Then every MCP server:
 protected, key in plain text, needs a look, or no key found, each with its fix. "Protected" means
-the server starts through ocluso, you approved it, its tokens are stored and nothing else in its
-entry looks like a key. Anything unclear is "needs a look". It reads the apps' own settings, Codex's
+the server starts through ocluso, you approved it, its tokens are stored, nothing else in its
+entry looks like a key, and a package it downloads at start (npx, uvx, pnpm dlx, pipx run…) has an exact
+version. Without one, each start runs whatever the registry has then, with your keys. Anything unclear is "needs a look". It reads the apps' own settings, Codex's
 `config.toml` included, and files such as `.mcp.json` in project folders that ocluso or Claude Code
 has been used in. It changes nothing.
 

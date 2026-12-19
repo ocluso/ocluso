@@ -5,6 +5,8 @@ struct AppCommands: Commands {
 
     @ObservedObject private var nav = Nav.shared
     @AppStorage("keysView") private var keysView = "cards" // as the Keys page shows them
+    @AppStorage(ViewMode.key) private var viewMode = ViewMode.standard
+    @AppStorage(ViewMode.hintKey) private var simpleHintDone = false
 
     var body: some Commands {
         let noCLI = store.loadState == .cliMissing
@@ -29,16 +31,17 @@ struct AppCommands: Commands {
             Button("Find") { store.show(); nav.focusSearch += 1 }.keyboardShortcut("f").disabled(inSheet)
         }
         CommandGroup(before: .sidebar) {
-            Button("Needs You") { store.show(); nav.go(.keys) }.keyboardShortcut("1").disabled(inSheet)
-            Button("Keys") { store.show(); nav.go(.vault) }.keyboardShortcut("2").disabled(inSheet)
-            Button("Activity") { store.show(); nav.go(.activity) }.keyboardShortcut("3").disabled(inSheet)
-            Button("Access") { store.show(); nav.go(.access) }.keyboardShortcut("4").disabled(inSheet)
-            Button("Projects") { store.show(); nav.go(.projects) }.keyboardShortcut("5").disabled(inSheet)
-            Button("Agents") { store.show(); nav.go(.integrations) }.keyboardShortcut("6").disabled(inSheet)
+            ForEach(Nav.Section.allCases) { sec in
+                Button(sec.rawValue) { store.show(); nav.go(section: sec) }.keyboardShortcut(sec.shortcut).disabled(inSheet)
+            }
+            // The older pages, until each is replaced by the new screens.
+            Button("Activity") { store.show(); nav.go(.activity) }.keyboardShortcut("5").disabled(inSheet)
+            Button("Access") { store.show(); nav.go(.access) }.keyboardShortcut("6").disabled(inSheet)
             Button("Clean Up") { store.show(); nav.go(.clean) }.keyboardShortcut("7").disabled(inSheet)
             Button("Break-In") { store.show(); nav.go(.breakIn) }.keyboardShortcut("8").disabled(inSheet)
             Divider()
-            Button(nav.sidebarHidden ? "Show Sidebar" : "Hide Sidebar") { nav.sidebarHidden.toggle() }.keyboardShortcut("s", modifiers: [.command, .control]).disabled(inSheet)
+            Button(viewMode == .simple ? "Show Detailed View" : "Show Simple View") { viewMode = viewMode == .simple ? .detailed : .simple; simpleHintDone = true }
+                .keyboardShortcut("s", modifiers: [.command, .shift]).disabled(inSheet)
             Button(keysView == "table" ? "Show Keys as Cards" : "Show Keys as Table") { keysView = keysView == "table" ? "cards" : "table"; store.show(); nav.go(.vault) }.disabled(inSheet)
             Divider()
             Button("Larger Text") { store.textSize = min(store.textSize + 1, Theme.textSizes.count - 1) }.keyboardShortcut("+").disabled(inSheet || store.textSize == Theme.textSizes.count - 1)

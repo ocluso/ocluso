@@ -236,6 +236,9 @@ func (a *App) unlockTokens(toks []*store.Token) error {
 	dir := a.workDir()
 	var todo []*store.Token
 	for _, t := range toks {
+		if a.outside(t) { // asked about on its own, where it is read
+			continue
+		}
 		if !a.timed.allowed(a.stateKey(dir), t.Name) {
 			todo = append(todo, t)
 		}
@@ -309,8 +312,9 @@ func (a *App) openGroup(g *timedGroup) error {
 		}
 		if len(missing) > 0 { // opened in this window for the first time
 			q := a.windowAsk(missing)
-			left := max(time.Minute, until.Sub(a.Now()).Round(time.Minute))
-			q.Offers, q.Usual, q.Preset = []float64{left.Seconds()}, left.Seconds(), true
+			if left := max(time.Minute, until.Sub(a.Now()).Round(time.Minute)); !q.Cut { // a cut command opens them once, outside the window
+				q.Offers, q.Usual, q.Preset = []float64{left.Seconds()}, left.Seconds(), true
+			}
 			values, sums, lasts, err := b.OpenAll(missing, strings.Join(missing, ", "), a.timedReason(g, missing, 0), q)
 			if err != nil {
 				return a.timedDeclined(g, err)
@@ -386,7 +390,7 @@ func (a *App) keepWindow(scope, place string, names []string, every time.Duratio
 // keepOpenKey is told that the person let one key's approval last, though the
 // key asks at every use. It changes no setting: after the window it asks again.
 func (a *App) keepOpenKey(name, sum, value string, lasts time.Duration) {
-	if a.timed == nil || a.noWindows {
+	if a.timed == nil || a.noWindows || a.scopeTitle[name] != "" {
 		return
 	}
 	a.keepWindow("key:"+name, name, []string{name}, lasts, map[string]unlock.Key{name: {Value: value, Sum: sum}})
@@ -436,7 +440,7 @@ func (a *App) timedReason(g *timedGroup, touches []string, every time.Duration) 
 	} else if !a.stdinTTY() {
 		who = "this program"
 	}
-	cmd, _ := a.promptParts(100)
+	cmd, _, _ := a.promptParts(100)
 	if every == 0 {
 		return fmt.Sprintf("open %s for %s, to run “%s”, while the keys in %s are open", strings.Join(touches, ", "), who, cmd, g.place)
 	}

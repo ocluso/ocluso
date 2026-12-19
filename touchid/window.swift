@@ -17,6 +17,7 @@ struct Ask: Decodable {
     var offers: [Double]? // seconds an approval may last, to choose from; none: this once only
     var usual: Double?   // the one of them shown first
     var preset: Bool?    // the longer one is chosen already, as the user's settings say
+    var cut: Bool?       // the command is longer than shown; ocluso then offers this once only
 }
 
 extension Ask {
@@ -39,6 +40,7 @@ private enum Look {
     static let line = dynamic(0xE1E5E5, 0x25292B), edge = dynamic(0xCFD5D5, 0x33383B)
     static let ink = dynamic(0x0C1011, 0xF1F3F3), soft = dynamic(0x566061, 0xA0A7A8)
     static let accent = dynamic(0x0A7566, 0x5EEAD4), tile = dynamic(0xE4F4F1, 0x04211D), rim = dynamic(0x0A8F7C, 0x2CC4AE)
+    static let warn = dynamic(0x9A4A00, 0xFFB340)
 }
 
 func spoken(_ seconds: Double) -> String {
@@ -88,6 +90,10 @@ struct AskWindow: View {
                 VStack(alignment: .leading, spacing: 7) {
                     if listed { row(keys.count == 1 ? "Key" : "Keys", keys.joined(separator: ", "), mono: false) }
                     if let c = ask.command { row("Command", c, mono: true) }
+                    if ask.cut == true {
+                        Text("This command is longer than shown, and the rest can't be checked here. It can only be allowed this once.")
+                            .font(.system(size: 12)).foregroundColor(Look.warn).fixedSize(horizontal: false, vertical: true)
+                    }
                     if let f = ask.folder { row("Folder", f, mono: true) }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 12).padding(.vertical, 10)

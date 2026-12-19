@@ -145,6 +145,9 @@ type Ask struct {
 	Offers []float64 `json:"offers,omitempty"`
 	Usual  float64   `json:"usual,omitempty"`  // the one of them shown first
 	Preset bool      `json:"preset,omitempty"` // that is chosen already, as the settings say
+	// The command was longer than the window shows. What is cut off can't be
+	// judged, so the window says so and offers this once only.
+	Cut bool `json:"cut,omitempty"`
 }
 
 type request struct {
@@ -207,11 +210,17 @@ func call(r request, limit time.Duration) (*reply, error) {
 		return nil, errors.New("this Mac has no Secure Enclave, which Touch ID keys need")
 	case "other-mac":
 		return nil, ErrGone
+	case "not-ocluso":
+		return nil, ErrNotOcluso
 	case "refused":
 		return nil, fmt.Errorf("this Mac did not open the key (%s). If it came from another Mac or from before this one was erased, it can't be opened here", o.Detail)
 	}
 	return nil, fmt.Errorf("the Touch ID helper failed: %s", strings.TrimSpace(o.Error+" "+o.Detail))
 }
+
+// ErrNotOcluso means that a signed helper refused the program that started it:
+// it answers only the ocluso it was installed with, signed by the same team.
+var ErrNotOcluso = errors.New("the Touch ID helper answers only the ocluso it came with, signed by the same developer, and refused this one. Reinstall ocluso so the two match. Your Touch ID keys are still there")
 
 // ErrGone means that the sealed value belongs to another Mac.
 var ErrGone = errors.New("it was locked on another Mac, or before this one was erased, and can't be opened here")

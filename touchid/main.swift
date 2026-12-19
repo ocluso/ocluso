@@ -20,10 +20,19 @@
 // The blob is the enclave's own encrypted form of a key that can't leave this
 // Mac's chip. No certificate or entitlement is involved, so another program
 // can load the blob too. It still has to ask you.
+//
+// A helper signed with a Team ID answers "open", "confirm" and "sign" only for the
+// program that started it, and only if that is ocluso signed by the same team
+// (see callerIsOcluso). So no other program can show this window with words
+// of its own. That doesn't stop a program that loads the blob with code of its
+// own and shows its own prompt: the enclave key isn't tied to this helper.
+// An ad-hoc signed helper (built from source, or the CLI archives today) has
+// no team to compare with and answers as before.
 import CoreGraphics
 import CryptoKit
 import Foundation
 import LocalAuthentication
+import Security
 
 typealias EnclaveKey = SecureEnclave.P256.KeyAgreement.PrivateKey
 typealias SigningKey = SecureEnclave.P256.Signing.PrivateKey
@@ -55,6 +64,35 @@ func missingPerson() -> String {
     return CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: any) > 600 ? "away" : ""
 }
 
+/// The Team ID this helper is signed with, or nil when it has none (ad hoc).
+func ownTeam() -> String? {
+    var me: SecCode?
+    var code: SecStaticCode?
+    var info: CFDictionary?
+    guard SecCodeCopySelf([], &me) == errSecSuccess, let me,
+          SecCodeCopyStaticCode(me, [], &code) == errSecSuccess, let code,
+          SecCodeCopySigningInformation(code, SecCSFlags(rawValue: kSecCSSigningInformation), &info) == errSecSuccess,
+          let team = (info as? [String: Any])?[kSecCodeInfoTeamIdentifier as String] as? String else { return nil }
+    // Apple's Team IDs are ten letters and digits; anything else isn't one.
+    return team.count == 10 && team.allSatisfy({ $0.isASCII && ($0.isUppercase || $0.isNumber) }) ? team : nil
+}
+
+/// Whether the program that started this one is ocluso, signed by `team`.
+/// The CLI runs the helper itself, so that is the parent. If the parent ends
+/// while this looks, the helper is handed to launchd and getppid changes, so a
+/// new program that got the same number can't pass for it.
+func callerIsOcluso(team: String) -> Bool {
+    let parent = getppid()
+    guard parent > 1 else { return false }
+    var code: SecCode?
+    var req: SecRequirement?
+    let rule = "anchor apple generic and certificate leaf[subject.OU] = \"\(team)\" and identifier \"dev.ocluso.cli\""
+    guard SecCodeCopyGuestWithAttributes(nil, [kSecGuestAttributePid: parent] as CFDictionary, [], &code) == errSecSuccess, let code,
+          SecRequirementCreateWithString(rule as CFString, [], &req) == errSecSuccess, let req,
+          SecCodeCheckValidity(code, [], req) == errSecSuccess else { return false }
+    return getppid() == parent
+}
+
 func secret(_ key: EnclaveKey, _ eph: Data) throws -> String {
     let shared = try key.sharedSecretFromKeyAgreement(with: P256.KeyAgreement.PublicKey(x963Representation: eph))
     return shared.hkdfDerivedSymmetricKey(using: SHA256.self, salt: eph, sharedInfo: Data("ocluso-touch-id-1".utf8), outputByteCount: 32)
@@ -79,6 +117,11 @@ case "new":
         answer(["blob": key.dataRepresentation.base64EncodedString(), "pub": key.publicKey.x963Representation.base64EncodedString()])
     } catch { answer(["error": "failed", "detail": "\(error)"]) }
 case "open", "confirm":
+    var team = ownTeam()
+    #if TESTS
+    if let t = ProcessInfo.processInfo.environment["OCLUSO_TEST_TEAM"], !t.isEmpty { team = t } // acts as if signed by t
+    #endif
+    if let team, !callerIsOcluso(team: team) { answer(["error": "not-ocluso"]) }
     var pairs: [(Data, Data)] = []
     if r.do == "open" {
         for i in r.items ?? [Item(blob: r.blob ?? "", eph: r.eph ?? "")] {
@@ -167,6 +210,12 @@ case "new-signing":
         answer(["blob": key.dataRepresentation.base64EncodedString(), "pub": key.publicKey.x963Representation.base64EncodedString()])
     } catch { answer(["error": "failed", "detail": "\(error)"]) }
 case "sign":
+    // It asks, like "open": only for ocluso signed by this helper's team.
+    var team = ownTeam()
+    #if TESTS
+    if let t = ProcessInfo.processInfo.environment["OCLUSO_TEST_TEAM"], !t.isEmpty { team = t }
+    #endif
+    if let team, !callerIsOcluso(team: team) { answer(["error": "not-ocluso"]) }
     guard let blob = Data(base64Encoded: r.blob ?? ""), !blob.isEmpty, let data = Data(base64Encoded: r.data ?? "") else { answer(["error": "bad request"]) }
     let who = missingPerson()
     if !who.isEmpty { answer(["error": "nobody", "detail": who]) }

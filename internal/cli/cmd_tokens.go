@@ -247,12 +247,12 @@ func (a *App) syncShims(f *store.File) {
 }
 
 func (a *App) cmdAdd(in []string) (err error) {
-	p, err := parse(in, append(append([]spec{{"force", "f", kBool}, {"store", "", kString}, {"from-rc", "", kString}, {"aws-profile", "", kString}, {"from", "", kString}, {"field", "", kString}}, metaSpecs...), append(touchSpecs, valueSpecs...)...), false)
+	p, err := parse(in, append(append(append([]spec{{"force", "f", kBool}, {"store", "", kString}, {"from-rc", "", kString}, {"aws-profile", "", kString}, {"from", "", kString}, {"field", "", kString}}, metaSpecs...), scopeSpecs[:2]...), append(touchSpecs, valueSpecs...)...), false)
 	if err != nil {
 		return err
 	}
 	if len(p.pos) != 1 {
-		return usagef("usage: ocluso add NAME [--env VAR] [--provider P] [--for cmd,...] [--expires DATE] [--rotate-every 90d] [--no-agents] [--from-env[=VAR] | --from-rc FILE:LINE | --from REFERENCE | --stdin]")
+		return usagef("usage: ocluso add NAME [--env VAR] [--provider P] [--for cmd,...] [--only DIR,... [--elsewhere touch-id]] [--expires DATE] [--rotate-every 90d] [--no-agents] [--from-env[=VAR] | --from-rc FILE:LINE | --from REFERENCE | --stdin]")
 	}
 	if p.has("every") {
 		if !p.has("touch-id") {
@@ -318,6 +318,9 @@ func (a *App) cmdAdd(in []string) (err error) {
 	}
 	t := &store.Token{Name: name, Env: []string{store.DefaultEnvName(name)}, CreatedAt: a.Now().UTC()}
 	if err := a.applyMeta(t, p); err != nil {
+		return err
+	}
+	if err := a.applyScope(t, p); err != nil {
 		return err
 	}
 	if err := f.Conflict(t); err != nil {
@@ -466,6 +469,9 @@ func (a *App) cmdAdd(in []string) (err error) {
 		a.printf(" into: %s (automatic via shims)", strings.Join(t.Commands, ", "))
 	}
 	a.printf("\n")
+	if w := scopeText(t); w != "" {
+		a.printf("  where: %s\n", w)
+	}
 	if t.ExpiresAt != nil {
 		a.printf("  expires: %s (%s)\n", fmtDate(t.ExpiresAt), t.ExpirySource)
 	}
@@ -498,7 +504,7 @@ func (a *App) cmdEdit(in []string) error {
 	if err := a.refuseAgent("editing token settings"); err != nil {
 		return err
 	}
-	p, err := parse(in, append([]spec{{"clear-check", "", kBool}, {"from", "", kString}, {"field", "", kString}, {"check", "", kBool}, {"force", "f", kBool}}, append(touchSpecs, metaSpecs...)...), false)
+	p, err := parse(in, append([]spec{{"clear-check", "", kBool}, {"from", "", kString}, {"field", "", kString}, {"check", "", kBool}, {"force", "f", kBool}}, append(append(touchSpecs, metaSpecs...), scopeSpecs...)...), false)
 	if err != nil {
 		return err
 	}
@@ -549,6 +555,9 @@ func (a *App) cmdEdit(in []string) error {
 			return fmt.Errorf("%s stands for an AWS profile, so its variables and provider are fixed", name)
 		}
 		if err := a.applyMeta(t, p); err != nil {
+			return err
+		}
+		if err := a.applyScope(t, p); err != nil {
 			return err
 		}
 		if o := awsOther(f, t); o != nil && (p.has("short-lived") || p.has("no-short-lived")) {
@@ -618,6 +627,9 @@ func (a *App) cmdEdit(in []string) error {
 	}
 	if !touch {
 		a.printf("Updated %s.\n", out.Name)
+	}
+	if p.has("only") || p.has("everywhere") || p.has("elsewhere") {
+		a.printf("  where: %s\n", firstNonEmpty(scopeText(out), "every folder"))
 	}
 	if p.has("for") {
 		a.hintSiblings(out)
@@ -772,6 +784,10 @@ func checkRefused(t *store.Token, value string) string {
 // checkValue tests value as t's value, without storing anything. Pass the
 // shim directory as skipPathDir if value is not the stored one.
 func (a *App) checkValue(f *store.File, kr *keyring.Router, t *store.Token, value, skipPathDir string) checks.Result {
+	if !a.checking { // runChecks set it already
+		a.checking = true
+		defer func() { a.checking = false }()
+	}
 	if why := checkRefused(t, value); why != "" {
 		return checks.Result{Status: "skipped", Message: why}
 	}
@@ -1051,6 +1067,8 @@ type checkOutput struct {
 // runChecks tests tokens (all if names is empty), records the results and
 // returns the worst health level.
 func (a *App) runChecks(names []string, asJSON, quiet bool) (health.Level, error) {
+	a.checking = true // before the reads start, which may run side by side
+	defer func() { a.checking = false }()
 	f, err := a.load()
 	if err != nil {
 		return health.Unknown, err
