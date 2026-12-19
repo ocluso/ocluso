@@ -63,6 +63,7 @@ struct KeysMap: View {
     @ObservedObject private var alerts = AlertWatch.shared
     @State private var focus: String?
     @State private var focusLane: String?
+    @AppStorage(ViewMode.key) private var mode = ViewMode.standard
 
     var body: some View {
         TimelineView(.periodic(from: .now, by: 60)) { t in page(now: t.date) }
@@ -80,6 +81,11 @@ struct KeysMap: View {
                 if !cards.isEmpty {
                     NeedGrid(count: cards.count, cards: { ForEach(cards.prefix(3)) { $0.view } }, more: { nav.classic = true })
                 }
+                if mode == .simple {
+                    CardGrid { ForEach(keys) { card($0, lanes[$0.name], now: now) } }
+                    StripLegend()
+                    BackToDetailed()
+                } else {
                 MapBox {
                     LaneMap(rows: keys.map { row($0, lanes[$0.name], now: now) }, nodes: who(lanes), axis: axisLabels(.day, now: now),
                             nodesTitle: "Who used them", labelWidth: 272, now: now, focus: $focus, focusLane: $focusLane)
@@ -90,6 +96,7 @@ struct KeysMap: View {
                     LegendItem(look: .newPlace, text: "new place")
                     Spacer(minLength: 8)
                     MapLink(title: "Key cards") { nav.classic = true }
+                }
                 }
             }
             .page()
@@ -137,6 +144,21 @@ struct KeysMap: View {
         return MapRow(lane: l, height: 58, label: AnyView(label))
     }
 
+    /// The Simple view's card: state, who used it today, a 24-hour strip, and who as chips.
+    private func card(_ t: Token, _ lane: LaneData?, now: Date) -> HealthCard {
+        let l = lane ?? LaneData(id: t.name, title: t.name, folder: "", actor: "key", span: .day, slots: Array(repeating: UseSlot(), count: 24), marks: [], reach: [:])
+        let (state, tone) = Self.state(t, uses: l.total, usual: usual)
+        var chips: [(String, CardChip.Look)] = l.reach.sorted { ($0.value.uses, $1.key) > ($1.value.uses, $0.key) }.map { w, r in
+            r.asking > 0 ? ("\(w) · asks", .ask) : r.uses == 0 && r.stopped > 0 ? ("\(w) · refused", .refused) : ("\(w) \(r.uses)", .plain)
+        }
+        if chips.isEmpty { chips = [(idle(t), .quiet)] }
+        return HealthCard(name: t.name, state: state, tone: tone, who: KeyWords.providerName(t) ?? t.storeLabel, total: l.total, lane: l, chips: chips, now: now) {
+            focus = nil
+            focusLane = t.name
+            mode = .detailed
+        }
+    }
+
     /// "Working", "Runs out in 3 days", "Quiet 41 days".
     static func state(_ t: Token, uses: Int, usual: Usual) -> (String, Node.Tone) {
         if t.needsAttention { return (KeyWords.short(t), t.rank == 0 ? .bad : .warn) }
@@ -174,7 +196,7 @@ struct KeysMap: View {
             let act: () -> Void = { if t.canReplace { store.show(.key(t.name), sheet: .rotate(t)) } else { nav.open(.key(t.name)) } }
             out.append(Card(id: t.name, view: NeedCard(title: "\(t.name): \(KeyWords.short(t).lowercased())", detail: detail,
                                                       button: t.canReplace ? "Replace" : "Open", tone: t.rank == 0 ? .bad : .warn, act: act,
-                                                      show: { focus = nil; focusLane = t.name })))
+                                                      show: { focus = nil; focusLane = t.name; mode = .detailed })))
         }
         out.sort { a, b in (store.tokens.first { $0.name == a.id }?.rank ?? 9) < (store.tokens.first { $0.name == b.id }?.rank ?? 9) }
         if usual.loaded {

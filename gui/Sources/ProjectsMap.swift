@@ -11,6 +11,7 @@ struct ProjectsMap: View {
     @State private var focus: String?
     @State private var focusLane: String?
     @State private var open: Set<String> = []
+    @AppStorage(ViewMode.key) private var mode = ViewMode.standard
 
     var body: some View {
         TimelineView(.periodic(from: .now, by: 60)) { t in page(now: t.date) }
@@ -30,6 +31,11 @@ struct ProjectsMap: View {
                 if !cards.isEmpty {
                     NeedGrid(count: cards.count, cards: { ForEach(cards.prefix(3)) { $0.view } }, more: { nav.classic = true })
                 }
+                if mode == .simple {
+                    CardGrid { ForEach(folders) { card($0, lanes: lanes, talks: talks, now: now) } }
+                    StripLegend()
+                    BackToDetailed()
+                } else {
                 MapBox {
                     if folders.isEmpty {
                         Text("No folder used a key today, and none asks for one.").font(.ui(size: 12)).foregroundStyle(Palette.faint)
@@ -49,6 +55,7 @@ struct ProjectsMap: View {
                     }
                     Spacer(minLength: 8)
                     MapLink(title: "Folder list") { nav.classic = true }
+                }
                 }
             }
             .page()
@@ -122,6 +129,26 @@ struct ProjectsMap: View {
         return out
     }
 
+    /// The Simple view's card: its state, who worked there, a 24-hour strip, and its keys as chips.
+    private func card(_ f: Folder1, lanes: [String: LaneData], talks: [LaneData], now: Date) -> HealthCard {
+        let lane = lanes[f.id] ?? LaneData(id: f.id, title: f.id, folder: f.id, actor: "folder", span: .day, slots: Array(repeating: UseSlot(), count: 24), marks: [], reach: [:])
+        let (s, tone) = state(f)
+        let mine = talks.filter { Lanes.folder(of: $0.folder, roots: store.roots) == f.id }
+        let who = Set(mine.map { $0.actor == "human" ? "you" : Agents.label($0.actor) }).sorted().joined(separator: ", ")
+        var chips: [(String, CardChip.Look)] = lane.reach.sorted { ($0.value.uses, $1.key) > ($1.value.uses, $0.key) }.map { k, r in
+            r.asking > 0 ? ("\(k) · asks", .ask) : r.uses == 0 && r.stopped > 0 ? ("\(k) · refused", .refused) : ("\(k) \(r.uses)", .plain)
+        }
+        for k in f.project?.tokens ?? [] where lane.reach[k] == nil { chips.append(("\(k) · not used today", .quiet)) }
+        for k in f.project?.notStored ?? [] { chips.append(("\(k) · missing", .missing)) }
+        let name = f.id == Lanes.scratch ? "Scratch folders" : Folder.name(f.id)
+        return HealthCard(name: name, mono: f.id != Lanes.scratch, state: s, tone: tone, who: who.isEmpty ? (f.id == Lanes.scratch ? "/tmp" : f.id) : who,
+                          total: lane.total, lane: lane, chips: chips, now: now) {
+            focus = nil
+            focusLane = f.id
+            mode = .detailed
+        }
+    }
+
     /// A conversation under its folder: its name, when it last used a key, and its uses. Read-only.
     private func session(_ l: LaneData, now: Date) -> MapRow {
         var lane = l
@@ -179,7 +206,7 @@ struct ProjectsMap: View {
         var out: [Card] = []
         for p in store.projects where p.kind == "folder" {
             let go = { nav.open(.folder(p.path)) }
-            let show = { focus = nil; focusLane = p.path }
+            let show = { focus = nil; focusLane = p.path; mode = .detailed }
             switch p.state {
             case "untrusted":
                 out.append(Card(id: "wait-" + p.path, view: NeedCard(title: "\(Folder.name(p.path)) wants \(Fmt.count(p.tokens.count, "key"))",
