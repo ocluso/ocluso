@@ -242,7 +242,7 @@ struct AppearanceSettings: View {
 }
 
 /// A small window in a theme's colours: its toolbar, two lines of text, the mint button.
-private struct ThemePreview: View {
+struct ThemePreview: View {
     let theme: AppTheme
     let on: Bool
     var body: some View {

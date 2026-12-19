@@ -314,7 +314,7 @@ private struct PickChip: View {
 }
 
 /// What can't be moved, and why.
-private struct Staying: View {
+struct Staying: View {
     let plan: StartPlan
     var body: some View {
         DisclosureGroup {
@@ -329,7 +329,7 @@ private struct Staying: View {
 }
 
 /// The tools that get connected, and where keys are kept.
-private struct SetupFacts: View {
+struct SetupFacts: View {
     @ObservedObject private var run = SetupRun.shared
     @EnvironmentObject var store: TokenStore
     @State private var busy = false
@@ -366,118 +366,11 @@ private struct SetupFacts: View {
 // MARK: - The window, until there is something to navigate
 
 /// The whole window the first time: no sidebar, one thing to do.
-struct Welcome: View {
-    @EnvironmentObject var store: TokenStore
-    @ObservedObject private var run = SetupRun.shared
-
-    var body: some View {
-        GeometryReader { g in
-            Scroll {
-                VStack(alignment: .leading, spacing: 0) {
-                    Mark(size: 26).padding(.bottom, 18)
-                    page(wide: g.size.width > S(860))
-                }
-                .padding(.horizontal, g.size.width > S(860) ? 64 : 28).padding(.top, 58).padding(.bottom, 64)
-                .frame(maxWidth: S(1060), alignment: .leading).frame(maxWidth: .infinity)
-            }
-        }
-        .overlay(alignment: .topTrailing) {
-            if run.phase != .proof { Button(run.phase == .moved ? "Open Ocluso" : "Skip setup") { run.leave() }.buttonStyle(LinkButton(quiet: true)).disabled(store.settingUp).padding(.top, 18).padding(.trailing, 20) }
-        }
-        .font(.ui(size: 13)).foregroundStyle(Theme.ink)
-        .task { run.active = true; await run.load() }
-        .onChange(of: run.phase, initial: true) { _, _ in offer() }
-        .onChange(of: run.chosen.count) { _, _ in offer() }
-        // A key came some other way: from a terminal, or the full form.
-        .onChange(of: store.tokens.isEmpty) { _, none in if !none, !run.adding, !store.settingUp, run.phase == .looking || run.phase == .plan { run.leave() } }
-        .onDisappear { Nav.shared.firstStep = nil }
-    }
-
-    /// Return does the same as the button.
-    private func offer() {
-        Nav.shared.firstStep = run.phase == .plan && !run.chosen.isEmpty ? MenuEntry(title: button) { [store] in Task { await SetupRun.shared.move(store) } } : nil
-    }
-    private var button: String { run.chosen.isEmpty ? "Connect only" : "Move \(Fmt.count(Set(run.chosen.map(\.name)).count, "key"))" }
-
-    @ViewBuilder private func page(wide: Bool) -> some View {
-        switch run.phase {
-        case .looking:
-            title(Text("Looking for keys on this Mac…"), "This changes nothing.")
-            if let e = run.error { InlineError(text: e); Button("Try again") { Task { await run.load() } }.buttonStyle(MainButton()).padding(.top, 12) } else { ProgressView().controlSize(.small) }
-        case .proof: Proof(wide: wide)
-        case .plan where run.rows.isEmpty: first
-        default: list(wide: wide)
-        }
-    }
-
-    private func title(_ t: Text, _ lead: String) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
-            t.font(.ui(size: 27, weight: .semibold)).tracking(-0.5).fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader)
-            Text(lead).font(.ui(size: 14)).foregroundStyle(Theme.soft).fixedSize(horizontal: false, vertical: true)
-        }
-        .padding(.bottom, 24)
-    }
-
-    @ViewBuilder private func list(wide: Bool) -> some View {
-        let after = run.phase == .moved
-        let safe = Set(run.rows.filter { if case .bad(let t) = $0.state { return t.hasPrefix("Moved") }; if case .good = $0.state { return true }; return false }.map(\.name)).count
-        let stay = max(run.exposed - safe, 0)
-        if after {
-            title(Text("\(Fmt.count(safe, "key")) out of plain text.").foregroundStyle(Theme.accent) + Text(stay > 0 ? " \(stay) stayed where \(stay == 1 ? "it was" : "they were")." : ""),
-                  "Kept in \(Token.storeLabel(store.defaultStore)) now. Each goes only to what you chose.")
-        } else {
-            title(Text("Found ") + Text(run.exposed == 1 ? "1 key" : "\(run.exposed) keys").foregroundStyle(Theme.blocked) + Text(" in plain text"),
-                  "Any program on this Mac can read \(run.exposed == 1 ? "it" : "them"). Move \(run.exposed == 1 ? "it" : "them") into \(Token.storeLabel(store.defaultStore)), and each goes only to what needs it.")
-        }
-        SetupRows(wide: wide)
-        VStack(alignment: .leading, spacing: 14) {
-            SetupFacts()
-            if let p = run.plan, p.staying > 0 { Staying(plan: p) }
-            ForEach(run.warnings, id: \.self) { InlineError(text: $0) }
-            if let e = run.error { InlineError(text: e) }
-            HStack(spacing: 12) {
-                if after {
-                    Button("See it work") { run.phase = .proof }.buttonStyle(MainButton()).keyboardShortcut(.defaultAction)
-                } else {
-                    Button(run.phase == .moving ? "Moving…" : button) { Task { await run.move(store) } }.buttonStyle(MainButton()).keyboardShortcut(.defaultAction).disabled(run.phase != .plan || run.chosen.isEmpty && run.tools.isEmpty)
-                    if !run.apps.isEmpty { Text("Quit \(run.apps.formatted(.list(type: .and))) first.").font(.ui(size: 12.5)).foregroundStyle(Theme.warn) }
-                }
-            }
-            if !after { small }
-        }
-        .padding(.top, 18)
-    }
-
-    /// No keys lying around: paste one.
-    @ViewBuilder private var first: some View {
-        title(Text("Add your first key"), (run.plan?.staying ?? 0) > 0 ? "Ocluso found nothing it can move by itself." : "No keys in plain text in your shell files or MCP settings.")
-        TokenForm(mode: .add, embedded: true, done: { n in Task { await run.connect(store, key: n) } })
-            .clipShape(Theme.shape).overlay(Theme.shape.strokeBorder(Theme.line))
-        VStack(alignment: .leading, spacing: 14) {
-            SetupFacts()
-            if let p = run.plan, p.staying > 0 { Staying(plan: p) }
-            if let e = run.error { InlineError(text: e) }
-            if !run.tools.isEmpty {
-                HStack(spacing: 8) {
-                    Button(store.settingUp ? "Connecting…" : "Connect now, add a key later") { Task { await run.connect(store, key: nil); if run.error == nil { run.leave() } } }.buttonStyle(MainButton(strong: false)).disabled(store.settingUp)
-                }
-            }
-            small
-        }
-        .padding(.top, 18)
-    }
-
-    private var small: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            if let n = run.plan?.files, n > 0 { Text("This changes \(Fmt.count(n, "settings file")). Disconnect undoes it.").font(.ui(size: 12)).foregroundStyle(Theme.soft) }
-            Seatbelt()
-        }
-    }
-}
-
 /// What a command prints, and the user's own agent.
-private struct Proof: View {
+struct Proof: View {
     let wide: Bool
+    /// In the first run's frame, which has its own title and buttons.
+    var framed = false
     @EnvironmentObject var store: TokenStore
     @ObservedObject private var run = SetupRun.shared
 
@@ -492,11 +385,13 @@ private struct Proof: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text("See it work").font(.ui(size: 27, weight: .semibold)).tracking(-0.5).accessibilityAddTraits(.isHeader)
-            Text("Your commands get the key. If one prints it, you and your agents see a placeholder.").font(.ui(size: 14)).foregroundStyle(Theme.soft).fixedSize(horizontal: false, vertical: true)
+        if !framed {
+            VStack(alignment: .leading, spacing: 6) {
+                Text("See it work").font(.ui(size: 27, weight: .semibold)).tracking(-0.5).accessibilityAddTraits(.isHeader)
+                Text("Your commands get the key. If one prints it, you and your agents see a placeholder.").font(.ui(size: 14)).foregroundStyle(Theme.soft).fixedSize(horizontal: false, vertical: true)
+            }
+            .padding(.bottom, 24)
         }
-        .padding(.bottom, 24)
         let cards = wide ? AnyLayout(HStackLayout(alignment: .top, spacing: 16)) : AnyLayout(VStackLayout(spacing: 16))
         cards {
             if let m = run.masked {
@@ -519,11 +414,13 @@ private struct Proof: View {
                 }
             }
         }
+        if !framed {
         HStack(spacing: 12) {
             Button("Open Ocluso") { run.leave() }.buttonStyle(MainButton()).keyboardShortcut(.defaultAction)
             if !run.apps.isEmpty { Text("Open \(run.apps.formatted(.list(type: .and))) again, so \(run.apps.count == 1 ? "its" : "their") MCP servers get their keys.").font(.ui(size: 12.5)).foregroundStyle(Theme.warn) }
         }
         .padding(.top, 22)
+        }
         if !run.chosen.isEmpty { Text("These keys were in plain text until now. When you have a minute, replace each one.").font(.ui(size: 12)).foregroundStyle(Theme.soft).padding(.top, 14) }
         Color.clear.frame(height: 1).task {
             while !Task.isCancelled, use == nil {
