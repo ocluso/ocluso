@@ -216,7 +216,10 @@ In increasing order of strength and friction:
    same user, and works out for itself which terminal or agent conversation is asking (terminal and session id,
    read from the process; an agent's conversation id is self-reported). A program that passes for that
    terminal or agent gets the keys until the window ends, so a window is weaker than asking at every use. Windows end
-   when the screen locks or the Mac sleeps, and on `ocluso lock`. For keys in the plain keychain the folder setting
+   when the screen locks or the Mac sleeps, on `ocluso lock` (or `lock --session ID` for one conversation), and when
+   the conversation ends where ocluso can tell: Claude Code's SessionEnd hook, or the agent's own process quitting.
+   Codex, Cursor and the others say nothing when one conversation ends and the app goes on, so then their windows
+   run to their time. For keys in the plain keychain the folder setting
    is only a question: a program that reads the keychain itself isn't stopped.
 
    `ocluso lock FOLDER --agents` (or `--scratch --agents` for /tmp, /var/folders and agents' scratch space) is the

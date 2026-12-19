@@ -1030,14 +1030,16 @@ To make it a setting, for a project or for one key:
 ocluso lock ~/client-repo --every 1h            # every key used in this folder (undo: --off)
 ocluso edit PROD_KEY --touch-id --every 15m     # one key, wherever it is used (undo: --every 0)
 ocluso lock                                     # close everything that is open, now
+ocluso lock --session ID                        # close only one AI agent conversation's windows
 ocluso lock --list                              # what asks, and what is open
 ```
 
 - **Who:** an approval covers only whoever asked: one terminal, or one AI agent conversation. Claude Code's approval doesn't
   let Codex or your other terminal in. Where there is neither, as in a script started by an app, it covers the program that
   started the command, so it may ask more often.
-- **How long:** 1 hour unless you say otherwise, 1 minute to 12 hours. In the window you can choose less than the setting, not more. It ends early when the screen locks, when the Mac sleeps, and
-  with `ocluso lock`. One prompt opens all the keys a command needs.
+- **How long:** 1 hour unless you say otherwise, 1 minute to 12 hours. In the window you can choose less than the setting, not more. It ends early when the screen locks, when the Mac sleeps,
+  with `ocluso lock`, and when the AI agent conversation it belongs to ends, where ocluso can tell: Claude Code says so (after
+  `ocluso setup`), and any agent's conversations end when the agent quits. One prompt opens all the keys a command needs.
 - **In a folder,** every key used there asks, also those in the plain macOS Keychain. For those it is a question, not
   encryption: a program that reads the keychain itself isn't stopped. Touch ID keys stay encrypted until you approve.
 - The choice stays on this Mac. A repository can't turn it off, and AI agents can't choose folders; anyone can close what is open.

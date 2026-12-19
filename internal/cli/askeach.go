@@ -164,6 +164,8 @@ func (a *App) lockAgents(p *args) error {
 	switch {
 	case !p.has("agents"):
 		return usagef("--scratch is for AI agents: ocluso lock --scratch --agents")
+	case p.has("session"):
+		return usagef("--session closes windows; it goes alone: ocluso lock --session ID")
 	case p.has("list") || p.has("json"):
 		return usagef("--list goes alone: ocluso lock --list")
 	case p.has("every"):
