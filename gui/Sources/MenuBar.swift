@@ -7,9 +7,10 @@ struct MenuBarLabel: View {
     var body: some View {
         let n = store.attentionCount
         let live = store.agentLive
+        let silenced = SafetySwitches.shared.warnings // a switched-off alert keeps the dot until it is on again
         HStack(spacing: 3) {
-            (store.clipboard != nil ? Image(systemName: "doc.on.clipboard.fill") : Image(nsImage: Brand.menuBar(live: live, dot: n > 0)))
-                .accessibilityLabel("Ocluso" + (n == 1 && store.asks.isEmpty ? ", 1 thing needs you" : "") + (live ? ", an agent is using a key" : ""))
+            (store.clipboard != nil ? Image(systemName: "doc.on.clipboard.fill") : Image(nsImage: Brand.menuBar(live: live, dot: n > 0 || !silenced.isEmpty)))
+                .accessibilityLabel("Ocluso" + (n == 1 && store.asks.isEmpty ? ", 1 thing needs you" : "") + (silenced.isEmpty ? "" : ", \(silenced.map(\.title).joined(separator: " and ")) off") + (live ? ", an agent is using a key" : ""))
             // A waiting agent says so in words: it is the one thing that can't wait.
             if !store.asks.isEmpty { Text(store.asks.count == 1 ? "1 waiting" : "\(store.asks.count) waiting").accessibilityLabel(store.asks.count == 1 ? "An agent is waiting for you" : "\(store.asks.count) agents are waiting for you") }
             else if n > 1 { Text("\(n)").accessibilityLabel("\(n) things need you") }

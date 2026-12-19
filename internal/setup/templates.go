@@ -201,14 +201,18 @@ esac
 if [ -n "${OCLUSO_AGENT:-}${CLAUDECODE:-}${CODEX_SANDBOX:-}${CODEX_CI:-}${CODEX_THREAD_ID:-}${CODEX_MANAGED_BY_NPM:-}${CURSOR_AGENT:-}${GEMINI_CLI:-}" ]; then
   # The hook has the same rules, in internal/agent/cmdstart.go. It lets a search
   # without -w or -g through, which prints no password; this does not.
+  # A refusal is written to ocluso's log, and becomes an alert, with the name of
+  # the rule only: never the words of the command, which may hold a value.
   security() {
     case " $* " in
-      *" find-generic-password "*|*" find-internet-password "*|*" dump-keychain "*|*" export "*|*" find-key "*|*" unlock-keychain "*|" -i "*|" -"[hlqv]*" -i "*)
-        echo "ocluso: reading keychain values is blocked in agent shells." >&2
-        echo "  Run the command that needs the token (shims inject it) or: ocluso run -t NAME -- <command>" >&2
-        return 1 ;;
+      *" find-generic-password "*|*" find-internet-password "*) set -- keychain-cli ;;
+      *" dump-keychain "*|*" export "*|*" find-key "*|*" unlock-keychain "*|" -i "*|" -"[hlqv]*" -i "*) set -- keychain-dump ;;
+      *) command security "$@"; return ;;
     esac
-    command security "$@"
+    echo "ocluso: reading keychain values is blocked in agent shells." >&2
+    echo "  Run the command that needs the token (shims inject it) or: ocluso run -t NAME -- <command>" >&2
+    command ocluso _refused "$1" </dev/null >/dev/null 2>&1 || :
+    return 1
   }
   # op item get, create, edit and move conceal values in their own layout only:
   # as JSON they print them.
@@ -235,12 +239,13 @@ if [ -n "${OCLUSO_AGENT:-}${CLAUDECODE:-}${CODEX_SANDBOX:-}${CODEX_CI:-}${CODEX_
       echo "ocluso: reading secrets with the 1Password CLI is blocked in agent shells." >&2
       echo "  As JSON (--format or OP_FORMAT), op item get, create, edit and move print values. Without it, and without --reveal, --fields and --otp, they work." >&2
       echo "  Run the command that needs the token (shims inject it) or: ocluso run -t NAME -- <command>" >&2
+      command ocluso _refused 1password-cli </dev/null >/dev/null 2>&1 || :
       return 1
     fi
     command op "$@"
   }
   if [ -n "${BASH_VERSION:-}${ZSH_VERSION:-}" ]; then
-    eval 'secret-tool() { case "$1" in lookup|search) echo "ocluso: reading secrets is blocked in agent shells. Use: ocluso run -t NAME -- <command>" >&2; return 1;; esac; command secret-tool "$@"; }'
+    eval 'secret-tool() { case "$1" in lookup|search) echo "ocluso: reading secrets is blocked in agent shells. Use: ocluso run -t NAME -- <command>" >&2; command ocluso _refused secret-tool </dev/null >/dev/null 2>&1 || :; return 1;; esac; command secret-tool "$@"; }'
   fi
 fi
 `)

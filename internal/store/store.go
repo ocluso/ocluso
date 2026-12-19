@@ -439,6 +439,33 @@ type Settings struct {
 	CommitHooks map[string]string `json:"commit_hooks,omitempty"`
 	// Floor is the level every key has at least ("" = standard). New keys start there.
 	Floor string `json:"floor,omitempty"`
+	// Notify holds the Mac app's safety switches: what it tells the user about.
+	// They live here, not in the app's preferences, because agents can't
+	// change this file and every change is logged (ocluso notify).
+	Notify Notify `json:"notify,omitzero"`
+	// Paused: agents, or single agent conversations, that get no keys for now.
+	// Kept in tokens-extra.json.
+	Paused *Paused `json:"paused,omitempty"`
+	// Review: the monthly review, when it was last finished and what was kept.
+	Review *Review `json:"review,omitempty"`
+}
+
+// Notify is the Mac app's safety switches. The zero value is the default, so
+// a file that never had them is safe: alerts on, plain-text alerts on, project
+// notifications on, the Downloads watch off (it asks first).
+type Notify struct {
+	AlertsOff   bool `json:"alerts_off,omitempty"`   // new uses of keys, refused requests
+	PlainOff    bool `json:"plain_off,omitempty"`    // a key appeared in plain text
+	Downloads   bool `json:"downloads,omitempty"`    // key files that land in ~/Downloads
+	ProjectsOff bool `json:"projects_off,omitempty"` // projects made, approved or withdrawn outside the app
+	// FromApp: the app's old preferences were carried over once (ocluso notify --from-app).
+	FromApp bool `json:"from_app,omitempty"`
+}
+
+// Review is the state of `ocluso review`.
+type Review struct {
+	Done *time.Time           `json:"done,omitempty"` // the user last finished it; the next one is a month later
+	Kept map[string]time.Time `json:"kept,omitempty"` // item id -> until when it stays out of the review
 }
 
 // MCPLaunch is an approved MCP server start, with {{ocluso:NAME}} in place of keys.

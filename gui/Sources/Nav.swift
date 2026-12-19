@@ -480,7 +480,7 @@ final class Nav: ObservableObject {
     /// Also the ones the user asked not to be reminded of: their buttons still work elsewhere.
     var allTips: [Tip] {
         guard store.loadState != .cliMissing else { return [] }
-        var out: [Tip] = []
+        var out: [Tip] = SafetySwitches.shared.tips // first: while one is off, nothing else may tell you
         for t in store.tokens where !t.needsAttention && store.replaceStage(t) == .stored { // others show it on their own row
             let unsure = KeyWords.unconfirmed(t)
             out.append(Tip(id: "revoke-\(t.name)", symbol: "key.slash", title: unsure ? "Check the new \(t.name)" : "Revoke the old \(t.name)", short: unsure ? "It isn't confirmed yet" : "The new one is stored",

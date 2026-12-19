@@ -294,24 +294,39 @@ struct ProjectsSettings: View {
 // MARK: - Alerts
 
 struct AlertSettings: View {
-    @ObservedObject private var alerts = AlertWatch.shared
     @ObservedObject private var events = LogWatch.shared
-    @ObservedObject private var plain = PlainWatch.shared
+    @ObservedObject private var switches = SafetySwitches.shared
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             SettingsGroup(title: "Tell me when") {
-                SettingsRow(label: "Something new uses a key, or one is refused", help: "Including a key going somewhere new: hosts of one program, key and company are one alert with one answer. It learns for three days first, and only sees what goes through ocluso.") {
-                    SettingsSwitch(label: "Something new uses a key", on: $alerts.on)
-                }
-                SettingsRow(label: "A new key appears in plain text", help: "Shell files and history, .env files, MCP settings, kubeconfig, and logins of AWS, Docker and others.") {
-                    SettingsSwitch(label: "A new key appears in plain text", on: $plain.on)
-                }
+                SafetyRow(id: "alerts", label: "Something new uses a key, or one is refused", help: "Including a key going somewhere new: hosts of one program, key and company are one alert with one answer. It learns for three days first, and only sees what goes through ocluso.")
+                SafetyRow(id: "plain", label: "A new key appears in plain text", help: "Shell files and history, .env files, MCP settings, kubeconfig, and logins of AWS, Docker and others.")
             }
             SettingsGroup(title: "Projects and keys") {
-                SettingsRow(label: "A project is created, approved or changed") { SettingsSwitch(label: "A project changes", on: $events.projects) }
+                SafetyRow(id: "projects", label: "A project is created, approved or changed")
                 SettingsRow(label: "A key is added, replaced or deleted outside this app") { SettingsSwitch(label: "A key changes outside this app", on: $events.keyChanges) }
             }
+            Text(switches.loaded
+                 ? "Kept by ocluso, where AI agents can\u{2019}t change them. Turning one off \(switches.touchID ? "takes Touch ID and " : "")is logged, and ocluso shows it until it\u{2019}s on again."
+                 : "Update the ocluso command to change these. Until then they stay on.")
+                .font(.system(size: 11.5)).foregroundStyle(Palette.faint).fixedSize(horizontal: false, vertical: true)
+        }
+        .task { await switches.load() }
+    }
+}
+
+/// A safety switch: ocluso keeps it (agents can't turn it off), and one that is off says since when and by what.
+struct SafetyRow: View {
+    let id: String
+    let label: String
+    var help = ""
+    @ObservedObject private var switches = SafetySwitches.shared
+
+    var body: some View {
+        let off = switches.state[id].flatMap { $0.warn == true ? $0.offText : nil }
+        SettingsRow(label: label, help: [help, off].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " ")) {
+            SettingsSwitch(label: label, on: switches.binding(id)).disabled(!switches.loaded || switches.busy.contains(id))
         }
     }
 }
@@ -468,9 +483,7 @@ struct GeneralSettings: View {
                 }
             }
             SettingsGroup(title: "Downloads") {
-                SettingsRow(label: "Watch Downloads for key files", help: "Only while ocluso is open. SSH keys, AWS keys and files with a password always ask first.") {
-                    SettingsSwitch(label: "Watch Downloads", on: $store.watchDownloads)
-                }
+                SafetyRow(id: "downloads", label: "Watch Downloads for key files", help: "Only while ocluso is open. SSH keys, AWS keys and files with a password always ask first.")
                 SettingsRow(label: "Store them by itself, then tell me") {
                     SettingsSwitch(label: "Store them by itself", on: $store.autoKeep).disabled(!store.watchDownloads)
                 }
@@ -494,6 +507,7 @@ struct GeneralSettings: View {
                 }
             }
         }
+        .task { await SafetySwitches.shared.load() }
         .onChange(of: launchAtLogin) { _, on in
             guard on != savedLaunchAtLogin else { return } // reverted after a failure
             do {
