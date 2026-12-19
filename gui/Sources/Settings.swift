@@ -176,24 +176,44 @@ struct ProjectsSettings: View {
 // MARK: - Alerts
 
 struct AlertSettings: View {
-    @ObservedObject private var alerts = AlertWatch.shared
     @ObservedObject private var events = LogWatch.shared
-    @ObservedObject private var plain = PlainWatch.shared
+    @ObservedObject private var switches = SafetySwitches.shared
 
     var body: some View {
         Form {
             Section("Tell me when") {
-                Toggle("Something new uses a key, or one is refused", isOn: $alerts.on)
+                SafetyToggle(id: "alerts", label: "Something new uses a key, or one is refused")
                 Help("Including a key going somewhere new: hosts of one program, key and company are one alert with one answer. It learns for three days first, and only sees what goes through Ocluso.")
-                Toggle("A new key appears in plain text", isOn: $plain.on)
+                SafetyToggle(id: "plain", label: "A new key appears in plain text")
                 Help("In shell files and history, .env and other project files, MCP settings, kubeconfig, and the logins of AWS, Docker and others. Open terminals say it themselves.")
             }
             Section("Projects and keys") {
-                Toggle("A project is created, approved or changed", isOn: $events.projects)
+                SafetyToggle(id: "projects", label: "A project is created, approved or changed")
                 Toggle("A key is added, replaced or deleted outside this app", isOn: $events.keyChanges)
+            }
+            Section {
+                Help(switches.loaded
+                     ? "Kept by ocluso, where AI agents can\u{2019}t change them. Turning one off \(switches.touchID ? "takes Touch ID and " : "")is logged, and Ocluso shows it until it\u{2019}s on again."
+                     : "Update the ocluso command to change these. Until then they stay on.")
             }
         }
         .formStyle(.grouped)
+        .task { await switches.load() }
+    }
+}
+
+/// A safety switch: ocluso keeps it, and a switch that is off says since when and by what.
+struct SafetyToggle: View {
+    let id: String
+    let label: String
+    @ObservedObject private var switches = SafetySwitches.shared
+
+    var body: some View {
+        Toggle(label, isOn: switches.binding(id))
+            .disabled(!switches.loaded || switches.busy.contains(id))
+        if let s = switches.state[id], s.warn == true {
+            Label(s.offText, systemImage: "bell.slash").font(.caption).foregroundStyle(Theme.warn)
+        }
     }
 }
 
@@ -336,7 +356,7 @@ struct GeneralSettings: View {
                 Help("A key goes to its own provider, or to the check you set up for it.")
             }
             Section("Downloads") {
-                Toggle("Watch Downloads for key files", isOn: $store.watchDownloads)
+                SafetyToggle(id: "downloads", label: "Watch Downloads for key files")
                 Toggle("Store them by itself, then tell me", isOn: $store.autoKeep).disabled(!store.watchDownloads)
                 Help("Only what arrives while Ocluso is open. SSH keys, AWS keys and files with a password always ask first. macOS asks you once to let Ocluso look into Downloads.")
             }
@@ -363,5 +383,6 @@ struct GeneralSettings: View {
             }
         }
         .formStyle(.grouped)
+        .task { await SafetySwitches.shared.load() }
     }
 }

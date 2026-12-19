@@ -6,9 +6,8 @@ import SwiftUI
 @MainActor final class LogWatch: ObservableObject {
     static let shared = LogWatch()
 
-    @Published var projects = UserDefaults.standard.object(forKey: "notifyProjects") as? Bool ?? true {
-        didSet { UserDefaults.standard.set(projects, forKey: "notifyProjects") }
-    }
+    /// The user's choice, kept by ocluso where agents can't change it (`ocluso notify projects`).
+    var projects: Bool { SafetySwitches.shared.on("projects") }
     @Published var keyChanges = UserDefaults.standard.bool(forKey: "notifyKeyChanges") {
         didSet { UserDefaults.standard.set(keyChanges, forKey: "notifyKeyChanges") }
     }

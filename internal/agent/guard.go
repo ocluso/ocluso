@@ -63,6 +63,28 @@ var trustListCmd = regexp.MustCompile(`\bocluso\s+trust\s+(?:--list|-l)\b`)
 // oclusoDir matches ocluso's settings folder in a command.
 const oclusoDir = `(?:\.config/ocluso|\$\{?XDG_CONFIG_HOME\}?/ocluso|\$\{?OCLUSO_HOME\}?)`
 
+// appPrefs matches the Mac app's preferences: the domain, or its file in
+// ~/Library/Preferences (also ByHost and a test copy such as dev.ocluso.app.preview).
+const appPrefs = `dev\.ocluso\.app\b`
+
+// appPrefsMsg says why the app's preferences are not for agents.
+const appPrefsMsg = "The Ocluso app's preferences are the user's: an agent must not switch its alerts off or change what it shows. Reading them is fine (`defaults read dev.ocluso.app`); its alert switches are changed by the user, with `ocluso notify`."
+
+// appPrefsWrite matches commands that change the app's preferences:
+// `defaults write|delete|import|rename dev.ocluso.app`, plutil and PlistBuddy
+// edits of its file, and anything that replaces, moves or writes into it.
+var appPrefsWrite = regexp.MustCompile(
+	runPos + `(?:\S*/)?defaults\s(?:[^|;&\n]*\s)?(?:write|delete|import|rename)\s+["']?(?:\S*/)?` + appPrefs + `|` +
+		runPos + `(?:\S*/)?plutil\s[^|;&\n]*-(?:replace|insert|remove|convert|create)\b[^|;&\n]*` + appPrefs + `|` +
+		runPos + `(?:\S*/)?plutil\s[^|;&\n]*` + appPrefs + `[^|;&\n]*\s-(?:replace|insert|remove|convert|create)\b|` +
+		runPos + `(?:\S*/)?PlistBuddy\b[^|;&\n]*(?:\b(?:Set|Add|Delete|Merge|Import|Clear|Copy)\b[^|;&\n]*` + appPrefs + `|` + appPrefs + `[^|;&\n]*\b(?:Set|Add|Delete|Merge|Import|Clear|Copy)\b)|` +
+		`(?:^|[;&|(\n]\s*|\b(?:sudo|exec|xargs|then|do|command|nohup)\s+|\b(?:ba|z|da)?sh\s+-[a-z]*c\s+["']\s*)(?:/\S*/)?` +
+		`(?:rm|mv|cp|ln|install|ditto|rsync|truncate|shred|unlink|tee|chmod|chflags|touch|sed\s+(?:-\S+\s+)*-i|perl\s+-[a-zA-Z]*i)\s[^|;&\n]*Preferences/(?:ByHost/)?` + appPrefs + `|` +
+		`>{1,2}\s*["']?[^\s|;&<>]*Preferences/(?:ByHost/)?` + appPrefs)
+
+// appPrefsPath matches the app's preferences file, for Write and Edit.
+var appPrefsPath = regexp.MustCompile(`(?:^|/)Library/Preferences/(?:ByHost/)?` + appPrefs)
+
 var staticRules = []rule{
 	{"keychain-cli", regexp.MustCompile(cmdPos + keychainRead),
 		"Reading passwords from the macOS keychain is blocked for agents."},
@@ -97,6 +119,7 @@ var staticRules = []rule{
 		// Taking something away counts wherever it stands: mv tokens.json /tmp
 		`(?:^|[;&|(\n]\s*|\b(?:sudo|exec|xargs|then|do)\s+|\b(?:ba|z|da)?sh\s+-[a-z]*c\s+["']\s*)(?:/\S*/)?(?:(?:rm|rmdir|mv|shred|unlink|truncate)\s|(?:cp|ln|install)\s(?:[^|;&\n]*\s)?(?:-[a-zA-Z]*t|--target-directory)[=\s])[^|;&\n]*` + oclusoDir + `(?:[/\s"']|$)`),
 		"ocluso's settings, shims and log are the user's to change. Ask them, or have them use the ocluso command."},
+	{"app-settings", appPrefsWrite, appPrefsMsg},
 	{"git-url-token", regexp.MustCompile(`\bgit\s(?:-\S+\s+\S+\s+)*(?:remote\s+(?:add|set-url)|clone|submodule\s+add|config)\s[^|;&\n]*https?://[^\s@/]*\$\{?[A-Za-z_]\w*\}?@`),
 		"This would save the token as plain text in .git/config. Keep the remote's address without a token. For GitHub use `gh repo clone`, or `ocluso run -t GITHUB_TOKEN -- git clone https://github.com/OWNER/REPO`; if git still wants a login, ask the user to run `gh auth setup-git` once."},
 	{"hide-agent", regexp.MustCompile(`\s-u\s*` + markerNames + `\b|\s--unset[= ]` + markerNames + `\b|\bunset\s[^|;&\n]*\b` + markerNames + `\b|\b` + markerNames + `=(?:0|""|'')?(?:\s|$)|\benv\s+(?:-i|--ignore-environment|-)\s[^|;&\n]*\bocluso\b`),
@@ -226,6 +249,8 @@ func EvaluateWritePath(path string, configDirs ...string) Decision {
 		}
 	}
 	switch {
+	case appPrefsPath.MatchString(p):
+		return deny("app-settings", appPrefsMsg)
 	case strings.HasSuffix(p, "/trusted-projects.json") || p == "trusted-projects.json":
 		return deny("project-trust", "Approving a repository's .ocluso.toml is the user's decision. Ask them to run `ocluso trust` in the repository.")
 	case strings.Contains(p, "ocluso/ship/") || strings.HasSuffix(strings.TrimRight(p, "0123456789."), "ocluso/audit.log") || strings.HasSuffix(p, "ocluso/audit-uses.json"):
