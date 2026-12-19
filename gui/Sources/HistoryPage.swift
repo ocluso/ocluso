@@ -1,0 +1,288 @@
+import SwiftUI
+
+/// History (APP_DESIGN.md "More pages", canvas "History"): one line per command, day by day, filtered by who,
+/// event and time, searchable. A line's trace opens under it, not beside the list. Touch ID pop-up answers
+/// have lines of their own, and a filter.
+struct HistoryPage: View {
+    @EnvironmentObject var store: TokenStore
+    @ObservedObject private var nav = Nav.shared
+    @ObservedObject private var names = SessionNames.shared
+    @ObservedObject private var alerts = AlertWatch.shared
+    @State private var who = "All"
+    @State private var event = "All"
+    @State private var range = "24h"
+    @State private var search = ""
+    @State private var older: [AuditEntry]?
+    @State private var loading = false
+    @State private var open: Set<String> = []
+    @State private var shown = 200
+
+    enum Kind { case use, stopped, newPlace, asked, touch, change }
+
+    var body: some View {
+        let all = entries
+        let rows = filtered(all)
+        Scroll {
+            VStack(alignment: .leading, spacing: 0) {
+                (Text("History ") + Text("· \(Fmt.count(rows.count, "command")) \(rangeWords)").foregroundColor(Palette.faint).fontWeight(.regular))
+                    .font(.ui(size: 23, weight: .bold)).foregroundStyle(Palette.ink).accessibilityAddTraits(.isHeader)
+                controls(all)
+                    .padding(.top, 14)
+                if loading { ProgressView().controlSize(.small).padding(.top, 20) }
+                ForEach(days(rows), id: \.0) { day, list in
+                    Text(day).font(.ui(size: 12.5, weight: .semibold)).foregroundStyle(Palette.soft).padding(.top, 18).padding(.bottom, 8).padding(.leading, 4)
+                    VStack(spacing: 0) {
+                        ForEach(Array(list.enumerated()), id: \.element.id) { i, e in
+                            if i > 0 { Rectangle().fill(Palette.separator).frame(height: 1) }
+                            row(e)
+                        }
+                    }
+                    .background(Palette.box, in: Palette.card).overlay(Palette.card.strokeBorder(Palette.separator))
+                }
+                if rows.count > shown { MapLink(title: "\(rows.count - shown) more") { shown += 200 }.padding(.top, 12) }
+                if rows.isEmpty, !loading {
+                    Text(search.isEmpty ? "Nothing happened with a key in this time." : "Nothing matches \u{201C}\(search)\u{201D}.").font(.ui(size: 12.5)).foregroundStyle(Palette.faint).padding(.top, 24)
+                }
+                HStack(spacing: 14) {
+                    Text("Each line is one command, never a key itself.").foregroundStyle(Palette.faint)
+                    Spacer()
+                    MapLink(title: "Older view") { nav.classic = true }
+                }
+                .font(.ui(size: 12)).padding(.top, 14)
+            }
+            .page()
+        }
+        .task(id: range) { await load() }
+    }
+
+    // MARK: Data
+
+    private var entries: [AuditEntry] {
+        let source = range == "24h" || range == "1h" ? store.activity : (older ?? store.activity)
+        let since = Date().addingTimeInterval(range == "1h" ? -3600 : range == "24h" ? -86400 : range == "7d" ? -7 * 86400 : -30 * 86400)
+        return source.filter { $0.time >= since && $0.event != "end" && $0.event != "check" }
+    }
+
+    private func load() async {
+        guard range == "7d" || range == "30d" else { older = nil; return }
+        loading = true
+        defer { loading = false }
+        let want = range
+        let log = await store.log(["--since", want, "-n", "0"])
+        if want == range { older = log }
+    }
+
+    private var rangeWords: String { ["1h": "in the last hour", "24h": "today", "7d": "this week", "30d": "this month"][range] ?? "" }
+
+    static func kind(_ e: AuditEntry, newHosts: Set<String>) -> Kind {
+        if e.via == "touch-id", e.event == "unlock" || e.event == "denied" { return .touch }
+        switch e.event {
+        case "access": return (e.hosts ?? []).contains(where: newHosts.contains) || newHosts.contains(e.entryID ?? "\u{0}") ? .newPlace : .use
+        case "denied": return .stopped
+        case "request": return .asked
+        default: return .change
+        }
+    }
+
+    private func who(_ e: AuditEntry) -> String {
+        if e.actor == "human" { return "You · Terminal" }
+        let agent = Agents.label(e.client?.lowercased() ?? e.actor)
+        if let s = e.session, let n = names.name(s) { return "\(agent) · \(Outside.name(n, max: 40))" }
+        return e.cwd.map { "\(agent) · \(Folder.name(Folder.short($0)))" } ?? agent
+    }
+
+    private func filtered(_ all: [AuditEntry]) -> [AuditEntry] {
+        let hosts = HomeMap.newHosts(alerts.items)
+        let want: Kind? = ["Used": .use, "Touch ID": .touch, "Stopped": .stopped, "New place": .newPlace, "Asked": .asked][event]
+        let q = search.trimmingCharacters(in: .whitespaces)
+        return all.filter { e in
+            if who != "All" {
+                let w = e.actor == "human" ? "You" : Agents.label(e.client?.lowercased() ?? e.actor)
+                if w != who { return false }
+            }
+            if let want, Self.kind(e, newHosts: hosts) != want { return false }
+            if !q.isEmpty {
+                let hay = [e.command, e.cwd, (e.tokens ?? []).joined(separator: " "), e.result, Agents.label(e.actor)].compactMap { $0 }.joined(separator: " ")
+                if !hay.localizedCaseInsensitiveContains(q) { return false }
+            }
+            return true
+        }
+        .sorted { $0.time > $1.time }
+    }
+
+    private func days(_ rows: [AuditEntry]) -> [(String, [AuditEntry])] {
+        let cal = Calendar.current
+        var out: [(String, [AuditEntry])] = []
+        for e in rows.prefix(shown) {
+            let d = cal.isDateInToday(e.time) ? "Today" : cal.isDateInYesterday(e.time) ? "Yesterday" : e.time.formatted(.dateTime.weekday(.wide).day().month(.wide))
+            if out.last?.0 == d { out[out.count - 1].1.append(e) } else { out.append((d, [e])) }
+        }
+        return out
+    }
+
+    // MARK: Parts
+
+    private func controls(_ all: [AuditEntry]) -> some View {
+        let agents = Array(Set(all.filter { $0.actor != "human" }.map { Agents.label($0.client?.lowercased() ?? $0.actor) })).sorted().prefix(4)
+        return FlowRow(spacing: 12) {
+            HStack(spacing: 6) {
+                Image(systemName: "magnifyingglass").font(.system(size: 11, weight: .semibold)).foregroundStyle(Palette.faint)
+                TextField("Search commands, keys, folders", text: $search).textFieldStyle(.plain).font(.ui(size: 12.5))
+            }
+            .padding(.horizontal, 8).frame(width: 280, height: 28)
+            .background(Palette.field, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+            SettingsChoice(options: (["All"] + agents + ["You"]).map { ($0, $0) }, value: $who)
+            SettingsChoice(options: ["All", "Used", "Touch ID", "Stopped", "New place", "Asked"].map { ($0, $0) }, value: $event)
+            SettingsChoice(options: ["1h", "24h", "7d", "30d"].map { ($0, $0) }, value: $range)
+            if let l = store.logTo, l.on {
+                HStack(spacing: 4) {
+                    Text("Sent to \(Outside.name(LogProduct.address(of: l.to), max: 30)) ·").foregroundStyle(Palette.faint)
+                    SettingsLink { Text("Logs settings").foregroundStyle(Palette.mint) }.buttonStyle(.plain)
+                        .simultaneousGesture(TapGesture().onEnded { UserDefaults.standard.set("logs", forKey: "settingsTab") })
+                }
+                .font(.ui(size: 12)).frame(height: 28)
+            }
+        }
+    }
+
+    private func row(_ e: AuditEntry) -> some View {
+        let k = Self.kind(e, newHosts: HomeMap.newHosts(alerts.items))
+        let (result, tone) = Self.result(e, kind: k)
+        let ref = e.ref ?? ""
+        let isOpen = open.contains(e.id)
+        let f = DateFormatter()
+        f.dateFormat = "HH:mm"
+        return VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 12) {
+                Text(f.string(from: e.time)).font(.mono(size: 11.5)).foregroundStyle(Palette.faint).frame(width: 40, alignment: .leading)
+                HistoryMark(kind: k)
+                Text(who(e)).font(.ui(size: 12.5, weight: .semibold)).foregroundStyle(Palette.ink).lineLimit(1).frame(width: 190, alignment: .leading)
+                Text(command(e)).font(.mono(size: 12)).foregroundStyle(Palette.ink).lineLimit(1).truncationMode(.middle).frame(maxWidth: .infinity, alignment: .leading)
+                if let key = (e.tokens ?? []).first {
+                    Text(key).font(.mono(size: 11, weight: .medium)).foregroundStyle(Palette.soft).lineLimit(1)
+                        .padding(.horizontal, 7).padding(.vertical, 2).background(Palette.field, in: RoundedRectangle(cornerRadius: 6))
+                        .frame(maxWidth: 200, alignment: .trailing)
+                }
+                Text(result).font(.ui(size: 12)).foregroundStyle(tone).lineLimit(1).frame(width: 170, alignment: .trailing)
+                if !ref.isEmpty {
+                    Button(isOpen ? "Close" : "Trace") { if isOpen { open.remove(e.id) } else { open.insert(e.id) } }.buttonStyle(PillButton())
+                }
+            }
+            .padding(.horizontal, 14).padding(.vertical, 9)
+            if isOpen, !ref.isEmpty { InlineTrace(ref: ref).padding(.leading, 66).padding(.trailing, 14).padding(.bottom, 12) }
+        }
+        .accessibilityElement(children: .combine)
+    }
+
+    private func command(_ e: AuditEntry) -> String {
+        if let c = e.command, !c.isEmpty { return Outside.text(c, max: 160) }
+        switch e.event {
+        case "request": return "asked for \((e.tokens ?? []).first ?? "a key")"
+        default: return e.event
+        }
+    }
+
+    static func result(_ e: AuditEntry, kind: Kind) -> (String, Color) {
+        switch kind {
+        case .touch:
+            if e.event == "unlock" {
+                let r = e.result ?? ""
+                return (r.contains("only") ? "Allowed in the pop-up · once" : "Allowed in the pop-up" + (r.isEmpty ? "" : " · " + Outside.text(r, max: 30)), Palette.mint)
+            }
+            let r = (e.result ?? "").lowercased()
+            return (r.contains("time") || r.contains("answer") ? "Nobody answered · no" : "Declined in the pop-up", r.contains("time") || r.contains("answer") ? Palette.faint : Palette.red)
+        case .stopped:
+            let r = e.result ?? ""
+            if r.contains("401") || r.contains("refused by") { return ("Refused by the provider", Palette.red) }
+            if r.hasPrefix("paused") { return ("Paused", Palette.red) }
+            return ("Stopped" + (r.hasPrefix("guard") ? " by the guard" : r.isEmpty ? "" : ": " + Outside.text(r, max: 24)), Palette.red)
+        case .newPlace: return ("New place", Palette.blue)
+        case .asked: return ("Asked", Palette.amber)
+        case .use:
+            if let x = e.exit, x != "exit 0" { return (Outside.text(x, max: 20), Palette.faint) }
+            return ("✓" + (e.took.map { " " + String(format: "%.1f s", Double($0) / 1000) } ?? ""), Palette.faint)
+        case .change: return (Outside.text(e.result ?? e.event, max: 30), Palette.faint)
+        }
+    }
+}
+
+/// The small mark at the start of a line: dot used, square stopped, diamond new place, ring asked, rounded box Touch ID.
+struct HistoryMark: View {
+    let kind: HistoryPage.Kind
+    var body: some View {
+        Group {
+            switch kind {
+            case .use, .change: Circle().fill(Palette.bar).frame(width: 7, height: 7)
+            case .stopped: RoundedRectangle(cornerRadius: 2).fill(Palette.red).frame(width: 8, height: 8)
+            case .newPlace: Rectangle().fill(Palette.blue).frame(width: 7, height: 7).rotationEffect(.degrees(45))
+            case .asked: Circle().strokeBorder(Palette.amberFill, lineWidth: 2).frame(width: 9, height: 9)
+            case .touch: RoundedRectangle(cornerRadius: 3).strokeBorder(Palette.mint, lineWidth: 2).frame(width: 10, height: 10)
+            }
+        }
+        .frame(width: 10)
+        .accessibilityHidden(true)
+    }
+}
+
+/// A line's trace, open under it: what happened, why, what came of it, and the command that shows it all.
+struct InlineTrace: View {
+    let ref: String
+    @State private var trace: TraceResponse?
+    @State private var failed: String?
+
+    /// The command itself and the few steps of its conversation just before it.
+    private func steps(_ t: TraceResponse) -> [AuditEntry] {
+        let list = t.entries.filter { $0.event != "end" }
+        guard let i = list.lastIndex(where: { $0.role == "focus" }) else { return Array(list.suffix(4)) }
+        return Array(list[max(0, i - 3)...i])
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            if let t = trace {
+                ForEach(Array(steps(t).enumerated()), id: \.offset) { _, e in
+                    HStack(alignment: .firstTextBaseline, spacing: 12) {
+                        Text(e.time.formatted(.dateTime.hour().minute().second())).font(.mono(size: 11)).foregroundStyle(Palette.faint).frame(width: 64, alignment: .leading)
+                        HistoryMark(kind: HistoryPage.kind(e, newHosts: []))
+                        Text(TraceLine.say(e)).font(.ui(size: 12.5)).foregroundStyle(Palette.ink).fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+                Text(t.summary).font(.ui(size: 12.5)).foregroundStyle(Palette.ink).fixedSize(horizontal: false, vertical: true).padding(.top, 4)
+                HStack(alignment: .firstTextBaseline) {
+                    Text(t.why).font(.ui(size: 12)).foregroundStyle(Palette.blue).fixedSize(horizontal: false, vertical: true)
+                    Spacer(minLength: 12)
+                    Text("ocluso log --trace \(ref)").font(.mono(size: 11)).foregroundStyle(Palette.faint).textSelection(.enabled)
+                }
+                if let then = t.then { Text(then).font(.ui(size: 12)).foregroundStyle(Palette.soft).fixedSize(horizontal: false, vertical: true) }
+            } else if let failed {
+                Text(failed).font(.ui(size: 12)).foregroundStyle(Palette.red)
+            } else {
+                ProgressView().controlSize(.small)
+            }
+        }
+        .padding(.horizontal, 14).padding(.vertical, 12)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Palette.window, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(Palette.separator))
+        .task {
+            let r = await CLI.run(["log", "--trace", ref, "--json"], timeout: 20)
+            if let t = r.json(TraceResponse.self) { trace = t } else { failed = r.message.isEmpty ? "Couldn\u{2019}t read the trace." : r.message }
+        }
+    }
+}
+
+/// One step of a trace in words.
+enum TraceLine {
+    static func say(_ e: AuditEntry) -> String {
+        let who = e.actor == "human" ? "You" : Agents.label(e.client?.lowercased() ?? e.actor)
+        let key = (e.tokens ?? []).first ?? "a key"
+        let cmd = e.command.map { Outside.text($0, max: 80) } ?? ""
+        switch e.event {
+        case "access": return "\(who) ran \(cmd.isEmpty ? "a command" : cmd) with \(key)" + (e.cwd.map { " in \(Folder.short($0))" } ?? "")
+        case "denied": return "\(who) was stopped: \(e.result.map { Outside.text($0, max: 80) } ?? key)"
+        case "unlock": return "\(key) approved in the Touch ID pop-up" + (e.result.map { ": \(Outside.text($0, max: 60))" } ?? "")
+        case "request": return "\(who) asked for \(key)"
+        default: return "\(who): \(e.event)" + (e.result.map { ", \(Outside.text($0, max: 60))" } ?? "")
+        }
+    }
+}

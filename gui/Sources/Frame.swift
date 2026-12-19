@@ -39,7 +39,7 @@ extension Nav {
 
     var section: Section {
         switch page {
-        case .keys, .activity: return .home
+        case .keys, .activity, .alerts: return .home
         case .vault, .access, .clean, .breakIn: return .keys
         case .projects: return .projects
         case .integrations: return .agents
@@ -347,7 +347,7 @@ struct OlderPages: View {
     @ObservedObject var nav: Nav
     private var pages: [Nav.Page] {
         switch nav.section {
-        case .home: return [.activity]
+        case .home: return [.activity, .alerts]
         case .keys: return [.access, .clean, .breakIn]
         default: return []
         }
