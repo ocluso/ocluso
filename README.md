@@ -759,6 +759,21 @@ computer; a user name or token in the remote is left out), the key's copies else
 version: the id stays the same when the key is replaced, and the version goes up by one. A key from
 an older ocluso gets its id the next time anything about the keys changes.
 
+### The monthly review
+
+```bash
+ocluso review                       # what was left open, each with the command that tidies it
+ocluso review --keep ID             # that one is fine: out of the review for 90 days
+ocluso review --done                # through; the next review is a month later
+```
+
+Approvals and keys nothing used for 30 days (or never used on this Mac), approvals for folders that
+are gone, Touch ID windows still open, agents that get keys in temporary folders (`/tmp`,
+`/var/folders`) without asking, and connected agents with no conversation for 30 days whose MCP
+servers can still get a key. Each says why in one sentence. Nothing is called unused before the log
+reaches back 30 days. `--json` is what the Mac app reads; it reads names, dates and the log, never a
+key. Agents may look; `--keep` and `--done` are for you.
+
 ### Before replacing a key
 
 ```bash

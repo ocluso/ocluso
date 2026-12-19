@@ -439,6 +439,14 @@ type Settings struct {
 	CommitHooks map[string]string `json:"commit_hooks,omitempty"`
 	// Floor is the level every key has at least ("" = standard). New keys start there.
 	Floor string `json:"floor,omitempty"`
+	// Review: the monthly review, when it was last finished and what was kept.
+	Review *Review `json:"review,omitempty"`
+}
+
+// Review is the state of `ocluso review`.
+type Review struct {
+	Done *time.Time           `json:"done,omitempty"` // the user last finished it; the next one is a month later
+	Kept map[string]time.Time `json:"kept,omitempty"` // item id -> until when it stays out of the review
 }
 
 // MCPLaunch is an approved MCP server start, with {{ocluso:NAME}} in place of keys.
