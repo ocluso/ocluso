@@ -27,6 +27,28 @@ struct HomeMap: View {
                 top(lanes, hot: hot)
                 if SimpleHint.shows(mode: mode, done: hintDone, newHome: true) { SimpleHint() }
                 ForEach(asks) { AskCard(need: $0) }
+                if mode == .simple {
+                    VStack(spacing: 0) {
+                        if lanes.isEmpty { quiet }
+                        ForEach(Array(rows(lanes, hot: hot).enumerated()), id: \.element.id) { i, r in
+                            if i > 0 { Divider() }
+                            SimpleRow(lane: r.lane, note: hot[r.id].map { "That\u{2019}s \(Int($0.times.rounded()))× its usual rate." }) {
+                                focus = nil
+                                focusLane = r.id
+                                mode = .detailed
+                            }
+                        }
+                    }
+                    .padding(.horizontal, 16)
+                    .background(Palette.box, in: Palette.card)
+                    .overlay(Palette.card.strokeBorder(Palette.separator))
+                    HStack {
+                        BackToDetailed()
+                        Spacer()
+                        MapLink(title: "History") { nav.go(.activity) }
+                        if needCount > 0 { MapLink(title: needCount == 1 ? "1 thing needs you" : "\(needCount) things need you") { nav.classic = true } }
+                    }
+                } else {
                 MapBox {
                     if lanes.isEmpty {
                         quiet
@@ -45,6 +67,7 @@ struct HomeMap: View {
                     MapLink(title: "History") { nav.go(.activity) }
                     if needCount > 0 { MapLink(title: needCount == 1 ? "1 thing needs you" : "\(needCount) things need you") { nav.classic = true } }
                     MapLink(title: "All \(Fmt.count(store.tokens.count, "key"))") { nav.go(section: .keys) }
+                }
                 }
             }
             .page()

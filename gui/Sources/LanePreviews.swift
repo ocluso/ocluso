@@ -16,6 +16,8 @@ enum LanePreviews {
         ("EventMarks", 320, AnyView(MarksSample())),
         ("FlowLines", 360, AnyView(LinesSample())),
         ("Node", 500, AnyView(NodesSample())),
+        ("HealthCard", 420, AnyView(HealthCardSample())),
+        ("Simple rows", 900, AnyView(SimpleRowsSample())),
         ("Simple hint", 900, AnyView(SimpleHint().padding(20).background(Palette.window))),
     ]
 }
@@ -172,6 +174,29 @@ private struct NodesSample: View {
     }
 }
 
+private struct HealthCardSample: View {
+    var body: some View {
+        let l = LanePreviews.day.first { $0.actor == "codex" } ?? LanePreviews.day[0]
+        HealthCard(name: "~/Projects/api", state: "Approved", tone: .good, who: "Codex ×2, you", total: l.total, lane: l,
+                   chips: [("GITHUB_TOKEN 74", .plain), ("OPENAI_API_KEY · refused", .refused), ("SENTRY_DSN · missing", .missing)], now: LaneFixture.now) {}
+            .padding(20).background(Palette.window)
+    }
+}
+
+private struct SimpleRowsSample: View {
+    var body: some View {
+        VStack(spacing: 0) {
+            ForEach(LanePreviews.hour) { l in
+                SimpleRow(lane: l, note: l.total > 40 ? "That\u{2019}s 6× its usual rate." : nil) {}
+                Divider()
+            }
+        }
+        .padding(.horizontal, 16).background(Palette.box, in: Palette.card).padding(20).background(Palette.window)
+    }
+}
+
+#Preview("HealthCard") { HealthCardSample().frame(width: 420) }
+#Preview("Simple rows") { SimpleRowsSample().frame(width: 900) }
 #Preview("Lanes into keys") { LaneMapSample() }
 #Preview("Lanes into keys · light") { LaneMapSample().preferredColorScheme(.light) }
 #Preview("Lanes into keys, GITHUB_TOKEN lit") { LaneMapSample(focus: "GITHUB_TOKEN") }

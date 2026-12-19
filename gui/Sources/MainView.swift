@@ -59,7 +59,6 @@ struct MainLayout: View {
     @EnvironmentObject var store: TokenStore
     @ObservedObject private var nav = Nav.shared
     @ObservedObject private var setup = SetupRun.shared
-    @AppStorage(ViewMode.key) private var viewMode = ViewMode.standard
 
     private var firstRun: Bool { nav.firstRun(store, setup) }
 
@@ -120,7 +119,7 @@ struct MainLayout: View {
                 BackBar()
                 opened(item).frame(maxWidth: .infinity, maxHeight: .infinity)
             }
-        } else if nav.mapShown, viewMode == .detailed {
+        } else if nav.mapShown {
             switch nav.page {
             case .vault: KeysMap()
             case .projects: ProjectsMap()

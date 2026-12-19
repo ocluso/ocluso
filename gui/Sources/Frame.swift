@@ -44,7 +44,7 @@ extension Nav {
 
     /// The section shows its new Detailed picture rather than its older page.
     var mapShown: Bool {
-        guard !classic, opened == nil, q.isEmpty, ViewMode.current == .detailed else { return false }
+        guard !classic, opened == nil, q.isEmpty else { return false }
         return [.keys, .vault, .projects].contains(page)
     }
 }
@@ -57,7 +57,6 @@ enum ViewMode: String {
     static let standard = ViewMode.detailed
     /// The one-time "Switch to Simple" hint has been answered.
     static let hintKey = "simpleHintDone"
-    static var current: ViewMode { UserDefaults.standard.string(forKey: key).flatMap(ViewMode.init) ?? standard }
 }
 
 // MARK: - Toolbar
