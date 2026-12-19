@@ -164,8 +164,10 @@ struct AgentsMap: View {
             Spacer(minLength: 0)
         }
         .padding(.leading, 12).padding(.trailing, 12)
-        .accessibilityElement(children: .combine)
-        return MapRow(lane: lane, height: 36, sub: true, label: AnyView(label))
+        .contentShape(Rectangle())
+        let open = Button { nav.open(.conversation(l.id)) } label: { label }.buttonStyle(.plain)
+            .accessibilityElement(children: .combine).accessibilityHint("Opens this conversation")
+        return MapRow(lane: lane, height: 36, sub: true, label: AnyView(open))
     }
 
     private func keys(_ lanes: [String: LaneData]) -> [MapNode] {

@@ -64,7 +64,7 @@ struct HomeMap: View {
                             .padding(.top, 6)
                         LaneMap(rows: rows(lanes, hot: hot, window: window, now: now), nodes: nodes(lanes, hot: hot), axis: axisLabels(.hour, now: now),
                                 nodesTitle: at == nil ? "Keys it reached · this hour" : "Keys it reached · those 10 minutes", now: now,
-                                focus: $focus, focusLane: $focusLane, open: { n in nav.open(.key(n.id)) },
+                                focus: $focus, focusLane: $focusLane, open: { n in nav.open(.key(n.id)) }, openLane: { nav.open(.conversation($0)) },
                                 window: window?.slots, picked: $picked, popover: { p in AnyView(minute(p, lanes: lanes, now: now)) })
                     }
                 } foot: {
