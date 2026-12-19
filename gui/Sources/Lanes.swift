@@ -79,7 +79,7 @@ enum Lanes {
         var last: [String: Date] = [:]
         for e in entries where e.time >= start && e.time < now && onLane(e) {
             let folder = e.cwd.map(Folder.short) ?? ""
-            let id = e.session.map { "s:" + $0 } ?? "\(e.actor)|\(e.client ?? "")|\(folder)"
+            let id = conversationID(e)
             let slot = min(span.slots - 1, max(0, Int(e.time.timeIntervalSince(start) / span.slotLength)))
             var lane = lanes[id] ?? LaneData(id: id, title: title(e, folder: folder), folder: folder, actor: e.actor, span: span,
                                              slots: Array(repeating: UseSlot(), count: span.slots), marks: [], reach: [:])
@@ -92,6 +92,11 @@ enum Lanes {
             if (a.actor == "human") != (b.actor == "human") { return b.actor == "human" }
             return (last[a.id] ?? .distantPast, b.id) > (last[b.id] ?? .distantPast, a.id)
         }
+    }
+
+    /// One conversation: the agent's own session id, else who worked in which folder.
+    static func conversationID(_ e: AuditEntry) -> String {
+        e.session.map { "s:" + $0 } ?? "\(e.actor)|\(e.client ?? "")|\(e.cwd.map(Folder.short) ?? "")"
     }
 
     /// "Codex · api": who, and the folder's own name.
