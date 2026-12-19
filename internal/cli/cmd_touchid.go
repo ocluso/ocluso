@@ -85,7 +85,7 @@ func (a *App) touchReason(name, what string) string {
 	} else if a.stdinTTY() {
 		who = "a terminal"
 	}
-	cmd, d := a.promptParts(100)
+	cmd, d, _ := a.promptParts(100)
 	// Someone asked too often wants to know how to stop it, and this is where they look.
 	return fmt.Sprintf("use %s for %s, to run “%s” in “%s”.\n\nTo ask once an hour: ocluso edit %s --every 1h. To stop asking: Each use, on the key's page in Ocluso, or: ocluso edit %s --no-touch-id", name, who, cmd, d, name, name)
 }
@@ -104,12 +104,16 @@ func (a *App) touchAsk(name, what string) *touchid.Ask {
 }
 
 func (a *App) windowAsk(keys []string) *touchid.Ask {
-	cmd, dir := a.promptParts(340) // what is cut off can't be judged, and the window has the room
-	return &touchid.Ask{Who: a.askerName(), Keys: keys, Program: startedBy(a.asked()), Command: cmd, Folder: dir}
+	cmd, dir, cut := a.promptParts(340) // the window has the room for most
+	return &touchid.Ask{Who: a.askerName(), Keys: keys, Program: startedBy(a.asked()), Command: cmd, Folder: dir, Cut: cut}
 }
 
-// offer fills the window's menu: the usual time, and others up to most.
+// offer fills the window's menu: the usual time, and others up to most. A
+// command the window can't show in full is allowed this once or not at all.
 func offer(q *touchid.Ask, most, usual time.Duration) {
+	if q.Cut {
+		return
+	}
 	times := []time.Duration{15 * time.Minute, time.Hour, 4 * time.Hour, 8 * time.Hour, usual}
 	slices.Sort(times)
 	for _, d := range slices.Compact(times) {
@@ -156,20 +160,20 @@ func (a *App) askerName() string {
 
 // promptParts are the command and its folder as a prompt shows them. They can
 // be an agent's text, so they are cut, quoted and free of control characters.
-func (a *App) promptParts(most int) (cmd, dir string) {
+func (a *App) promptParts(most int) (cmd, dir string, cut bool) {
 	clean := func(s string) string {
 		return strings.NewReplacer("“", `"`, "”", `"`).Replace(printable(strings.Join(strings.Fields(s), " ")))
 	}
 	// macOS keeps the text of every prompt in its system log.
 	c := []rune(clean(audit.MaskCommand(a.asked(), nil)))
 	if len(c) > most {
-		c = append(c[:most], '…')
+		c, cut = append(c[:most], '…'), true
 	}
 	d := []rune(clean(strings.TrimSuffix(tilde(a.workDir()), "/.")))
 	if len(d) > 60 {
 		d = append([]rune{'…'}, d[len(d)-60:]...)
 	}
-	return string(c), string(d)
+	return string(c), string(d), cut
 }
 
 // lockGone stops a new value from going into the open when ocluso's settings

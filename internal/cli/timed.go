@@ -309,8 +309,9 @@ func (a *App) openGroup(g *timedGroup) error {
 		}
 		if len(missing) > 0 { // opened in this window for the first time
 			q := a.windowAsk(missing)
-			left := max(time.Minute, until.Sub(a.Now()).Round(time.Minute))
-			q.Offers, q.Usual, q.Preset = []float64{left.Seconds()}, left.Seconds(), true
+			if left := max(time.Minute, until.Sub(a.Now()).Round(time.Minute)); !q.Cut { // a cut command opens them once, outside the window
+				q.Offers, q.Usual, q.Preset = []float64{left.Seconds()}, left.Seconds(), true
+			}
 			values, sums, lasts, err := b.OpenAll(missing, strings.Join(missing, ", "), a.timedReason(g, missing, 0), q)
 			if err != nil {
 				return a.timedDeclined(g, err)
@@ -436,7 +437,7 @@ func (a *App) timedReason(g *timedGroup, touches []string, every time.Duration) 
 	} else if !a.stdinTTY() {
 		who = "this program"
 	}
-	cmd, _ := a.promptParts(100)
+	cmd, _, _ := a.promptParts(100)
 	if every == 0 {
 		return fmt.Sprintf("open %s for %s, to run “%s”, while the keys in %s are open", strings.Join(touches, ", "), who, cmd, g.place)
 	}

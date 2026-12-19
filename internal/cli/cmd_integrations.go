@@ -183,6 +183,12 @@ func judge(f *store.File, e setup.MCPEntry) mcpView {
 		v.Reason = "it has an ocluso placeholder but doesn't start through `ocluso mcp-run`, so it can't work"
 	case s.hand && e.Folder != "":
 		v.Reason = "this project's file starts a program with your " + strings.Join(s.tokens, ", ") + "; make sure you trust the project"
+	case len(s.tokens) > 0 && unpinnedReason(s.argv) != "":
+		// Approved by its command line, which doesn't say which code runs.
+		v.Reason, v.Fix = unpinnedReason(s.argv), "ocluso mcp-keys approve"
+		if !contains(setup.MCPFiles(config.Home()), e.Path) {
+			v.Fix += " --file " + shellQuote(e.Path)
+		}
 	case len(s.tokens) > 0:
 		v.Status = "protected"
 	default:

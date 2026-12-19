@@ -4,6 +4,7 @@ package touchid
 
 import (
 	"bytes"
+	"errors"
 	"os/exec"
 	"path/filepath"
 	"testing"
@@ -54,6 +55,13 @@ func TestRealEnclave(t *testing.T) {
 	} else {
 		t.Logf("refused without a prompt: %v", err)
 	}
+	// Signed with a team, the helper refuses a caller that isn't ocluso signed
+	// by it, here this unsigned test, before anything is opened.
+	t.Setenv("OCLUSO_TEST_TEAM", "ABCDE12345")
+	if _, err := call(request{Do: "open", Blob: plain.blob, Eph: plain.eph, Quiet: true}, 10*time.Second); !errors.Is(err, ErrNotOcluso) {
+		t.Fatalf("a signed helper opened a key for another program: %v", err)
+	}
+	t.Setenv("OCLUSO_TEST_TEAM", "")
 	long, _ := asks.seal("PROD", string(make([]byte, 700)))
 	t.Logf("a 700-byte value becomes %d bytes", len(long))
 }
