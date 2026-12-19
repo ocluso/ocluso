@@ -207,3 +207,53 @@ func TestHooksHaveTimeouts(t *testing.T) {
 		t.Errorf("only %d hooks seen", n)
 	}
 }
+
+// Claude Code rewrites ~/.claude.json while setup waits for the user's yes.
+// ocluso's own lines are the same, so they go in and Claude Code's change stays.
+func TestAppRewroteFileSameEdit(t *testing.T) {
+	home, o := newHome(t)
+	o.Only = []string{"claude"}
+	ch, err := PlanSetup(o)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := filepath.Join(home, ".claude.json")
+	b, _ := os.ReadFile(p)
+	rewritten := strings.Replace(string(b), `"numStartups": 12`, `"numStartups": 13`, 1)
+	if rewritten == string(b) {
+		t.Fatal("fixture changed: no numStartups to bump")
+	}
+	os.WriteFile(p, []byte(rewritten), 0o600)
+	if err := Apply(o, ch, true); err != nil {
+		t.Fatalf("a file whose other lines changed was refused: %v", err)
+	}
+	got, _ := os.ReadFile(p)
+	if !strings.Contains(string(got), `"numStartups": 13`) || !strings.Contains(string(got), `"ocluso"`) || !strings.Contains(string(got), `"other"`) {
+		t.Errorf("lost a change: %s", got)
+	}
+}
+
+// If what ocluso would write there is no longer what the user saw, nothing
+// is written: here the app removed the other server meanwhile, so the
+// edit to mcpServers comes out different.
+func TestAppRewroteFileOtherEdit(t *testing.T) {
+	home, o := newHome(t)
+	o.Only = []string{"claude"}
+	ch, err := PlanSetup(o)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := filepath.Join(home, ".claude.json")
+	other := "{\n  \"numStartups\": 13\n}"
+	os.WriteFile(p, []byte(other), 0o600)
+	if err := Apply(o, ch, true); err == nil {
+		t.Error("a different edit was applied without asking")
+	}
+	if got, _ := os.ReadFile(p); string(got) != other {
+		t.Errorf("the file was written: %s", got)
+	}
+	// Nothing else of the plan was written either.
+	if _, err := os.Stat(filepath.Join(home, ".claude", "skills", "ocluso", "SKILL.md")); err == nil {
+		t.Error("another file of the plan was written")
+	}
+}
