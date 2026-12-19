@@ -78,6 +78,7 @@ type Token struct {
 	LoginUndo     *LoginUndo          `json:"login_undo,omitempty"`     // with Login: how it was taken out of its file
 	AgentDenied   bool                `json:"agent_denied,omitempty"`   // off-limits to every agent not in AgentsAllowed
 	AgentsAllowed []string            `json:"agents_allowed,omitempty"` // set together with AgentDenied, so an ocluso that predates it refuses too
+	Level         string              `json:"level,omitempty"`          // how careful, as chosen for this key (see level.go); "" = the floor
 	// Only: the folders (real paths) the key is given in, with what is under
 	// them and their git worktrees. None: every folder.
 	Only []string `json:"only,omitempty"`
@@ -436,6 +437,8 @@ type Settings struct {
 	LogTo    *LogTo                       `json:"log_to,omitempty"`
 	// CommitHooks: git hooks that run `ocluso commit-check` -> the folder they belong to.
 	CommitHooks map[string]string `json:"commit_hooks,omitempty"`
+	// Floor is the level every key has at least ("" = standard). New keys start there.
+	Floor string `json:"floor,omitempty"`
 }
 
 // MCPLaunch is an approved MCP server start, with {{ocluso:NAME}} in place of keys.
@@ -498,12 +501,18 @@ func (f *File) Put(t *Token) {
 			if t.ID == "" { // the same key, written again
 				t.ID, t.Version = x.ID, max(t.Version, x.Version)
 			}
+			if LevelRank(x.Level) > LevelRank(t.Level) { // writing it again never lowers it
+				t.Level = x.Level
+			}
 			f.Tokens[i] = t
 			return
 		}
 	}
 	if t.ID == "" {
 		t.ID = newID()
+	}
+	if LevelRank(f.Settings.Floor) > LevelRank(t.Level) { // a new key starts at the floor
+		t.Level = f.Settings.Floor
 	}
 	f.Tokens = append(f.Tokens, t)
 	sort.Slice(f.Tokens, func(i, j int) bool { return f.Tokens[i].Name < f.Tokens[j].Name })

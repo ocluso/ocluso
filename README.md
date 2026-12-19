@@ -143,6 +143,9 @@ secret managers, SSH keys, version managers, scripts and cron, and log tools:
 | `rules` / `rules init` / `rules test -- CMD` / `rules apply` / `rules lock` / `rules report` | What a key may do: reads go through, secrets and releases ask. This version only watches. See [below](#rules-what-a-key-may-do) |
 | `lock` / `lock DIR --every 1h` / `lock DIR --off` / `lock --list` | Every key used in a folder asks for Touch ID, once per window. Alone: close every open window now. See [below](#touch-id-once-an-hour) |
 | `protect [NAME…]` | Make production and admin keys ask before they are used. Humans only. See [below](#production-and-admin-keys) |
+| `level [NAME…] [--json]` | How careful ocluso is with each key (Standard, Ask, Never handed out, Vault), the highest level it could reach, and why not. See [below](#how-careful-levels) |
+| `level --floor ask` | Every key is at least this; new keys start there. Anyone may raise it; lowering it is for people, with Touch ID from Ask up |
+| `edit NAME --level never-handed-out` | Choose one key's level. AI agents may raise it; lowering is for people, takes Touch ID from Ask up, and is logged |
 | `scan-rc` | Report tokens exported in shell rc files (never edits them) |
 | `cleanup [FILE:LINE…] [--dry-run] [--yes] [--json]` | Remove shell-file lines, history entries and commands saved by Claude Code whose key ocluso already stores. Asks first. Humans only |
 | `unset NAME…` | Unset a key's variable in every open zsh and bash terminal, at its next prompt. For a key you exported by hand. Humans only |
@@ -492,6 +495,32 @@ stored. `--no-touch-id` or `--agents` turns this off.
 Keys that came from a pipe, a file or the app are left as they are. `ocluso protect` lists those and protects them, and
 `ocluso protect NAME` does it for any other key. A key that asks for Touch ID doesn't work in jobs that run while you are
 away.
+
+### How careful: levels
+
+Instead of choosing between flags, choose one level per key:
+
+| Level | What happens | Costs |
+|---|---|---|
+| **Standard** | Shims hand the key to the commands it is for; output is masked | Nothing |
+| **Ask** | Touch ID before use, every time or once for a while. A person's `--level ask` also seals the value in this Mac's keychain | A touch per use or per window |
+| **Never handed out** | Programs get a [stand-in](#programs-that-never-get-the-real-key) or an AWS key that ends within the hour, never the key | Only where the provider has one |
+| **Vault** | The [broker](docs/BROKER.md) holds the key under its own macOS user | The broker is a preview |
+
+```
+ocluso level                                      # each key, what it could be, and why not
+ocluso edit STRIPE_KEY --level ask                # one key
+ocluso level --floor ask                          # every key at least (new keys start there)
+```
+
+The old flags are levels: `--touch-id`, `--every` and `protect` are Ask; `--stand-in`, `--short-lived`, SSH keys and AWS
+logins are Never handed out. A key is at the highest of its own level, the floor and what its flags give. Where a level has
+no way to work for a key (a GitHub token has no stand-in; the broker isn't installed), the key falls back to Ask:
+ocluso asks for Touch ID before it hands the key out (shims, `run`, the MCP server; the broker, which can't ask anyone,
+refuses it), and `ocluso level` says which tools and why. Without Touch ID (Linux) Ask can't be chosen.
+
+AI agents may raise a level or the floor. Lowering one is for people, takes Touch ID from Ask up, and goes to the log with
+the old and the new level. Versions before 0.16 don't know levels: one still running ignores a level that only asks first.
 
 ### Reading a settings file without its keys
 

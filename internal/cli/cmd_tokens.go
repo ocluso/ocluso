@@ -501,10 +501,18 @@ func firstNonEmpty(a, b string) string {
 }
 
 func (a *App) cmdEdit(in []string) error {
+	specs := append([]spec{{"clear-check", "", kBool}, {"from", "", kString}, {"field", "", kString}, {"check", "", kBool}, {"force", "f", kBool}, {"level", "", kString}}, append(append(touchSpecs, metaSpecs...), scopeSpecs...)...)
+	if hasLevel(in) { // agents may raise a level (levels.go)
+		p, err := parse(in, specs, false)
+		if err != nil {
+			return err
+		}
+		return a.editLevel(p)
+	}
 	if err := a.refuseAgent("editing token settings"); err != nil {
 		return err
 	}
-	p, err := parse(in, append([]spec{{"clear-check", "", kBool}, {"from", "", kString}, {"field", "", kString}, {"check", "", kBool}, {"force", "f", kBool}}, append(append(touchSpecs, metaSpecs...), scopeSpecs...)...), false)
+	p, err := parse(in, specs, false)
 	if err != nil {
 		return err
 	}
@@ -525,7 +533,7 @@ func (a *App) cmdEdit(in []string) error {
 		return err
 	}
 	if p.has("every") && p.str("every") != "0" && !p.has("touch-id") {
-		if f, err := a.load(); err == nil && f.Get(name) != nil && !isTouch(f.Get(name)) {
+		if f, err := a.load(); err == nil && f.Get(name) != nil && !isTouch(f.Get(name)) && !levelAsks(f, f.Get(name)) {
 			return fmt.Errorf("%s doesn't ask for Touch ID, so there is nothing to ask less often. Both at once: ocluso edit %s --touch-id --every %s", name, name, p.str("every"))
 		}
 	}
@@ -537,6 +545,12 @@ func (a *App) cmdEdit(in []string) error {
 			if p.has(o) {
 				return fmt.Errorf("--%s doesn't go with a key file", o)
 			}
+		}
+	}
+	lowered, from := "", "" // a flag that takes the key to a lower level
+	if f, err := a.load(); err == nil && f.Get(name) != nil {
+		if from, lowered, err = a.lowerByFlags(f, f.Get(name), p); err != nil {
+			return err
 		}
 	}
 	var moved *movedKey
@@ -613,6 +627,17 @@ func (a *App) cmdEdit(in []string) error {
 		return nil
 	}
 	a.audit(audit.Entry{Event: "edit", Via: "cli", Tokens: []string{out.Name}, Command: cmdline()})
+	if lowered != "" {
+		a.audit(audit.Entry{Event: "edit", Via: "cli", Tokens: []string{out.Name}, Command: cmdline(), Result: "level " + from + " -> " + lowered})
+	}
+	if f, err := a.load(); err == nil && levelAsks(f, out) && (p.has("no-touch-id") || p.has("no-stand-in") || p.has("no-short-lived")) {
+		level, by := keyLevel(f, out)
+		why := "you chose it: to stop asking, ocluso edit " + out.Name + " --level standard"
+		if by == "floor" {
+			why = "every key is at least that: ocluso level"
+		}
+		defer a.printf("%s stays at %s (%s), so ocluso asks for Touch ID before it hands it out.\n", out.Name, store.LevelTitle(level), why)
+	}
 	if p.has("no-touch-id") {
 		if err := setKeyEvery(out.Name, ""); err != nil {
 			return err
@@ -1120,7 +1145,7 @@ func (a *App) runChecks(names []string, asJSON, quiet bool) (health.Level, error
 				} else {
 					r = checks.Result{Status: "error", Message: err.Error()}
 				}
-			} else if all && isTouch(t) {
+			} else if all && (isTouch(t) || levelAsks(f, t)) {
 				r = checks.Result{Status: "skipped", Message: "asks for Touch ID; check it with: ocluso check " + t.Name}
 			} else if v, err := kr.Fetch(t.Name); notNow(err) {
 				r = checks.Result{Status: "skipped", Message: kept(t, err)}
