@@ -397,6 +397,8 @@ func viaWords(via string) string {
 		return "in the app"
 	case "hook":
 		return "in the agent's hook"
+	case "shell":
+		return "in the agent's shell"
 	case "", "cli":
 		return "in a terminal"
 	}

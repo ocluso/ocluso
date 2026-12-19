@@ -443,6 +443,11 @@ type Settings struct {
 	// They live here, not in the app's preferences, because agents can't
 	// change this file and every change is logged (ocluso notify).
 	Notify Notify `json:"notify,omitzero"`
+	// Paused: agents, or single agent conversations, that get no keys for now.
+	// Kept in tokens-extra.json.
+	Paused *Paused `json:"paused,omitempty"`
+	// Review: the monthly review, when it was last finished and what was kept.
+	Review *Review `json:"review,omitempty"`
 }
 
 // Notify is the Mac app's safety switches. The zero value is the default, so
@@ -455,6 +460,12 @@ type Notify struct {
 	ProjectsOff bool `json:"projects_off,omitempty"` // projects made, approved or withdrawn outside the app
 	// FromApp: the app's old preferences were carried over once (ocluso notify --from-app).
 	FromApp bool `json:"from_app,omitempty"`
+}
+
+// Review is the state of `ocluso review`.
+type Review struct {
+	Done *time.Time           `json:"done,omitempty"` // the user last finished it; the next one is a month later
+	Kept map[string]time.Time `json:"kept,omitempty"` // item id -> until when it stays out of the review
 }
 
 // MCPLaunch is an approved MCP server start, with {{ocluso:NAME}} in place of keys.

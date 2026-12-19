@@ -18,6 +18,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         let atLogin = NSAppleEventManager.shared().currentAppleEvent?.paramDescriptor(forKeyword: keyAEPropData)?.enumCodeValue == keyAELaunchedAsLogInItem
         NSApp.setActivationPolicy(menuBarOnly ? .accessory : .regular)
         HotKey.shared.update(on: TokenStore.shared.shortcutOn)
+        AppTheme.apply() // Settings > Appearance can pin light or dark for this app
         if !menuBarOnly, !atLogin { NSApp.activate(ignoringOtherApps: true) }
         DispatchQueue.main.async {
             let main = NSApp.windows.first { $0.identifier?.rawValue.hasPrefix("main") == true || $0.title == "Ocluso" }
@@ -153,7 +154,7 @@ struct OclusoApp: App {
         .menuBarExtraStyle(.menu)
 
         Settings {
-            SettingsView().environmentObject(store).frame(width: 460)
+            SettingsView().environmentObject(store)
         }
     }
 }

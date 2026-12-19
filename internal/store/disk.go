@@ -89,7 +89,7 @@ func markKube(s Settings) Settings {
 		}
 		s.ExtraShims, s.Repos = all, repos
 	}
-	s.KubeProtected, s.KubeShims, s.KubeClients, s.LogTo = nil, nil, nil, nil
+	s.KubeProtected, s.KubeShims, s.KubeClients, s.LogTo, s.Paused = nil, nil, nil, nil, nil
 	return s
 }
 
@@ -118,6 +118,7 @@ type extraSettings struct {
 	KubeShims     []string      `json:"kube_shims,omitempty"`
 	KubeClients   []string      `json:"kube_clients,omitempty"`
 	LogTo         *LogTo        `json:"log_to,omitempty"` // an old ocluso must not switch it off
+	Paused        *Paused       `json:"paused,omitempty"` // nor resume agents
 }
 
 type extraFile struct {
@@ -200,7 +201,7 @@ func load(path string) (f *File, whole bool, err error) {
 	if len(s.KubeProtected) > 0 || !marked {
 		f.Settings.KubeShims = s.KubeShims
 	}
-	f.Settings.KubeProtected, f.Settings.KubeClients, f.Settings.LogTo = s.KubeProtected, s.KubeClients, s.LogTo
+	f.Settings.KubeProtected, f.Settings.KubeClients, f.Settings.LogTo, f.Settings.Paused = s.KubeProtected, s.KubeClients, s.LogTo, s.Paused
 	f.Settings.KubeLost = marked && len(s.KubeProtected) == 0
 	whole = !f.Settings.KubeLost // or the last one is being unprotected right now
 	f.kept.lost = map[string]json.RawMessage{}
@@ -323,7 +324,7 @@ func Save(path string, f *File) error {
 		after.Tokens[n] = raw
 	}
 	s := f.Settings
-	after.Settings = enc(extraSettings{s.KubeProtected, s.KubeShims, s.KubeClients, s.LogTo}, f.kept.extraSettings)
+	after.Settings = enc(extraSettings{s.KubeProtected, s.KubeShims, s.KubeClients, s.LogTo, s.Paused}, f.kept.extraSettings)
 	doc := enc(struct {
 		Version  int               `json:"version"`
 		Settings json.RawMessage   `json:"settings"`

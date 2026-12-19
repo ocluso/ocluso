@@ -49,6 +49,8 @@ struct Token: Codable, Identifiable, Hashable {
     var short_lived: Bool? // AWS: commands get a temporary key made from it
     var agent_denied: Bool?
     var agents_allowed: [String]? // if set, only these agents (with agent_denied)
+    var only: [String]? // the folders it is given in (`add --only`); nil: every folder
+    var elsewhere: String? // outside `only`: "" refuses, "touch-id" asks each time
     var record_hosts: Bool? // note which hosts its commands connect to
     var note: String?
     var created_at: Date?
@@ -772,6 +774,8 @@ final class TokenStore: ObservableObject {
     }
 
     func tick() async {
+        // What no command of ocluso's sees: the Touch ID helper's refusals, guards that went. New alerts reach AlertWatch.
+        _ = await CLI.run(["_sweep"], timeout: 40)
         await refresh()
         await refreshTrusted()
         guard backgroundChecks else { return }
