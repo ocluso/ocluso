@@ -59,10 +59,14 @@ struct ToolMark: View {
 struct IntegrationDetail: View {
     @EnvironmentObject var store: TokenStore
     @ObservedObject private var nav = Nav.shared
+    @State private var olderFor: String? // the agent whose older page was asked for
 
     var body: some View {
         switch nav.opened ?? nav.selected {
-        case .tool(let id): if let t = store.tools.first(where: { $0.id == id }) { page { tool(t) } }
+        case .tool(let id):
+            if let t = store.tools.first(where: { $0.id == id }) {
+                if t.id != "shell", t.status != "not_installed", olderFor != t.id { AgentPage(tool: t) { olderFor = t.id }.id(t.id) } else { page { tool(t) } }
+            }
         case .server(let id): if let s = store.integrations?.mcp_servers?.first(where: { $0.id == id }) { page { server(s) } }
         case .health: page { health }
         default:
