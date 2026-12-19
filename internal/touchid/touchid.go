@@ -13,6 +13,8 @@ import (
 	"crypto/aes"
 	"crypto/cipher"
 	"crypto/ecdh"
+	"crypto/ecdsa"
+	"crypto/elliptic"
 	"crypto/hkdf"
 	"crypto/rand"
 	"crypto/sha256"
@@ -154,6 +156,7 @@ type request struct {
 	Items  []item  `json:"items,omitempty"`
 	Blob   []byte  `json:"blob,omitempty"`
 	Eph    []byte  `json:"eph,omitempty"`
+	Data   []byte  `json:"data,omitempty"` // what "sign" signs
 	Reason string  `json:"reason,omitempty"`
 	Wait   float64 `json:"wait,omitempty"`
 	Quiet  bool    `json:"quiet,omitempty"`
@@ -167,6 +170,7 @@ type reply struct {
 	Pub     []byte   `json:"pub"`
 	Secret  []byte   `json:"secret"`
 	Secrets [][]byte `json:"secrets"`
+	Sig     []byte   `json:"signature"`
 	OK      bool     `json:"ok"`
 	For     float64  `json:"for"` // seconds the approval lasts; 0: this once
 	Event   string   `json:"event"`
@@ -616,3 +620,49 @@ func (b *Backend) Get(name string) (string, error) {
 }
 
 func (b *Backend) Delete(name string) error { return b.Inner.Delete(name) }
+
+// --- signing ------------------------------------------------------------------
+//
+// ocluso's rules are signed with a key in the Secure Enclave that signs only
+// after Touch ID or the login password. Checking a signature needs only the
+// public key, so the rules are checked at every command without a prompt.
+
+// NewSigner makes a signing key. It asks nothing.
+func NewSigner() (blob, pub []byte, err error) {
+	if err := Ready(); err != nil {
+		return nil, nil, err
+	}
+	r, err := call(request{Do: "new-signing"}, 20*time.Second)
+	if err != nil {
+		return nil, nil, err
+	}
+	if len(r.Blob) == 0 || len(r.Pub) != 65 {
+		return nil, nil, errors.New("the Touch ID helper made no signing key; see: ocluso doctor")
+	}
+	return r.Blob, r.Pub, nil
+}
+
+// Sign asks for Touch ID, with reason in the system's prompt, and signs data.
+func Sign(blob, data []byte, reason string) ([]byte, error) {
+	if err := Ready(); err != nil {
+		return nil, err
+	}
+	r, err := call(request{Do: "sign", Blob: blob, Data: data, Reason: reason, Wait: Wait.Seconds()}, Wait+10*time.Second)
+	if err != nil {
+		return nil, err
+	}
+	if len(r.Sig) == 0 {
+		return nil, errors.New("the Touch ID helper gave no signature")
+	}
+	return r.Sig, nil
+}
+
+// Verify checks a signature made by Sign, with the key's public half.
+func Verify(pub, data, sig []byte) bool {
+	k, err := ecdsa.ParseUncompressedPublicKey(elliptic.P256(), pub)
+	if err != nil {
+		return false
+	}
+	h := sha256.Sum256(data)
+	return ecdsa.VerifyASN1(k, h[:], sig)
+}
