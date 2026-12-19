@@ -53,6 +53,13 @@ struct TokenForm: View {
     @State private var showAdvanced = false
     @State private var error: String?
     @State private var saving = false
+    // The Add key sheet, as the canvas draws it
+    @State private var offCmds: Set<String> = [] // suggested, then switched off
+    @State private var picking = false
+    @State private var pickQuery = ""
+    @State private var onPath: [String] = []
+    @State private var keepIn = "" // keychain | touch | 1password
+    @State private var clearClip = true
 
     private var isAdd: Bool { if case .add = mode { return true }; return false }
     private var existing: Token? { if case .edit(let t) = mode { return t }; return nil }
@@ -64,7 +71,11 @@ struct TokenForm: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            if done == nil { HStack(spacing: 12) {
+            if let t = existing, done == nil {
+                SheetTop(title: "Edit \(t.name)", same: close == nil ? "ocluso edit \(t.name)" : nil,
+                         intro: "What it is called, which commands get it and when it needs care. The value can't be seen or changed here: Replace does that.")
+                    .padding([.horizontal, .top], close == nil ? 20 : 16).padding(.bottom, 8)
+            } else if done == nil, !canvas { HStack(spacing: 12) {
                 ProviderMark(provider: provider == "auto" ? existing?.provider ?? found?.provider : provider, name: name, size: 36)
                 VStack(alignment: .leading) {
                     Text(isAdd ? "Add a key" : "Edit \(name)").font(close == nil ? .ui(size: 15, weight: .semibold) : .ui(size: 15, weight: .semibold)).lineLimit(1).truncationMode(.middle)
@@ -75,7 +86,7 @@ struct TokenForm: View {
             }
             .padding([.horizontal, .top], close == nil ? 20 : 16).padding(.bottom, close == nil ? 8 : 0) }
 
-            if isAdd, !more { quick } else {
+            if canvas { canvasAdd } else if isAdd, !more { quick } else {
             Form {
                 Section("Key") {
                     TextField("Name", text: safeName, prompt: Text("GITHUB_TOKEN"))
@@ -160,14 +171,14 @@ struct TokenForm: View {
                 Spacer()
                 if saving { ProgressView().controlSize(.small) }
                 if !embedded { Button("Cancel") { if let close { value = ""; close() } else if let convert { store.sheet = .convert(convert) } else { dismiss() } }.keyboardShortcut(.cancelAction).buttonStyle(MainButton(strong: false)).disabled(saving) }
-                Button(isAdd ? (elsewhere || isReference && !more ? "Add" : (close == nil ? "Store in \(targetStore)" : "Store")) : "Save") { Task { await save() } }
+                Button(canvas ? "Add Key" : isAdd ? (elsewhere || isReference && !more ? "Add" : (close == nil ? "Store in \(targetStore)" : "Store")) : "Save") { Task { await save() } }
                     .keyboardShortcut(.defaultAction)
                     .buttonStyle(MainButton())
                     .disabled(!canSave)
             }
-            .padding(16)
+            .padding(.horizontal, canvas ? 24 : 16).padding(.vertical, 16)
         }
-        .frame(width: close != nil ? S(348) : (isAdd && !more ? S(480) : 560), height: isAdd && !more ? nil : 620).fixedSize(horizontal: false, vertical: isAdd && !more)
+        .frame(width: close != nil ? S(348) : canvas ? S(620) : (isAdd && !more ? S(480) : 560), height: isAdd && !more ? nil : 620).fixedSize(horizontal: false, vertical: isAdd && !more)
         .background(Theme.paper)
         .interactiveDismissDisabled(saving)
         .task(id: trimmed) { await detect() }
@@ -185,6 +196,174 @@ struct TokenForm: View {
         .onSubmit { if canSave { Task { await save() } } }
         .controlSize(.large).padding(.horizontal, close == nil ? 20 : 16).padding(.top, done == nil ? 12 : 20)
         .task { pasting = true; try? await Task.sleep(for: .milliseconds(350)); pasting = pasting || name == suggestedName } // again, for a sheet that replaces another
+    }
+
+    /// The window's Add key sheet. The panel, the first run and the full form keep their own look.
+    private var canvas: Bool { isAdd && !more && close == nil && !embedded && done == nil }
+    private var cmdList: [String] { commands.split { $0 == "," || $0.isWhitespace }.map(String.init) }
+    private var keepChoice: Binding<String> {
+        let usual = store.defaultStore == "1password" ? "1password" : "keychain"
+        return Binding(get: { keepIn.isEmpty ? usual : keepIn }, set: { v in
+            keepIn = v
+            let place = v == "touch" ? "keychain" : v
+            storeChoice = place == usual ? "default" : place
+        })
+    }
+
+    private var canvasAdd: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Text(suggestedName.isEmpty ? "Add a key" : "Add \(suggestedName)").font(.ui(size: 17, weight: .semibold)).foregroundStyle(Palette.ink)
+            VStack(alignment: .leading, spacing: 5) {
+                Text("The key").font(.ui(size: 12)).foregroundStyle(Palette.faint)
+                HStack(spacing: 8) {
+                    SecureField("Key", text: secret, prompt: Text("Paste the key, or a reference like op://Private/GitHub/token"))
+                        .textFieldStyle(.plain).font(.system(size: 13, design: .monospaced)).focused($pasting).accessibilityLabel("Key")
+                    if let d = detectedLine { Text(d.text).font(.ui(size: 12)).foregroundStyle(d.tone).lineLimit(1).fixedSize() }
+                }
+                .padding(.horizontal, 10).frame(height: 34)
+                .background(Palette.window, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(pasting ? Palette.mintFill : Palette.separator, lineWidth: pasting ? 1.5 : 1))
+            }
+            .padding(.top, 16)
+            HStack(alignment: .top, spacing: 12) {
+                VStack(alignment: .leading, spacing: 5) {
+                    Text("Name").font(.ui(size: 12)).foregroundStyle(Palette.faint)
+                    TextField("Name", text: safeName, prompt: Text("GITHUB_TOKEN")).textFieldStyle(.plain).font(.system(size: 13, weight: .medium, design: .monospaced))
+                        .focused($naming).accessibilityLabel("Name")
+                        .padding(.horizontal, 10).frame(height: 30)
+                        .background(Palette.window, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+                        .overlay(RoundedRectangle(cornerRadius: 7, style: .continuous).strokeBorder(naming ? Palette.mintFill : Palette.separator))
+                }
+                VStack(alignment: .leading, spacing: 5) {
+                    Text("Check").font(.ui(size: 12)).foregroundStyle(Palette.faint)
+                    Text(checkLine).font(.ui(size: 12.5)).foregroundStyle(Palette.soft).lineLimit(1)
+                        .padding(.horizontal, 10).frame(maxWidth: .infinity, minHeight: 30, alignment: .leading)
+                        .background(Palette.field, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+                }
+            }
+            .padding(.top, 12)
+            commandsBox.padding(.top, 14)
+            HStack {
+                Text("Keep it in").font(.ui(size: 13)).foregroundStyle(Palette.ink)
+                Spacer()
+                SettingsChoice(options: [("keychain", "Keychain"), ("touch", "Keychain + Touch ID"), ("1password", "1Password")], value: keepChoice)
+            }
+            .padding(.top, 14)
+            HStack {
+                Text("AI agents").font(.ui(size: 13)).foregroundStyle(Palette.ink)
+                Spacer()
+                SettingsChoice(options: [("all", "Can use it"), ("none", "Never")], value: $agentAccess)
+            }
+            .padding(.top, 10)
+            Toggle("Clear the clipboard afterwards", isOn: $clearClip).toggleStyle(.checkbox).tint(Palette.mintFill)
+                .font(.ui(size: 13)).foregroundStyle(Palette.soft).padding(.top, 14)
+            if let e = error { InlineError(text: e).padding(.top, 10) }
+        }
+        .padding(.horizontal, 24).padding(.top, 22)
+        .onSubmit { if canSave { Task { await save() } } }
+        .task { pasting = true; try? await Task.sleep(for: .milliseconds(350)); pasting = pasting || name == suggestedName }
+    }
+
+    /// What the paste turned out to be, beside the field.
+    private var detectedLine: (text: String, tone: Color)? {
+        guard !trimmed.isEmpty, foundFor == trimmed else { return nil }
+        if let old = found?.old { return ("An old \(old), already replaced", Palette.amber) }
+        if let from = found?.source { return ("Stays in \(from)", Palette.mint) }
+        if let l = found?.label { return ("Looks like \(l.first.map { "AEIOU".contains($0) } == true ? "an" : "a") \(l) key", Palette.green) }
+        return ("Not a kind ocluso knows", Palette.faint)
+    }
+
+    private var checkLine: String {
+        if let l = found?.label, foundFor == trimmed, !trimmed.isEmpty { return "Ocluso asks \(l) once it's added" }
+        return "Once it's added, where ocluso can"
+    }
+
+    private var commandsBox: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(alignment: .firstTextBaseline) {
+                Text("Commands that get it").font(.ui(size: 12)).foregroundStyle(Palette.faint)
+                Spacer()
+                if let l = found?.label, foundFor == trimmed, !(found?.commands ?? []).isEmpty { Text("Usual for \(l) keys, if installed").font(.ui(size: 11.5)).foregroundStyle(Palette.faint) }
+            }
+            FlowLayout(spacing: 6) {
+                ForEach(cmdList, id: \.self) { c in
+                    let on = !offCmds.contains(c)
+                    Button { if on { offCmds.insert(c) } else { offCmds.remove(c) } } label: {
+                        Text(c).font(.system(size: 12, design: .monospaced)).foregroundStyle(on ? Palette.ink : Palette.faint)
+                            .padding(.horizontal, 10).frame(height: 26)
+                            .background(on ? Palette.mintBg : .clear, in: Capsule())
+                            .overlay(Capsule().strokeBorder(on ? Palette.mintFill : Palette.separator))
+                    }
+                    .buttonStyle(.plain).help(on ? "Gets the key. Click to leave it out" : "Left out. Click to give it the key")
+                    .accessibilityAddTraits(on ? [.isButton, .isSelected] : .isButton)
+                }
+                Button { picking.toggle() } label: {
+                    Text("+ Add a command").font(.ui(size: 12)).foregroundStyle(Palette.soft).padding(.horizontal, 10).frame(height: 26)
+                        .overlay(Capsule().strokeBorder(Palette.separator, style: StrokeStyle(lineWidth: 1, dash: [3, 2])))
+                        .contentShape(Capsule())
+                }
+                .buttonStyle(.plain)
+            }
+            if picking { commandPicker }
+            let broad = cmdList.filter { !offCmds.contains($0) && PathCommands.broad.contains($0) }
+            if !broad.isEmpty {
+                Text("\(broad.formatted(.list(type: .and))) \(broad.count > 1 ? "run" : "runs") anything: every script it starts would get the key. A project is usually the better fit.")
+                    .font(.ui(size: 12)).foregroundStyle(Palette.amber).fixedSize(horizontal: false, vertical: true)
+            }
+            Text("These commands get the key by themselves in every connected terminal. AI agents can run them too, without seeing the key. To give it to one project instead, [set up the project](ocluso-app:projects).")
+                .font(.ui(size: 12)).foregroundStyle(Palette.faint).tint(Palette.mint).fixedSize(horizontal: false, vertical: true)
+                .environment(\.openURL, OpenURLAction { _ in dismiss(); Nav.shared.go(section: .projects); return .handled })
+        }
+    }
+
+    private var commandPicker: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 6) {
+                Image(systemName: "magnifyingglass").font(.system(size: 11, weight: .semibold)).foregroundStyle(Palette.faint)
+                TextField("Search commands", text: $pickQuery, prompt: Text("Search commands on this Mac")).textFieldStyle(.plain).font(.system(size: 12.5, design: .monospaced))
+                    .onSubmit { addCommand(pickQuery) }
+            }
+            .padding(.horizontal, 8).frame(height: 28).background(Palette.field, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+            Text("INSTALLED ON THIS MAC · \(onPath.count) IN YOUR PATH").font(.ui(size: 11, weight: .semibold)).tracking(0.5).foregroundStyle(Palette.faint)
+                .padding(.init(top: 8, leading: 4, bottom: 4, trailing: 4))
+            ForEach(pickList, id: \.self) { n in
+                Button { addCommand(n) } label: {
+                    HStack(spacing: 10) {
+                        Text(n).font(.system(size: 12.5, design: .monospaced)).foregroundStyle(Palette.ink).frame(width: 120, alignment: .leading).lineLimit(1)
+                        Text(PathCommands.note[n] ?? "").font(.ui(size: 12)).foregroundStyle(PathCommands.broad.contains(n) ? Palette.amber : Palette.faint).lineLimit(1)
+                        Spacer()
+                        Text("Add").font(.ui(size: 12)).foregroundStyle(Palette.mint)
+                    }
+                    .padding(6).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+            }
+            Text("Not listed? Type its name; it only needs to be on your PATH.").font(.ui(size: 11.5)).foregroundStyle(Palette.faint)
+                .padding(.init(top: 6, leading: 4, bottom: 0, trailing: 4))
+        }
+        .padding(8)
+        .background(Palette.window, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 9, style: .continuous).strokeBorder(Palette.separator))
+        .task { if onPath.isEmpty { onPath = await PathCommands.load() } }
+    }
+
+    /// With nothing typed: known programs on this Mac; then what starts with, or holds, the text.
+    private var pickList: [String] {
+        let have = Set(cmdList), q = pickQuery.trimmingCharacters(in: .whitespaces).lowercased(), here = Set(onPath)
+        guard !q.isEmpty else {
+            let known = PathCommands.note.keys.filter { here.contains($0) && !have.contains($0) }
+            return Array((known.filter { !PathCommands.broad.contains($0) }.sorted() + known.filter { PathCommands.broad.contains($0) }.sorted()).prefix(6))
+        }
+        let rest = onPath.filter { !have.contains($0) }
+        return Array((rest.filter { $0.lowercased().hasPrefix(q) } + rest.filter { !$0.lowercased().hasPrefix(q) && $0.lowercased().contains(q) }).prefix(8))
+    }
+
+    private func addCommand(_ raw: String) {
+        let n = raw.trimmingCharacters(in: .whitespaces)
+        guard n.range(of: #"^[A-Za-z0-9][A-Za-z0-9._+-]{0,63}$"#, options: .regularExpression) != nil else { return }
+        if !cmdList.contains(n) { commands = (cmdList + [n]).joined(separator: ", ") }
+        offCmds.remove(n)
+        pickQuery = ""
     }
 
     /// The full form is a sheet on the window. What was pasted in the panel goes along.
@@ -304,7 +483,7 @@ struct TokenForm: View {
         var args = [isAdd ? "add" : "edit", name.trimmingCharacters(in: .whitespaces)]
         if !env.isEmpty && !isProfile { args += ["--env", clean(env)] }
         if provider != "auto" && !isProfile { args += ["--provider", provider] }
-        args += ["--for", clean(commands)]
+        args += ["--for", clean(commands).split(separator: ",").map(String.init).filter { !offCmds.contains($0) }.joined(separator: ",")]
         if !isProfile { args += ["--command-env", clean(commandEnv.replacingOccurrences(of: #"\s*([=:])\s*"#, with: "$1", options: .regularExpression))] }
         if manualExpiry {
             args += ["--expires", Fmt.day.string(from: expiryDate)]
@@ -320,11 +499,12 @@ struct TokenForm: View {
         if isAdd && !elsewhere && !ref && storeChoice != "default" { args += ["--store", storeChoice] }
         if ref { args += ["--from", trimmed] }
         if elsewhere || (existing?.isElsewhere == true && !refText.isEmpty && refText != existing?.from) { args += ["--from", refText] }
+        if canvas && keepIn == "touch" && !ref { args.append("--touch-id") }
         if isAdd && !elsewhere && !ref { args.append("--stdin") }
         let r = await store.perform(args, stdin: isAdd && !elsewhere && !ref ? trimmed : nil)
         guard r.ok else { error = r.message; return } // keep the pasted value for another try
         value = ""
-        pasted.clear()
+        if clearClip { pasted.clear() }
         if let convert { store.addedFor[convert.path, default: []].insert(args[1]) }
         store.succeeded(isAdd ? "Added \(args[1])" : "Saved \(args[1])")
         if let convert { store.sheet = .convert(convert); return }
@@ -370,11 +550,9 @@ struct AWSProfileForm: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            VStack(alignment: .leading, spacing: 4) {
-                Text("Add an AWS profile").font(.ui(size: 15, weight: .semibold))
-                Text("Commands get temporary credentials from your AWS sign-in. Nothing is stored.").font(.callout).foregroundStyle(.secondary)
-            }
-            .frame(maxWidth: .infinity, alignment: .leading).padding([.horizontal, .top], 20)
+            SheetTop(title: "Use an AWS profile", same: profile.isEmpty ? "ocluso add --aws-profile" : "ocluso add --aws-profile \(profile)",
+                     intro: "Ocluso hands commands a key that lasts an hour, made from the profile. Nothing long-lived goes to a command.")
+                .padding([.horizontal, .top], 20)
             Form {
                 Picker("Profile", selection: $profile) {
                     ForEach(store.awsProfiles) { Text($0.sso ? "\($0.name) (SSO)" : $0.name).tag($0.name) }
@@ -581,4 +759,36 @@ struct ImportView: View {
         // Dotfiles have no default app.
         NSWorkspace.shared.open([URL(fileURLWithPath: f.file)], withApplicationAt: URL(fileURLWithPath: "/System/Applications/TextEdit.app"), configuration: NSWorkspace.OpenConfiguration())
     }
+}
+
+/// Programs a terminal finds, for the Add key sheet's command picker. Only names are read.
+enum PathCommands {
+    static func load() async -> [String] {
+        let path = (CLI.childEnv["PATH"] ?? "").split(separator: ":").map(String.init)
+        return await Task.detached(priority: .userInitiated) {
+            var seen = Set<String>()
+            for d in path where !d.hasSuffix("/ocluso/shims") {
+                for n in (try? FileManager.default.contentsOfDirectory(atPath: d)) ?? [] where !n.hasPrefix(".") && !seen.contains(n) && FileManager.default.isExecutableFile(atPath: d + "/" + n) {
+                    seen.insert(n)
+                }
+            }
+            return seen.sorted()
+        }.value
+    }
+
+    /// Programs that run whatever they are given: every script they start would get the key.
+    static let broad: Set<String> = ["python3", "python", "node", "bash", "sh", "zsh", "fish", "curl", "wget", "make", "deno", "bun", "ruby", "perl", "npx", "env", "xargs", "uv"]
+
+    static let note: [String: String] = [
+        "python3": "Every Python script would get it", "python": "Every Python script would get it", "node": "Every Node script would get it",
+        "bash": "Every shell script would get it", "zsh": "Every shell script would get it", "curl": "Every curl call would get it",
+        "make": "Runs whatever the Makefile says", "deno": "Every script it runs would get it", "bun": "Every script it runs would get it",
+        "ruby": "Every Ruby script would get it", "npx": "Every package it runs would get it", "uv": "Every Python script would get it",
+        "gh": "GitHub's CLI", "glab": "GitLab's CLI", "git": "Git", "tofu": "OpenTofu · infrastructure", "terraform": "Terraform · infrastructure",
+        "terragrunt": "Terragrunt · infrastructure", "pulumi": "Pulumi · infrastructure", "aws": "AWS CLI", "gcloud": "Google Cloud CLI", "az": "Azure CLI",
+        "kubectl": "Kubernetes", "helm": "Kubernetes charts", "docker": "Docker", "wrangler": "Cloudflare Workers", "flarectl": "Cloudflare's other CLI",
+        "vercel": "Vercel", "netlify": "Netlify", "flyctl": "Fly.io", "heroku": "Heroku", "npm": "Node packages", "pnpm": "Node packages",
+        "yarn": "Node packages", "sentry-cli": "Sentry", "stripe": "Stripe", "supabase": "Supabase", "doctl": "DigitalOcean", "op": "1Password's CLI",
+        "vault": "HashiCorp Vault", "psql": "PostgreSQL", "mysql": "MySQL", "redis-cli": "Redis", "goreleaser": "Release builds", "twine": "Python packages",
+    ]
 }

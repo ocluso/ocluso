@@ -25,10 +25,8 @@ struct SendKubeView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            VStack(alignment: .leading, spacing: 3) {
-                Text("Send to Kubernetes").font(.ui(size: 17, weight: .semibold)).foregroundStyle(Theme.ink).accessibilityAddTraits(.isHeader)
-                Text(token.name).font(.ui(size: 12.5, design: .monospaced)).foregroundStyle(Theme.soft).lineLimit(1).truncationMode(.middle)
-            }
+            SheetTop(title: "Send \(token.name) to Kubernetes", same: "ocluso send \(token.name) k8s:…",
+                     intro: "Puts the key into a Kubernetes Secret and keeps that copy in step when you replace it. Only people can do this; AI agents can't.")
             if let p = plan { look(p) } else { form }
             if let e = error { InlineError(text: e) }
             HStack(spacing: 8) {

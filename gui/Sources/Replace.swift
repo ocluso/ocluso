@@ -83,21 +83,13 @@ struct ReplaceFlow: View {
     }
 
     private var header: some View {
-        VStack(spacing: 0) {
-            HStack(spacing: 12) {
-                ProviderMark(provider: token.provider, name: token.name, size: 36)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("Replace \(token.name)").font(.ui(size: 15, weight: .semibold)).foregroundStyle(Theme.ink).lineLimit(2).truncationMode(.middle)
-                    Text(token.rotated_at == nil ? "First time" : "Last replaced \(Fmt.ago(token.rotated_at))").font(.ui(size: 12.5)).foregroundStyle(Theme.soft)
-                }
-                Spacer(minLength: 8)
-            }
-            .padding(.horizontal, 22).padding(.vertical, 16)
-            GeometryReader { g in
-                ZStack(alignment: .leading) { Theme.line; Theme.good.frame(width: g.size.width * Double(step - (step == 4 ? 0 : 1)) / 4) }
-            }
-            .frame(height: 2).animation(reduceMotion ? nil : .easeInOut(duration: 0.3), value: step).accessibilityHidden(true)
+        VStack(alignment: .leading, spacing: 14) {
+            SheetTop(title: "Replace \(token.name)", same: "ocluso rotate \(token.name)",
+                     intro: token.rotated_at == nil ? "Make a new one, paste it, and ocluso keeps every copy it knows in step." : "Last replaced \(Fmt.ago(token.rotated_at)). Make a new one, paste it, and ocluso keeps every copy it knows in step.")
+            SheetSteps(labels: ["Make a new one", "Paste it", canCheck ? "Check it" : "Try it", "Revoke the old one"], current: step)
+                .animation(reduceMotion ? nil : .easeInOut(duration: 0.3), value: step)
         }
+        .padding(.horizontal, 22).padding(.top, 20)
     }
 
     // MARK: Steps

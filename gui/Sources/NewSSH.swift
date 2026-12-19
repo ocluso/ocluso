@@ -63,10 +63,7 @@ struct NewSSHView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
-            VStack(alignment: .leading, spacing: 3) {
-                Text(title).font(.ui(size: 17, weight: .semibold)).foregroundStyle(Theme.ink).lineLimit(2).accessibilityAddTraits(.isHeader)
-                Text(sub).font(.ui(size: 13)).foregroundStyle(Theme.soft).fixedSize(horizontal: false, vertical: true)
-            }
+            SheetTop(title: title, same: name == nil ? "ocluso ssh new" : nil, intro: sub)
             if name == nil { form } else { progress }
             if let e = error { InlineError(text: e) }
             if let t = terminal { CommandSnippet(command: t) }
