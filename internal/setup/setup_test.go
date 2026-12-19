@@ -110,7 +110,7 @@ func TestSetupIsIdempotentAndFullyReversible(t *testing.T) {
 
 	// Existing settings kept.
 	s := after[".claude/settings.json"]
-	for _, want := range []string{`"model": "opus"`, `"Bash(make test)"`, `~/bin/lint-hook`, `"FOO": "bar"`, `hook claude-pre-tool-use`, `hook claude-session-start`, `"OCLUSO_AGENT": "claude-code"`} {
+	for _, want := range []string{`"model": "opus"`, `"Bash(make test)"`, `~/bin/lint-hook`, `"FOO": "bar"`, `hook claude-pre-tool-use`, `hook claude-session-start`, `hook claude-session-end`, `"OCLUSO_AGENT": "claude-code"`} {
 		if !strings.Contains(s, want) {
 			t.Errorf("settings.json missing %s:\n%s", want, s)
 		}
