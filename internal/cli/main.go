@@ -171,6 +171,8 @@ func (a *App) Run(argv []string) int {
 		err = a.cmdHacked(rest)
 	case "protect":
 		err = a.cmdProtect(rest)
+	case "level":
+		err = a.cmdLevel(rest)
 	case "broker":
 		err = a.cmdBroker(rest)
 	case "report":

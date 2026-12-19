@@ -12,6 +12,7 @@ import (
 	"github.com/DeeAjayi/ocluso/internal/keyring"
 	"github.com/DeeAjayi/ocluso/internal/project"
 	"github.com/DeeAjayi/ocluso/internal/setup"
+	"github.com/DeeAjayi/ocluso/internal/store"
 )
 
 // Each shell asks `ocluso _complete WORD...` what can stand in place of the
@@ -351,6 +352,8 @@ func (a *App) values(kind, cur string) []tabChoice {
 		add(keys(set)...)
 	case "agents":
 		add("claude-code", "codex", "cursor", "gemini-cli", "opencode", "aider", "amp", "junie", "zed", "cline", "goose")
+	case "levels":
+		add(store.Levels...)
 	case "tools":
 		add(setup.Components...)
 	case "help":
