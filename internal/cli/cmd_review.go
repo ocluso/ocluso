@@ -34,9 +34,8 @@ const (
 )
 
 // askEachTime is the command that makes agents ask each time in a folder, for
-// the scratch-folder items. Empty until that command exists: those items then
-// offer Keep only.
-const askEachTime = ""
+// the scratch-folder items (askeach.go). Once it is on, they go.
+const askEachTime = "lock --scratch --agents"
 
 // Item kinds.
 const (
@@ -276,7 +275,9 @@ func (a *App) reviewItems(f *store.File, now time.Time) ([]reviewItem, time.Time
 	items = append(items, a.reviewApprovals(l, now)...)
 	items = append(items, reviewKeys(f, l, now)...)
 	items = append(items, reviewGrants(now)...)
-	items = append(items, reviewScratch(l)...)
+	if ts, err := readTimed(); err != nil || !ts.AgentsScratch { // on: agents ask there now
+		items = append(items, reviewScratch(l)...)
+	}
 	items = append(items, a.reviewAgents(f, l, now)...)
 	return items, l.since
 }

@@ -221,6 +221,12 @@ In increasing order of strength and friction:
    Codex, Cursor and the others say nothing when one conversation ends and the app goes on, so then their windows
    run to their time. For keys in the plain keychain the folder setting
    is only a question: a program that reads the keychain itself isn't stopped.
+
+   `ocluso lock FOLDER --agents` (or `--scratch --agents` for /tmp, /var/folders and agents' scratch space) is the
+   opposite for AI agents: no window, a prompt at every use, whatever else is set there. Who is an agent is what
+   ocluso detects (its variables and parent processes), so an agent that hides from detection is treated as you in a
+   terminal and isn't asked; the guard blocks the common ways of hiding. The setting sits in ocluso's settings folder,
+   which the guard keeps agents out of, and turning it off takes Touch ID.
 2. **A broker process, not your user.** Run a daemon as a separate macOS user (or in the
    GUI app with a hardened runtime) that holds the Keychain items. The agent then asks it to
    *perform* an action, like an HTTP request with an auth header or a git push, and the

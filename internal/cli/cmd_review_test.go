@@ -119,8 +119,8 @@ func TestReview(t *testing.T) {
 	if it := by[rvApproval+" "+folderLabel(quiet)]; it.Argv[0] != "untrust" || it.Argv[1] != filepath.Join(quiet, project.FileName) {
 		t.Errorf("approval: %+v", it)
 	}
-	if it := by[rvScratch+" Claude Code"]; it.Count != 2 || it.Command != "" || strings.Join(it.Keys, ",") != "BUSY" {
-		t.Errorf("scratch: %+v", it) // "ask each time" doesn't exist yet: Keep only
+	if it := by[rvScratch+" Claude Code"]; it.Count != 2 || it.Command != "ocluso lock --scratch --agents" || strings.Join(it.Argv, " ") != "lock --scratch --agents" || it.Action != "Ask each time" || strings.Join(it.Keys, ",") != "BUSY" {
+		t.Errorf("scratch: %+v", it)
 	}
 	if r.LogSince == nil || !r.LogSince.Equal(ago(120*day)) {
 		t.Errorf("log since %v", r.LogSince)
@@ -178,6 +178,15 @@ func TestReview(t *testing.T) {
 	a.Now = func() time.Time { return now.Add(91 * day) }
 	if r := read(); r.Kept != 0 || !r.Due {
 		t.Errorf("later: kept %d, due %v", r.Kept, r.Due)
+	}
+	// Once agents ask each time in scratch folders, that item is done.
+	if err := writeTimed(timedSettings{AgentsScratch: true}); err != nil {
+		t.Fatal(err)
+	}
+	for _, it := range read().Items {
+		if it.Kind == rvScratch {
+			t.Errorf("scratch item after ask each time: %+v", it)
+		}
 	}
 }
 
