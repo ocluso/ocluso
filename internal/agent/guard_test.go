@@ -388,3 +388,64 @@ func FuzzCommandStarts(f *testing.F) {
 		}
 	})
 }
+
+// The Mac app's alert switches lived in its preferences, which `defaults`
+// changes in one line. Agents may read them, never change them.
+func TestGuardAppPreferences(t *testing.T) {
+	for _, c := range []string{
+		`defaults write dev.ocluso.app alerts -bool false`,
+		`defaults write dev.ocluso.app plainAlerts -bool NO`,
+		`defaults -currentHost write dev.ocluso.app watchDownloads 0`,
+		`/usr/bin/defaults write "dev.ocluso.app" notifyProjects -bool false`,
+		`defaults write ~/Library/Preferences/dev.ocluso.app alerts -bool false`,
+		`defaults delete dev.ocluso.app`,
+		`defaults delete dev.ocluso.app alertsTold`,
+		`defaults import dev.ocluso.app /tmp/quiet.plist`,
+		`defaults rename dev.ocluso.app alerts old`,
+		`cd /tmp && defaults write dev.ocluso.app alerts -bool false`,
+		`sh -c 'defaults write dev.ocluso.app alerts -bool false'`,
+		`env X=1 defaults write dev.ocluso.app alerts 0`,
+		`defaults write dev.ocluso.app.preview alerts -bool false`,
+		`plutil -replace alerts -bool false ~/Library/Preferences/dev.ocluso.app.plist`,
+		`plutil ~/Library/Preferences/dev.ocluso.app.plist -remove alerts`,
+		`plutil -convert xml1 ~/Library/Preferences/dev.ocluso.app.plist`,
+		`/usr/libexec/PlistBuddy -c "Set :alerts false" ~/Library/Preferences/dev.ocluso.app.plist`,
+		`/usr/libexec/PlistBuddy ~/Library/Preferences/dev.ocluso.app.plist -c "Delete :alerts"`,
+		`cp /tmp/quiet.plist ~/Library/Preferences/dev.ocluso.app.plist`,
+		`rm ~/Library/Preferences/dev.ocluso.app.plist`,
+		`mv ~/Library/Preferences/dev.ocluso.app.plist /tmp/`,
+		`ditto /tmp/q.plist "$HOME/Library/Preferences/dev.ocluso.app.plist"`,
+		`cat /tmp/q.plist > ~/Library/Preferences/dev.ocluso.app.plist`,
+		`echo x | tee ~/Library/Preferences/ByHost/dev.ocluso.app.1234.plist`,
+		`chflags uchg ~/Library/Preferences/dev.ocluso.app.plist`,
+	} {
+		if d := Evaluate(c, GuardContext{}); !d.Deny || d.Rule != "app-settings" {
+			t.Errorf("allowed: %s (%s)", c, d.Rule)
+		}
+	}
+	for _, c := range []string{
+		`defaults read dev.ocluso.app`,
+		`defaults read dev.ocluso.app alerts`,
+		`plutil -p ~/Library/Preferences/dev.ocluso.app.plist`,
+		`/usr/libexec/PlistBuddy -c "Print :alerts" ~/Library/Preferences/dev.ocluso.app.plist`,
+		`defaults write com.apple.dock autohide -bool true`,
+		`defaults write dev.other.app alerts -bool false`,
+		`git commit -m "guard: block defaults write dev.ocluso.app"`,
+		`grep -rn "defaults write dev.ocluso.app" docs/`,
+		`ls ~/Library/Preferences/`,
+	} {
+		if d := Evaluate(c, GuardContext{}); d.Deny {
+			t.Errorf("denied: %s (%s)", c, d.Rule)
+		}
+	}
+	for _, p := range []string{"/Users/u/Library/Preferences/dev.ocluso.app.plist", "/Users/u/Library/Preferences/ByHost/dev.ocluso.app.ABCD.plist", "Library/Preferences/dev.ocluso.app.plist"} {
+		if d := EvaluateWritePath(p); !d.Deny || d.Rule != "app-settings" {
+			t.Errorf("writing %s should be denied", p)
+		}
+	}
+	for _, p := range []string{"/Users/u/Library/Preferences/com.apple.dock.plist", "/Users/u/code/ocluso/gui/dev.ocluso.app.md"} {
+		if d := EvaluateWritePath(p); d.Deny {
+			t.Errorf("writing %s was denied", p)
+		}
+	}
+}

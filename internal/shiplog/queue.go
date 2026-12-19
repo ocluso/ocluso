@@ -117,6 +117,9 @@ func result(e audit.Entry) string {
 	case "end": // "exit 0, value hidden from output"
 		return exitRe.FindString(e.Result)
 	case "denied":
+		if e.Result == "paused: this conversation" || e.Result == "paused: all agents" {
+			return e.Result
+		}
 		if w, ok := strings.CutPrefix(e.Result, "guard: "); ok && word.MatchString(w) {
 			return e.Result
 		}

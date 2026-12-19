@@ -6,25 +6,155 @@ import ServiceManagement
 struct SettingsView: View {
     @AppStorage("settingsTab") private var tab = "access"
 
+    /// The tabs as the canvas draws them: its own icons, the label under each, a raised box for the one open.
+    private static let tabs: [(id: String, title: String, icon: String)] = [
+        ("access", "Access", SVGShape.Canvas.shield),
+        ("projects", "Projects", SVGShape.Canvas.folder),
+        ("alerts", "Alerts", SVGShape.Canvas.bell),
+        ("look", "Appearance", SVGShape.Canvas.appearance),
+        ("logs", "Logs", SVGShape.Canvas.logs),
+        ("general", "General", SVGShape.Canvas.gear),
+    ]
+
     var body: some View {
-        TabView(selection: $tab) {
-            AccessSettings().tabItem { Label("Access", systemImage: "lock.shield") }.tag("access")
-            ProjectsSettings().tabItem { Label("Projects", systemImage: "folder") }.tag("projects")
-            AlertSettings().tabItem { Label("Alerts", systemImage: "bell") }.tag("alerts")
-            AppearanceSettings().tabItem { Label("Appearance", systemImage: "circle.lefthalf.filled") }.tag("look")
-            LogSettings().tabItem { Label("Logs", systemImage: "doc.text.magnifyingglass") }.tag("logs")
-            GeneralSettings().tabItem { Label("General", systemImage: "gearshape") }.tag("general")
+        VStack(spacing: 0) {
+            HStack(spacing: 4) {
+                ForEach(Self.tabs, id: \.id) { t in
+                    let on = tab == t.id
+                    Button { tab = t.id } label: {
+                        VStack(spacing: 4) {
+                            SVGIcon(d: t.icon, lineWidth: 1.7).frame(width: 20, height: 20)
+                            Text(t.title).font(.system(size: 11.5))
+                        }
+                        .foregroundStyle(on ? Palette.ink : Palette.faint)
+                        .frame(width: 84).padding(.vertical, 6)
+                        .background { if on { SettingsTabBox() } }
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain).focusEffectDisabled()
+                    .accessibilityLabel(t.title).accessibilityAddTraits(on ? [.isButton, .isSelected] : .isButton)
+                }
+            }
+            .padding(.top, 6).padding(.bottom, 8)
+            .frame(maxWidth: .infinity)
+            .background(Palette.toolbar)
+            Divider()
+            ScrollView {
+                Group {
+                    switch tab {
+                    case "projects": ProjectsSettings()
+                    case "alerts": AlertSettings()
+                    case "look": AppearanceSettings()
+                    case "logs": LogSettings()
+                    case "general": GeneralSettings()
+                    default: AccessSettings()
+                    }
+                }
+                .padding(.horizontal, 32).padding(.top, 24).padding(.bottom, 32)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .background(Palette.window)
         }
-        .frame(width: 600)
+        .frame(width: 680, height: 560)
+        .navigationTitle(Self.tabs.first { $0.id == tab }?.title ?? "Settings")
         .tint(Palette.mint)
     }
 }
 
-/// A settings row's help line.
-private struct Help: View {
-    let text: String
-    init(_ text: String) { self.text = text }
-    var body: some View { Text(text).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true) }
+/// The open tab's box: the canvas's raised button.
+private struct SettingsTabBox: View {
+    @Environment(\.colorScheme) private var scheme
+    var body: some View {
+        RoundedRectangle(cornerRadius: 8, style: .continuous).fill(scheme == .dark ? Color.white.opacity(0.12) : Color.white)
+    }
+}
+
+// MARK: - Parts, as the canvas draws them
+
+/// A group of settings: a small uppercase title over a bordered box of rows.
+struct SettingsGroup<Content: View>: View {
+    let title: String
+    @ViewBuilder var content: Content
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(title.uppercased()).font(.system(size: 11.5, weight: .semibold)).tracking(0.7).foregroundStyle(Palette.soft)
+                .accessibilityAddTraits(.isHeader)
+            VStack(spacing: 0) {
+                _VariadicView.Tree(Separated()) { content }
+            }
+            .background(Palette.box, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(Palette.separator))
+        }
+        .padding(.bottom, 22)
+    }
+
+    /// A line between rows.
+    private struct Separated: _VariadicView_MultiViewRoot {
+        func body(children: _VariadicView.Children) -> some View {
+            ForEach(Array(children.enumerated()), id: \.element.id) { i, child in
+                if i > 0 { Rectangle().fill(Palette.separator).frame(height: 1) }
+                child
+            }
+        }
+    }
+}
+
+/// One setting: its label and a line of help on the left, its control on the right.
+struct SettingsRow<Control: View>: View {
+    let label: String
+    var help = ""
+    @ViewBuilder var control: Control
+    var body: some View {
+        HStack(alignment: .center, spacing: 16) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(label).font(.system(size: 13.5)).foregroundStyle(Palette.ink)
+                if !help.isEmpty { Text(help).font(.system(size: 11.5)).foregroundStyle(Palette.faint).fixedSize(horizontal: false, vertical: true) }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            control
+        }
+        .padding(.horizontal, 16).padding(.vertical, 12)
+        .accessibilityElement(children: .combine)
+    }
+}
+
+extension SettingsRow where Control == EmptyView {
+    init(label: String, help: String = "") { self.init(label: label, help: help) { EmptyView() } }
+}
+
+/// The canvas's switch: green when on.
+struct SettingsSwitch: View {
+    let label: String
+    @Binding var on: Bool
+    var body: some View {
+        Toggle(label, isOn: $on).labelsHidden().toggleStyle(.switch).tint(Palette.green).controlSize(.small)
+    }
+}
+
+/// The canvas's choice of a few: segments in a field-coloured box.
+struct SettingsChoice<Value: Hashable>: View {
+    let options: [(Value, String)]
+    @Binding var value: Value
+    var body: some View {
+        HStack(spacing: 2) {
+            ForEach(options.indices, id: \.self) { i in
+                let (v, t) = options[i]
+                let on = value == v
+                Button { value = v } label: {
+                    Text(t).font(.system(size: 12)).foregroundStyle(on ? Palette.ink : Palette.faint)
+                        .padding(.horizontal, 10).frame(height: 26)
+                        .background { if on { SettingsTabBox().clipShape(RoundedRectangle(cornerRadius: 6)) } }
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(on ? [.isButton, .isSelected] : .isButton)
+            }
+        }
+        .padding(2)
+        .background(Palette.field, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(Palette.separator))
+        .fixedSize()
+    }
 }
 
 // MARK: - Access
@@ -43,59 +173,52 @@ struct AccessSettings: View {
     private struct Levels: Decodable { var floor: String? }
 
     var body: some View {
-        Form {
-            Section("Touch ID and copying") {
+        VStack(alignment: .leading, spacing: 0) {
+            SettingsGroup(title: "Touch ID and copying") {
                 // Turning it off needs the same proof, or it would protect nothing.
-                Toggle("Ask before copying a key", isOn: Binding(get: { store.authBeforeCopy }, set: { on in
-                    if on { store.authBeforeCopy = true; return }
-                    Task { if await TokenStore.authenticate("turn off the check before copying") { store.authBeforeCopy = false } }
-                }))
-                Help("Touch ID or your password before a key goes to the clipboard. 1Password asks by itself. \(Seatbelt.text)")
-            }
-            Section("Every key") {
-                Picker("Every key is at least", selection: $floor) {
-                    Text("Standard").tag("standard")
-                    Text("Ask").tag("ask")
-                    Text("Never handed out").tag("never-handed-out")
+                SettingsRow(label: "Ask before copying a key", help: "Touch ID or your password before a key goes to the clipboard. 1Password asks by itself.") {
+                    SettingsSwitch(label: "Ask before copying a key", on: Binding(get: { store.authBeforeCopy }, set: { on in
+                        if on { store.authBeforeCopy = true; return }
+                        Task { if await TokenStore.authenticate("turn off the check before copying") { store.authBeforeCopy = false } }
+                    }))
                 }
-                .pickerStyle(.segmented)
-                .onChange(of: floor) { _, v in
-                    guard v != savedFloor else { return }
-                    floorBusy = true
-                    Task {
-                        defer { floorBusy = false }
-                        let r = await CLI.run(["level", "--floor", v])
-                        if r.ok { savedFloor = v; floorError = nil; await store.refresh() } else { floorError = r.message; floor = savedFloor }
-                    }
-                }
-                .disabled(floorBusy)
-                if let e = floorError { InlineError(text: e) }
-                Help(floorHelp)
             }
-            Section("Storage") {
-                Picker("Keep new keys in", selection: $backend) {
-                    Text("macOS Keychain").tag("keychain")
-                    Text("1Password").tag("1password")
+            SettingsGroup(title: "Every key") {
+                SettingsRow(label: "Every key is at least", help: floorHelp) {
+                    SettingsChoice(options: [("standard", "Standard"), ("ask", "Ask"), ("never-handed-out", "Never handed out")], value: $floor)
+                        .disabled(floorBusy)
                 }
-                .onChange(of: backend) { _, v in
-                    guard v != savedBackend else { return } // loaded or reverted, not picked
-                    backendBusy = true
-                    Task {
-                        defer { backendBusy = false }
-                        let r = await CLI.run(["backend", "set", v])
-                        if r.ok { savedBackend = v; store.defaultStore = v; backendError = nil } else { backendError = r.message; backend = savedBackend }
-                    }
+                if let e = floorError { InlineError(text: e).padding(12) }
+            }
+            .onChange(of: floor) { _, v in
+                guard v != savedFloor else { return }
+                floorBusy = true
+                Task {
+                    defer { floorBusy = false }
+                    let r = await CLI.run(["level", "--floor", v])
+                    if r.ok { savedFloor = v; floorError = nil; await store.refresh() } else { floorError = r.message; floor = savedFloor }
                 }
-                .disabled(backendBusy)
-                if let e = backendError { InlineError(text: e) }
-                Help("1Password needs its command-line tool, with \u{201C}Integrate with 1Password CLI\u{201D} turned on under Settings > Developer. To move the keys you have: ocluso migrate --to 1password")
             }
-            Section("AI agents") {
-                LabeledContent("Who may use each key") { Text("On the key\u{2019}s page").foregroundStyle(.secondary) }
-                Help("Pausing all agents, closing a conversation\u{2019}s Touch ID window when it ends, and asking each time in a folder come here with the next ocluso.")
+            SettingsGroup(title: "Storage") {
+                SettingsRow(label: "Keep new keys in", help: "1Password needs its command-line tool with \u{201C}Integrate with 1Password CLI\u{201D} on. To move the keys you have: ocluso migrate --to 1password") {
+                    SettingsChoice(options: [("keychain", "macOS Keychain"), ("1password", "1Password")], value: $backend).disabled(backendBusy)
+                }
+                if let e = backendError { InlineError(text: e).padding(12) }
             }
+            .onChange(of: backend) { _, v in
+                guard v != savedBackend else { return } // loaded or reverted, not picked
+                backendBusy = true
+                Task {
+                    defer { backendBusy = false }
+                    let r = await CLI.run(["backend", "set", v])
+                    if r.ok { savedBackend = v; store.defaultStore = v; backendError = nil } else { backendError = r.message; backend = savedBackend }
+                }
+            }
+            SettingsGroup(title: "AI agents") {
+                SettingsRow(label: "Who may use each key", help: "On each key\u{2019}s page. Pausing all agents, closing a conversation\u{2019}s Touch ID window when it ends, and asking each time in a folder come here with the next ocluso.")
+            }
+            Text(Seatbelt.text).font(.system(size: 11.5)).foregroundStyle(Palette.faint).fixedSize(horizontal: false, vertical: true)
         }
-        .formStyle(.grouped)
         .task {
             await store.refreshSetup()
             savedBackend = store.defaultStore
@@ -108,9 +231,9 @@ struct AccessSettings: View {
 
     private var floorHelp: String {
         switch floor {
-        case "ask": return "Ask: every key needs Touch ID before a command gets it. Keys can still be set higher on their own page."
-        case "never-handed-out": return "Never handed out: programs get a stand-in, never the key itself, where ocluso can do that."
-        default: return "Standard: shims hand each key to the commands it is for, and mask it in their output. Set a key higher on its own page."
+        case "ask": return "Every key needs Touch ID before a command gets it. A key can still be set higher on its own page."
+        case "never-handed-out": return "Programs get a stand-in, never the key itself, where ocluso can do that."
+        default: return "Shims hand each key to the commands it is for and mask it in their output. Set a key higher on its own page."
         }
     }
 }
@@ -122,35 +245,30 @@ struct ProjectsSettings: View {
     @ObservedObject private var nav = Nav.shared
 
     var body: some View {
-        Form {
-            Section {
-                HStack {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("Set up a project")
-                        Help("Choose its folder, the keys it needs, and approve its .ocluso.toml with Touch ID.")
-                    }
-                    Spacer()
+        VStack(alignment: .leading, spacing: 0) {
+            SettingsGroup(title: "Set up a project") {
+                SettingsRow(label: "Set up a project", help: "Choose its folder, the keys it needs, and approve its .ocluso.toml with Touch ID.") {
                     Button("Set Up a Project\u{2026}") { if let url = AppCommands.chooseProject() { store.show(sheet: .setUpProject(url)) } }
-                        .disabled(store.loadState == .cliMissing)
+                        .buttonStyle(MintButton()).disabled(store.loadState == .cliMissing)
                 }
             }
-            Section("Projects") {
-                let projects = store.projects.filter { $0.kind == "folder" }
-                if projects.isEmpty { Text("No project asks for keys yet.").foregroundStyle(.secondary) }
+            let projects = store.projects.filter { $0.kind == "folder" }
+            SettingsGroup(title: "Projects") {
+                if projects.isEmpty { SettingsRow(label: "No project asks for keys yet.") }
                 ForEach(projects) { p in
                     HStack(spacing: 10) {
                         VStack(alignment: .leading, spacing: 2) {
-                            Text(Folder.name(p.path)).font(.system(.body, design: .monospaced))
-                            Text(p.path).font(.caption).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
+                            Text(Folder.name(p.path)).font(.mono(size: 12, weight: .semibold)).foregroundStyle(Palette.ink)
+                            Text(p.path).font(.system(size: 11.5)).foregroundStyle(Palette.faint).lineLimit(1).truncationMode(.middle)
                         }
                         Spacer()
                         StateChip(text: state(p).0, tone: state(p).1)
                         action(p)
                     }
+                    .padding(.horizontal, 16).padding(.vertical, 11)
                 }
             }
         }
-        .formStyle(.grouped)
     }
 
     private func state(_ p: ProjectInfo) -> (String, Node.Tone) {
@@ -164,11 +282,11 @@ struct ProjectsSettings: View {
 
     @ViewBuilder private func action(_ p: ProjectInfo) -> some View {
         if let k = p.notStored.first, p.state == "trusted" {
-            Button("Add \(k)") { store.show(sheet: .addNamed(k)) }
+            Button("Add \(k)") { store.show(sheet: .addNamed(k)) }.buttonStyle(PillButton())
         } else if p.waits {
-            Button("Review") { store.show(); nav.open(.folder(p.path)) }
+            Button("Review") { store.show(); nav.open(.folder(p.path)) }.buttonStyle(PillButton())
         } else if p.state != "missing" {
-            Button("Open") { store.show(); nav.open(.folder(p.path)) }
+            Button("Open") { store.show(); nav.open(.folder(p.path)) }.buttonStyle(PillButton())
         }
     }
 }
@@ -176,24 +294,40 @@ struct ProjectsSettings: View {
 // MARK: - Alerts
 
 struct AlertSettings: View {
-    @ObservedObject private var alerts = AlertWatch.shared
     @ObservedObject private var events = LogWatch.shared
-    @ObservedObject private var plain = PlainWatch.shared
+    @ObservedObject private var switches = SafetySwitches.shared
 
     var body: some View {
-        Form {
-            Section("Tell me when") {
-                Toggle("Something new uses a key, or one is refused", isOn: $alerts.on)
-                Help("Including a key going somewhere new: hosts of one program, key and company are one alert with one answer. It learns for three days first, and only sees what goes through Ocluso.")
-                Toggle("A new key appears in plain text", isOn: $plain.on)
-                Help("In shell files and history, .env and other project files, MCP settings, kubeconfig, and the logins of AWS, Docker and others. Open terminals say it themselves.")
+        VStack(alignment: .leading, spacing: 0) {
+            SettingsGroup(title: "Tell me when") {
+                SafetyRow(id: "alerts", label: "Something new uses a key, or one is refused", help: "Including a key going somewhere new: hosts of one program, key and company are one alert with one answer. It learns for three days first, and only sees what goes through ocluso.")
+                SafetyRow(id: "plain", label: "A new key appears in plain text", help: "Shell files and history, .env files, MCP settings, kubeconfig, and logins of AWS, Docker and others.")
             }
-            Section("Projects and keys") {
-                Toggle("A project is created, approved or changed", isOn: $events.projects)
-                Toggle("A key is added, replaced or deleted outside this app", isOn: $events.keyChanges)
+            SettingsGroup(title: "Projects and keys") {
+                SafetyRow(id: "projects", label: "A project is created, approved or changed")
+                SettingsRow(label: "A key is added, replaced or deleted outside this app") { SettingsSwitch(label: "A key changes outside this app", on: $events.keyChanges) }
             }
+            Text(switches.loaded
+                 ? "Kept by ocluso, where AI agents can\u{2019}t change them. Turning one off \(switches.touchID ? "takes Touch ID and " : "")is logged, and ocluso shows it until it\u{2019}s on again."
+                 : "Update the ocluso command to change these. Until then they stay on.")
+                .font(.system(size: 11.5)).foregroundStyle(Palette.faint).fixedSize(horizontal: false, vertical: true)
         }
-        .formStyle(.grouped)
+        .task { await switches.load() }
+    }
+}
+
+/// A safety switch: ocluso keeps it (agents can't turn it off), and one that is off says since when and by what.
+struct SafetyRow: View {
+    let id: String
+    let label: String
+    var help = ""
+    @ObservedObject private var switches = SafetySwitches.shared
+
+    var body: some View {
+        let off = switches.state[id].flatMap { $0.warn == true ? $0.offText : nil }
+        SettingsRow(label: label, help: [help, off].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " ")) {
+            SettingsSwitch(label: label, on: switches.binding(id)).disabled(!switches.loaded || switches.busy.contains(id))
+        }
     }
 }
 
@@ -217,27 +351,42 @@ struct AppearanceSettings: View {
     @AppStorage(ViewMode.key) private var viewMode = ViewMode.standard
 
     var body: some View {
-        Form {
-            Section("Theme") {
-                HStack(spacing: 12) {
-                    ForEach(AppTheme.allCases, id: \.self) { t in
-                        Button { theme = t; AppTheme.apply() } label: { ThemePreview(theme: t, on: theme == t) }.buttonStyle(.plain)
-                            .accessibilityLabel(t.title).accessibilityAddTraits(theme == t ? [.isButton, .isSelected] : .isButton)
-                    }
+        VStack(alignment: .leading, spacing: 0) {
+            Text("THEME").font(.system(size: 11.5, weight: .semibold)).tracking(0.7).foregroundStyle(Palette.soft).padding(.bottom, 10)
+            HStack(spacing: 12) {
+                ForEach(AppTheme.allCases, id: \.self) { t in
+                    Button { theme = t; AppTheme.apply() } label: { ThemePreview(theme: t, on: theme == t) }.buttonStyle(.plain)
+                        .accessibilityLabel(t.title).accessibilityAddTraits(theme == t ? [.isButton, .isSelected] : .isButton)
                 }
-                .padding(.vertical, 4)
             }
-            Section {
-                Picker("Start in", selection: $viewMode) { Text("Simple").tag(ViewMode.simple); Text("Detailed").tag(ViewMode.detailed) }.pickerStyle(.segmented)
-                Help("Simple shows cards and sentences; Detailed shows lanes and lines. Switch any time in the toolbar, or with ⌘⇧S.")
-                Picker("Text size", selection: $store.textSize) { ForEach(Theme.textSizes, id: \.id) { Text($0.name).tag($0.id) } }.pickerStyle(.segmented)
-                Help("Also ⌘+ and ⌘− in the window.")
+            .padding(.bottom, 24)
+            VStack(spacing: 0) {
+                line("Start in", "Simple shows cards and sentences; Detailed shows lanes and lines. Switch any time in the toolbar.") {
+                    SettingsChoice(options: [(ViewMode.simple, "Simple"), (ViewMode.detailed, "Detailed")], value: $viewMode)
+                }
+                line("Text size", "") {
+                    SettingsChoice(options: Theme.textSizes.map { ($0.id, $0.name) }, value: $store.textSize)
+                }
+                line("Motion and contrast", "Follow your Mac\u{2019}s Accessibility settings. Marks differ by shape as well as colour: square stopped, diamond new place, ring asking.") { EmptyView() }
             }
-            Section {
-                Help("Motion and contrast follow your Mac\u{2019}s Accessibility settings. Marks differ by shape as well as colour: a square for stopped, a diamond for a new place, a ring for asking.")
-            }
+            Text("Text size also changes with ⌘+ and ⌘− in the window.").font(.system(size: 12.5)).foregroundStyle(Palette.faint).padding(.top, 16)
         }
-        .formStyle(.grouped)
+    }
+
+    /// The canvas's appearance rows: no box, a line under each.
+    private func line<C: View>(_ label: String, _ help: String, @ViewBuilder _ control: () -> C) -> some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 16) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(label).font(.system(size: 13.5)).foregroundStyle(Palette.ink)
+                    if !help.isEmpty { Text(help).font(.system(size: 11.5)).foregroundStyle(Palette.faint).fixedSize(horizontal: false, vertical: true) }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                control()
+            }
+            .padding(.vertical, 14)
+            Rectangle().fill(Palette.separator).frame(height: 1)
+        }
     }
 }
 
@@ -256,12 +405,12 @@ struct ThemePreview: View {
             }
             .frame(height: 74)
             .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
-            Text(theme.title).font(.system(size: 12, weight: .semibold))
+            Text(theme.title).font(.system(size: 13, weight: .semibold)).foregroundStyle(Palette.ink)
         }
         .padding(10)
         .frame(maxWidth: .infinity)
-        .background(Color(nsColor: .controlBackgroundColor), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(on ? Palette.mint : Color(nsColor: .separatorColor), lineWidth: on ? 2 : 1))
+        .background(Palette.box, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(on ? Palette.mint : Palette.separator, lineWidth: 2))
         .contentShape(Rectangle())
     }
 
@@ -288,33 +437,29 @@ struct LogSettings: View {
     @EnvironmentObject var store: TokenStore
 
     var body: some View {
-        Form {
-            Section("Where activity goes") {
-                LabeledContent("On this Mac") { Text("Always, in ocluso\u{2019}s own log").foregroundStyle(.secondary) }
+        VStack(alignment: .leading, spacing: 0) {
+            SettingsGroup(title: "Where activity goes") {
+                SettingsRow(label: "On this Mac", help: "Always, in ocluso\u{2019}s own log.")
                 if let l = store.logTo, l.on {
-                    LabeledContent(l.by == "company" ? "Your company\u{2019}s tool" : "Your own tool") {
-                        Text(Outside.name(LogProduct.address(of: l.to), max: 50)).font(.system(.body, design: .monospaced)).foregroundStyle(.secondary)
+                    SettingsRow(label: l.by == "company" ? "Your company\u{2019}s tool" : "Your own tool",
+                                help: [l.backlog > 0 ? "\(Fmt.count(l.backlog, "line")) waiting to be sent." : nil, l.last_success.map { "Last sent \(Fmt.ago($0))." }].compactMap { $0 }.joined(separator: " ")) {
+                        VStack(alignment: .trailing, spacing: 2) {
+                            Text(Outside.name(LogProduct.address(of: l.to), max: 40)).font(.mono(size: 12)).foregroundStyle(Palette.soft)
+                            Text(l.level.capitalized).font(.system(size: 11.5)).foregroundStyle(Palette.faint)
+                        }
                     }
-                    LabeledContent("How much") { Text(l.level.capitalized).foregroundStyle(.secondary) }
-                    if l.backlog > 0 { Help("\(Fmt.count(l.backlog, "line")) waiting to be sent.") }
-                    if let d = l.last_success { Help("Last sent \(Fmt.ago(d)).") }
                 } else {
-                    LabeledContent("Another tool") { Text("Not sending").foregroundStyle(.secondary) }
+                    SettingsRow(label: "Another tool", help: "Not sending.")
                 }
             }
-            Section {
-                HStack {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("Send activity to a log tool")
-                        Help("Splunk, Datadog, Grafana Loki, Elasticsearch or OTLP, with its key kept in ocluso. The same as ocluso log --to URL --level LEVEL.")
-                    }
-                    Spacer()
+            SettingsGroup(title: "Send to a log tool") {
+                SettingsRow(label: "Send activity to a log tool", help: "Splunk, Datadog, Grafana Loki, Elasticsearch or OTLP, with its key kept in ocluso. The same as ocluso log --to URL --level LEVEL.") {
                     Button(store.logTo?.on == true && store.logTo?.by != "company" ? "Change\u{2026}" : "Set Up\u{2026}") { store.show(sheet: .sendLog) }
+                        .buttonStyle(PillButton())
                         .disabled(store.loadState == .cliMissing || store.logTo == nil || store.logTo?.by == "company")
                 }
             }
         }
-        .formStyle(.grouped)
     }
 }
 
@@ -328,40 +473,51 @@ struct GeneralSettings: View {
     @State private var loginError: String?
 
     var body: some View {
-        Form {
-            Section("Checks") {
-                Toggle("Ask providers regularly whether your keys still work", isOn: $store.backgroundChecks)
-                Stepper("Every \(store.checkIntervalHours) hours", value: $store.checkIntervalHours, in: 1...168)
-                    .disabled(!store.backgroundChecks)
-                Help("A key goes to its own provider, or to the check you set up for it.")
-            }
-            Section("Downloads") {
-                Toggle("Watch Downloads for key files", isOn: $store.watchDownloads)
-                Toggle("Store them by itself, then tell me", isOn: $store.autoKeep).disabled(!store.watchDownloads)
-                Help("Only what arrives while Ocluso is open. SSH keys, AWS keys and files with a password always ask first. macOS asks you once to let Ocluso look into Downloads.")
-            }
-            Section("App") {
-                Toggle("Open Ocluso from anywhere with \(HotKey.label)", isOn: $store.shortcutOn)
-                if store.shortcutOn, !hotKey.active { Text(hotKey.voiceOver ? "Off while VoiceOver is on, which uses these keys itself." : "Another app already uses this shortcut.").font(.caption).foregroundStyle(Theme.warn) }
-                Toggle("Open at login", isOn: $launchAtLogin)
-                    .onChange(of: launchAtLogin) { _, on in
-                        guard on != savedLaunchAtLogin else { return } // reverted after a failure
-                        do {
-                            if on { try SMAppService.mainApp.register() } else { try SMAppService.mainApp.unregister() }
-                            savedLaunchAtLogin = on
-                            loginError = nil
-                        } catch {
-                            loginError = error.localizedDescription
-                            launchAtLogin = savedLaunchAtLogin
-                        }
+        VStack(alignment: .leading, spacing: 0) {
+            SettingsGroup(title: "Checks") {
+                SettingsRow(label: "Ask providers regularly whether your keys still work", help: "Every \(store.checkIntervalHours) hours. A key goes to its own provider, or to the check you set up for it.") {
+                    HStack(spacing: 10) {
+                        Stepper("Every \(store.checkIntervalHours) hours", value: $store.checkIntervalHours, in: 1...168).labelsHidden().disabled(!store.backgroundChecks)
+                        SettingsSwitch(label: "Ask providers regularly", on: $store.backgroundChecks)
                     }
-                if let e = loginError { InlineError(text: e) }
-                Toggle("Run in the menu bar only", isOn: $store.menuBarOnly)
-                Help("No window at launch, and no Dock icon while the window is closed.")
-                LabeledContent("Command-line tool", value: CLI.binaryPath.map { p in Folder.short(p) + (CLI.version(p).map { " (\($0))" } ?? "") } ?? "not found")
-                if !store.hiddenTips.isEmpty { Button("Show Hidden Suggestions Again") { store.hiddenTips = [] } }
+                }
+            }
+            SettingsGroup(title: "Downloads") {
+                SafetyRow(id: "downloads", label: "Watch Downloads for key files", help: "Only while ocluso is open. SSH keys, AWS keys and files with a password always ask first.")
+                SettingsRow(label: "Store them by itself, then tell me") {
+                    SettingsSwitch(label: "Store them by itself", on: $store.autoKeep).disabled(!store.watchDownloads)
+                }
+            }
+            SettingsGroup(title: "App") {
+                SettingsRow(label: "Open ocluso from anywhere with \(HotKey.label)",
+                            help: store.shortcutOn && !hotKey.active ? (hotKey.voiceOver ? "Off while VoiceOver is on, which uses these keys itself." : "Another app already uses this shortcut.") : "") {
+                    SettingsSwitch(label: "Global shortcut", on: $store.shortcutOn)
+                }
+                SettingsRow(label: "Open at login", help: loginError ?? "") {
+                    SettingsSwitch(label: "Open at login", on: $launchAtLogin)
+                }
+                SettingsRow(label: "Run in the menu bar only", help: "No window at launch, and no Dock icon while the window is closed.") {
+                    SettingsSwitch(label: "Menu bar only", on: $store.menuBarOnly)
+                }
+                SettingsRow(label: "Command-line tool") {
+                    Text(CLI.binaryPath.map { p in Folder.short(p) + (CLI.version(p).map { " (\($0))" } ?? "") } ?? "not found").font(.mono(size: 12)).foregroundStyle(Palette.soft)
+                }
+                if !store.hiddenTips.isEmpty {
+                    SettingsRow(label: "Hidden suggestions") { Button("Show Again") { store.hiddenTips = [] }.buttonStyle(PillButton()) }
+                }
             }
         }
-        .formStyle(.grouped)
+        .task { await SafetySwitches.shared.load() }
+        .onChange(of: launchAtLogin) { _, on in
+            guard on != savedLaunchAtLogin else { return } // reverted after a failure
+            do {
+                if on { try SMAppService.mainApp.register() } else { try SMAppService.mainApp.unregister() }
+                savedLaunchAtLogin = on
+                loginError = nil
+            } catch {
+                loginError = error.localizedDescription
+                launchAtLogin = savedLaunchAtLogin
+            }
+        }
     }
 }

@@ -37,6 +37,10 @@ func unlockSocket() string { return filepath.Join(config.Dir(), "unlock.sock") }
 type timedSettings struct {
 	Folders map[string]string `json:"folders,omitempty"` // folder -> how long one approval lasts
 	Keys    map[string]string `json:"keys,omitempty"`    // Touch ID key -> the same
+	// Folders where AI agents ask at every use, and the same for scratch
+	// folders (askeach.go).
+	AgentsEach    []string `json:"agents_each,omitempty"`
+	AgentsScratch bool     `json:"agents_scratch,omitempty"`
 }
 
 func readTimed() (timedSettings, error) {
@@ -228,13 +232,14 @@ type timedGroup struct {
 	every        time.Duration
 	toks         []*store.Token
 	level        bool // the key's level asks, not a folder or its own Touch ID (see levels.go)
+	each         bool // an AI agent in a folder where agents ask at every use (askeach.go)
 }
 
 // unlockTokens asks once for the keys that need it here: those of a timed
 // folder, Touch ID keys that ask once per window, and keys whose level asks
 // before they are handed out. f has the floor.
 func (a *App) unlockTokens(f *store.File, toks []*store.Token) error {
-	if a.timed == nil {
+	if a.timed == nil || a.pausedWhy(f) != "" { // nobody is asked for keys that are refused anyway
 		return nil
 	}
 	dir := a.workDir()
@@ -256,7 +261,18 @@ func (a *App) unlockTokens(f *store.File, toks []*store.Token) error {
 	}
 	groups := map[string]*timedGroup{}
 	var order []string
+	each := a.asksEachTime(ts, dir) // for agents it wins over windows and levels
 	for _, t := range todo {
+		if each != "" {
+			g := groups["each:"+each]
+			if g == nil {
+				g = &timedGroup{scope: "each:" + each, place: each, each: true}
+				groups[g.scope] = g
+				order = append(order, g.scope)
+			}
+			g.toks = append(g.toks, t)
+			continue
+		}
 		scope, every, place := timedScope(ts, t, dir, a.noWindows)
 		level := scope == "" && levelAsks(f, t)
 		if level && a.noWindows {
@@ -290,6 +306,9 @@ func (a *App) unlockTokens(f *store.File, toks []*store.Token) error {
 }
 
 func (a *App) openGroup(g *timedGroup) error {
+	if g.each {
+		return a.openEach(g)
+	}
 	if a.noWindows {
 		return keyring.ErrNotRead{Store: "Touch ID", Why: "asks for Touch ID in " + g.place + ", which works only for the command itself, not through the broker"}
 	}
@@ -538,6 +557,7 @@ func (a *App) cmdUnlockHolder() error {
 				s.Forget()
 			}
 			wall, mono = now.Round(0), now
+			a.reapWindows(s)
 			if s.Idle() > holderIdle() {
 				return nil
 			}
@@ -545,7 +565,7 @@ func (a *App) cmdUnlockHolder() error {
 	}
 }
 
-var lockSpecs = []spec{{"every", "", kString}, {"off", "", kBool}, {"list", "", kBool}, {"json", "", kBool}}
+var lockSpecs = []spec{{"every", "", kString}, {"off", "", kBool}, {"list", "", kBool}, {"json", "", kBool}, {"session", "", kString}, {"agents", "", kBool}, {"scratch", "", kBool}}
 
 // cmdLock: close what is open, show it, or choose folders that ask.
 func (a *App) cmdLock(in []string) error {
@@ -553,8 +573,17 @@ func (a *App) cmdLock(in []string) error {
 	if err != nil {
 		return err
 	}
+	if p.has("agents") || p.has("scratch") {
+		return a.lockAgents(p)
+	}
 	if len(p.pos) > 1 {
 		return usagef("usage: ocluso lock [FOLDER] [--every 1h | --off]")
+	}
+	if p.has("session") {
+		if len(p.pos) > 0 || p.has("every") || p.has("off") || p.has("list") || p.has("json") {
+			return usagef("--session goes alone: ocluso lock --session ID")
+		}
+		return a.lockConversation(p.str("session"))
 	}
 	if len(p.pos) == 0 {
 		if p.has("every") || p.has("off") {
@@ -634,6 +663,52 @@ func (a *App) cmdLock(in []string) error {
 	return nil
 }
 
+// lockConversation closes the windows of one AI agent conversation, from
+// `ocluso lock --session ID`.
+func (a *App) lockConversation(id string) error {
+	if audit.PlainID(id) == "" {
+		return usagef("%q is not a conversation id; see them with: ocluso lock --list", id)
+	}
+	n, err := a.closeConversation(id, "cli")
+	if err != nil {
+		return err
+	}
+	switch n {
+	case 0:
+		a.printf("Nothing was open for that conversation.\n")
+	case 1:
+		a.printf("Closed its window. The next use of those keys in that conversation asks for Touch ID again.\n")
+	default:
+		a.printf("Closed its %d windows. The next use of those keys in that conversation asks for Touch ID again.\n", n)
+	}
+	return nil
+}
+
+// closeConversation closes the windows of conversation id and logs it: via
+// "cli" always, via "hook" (the conversation ended) only if one was open.
+func (a *App) closeConversation(id, via string) (int, error) {
+	n, names, err := unlock.LockSession(unlockSocket(), id)
+	if err != nil {
+		return 0, err
+	}
+	if n > 0 || via == "cli" {
+		result := fmt.Sprintf("closed %d for conversation %s", n, id)
+		if via == "hook" {
+			result += ": it ended"
+		}
+		a.audit(audit.Entry{Event: "lock", Via: via, Tokens: names, Command: cmdline(), Result: result})
+	}
+	return n, nil
+}
+
+// reapWindows closes, in the holder, the windows of conversations whose
+// agent has quit, and logs each.
+func (a *App) reapWindows(s *unlock.Server) {
+	for _, e := range s.Reap() {
+		a.audit(audit.Entry{Event: "lock", Via: "holder", Actor: e.Label, Tokens: e.Keys, Result: "closed: the conversation ended (" + e.Label + " quit)"})
+	}
+}
+
 func (a *App) lockList(asJSON bool) error {
 	ts, terr := readTimed()
 	open, err := unlock.List(unlockSocket())
@@ -642,16 +717,22 @@ func (a *App) lockList(asJSON bool) error {
 	}
 	if asJSON {
 		type window struct {
-			Scope string    `json:"scope"`
-			Who   string    `json:"who"`
-			Until time.Time `json:"until"`
-			Keys  []string  `json:"keys,omitempty"`
+			Scope   string    `json:"scope"`
+			Who     string    `json:"who"`
+			Until   time.Time `json:"until"`
+			Keys    []string  `json:"keys,omitempty"`
+			Session string    `json:"session,omitempty"` // the AI agent conversation, for lock --session
 		}
 		out := struct {
 			Folders map[string]string `json:"folders"`
 			Keys    map[string]string `json:"keys"`
 			Open    []window          `json:"open"`
-		}{map[string]string{}, map[string]string{}, []window{}}
+			// Where AI agents ask at every use; scratch_folders is what
+			// agents_scratch covers.
+			AgentsEach    []string `json:"agents_each"`
+			AgentsScratch bool     `json:"agents_scratch"`
+			Scratch       []string `json:"scratch_folders"`
+		}{map[string]string{}, map[string]string{}, []window{}, append([]string{}, ts.AgentsEach...), ts.AgentsScratch, scratchFolders()}
 		for f, e := range ts.Folders {
 			out.Folders[f] = e
 		}
@@ -660,12 +741,22 @@ func (a *App) lockList(asJSON bool) error {
 		}
 		for _, w := range open {
 			scope, _, _ := strings.Cut(w.Scope, "\x1f")
-			out.Open = append(out.Open, window{scope, w.Label, w.Until, w.Keys})
+			out.Open = append(out.Open, window{scope, w.Label, w.Until, w.Keys, w.Session})
 		}
 		return json.NewEncoder(a.Stdout).Encode(out)
 	}
 	if terr != nil {
 		a.eprintf("ocluso: %v\n", terr)
+	}
+	if len(ts.AgentsEach) > 0 || ts.AgentsScratch {
+		var rows []string
+		for _, f := range ts.AgentsEach {
+			rows = append(rows, "  "+tilde(f))
+		}
+		if ts.AgentsScratch {
+			rows = append(rows, "  "+scratchMark+" ("+strings.Join(tildes(scratchFolders()), ", ")+")")
+		}
+		a.printf("AI agents ask for Touch ID at every use:\n%s\n\n", strings.Join(rows, "\n"))
 	}
 	if len(ts.Folders) == 0 && len(ts.Keys) == 0 && len(open) == 0 {
 		a.printf("No folder or key asks once per window. To start: ocluso lock FOLDER --every 1h\n")
@@ -687,15 +778,24 @@ func (a *App) lockList(asJSON bool) error {
 		return nil
 	}
 	a.printf("Open now:\n")
+	sessions := 0
 	for _, w := range open {
 		scope, _, _ := strings.Cut(w.Scope, "\x1f")
 		place := strings.TrimPrefix(strings.TrimPrefix(scope, "dir:"), "key:")
 		if strings.HasPrefix(w.Scope, "dir:") {
 			place = tilde(place)
 		}
-		a.printf("  %-40s %-16s %s left\n", place, w.Label, unlock.Spoken(time.Until(w.Until)))
+		line := fmt.Sprintf("  %-40s %-16s %s left", place, w.Label, unlock.Spoken(time.Until(w.Until)))
+		if w.Session != "" {
+			line += "  conversation " + w.Session
+			sessions++
+		}
+		a.printf("%s\n", line)
 	}
 	a.printf("\nClose them now: ocluso lock\n")
+	if sessions > 0 {
+		a.printf("Only one conversation's: ocluso lock --session ID\n")
+	}
 	return nil
 }
 

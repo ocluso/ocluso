@@ -47,7 +47,10 @@ func (a *App) healShims() {
 	for _, c := range f.Commands() {
 		bin := shims.Target(config.ShimDir(), c)
 		if bin != "" && bin != self && (strings.Contains(bin, "/Cellar/ocluso/") || !isProgram(bin)) {
-			_, _, _ = shims.Sync(config.ShimDir(), self, f.Commands())
+			_ = a.ownChange(f, func() error {
+				_, _, err := shims.Sync(config.ShimDir(), self, f.Commands())
+				return err
+			})
 			return
 		}
 	}

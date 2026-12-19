@@ -1166,7 +1166,7 @@ struct LaterMenu: View {
         Menu {
             Button("Tomorrow") { store.snooze(token, until: morning(cal.date(byAdding: .day, value: 1, to: Date())!)) }
             Button("In 3 Days") { store.snooze(token, until: morning(cal.date(byAdding: .day, value: 3, to: Date())!)) }
-            if let e = token.ends, let before = cal.date(byAdding: .day, value: -1, to: e), before.timeIntervalSinceNow > 86400 {
+            if let e = token.ends, let before = cal.date(byAdding: .day, value: -1, to: e), before.timeIntervalSinceNow > 86400, before.timeIntervalSinceNow <= TokenStore.snoozeCap {
                 Button("The Day Before It Runs Out (\(before.formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated))))") { store.snooze(token, until: morning(before)) }
             }
         } label: {

@@ -25,7 +25,8 @@ const cmdPrefix = startMark + `\s*(?:(?:` +
 	`)\s+)*(?:[^\s|;&"'=]*/)?`
 
 // The keychain commands. The shell functions in internal/setup/templates.go
-// refuse them too; keep them together.
+// refuse them too, and log it with these rules' names (`ocluso _refused`);
+// keep them together.
 const (
 	keychainRead = `security\s+[^|;&\n]*\b(find-generic-password|find-internet-password)\b[^|;&\n]*(\s-[a-zA-Z]*[wg][a-zA-Z]*\b|ocluso)`
 	keychainDump = `security\s+(?:-[hlqv]+\s+)*(-i|dump-keychain|export|find-key|unlock-keychain)\b`
