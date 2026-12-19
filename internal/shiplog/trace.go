@@ -111,7 +111,7 @@ func to(e audit.Entry) string {
 // program. Everywhere else, the command is what somebody typed.
 func handsOut(via string) bool {
 	switch via {
-	case "", "run", "shim", "mcp", "mcp-server", "hook", "cli", "gui", "ssh", "send", "check", "commit-check", "touch-id":
+	case "", "run", "shim", "mcp", "mcp-server", "hook", "shell", "cli", "gui", "ssh", "send", "check", "commit-check", "touch-id":
 		return false
 	}
 	return true
@@ -127,7 +127,7 @@ func traceProgram(e audit.Entry) string {
 	case e.Via == "aws" || e.Via == "broker": // whoever asked: "aws[123]"
 		p, _, _ := strings.Cut(e.Parent, "[")
 		f = []string{p}
-	case e.Via == "cli" || e.Via == "hook" || e.Via == "check" || len(f) == 0:
+	case e.Via == "cli" || e.Via == "hook" || e.Via == "shell" || e.Via == "check" || len(f) == 0:
 		return ""
 	}
 	p := filepath.Base(f[0])

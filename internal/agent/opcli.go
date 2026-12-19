@@ -3,7 +3,8 @@ package agent
 import "regexp"
 
 // Reading a value with the 1Password CLI. The op() shell function in
-// internal/setup/templates.go refuses the same commands; keep them together.
+// internal/setup/templates.go refuses the same commands, and logs it as rule
+// 1password-cli (`ocluso _refused`); keep them together.
 //
 // `op item get`, create, edit and move conceal values only in their own layout:
 // --format json and OP_FORMAT=json print them without --reveal, also with

@@ -242,7 +242,7 @@ func (a *App) cmdStart(in []string) error {
 	}
 	a.kr = nil // reopen: it was built before these tokens existed
 	if len(changes) > 0 {
-		if err := setup.Apply(o, changes, true); err != nil {
+		if err := a.ownChange(nil, func() error { return setup.Apply(o, changes, true) }); err != nil {
 			return fmt.Errorf("%w (your keys are stored; your shell files still have them)", err)
 		}
 		noteVersion()
