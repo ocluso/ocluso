@@ -8,8 +8,9 @@ struct Welcome: View {
     @ObservedObject private var run = SetupRun.shared
     @AppStorage(ViewMode.key) private var mode = ViewMode.standard
     @AppStorage(AppTheme.key) private var theme = AppTheme.system
-    /// 1 look, 2 move keys, 3 agents, 4 your view, 5 see it work.
-    @State private var step = 1
+    /// 1 look, 2 move keys, 3 agents, 4 your view, 5 see it work. OCLUSO_FIRST_RUN_STEP opens another step, for
+    /// screenshots of each one; it only shows, it doesn't move or connect anything.
+    @State private var step = ProcessInfo.processInfo.environment["OCLUSO_FIRST_RUN_STEP"].flatMap(Int.init).map { min(max($0, 1), 5) } ?? 1
 
     var body: some View {
         VStack(spacing: 0) {
@@ -224,7 +225,7 @@ struct Welcome: View {
     }
 
     private func note(_ t: IntegrationsResponse.Tool) -> String {
-        if t.id == "codex" { return "Its commands get keys through ocluso. Codex skips new hooks until you approve them in /hooks." }
+        if t.id == "codex", t.status == "connected" { return "Its commands get keys through ocluso. Codex skips new hooks until you approve them in /hooks." }
         if t.status == "connected" { return t.guarded ? "Its commands get keys through ocluso, and its guard stops risky ones." : "Its commands get keys through ocluso." }
         let missing = (t.parts ?? []).filter { !$0.ok }.map(\.name)
         return missing.isEmpty ? (t.note.map { Outside.name($0, max: 140) } ?? "") : "Missing: " + missing.joined(separator: ", ")
