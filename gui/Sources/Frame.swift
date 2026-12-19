@@ -42,7 +42,7 @@ extension Nav {
         case .keys, .activity, .alerts: return .home
         case .vault, .access, .clean, .breakIn: return .keys
         case .projects: return .projects
-        case .integrations: return .agents
+        case .integrations, .mcp: return .agents
         }
     }
 

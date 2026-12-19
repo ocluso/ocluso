@@ -28,7 +28,12 @@ struct MenuBarPanel: View {
     @State private var adding = false // stays while the panel is closed to go and copy the key
     @State private var query = ""
     @State private var focus = 0
+    @State private var allPaused = false
+    @State private var windows: [OpenWindow] = []
+    @State private var acting = false
     private static let rows = 5
+
+    struct OpenWindow: Decodable, Hashable { var scope: String; var who: String; var until: Date; var keys: [String]?; var session: String? }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -41,7 +46,9 @@ struct MenuBarPanel: View {
         .onReceive(NotificationCenter.default.publisher(for: NSWindow.didBecomeKeyNotification)) { n in
             guard let w = n.object as? NSWindow, "\(type(of: w))".contains("MenuBarExtra") else { return }
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) { focus += 1 } // after SwiftUI made its own choice
+            Task { await loadState() }
         }
+        .task { await loadState() }
         .onReceive(NotificationCenter.default.publisher(for: NSWindow.didResignKeyNotification)) { n in
             if let w = n.object as? NSWindow, "\(type(of: w))".contains("MenuBarExtra") { query = "" }
         }
@@ -73,7 +80,6 @@ struct MenuBarPanel: View {
             }
             .padding(.horizontal, 14).padding(.bottom, 10)
         }
-        if q.isEmpty { now }
         // What can't wait is answered right here, without opening the window.
         if let first {
             let more = q.isEmpty ? Array(nav.needs.dropFirst().filter { if case .ask = $0 { return false }; return true }.prefix(2)) : []
@@ -86,7 +92,9 @@ struct MenuBarPanel: View {
             }
             Hairline()
         }
-        if !rest.isEmpty {
+        if q.isEmpty { now }
+        if q.isEmpty { notes }
+        if !q.isEmpty, !rest.isEmpty {
             VStack(spacing: 0) {
                 ForEach(rest.prefix(q.isEmpty ? Self.rows : 8)) { PanelRow(token: $0) }
                 if q.isEmpty, rest.count > Self.rows {
@@ -99,63 +107,117 @@ struct MenuBarPanel: View {
             Text("No key matches").font(.ui(size: 13)).foregroundStyle(Theme.soft).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 14).padding(.bottom, 14)
         }
         Hairline()
-        HStack(spacing: 8) {
-            Button { adding = true } label: { Label("Add key", systemImage: "plus") }.buttonStyle(MainButton(strong: nav.needs.isEmpty))
-                .disabled(store.loadState == .cliMissing)
-            Button("Open Ocluso") { store.show() }.buttonStyle(MainButton(strong: false))
-                .help(hotKey.active ? "\(HotKey.label) from anywhere" : "")
-            Spacer(minLength: 0)
-            SettingsLink { Image(systemName: "gearshape") }.buttonStyle(IconButton()).help("Settings").accessibilityLabel("Settings")
+        VStack(spacing: 0) {
+            FooterRow(title: "Open Ocluso", shortcut: hotKey.active ? HotKey.label : nil) { store.show() }
+            FooterRow(title: "Add a Key…") { adding = true }.disabled(store.loadState == .cliMissing)
+            SettingsLink { FooterLabel(title: "Settings…", shortcut: "⌘,") }.buttonStyle(.plain)
                 // Without a Dock icon the app is not active, and Settings would open behind other windows.
                 .simultaneousGesture(TapGesture().onEnded { NSApp.setActivationPolicy(.regular); NSApp.activate(ignoringOtherApps: true) })
-            Button { NSApp.terminate(nil) } label: { Image(systemName: "power") }.buttonStyle(IconButton()).help("Quit Ocluso").accessibilityLabel("Quit Ocluso")
+            FooterRow(title: "Quit", shortcut: "⌘Q") { NSApp.terminate(nil) }
         }
-        .padding(.leading, 12).padding(.trailing, 8).padding(.vertical, 10)
+        .padding(.vertical, 5)
+    }
+
+    /// Whether all agents are paused, and which Touch ID windows are open.
+    private func loadState() async {
+        struct Paused: Decodable { var agents: Date? }
+        struct Locks: Decodable { var open: [OpenWindow]? }
+        let p: Paused? = await CLI.run(["pause", "--list", "--json"], timeout: 10).json()
+        allPaused = p?.agents != nil
+        let l: Locks? = await CLI.run(["lock", "--list", "--json"], timeout: 10).json()
+        windows = (l?.open ?? []).filter { $0.until > Date() }.sorted { $0.until < $1.until }
+    }
+
+    private func act(_ args: [String]) async {
+        acting = true
+        defer { acting = false }
+        _ = await store.perform(args)
+        await loadState()
+    }
+
+    /// Open Touch ID windows and a key on the clipboard: each with the one thing to do about it.
+    @ViewBuilder private var notes: some View {
+        if !windows.isEmpty || store.clipboard != nil {
+            VStack(spacing: 0) {
+                ForEach(windows.prefix(3), id: \.self) { w in
+                    let left = max(1, Int(w.until.timeIntervalSinceNow / 60))
+                    NoteRow(text: "\((w.keys ?? []).first ?? (w.scope.isEmpty ? "Keys" : Folder.name(w.scope))) open · \(w.who) · \(left)m", button: "Close") {
+                        Task { await act(w.session.map { ["lock", "--session", $0] } ?? ["lock"]) }
+                    }
+                    .disabled(acting)
+                }
+                if let hold = store.clipboard {
+                    HStack(spacing: 8) {
+                        ClipboardCountdown(hold: hold).font(.ui(size: 12)).foregroundStyle(Palette.soft).lineLimit(1)
+                        Spacer(minLength: 6)
+                        Button("Clear") { store.clearClipboard() }.buttonStyle(PillButton())
+                    }
+                    .padding(.horizontal, 14).frame(minHeight: S(32))
+                }
+            }
+            .padding(.vertical, 4)
+            Hairline()
+        }
     }
 
     private var header: some View {
-        HStack(spacing: 9) {
+        HStack(alignment: .center, spacing: 9) {
             Mark(size: 20)
-            Text(summary).font(.ui(size: 13, weight: .semibold)).foregroundStyle(Theme.ink).lineLimit(2).fixedSize(horizontal: false, vertical: true)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(allPaused ? "All agents paused" : summary).font(.ui(size: 14, weight: .semibold)).foregroundStyle(allPaused ? Palette.red : Palette.ink).lineLimit(2).fixedSize(horizontal: false, vertical: true)
+                Text(allPaused ? "Your terminals still work" : store.busy ? "Checking…" : second).font(.ui(size: 11.5)).foregroundStyle(Palette.faint).lineLimit(1)
+            }
             Spacer(minLength: 6)
-            if let hold = store.clipboard {
-                ClipboardCountdown(hold: hold).font(.ui(size: 12)).foregroundStyle(Theme.soft).lineLimit(2).multilineTextAlignment(.trailing)
-                Button("Clear") { store.clearClipboard() }.buttonStyle(PillButton())
-            } else {
-                Text(store.busy ? "Checking…" : second).font(.ui(size: 12)).foregroundStyle(Theme.soft).lineLimit(1)
-                if !store.tokens.isEmpty, store.loadState != .cliMissing {
-                    Button { Task { await store.check() } } label: { Image(systemName: "arrow.clockwise") }.buttonStyle(IconButton()).disabled(store.busy).help("Check all keys now").accessibilityLabel("Check all keys now")
+            if store.loadState != .cliMissing, !store.tokens.isEmpty {
+                Button { Task { await act(allPaused ? ["resume", "--agents"] : ["pause", "--agents"]) } } label: {
+                    Text(allPaused ? "Resume all" : "Pause all").foregroundStyle(allPaused ? Palette.ink : Palette.red)
                 }
+                .buttonStyle(PillButton()).disabled(acting)
+                .help(allPaused ? "AI agents get keys again" : "No AI agent gets a key until you resume. Terminals keep working")
             }
         }
-        .padding(.leading, 14).padding(.trailing, 8).padding(.vertical, 8).frame(minHeight: S(46))
+        .padding(.leading, 14).padding(.trailing, 10).padding(.vertical, 10).frame(minHeight: S(50))
     }
 
     private func section(_ title: String) -> some View {
         Text(title).font(.ui(size: 11.5, weight: .semibold)).foregroundStyle(Theme.faint).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 14).padding(.top, 10).padding(.bottom, 6).accessibilityAddTraits(.isHeader)
     }
 
-    /// Sessions an agent is working in, or was in the last quarter hour. Click one to see it in Activity.
+    /// Conversations that used a key in the last quarter hour: a lane of minutes each, as on Home.
     @ViewBuilder private var now: some View {
-        let recent = store.tasks.filter { $0.isUse && $0.isAgent && Date().timeIntervalSince($0.last) < 900 }.prefix(3)
+        let nowDate = Date()
+        let recent = Lanes.conversations(store.activity, span: .hour, now: nowDate)
+            .filter { $0.slots.suffix(15).contains { $0.uses > 0 } || $0.marks.contains { $0.slot >= 45 } }.prefix(4)
         if !recent.isEmpty {
-            section("Now")
-            ForEach(Array(recent)) { t in
-                let live = Date().timeIntervalSince(t.last) < 150
-                Button { store.show(); nav.open(.task(t.id)) } label: {
-                    HStack(spacing: 8) {
-                        ActorMark(actor: t.mark, size: 20)
+            section("NOW · LAST 15 MIN")
+            ForEach(Array(recent), id: \.id) { l in
+                let bars = l.slots.suffix(15).map(\.uses)
+                let n = bars.reduce(0, +)
+                let waiting = store.asks.contains { a in l.session != nil && a.session == l.session }
+                let hot = bars.filter { $0 > 2 }.count >= 5
+                Button { store.show(); nav.open(.folder(l.folder)) } label: {
+                    HStack(spacing: 10) {
                         VStack(alignment: .leading, spacing: 1) {
-                            Text(t.who + (t.place.map { " · \(Folder.name($0))" } ?? "")).font(.ui(size: 12.5, weight: .semibold)).foregroundStyle(Theme.ink)
-                            Text((t.tokens.first ?? "a key") + " " + (live ? "now" : Fmt.ago(t.last)) + (t.blocked.isEmpty ? "" : " · \(t.blocked.count) blocked"))
-                                .font(.ui(size: 12)).foregroundStyle(t.blocked.isEmpty ? (live ? Theme.accent : Theme.soft) : Theme.blocked)
+                            Text(l.title).font(.ui(size: 12.5, weight: .semibold)).foregroundStyle(Palette.ink)
+                            Text(allPaused && l.actor != "human" ? "paused · keys refused" : waiting ? "waiting for you" : hot ? "busy · a loop?" : l.folder)
+                                .font(.ui(size: 11.5)).foregroundStyle(waiting || hot ? Palette.amber : Palette.faint)
                         }
-                        .lineLimit(1)
-                        Spacer(minLength: 0)
+                        .lineLimit(1).truncationMode(.middle)
+                        Spacer(minLength: 6)
+                        HStack(alignment: .bottom, spacing: 1.5) {
+                            ForEach(bars.indices, id: \.self) { i in
+                                RoundedRectangle(cornerRadius: 1).fill(bars[i] > 2 ? Palette.amberFill : bars[i] > 0 ? Palette.bar : Palette.track)
+                                    .frame(width: 3, height: bars[i] > 0 ? min(18, 3 + CGFloat(bars[i]) * 4) : 1)
+                            }
+                        }
+                        .frame(height: 18, alignment: .bottom).accessibilityHidden(true)
+                        Text("\(n)").font(.ui(size: 12)).monospacedDigit().foregroundStyle(hot ? Palette.amber : Palette.soft).frame(minWidth: 22, alignment: .trailing)
                     }
+                    .opacity(allPaused && l.actor != "human" ? 0.45 : 1)
                     .padding(.horizontal, 14).frame(minHeight: S(38)).contentShape(Rectangle())
                 }
-                .buttonStyle(.plain).help("See this session in Activity")
+                .buttonStyle(.plain).help("Open its folder")
+                .accessibilityLabel("\(l.title), \(Fmt.count(n, "use")) in 15 minutes")
             }
             Hairline().padding(.top, 6)
         }
@@ -243,5 +305,44 @@ private struct PanelRow: View {
         if t.isInvalid { return "stopped working" }
         if t.ends != nil { return KeyWords.left(t) }
         return t.isUnverified && KeyWords.hasCheck(t) ? KeyWords.trailing(t) : ""
+    }
+}
+
+/// A row at the foot of the panel, like a menu item.
+private struct FooterRow: View {
+    let title: String
+    var shortcut: String?
+    let run: () -> Void
+    var body: some View { Button(action: run) { FooterLabel(title: title, shortcut: shortcut) }.buttonStyle(.plain) }
+}
+
+private struct FooterLabel: View {
+    let title: String
+    var shortcut: String?
+    @State private var over = false
+    var body: some View {
+        HStack {
+            Text(title).font(.ui(size: 13)).foregroundStyle(Palette.ink)
+            Spacer()
+            if let shortcut { Text(shortcut).font(.ui(size: 12)).foregroundStyle(Palette.faint) }
+        }
+        .padding(.horizontal, 14).frame(minHeight: S(28))
+        .background(over ? Theme.hover : .clear).contentShape(Rectangle()).onHover { over = $0 }
+    }
+}
+
+/// Something open for a while, and the one way to end it.
+private struct NoteRow: View {
+    let text: String
+    let button: String
+    let run: () -> Void
+    var body: some View {
+        HStack(spacing: 8) {
+            Circle().strokeBorder(Palette.green, lineWidth: 2).frame(width: 10, height: 10)
+            Text(text).font(.ui(size: 12)).foregroundStyle(Palette.soft).lineLimit(1).truncationMode(.middle)
+            Spacer(minLength: 6)
+            Button(button, action: run).buttonStyle(PillButton())
+        }
+        .padding(.horizontal, 14).frame(minHeight: S(32))
     }
 }

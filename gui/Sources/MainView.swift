@@ -131,13 +131,15 @@ struct MainLayout: View {
             if nav.classic { ActivityView() } else { HistoryPage() }
         } else if nav.page == .alerts {
             AlertsPage()
+        } else if nav.page == .mcp, !nav.classic {
+            MCPPage()
         } else if !nav.q.isEmpty {
             SideList().padding(.horizontal, 18).frame(maxWidth: S(1120)).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         } else if nav.page == .access {
             AccessPage()
         } else if nav.page == .projects {
             ProjectsPage()
-        } else if nav.page == .integrations {
+        } else if nav.page == .integrations || nav.page == .mcp {
             AgentsBoard()
         } else if nav.page == .clean {
             PlainPage()
