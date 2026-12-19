@@ -96,6 +96,7 @@ struct MainLayout: View {
         case .folder(let f): return Folder.name(f)
         case .trace: return "Trace"
         case .alert: return "New place"
+        case .conversation: return "Conversation"
         default: return firstRun ? "Welcome" : nav.page.rawValue
         }
     }
@@ -157,6 +158,7 @@ struct MainLayout: View {
         case .folder(let f): FolderPage(folder: f).id(f)
         case .trace(let r): TracePage(ref: r).id(r)
         case .alert(let id): PlacePage(id: id).id(id)
+        case .conversation(let id): ConversationPage(id: id).id(id)
         case .tool, .server, .health: IntegrationDetail()
         default: gone
         }
@@ -550,6 +552,7 @@ struct ListRow: View {
         case .plain: Row1(title: "Keys in plain text") { SymbolMark(symbol: "eye", tint: Theme.warn) }
         case .trace: Row1(title: "What happened") { SymbolMark(symbol: "point.topleft.down.to.point.bottomright.curvepath", tint: Theme.accent) }
         case .alert: Row1(title: "A key went somewhere new") { SymbolMark(symbol: "diamond.fill", tint: Palette.blue) }
+        case .conversation: Row1(title: "A conversation") { SymbolMark(symbol: "bubble.left.and.bubble.right.fill") }
         }
     }
 
@@ -569,6 +572,7 @@ struct ListRow: View {
         case .plain: return "Keys in plain text"
         case .trace: return "What happened"
         case .alert: return "A key went somewhere new"
+        case .conversation: return "A conversation"
         }
     }
 }

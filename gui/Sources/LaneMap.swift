@@ -46,6 +46,7 @@ struct LaneMap: View {
     @Binding var focus: String?
     @Binding var focusLane: String?
     var open: ((MapNode) -> Void)?
+    var openLane: ((String) -> Void)? // a focused lane's own page
     /// The Time Machine's ten minutes, as slots.
     var window: ClosedRange<Int>?
     /// The bar whose minute popover is open, and what it says.
@@ -91,6 +92,10 @@ struct LaneMap: View {
                     }
                     if let f = focus, let n = nodes.first(where: { $0.id == f }), let t = n.openTitle, let open {
                         Button { open(n) } label: { Text(t).font(.ui(size: 12, weight: .medium)).foregroundStyle(Palette.mint) }
+                            .buttonStyle(.plain)
+                            .offset(x: labelWidth + track + lines, y: nodeY(nodes.count) + 4)
+                    } else if focus == nil, let l = focusLane, let openLane {
+                        Button { openLane(l) } label: { Text("Open this conversation →").font(.ui(size: 12, weight: .medium)).foregroundStyle(Palette.mint) }
                             .buttonStyle(.plain)
                             .offset(x: labelWidth + track + lines, y: nodeY(nodes.count) + 4)
                     }
