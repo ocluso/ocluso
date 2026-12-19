@@ -16,6 +16,7 @@ package rules
 import (
 	"fmt"
 	"path"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -161,13 +162,28 @@ func (w Who) String() string {
 	return strings.Join(p, ", ")
 }
 
-// Use is one use of a key: which key, for what, by whom, where.
+// Use is one use of a key: which key, for what, by whom, where, when.
 type Use struct {
 	Key      string
 	Provider string
 	Action   Action
 	Who      Who
 	Folder   string // the folder the command runs in
+	// Now is when it happens; the zero time is time.Now.
+	Now time.Time
+	// Zone is the system's time zone (SystemZone). Nil: it can't be told, so
+	// every rule with when holds (fail closed).
+	Zone *Zone
+	// Rate says whether a rule's rate is reached by this use, which it
+	// counts. Nil: no rate is reached (rules test).
+	Rate func(*Rule) bool
+}
+
+func (u Use) now() time.Time {
+	if u.Now.IsZero() {
+		return time.Now()
+	}
+	return u.Now
 }
 
 // Result is the decision for a Use, with the rules that made it.
@@ -182,6 +198,13 @@ type Result struct {
 	Watch bool
 	// RemoteRefused: the decision asks, and nobody can be asked.
 	RemoteRefused bool
+	// Then: what else to do, from every rule that holds: "pause" (the
+	// conversation's keys), "notify" (an alert).
+	Then []string
+	// Rules are the [[rule]]s that gave Decision, for the refusal's sentence.
+	Rules []*Rule
+	// Timed: a rule with when holds, so the decision can change with time.
+	Timed bool
 }
 
 // Decide works out the decision for u from every set of rules. Sets from the
@@ -190,13 +213,31 @@ type Result struct {
 func Decide(sets []*Set, u Use) Result {
 	r := Result{Watch: true}
 	var best *Decision
-	consider := func(d Decision, why string) {
+	consider := func(d Decision, why string, x *Rule) {
 		switch {
 		case best == nil || d.Stricter(*best):
 			dd := d
-			best, r.Because = &dd, []string{why}
+			best, r.Because, r.Rules = &dd, []string{why}, nil
 		case !best.Stricter(d) && !d.Stricter(*best):
 			r.Because = append(r.Because, why)
+		default:
+			return
+		}
+		if x != nil {
+			r.Rules = append(r.Rules, x)
+		}
+	}
+	rule := func(x *Rule, why string) {
+		if x.When != nil {
+			r.Timed = true
+		}
+		if !x.holds(u) {
+			return
+		}
+		r.Ruled = true
+		consider(x.Do, why, x)
+		if x.Then != "" && !slices.Contains(r.Then, x.Then) {
+			r.Then = append(r.Then, x.Then)
 		}
 	}
 	for _, s := range sets {
@@ -217,28 +258,36 @@ func Decide(sets []*Set, u Use) Result {
 				continue
 			}
 			if d, ok := k.Class[c]; ok {
-				consider(d, src+"."+c.String())
+				consider(d, src+"."+c.String(), nil)
 			}
 			if u.Who.Agent != "" {
 				if d, ok := k.Agents[c]; ok {
-					consider(d, src+".agents."+c.String())
+					consider(d, src+".agents."+c.String(), nil)
 				}
 			}
 			if u.Who.Remote {
 				if d, ok := k.Remote[c]; ok {
-					consider(d, src+".ssh."+c.String())
+					consider(d, src+".ssh."+c.String(), nil)
 				}
 			}
-			for i, x := range k.Rules {
-				if x.Matches(u) {
-					consider(x.Do, fmt.Sprintf("%s.rule[%d] (%s)", src, i+1, x.Command))
-				}
+			for i := range k.Rules {
+				x := &k.Rules[i]
+				rule(x, fmt.Sprintf("%s.rule[%d] (%s)", src, i+1, x.Summary()))
 			}
 			// What no pack recognises asks every time, unless the user said otherwise.
 			if c == Unknown {
 				if _, set := k.Class[Unknown]; !set {
-					consider(Decision{Kind: TouchIDEach}, src+" (unknown actions ask every time unless \"unknown\" says otherwise)")
+					consider(Decision{Kind: TouchIDEach}, src+" (unknown actions ask every time unless \"unknown\" says otherwise)", nil)
 				}
+			}
+		}
+		if u.Action.Class == None {
+			continue
+		}
+		for i := range s.Rules {
+			x := &s.Rules[i]
+			if x.coversKey(u.Key, u.Provider) {
+				rule(x, fmt.Sprintf("%s: rule[%d] (%s)", s.Source, i+1, x.Summary()))
 			}
 		}
 	}
@@ -263,6 +312,29 @@ type Set struct {
 	// Watch: record what would happen, change nothing.
 	Watch bool
 	Keys  []*KeyRules
+	// Rules are the [[rule]]s at the top: for any key they name, or every key.
+	Rules []Rule
+	// Project: what happens when an AI agent's conversation reaches the keys
+	// of another project than the one it started in: "ask", "refuse" or
+	// "off". "" leaves it to the other sets, or the default, ask.
+	Project string
+}
+
+var projectModes = map[string]int{"off": 0, "ask": 1, "refuse": 2}
+
+// ProjectMode is the strictest project setting of the sets: ask unless one
+// says otherwise, and an unsigned file can only make it stricter.
+func ProjectMode(sets []*Set) string {
+	mode, set := "ask", false
+	for _, s := range sets {
+		if s == nil || s.Project == "" {
+			continue
+		}
+		if !set || projectModes[s.Project] > projectModes[mode] {
+			mode, set = s.Project, true
+		}
+	}
+	return mode
 }
 
 // KeyRules are the rules of one table: [key.NAME] or [provider.NAME].
@@ -292,16 +364,79 @@ func (k *KeyRules) Covers(name, provider string) bool {
 	return ok
 }
 
-// Rule is one [[key.NAME.rule]]: a command pattern and what to do.
+// Rule is one [[rule]], or one [[key.NAME.rule]]: conditions, and what to do
+// when they all hold.
 type Rule struct {
 	Command string   // words, * matching a word or (last) the rest: "gh release *"
 	Do      Decision // what to do
 	Who     string   // "" for anyone, or "agents", "people", "ssh"
 	Folder  string   // "" for anywhere, or a folder and what is under it
+	// Only at the top ([[rule]]): the keys, by name with *, and a provider.
+	// Neither: every key.
+	Top      bool
+	Keys     []string
+	Provider string
+	Classes  []Class // only these classes; none: every class
+	Action   string  // "clone" or "workflow" (see ActionOf)
+	When     *When
+	TZ       *Zone // the zone When is read in; nil: the system's
+	Rate     *Rate
+	Then     string // "pause" or "notify"
+	Index    int    // its place in the file, from 1
 }
 
-// Matches reports whether the rule is about u.
-func (x Rule) Matches(u Use) bool {
+// Summary says the rule's conditions in a few words, for the log.
+func (x *Rule) Summary() string {
+	var p []string
+	if len(x.Keys) > 0 {
+		p = append(p, strings.Join(x.Keys, ","))
+	}
+	if x.Provider != "" {
+		p = append(p, "provider "+x.Provider)
+	}
+	if x.Command != "" {
+		p = append(p, x.Command)
+	}
+	for _, c := range x.Classes {
+		p = append(p, c.String())
+	}
+	if x.Action != "" {
+		p = append(p, x.Action)
+	}
+	if x.Who != "" {
+		p = append(p, x.Who)
+	}
+	if x.Folder != "" {
+		p = append(p, "in "+x.Folder)
+	}
+	if x.When != nil {
+		p = append(p, x.When.Text)
+	}
+	if x.Rate != nil {
+		p = append(p, x.Rate.Text)
+	}
+	return strings.Join(p, ", ")
+}
+
+// coversKey reports whether a [[rule]] at the top is about the key.
+func (x *Rule) coversKey(name, provider string) bool {
+	if x.Provider != "" && !strings.EqualFold(x.Provider, provider) {
+		return false
+	}
+	if len(x.Keys) == 0 {
+		return true
+	}
+	for _, k := range x.Keys {
+		if ok, _ := path.Match(strings.ToLower(k), strings.ToLower(name)); ok {
+			return true
+		}
+	}
+	return false
+}
+
+// Matches reports whether the rule's conditions, apart from its times and its
+// rate, are about u.
+func (x *Rule) Matches(u Use) bool {
 	switch x.Who {
 	case "agents":
 		if u.Who.Agent == "" {
@@ -319,7 +454,38 @@ func (x Rule) Matches(u Use) bool {
 	if x.Folder != "" && !under(u.Folder, x.Folder) {
 		return false
 	}
-	return MatchCommand(x.Command, u.Action.Program, u.Action.Args)
+	if len(x.Classes) > 0 && !slices.Contains(x.Classes, u.Action.Class) {
+		return false
+	}
+	if x.Action != "" && !IsAction(x.Action, u.Action) {
+		return false
+	}
+	return x.Command == "" || MatchCommand(x.Command, u.Action.Program, u.Action.Args)
+}
+
+// holds reports whether the rule holds for u now: its conditions match, it is
+// one of its times, and its rate is reached.
+func (x *Rule) holds(u Use) bool {
+	if !x.Matches(u) {
+		return false
+	}
+	if x.When != nil && u.Zone == nil && x.TZ == nil { // the time can't be read: closed
+		return x.Rate == nil || u.Rate != nil && u.Rate(x)
+	}
+	if x.When != nil && !x.When.Holds(u.now(), x.zone(u).Loc) {
+		return false
+	}
+	return x.Rate == nil || u.Rate != nil && u.Rate(x)
+}
+
+func (x *Rule) zone(u Use) Zone {
+	if x.TZ != nil {
+		return *x.TZ
+	}
+	if u.Zone != nil {
+		return *u.Zone
+	}
+	return Zone{Name: "UTC", Loc: time.UTC}
 }
 
 func under(dir, top string) bool {
@@ -431,15 +597,39 @@ func Explain(sets []*Set, key, provider string) []string {
 			}
 			for _, x := range k.Rules {
 				who := ""
-				if x.Who != "" {
-					who = ", only " + x.Who
+				out = append(out, fmt.Sprintf("%s rule %q = %s%s", src, x.Summary(), x.Do, who))
+			}
+		}
+		for _, x := range s.Rules {
+			if x.coversKey(key, provider) {
+				then := ""
+				if x.Then != "" {
+					then = ", then " + x.Then
 				}
-				if x.Folder != "" {
-					who += ", in " + x.Folder
-				}
-				out = append(out, fmt.Sprintf("%s rule %q = %s%s", src, x.Command, x.Do, who))
+				out = append(out, fmt.Sprintf("%s: [[rule]] %d (%s) = %s%s", s.Source, x.Index, x.Summary(), x.Do, then))
 			}
 		}
 	}
 	return out
+}
+
+// Covers reports whether a table or a [[rule]] of s is about the key.
+func (s *Set) Covers(name, provider string) bool {
+	for _, k := range s.Keys {
+		if k.Covers(name, provider) {
+			return true
+		}
+	}
+	for i := range s.Rules {
+		if s.Rules[i].coversKey(name, provider) {
+			return true
+		}
+	}
+	return false
+}
+
+// ID names a rule for counting its rate: where it is and what it says, so that
+// a changed rule starts counting again.
+func (x *Rule) ID(source string) string {
+	return fmt.Sprintf("%s#%d:%s:%s", source, x.Index, x.Summary(), x.Do)
 }

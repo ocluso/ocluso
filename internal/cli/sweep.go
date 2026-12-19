@@ -99,6 +99,9 @@ func (a *App) cmdSweep(in []string) error {
 // sweep looks for changed guards and, with readLog, the helper's refusals in
 // the system log, and tells the user what it found.
 func (a *App) sweep(readLog bool) {
+	if _, err := os.Stat(rulesPath()); readLog && err == nil {
+		a.clockCheck() // the app runs this every minute
+	}
 	var items []alerts.Item
 	_ = updateSweep(func(st *sweepState) {
 		items = append(items, a.guardChanges(st, a.guards(nil))...)

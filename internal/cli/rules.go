@@ -20,10 +20,11 @@ import (
 // Rules: what a key may do (internal/rules). `gh pr list` goes through,
 // `gh secret set` asks for Touch ID, an AI agent may read but not push.
 //
-// This version only watches. Every use of a key that has rules is sorted into
-// a class and decided, and what would have happened goes to the log, so that
+// Every use of a key that has rules is sorted into a class and decided. With
+// watch = true, what would have happened only goes to the log, so that
 // `ocluso rules report` can say how many prompts the rules would cost before
-// anyone feels them. Nothing is asked or refused yet.
+// anyone feels them. Without it, ocluso acts on the decision
+// (rules_enforce.go).
 
 func rulesPath() string { return filepath.Join(config.Dir(), rules.FileName) }
 
@@ -75,35 +76,46 @@ func ruleWords(cmd string) []string {
 	return f
 }
 
-// checkRules decides the use of t by the command that is about to run, and
-// records what would happen. It never stops the command: this version only
-// watches.
-func (a *App) checkRules(t *store.Token) {
-	if len(a.ruleCmd) == 0 || t == nil {
-		return
+// ruleGates are asked before a key is handed to a command: the conversation's
+// project, then the rules.
+func (a *App) ruleGates(f *store.File, t *store.Token) error {
+	if err := a.keepToProject(f, t); err != nil {
+		return err
+	}
+	return a.checkRules(t)
+}
+
+// checkRules decides the use of t by the command that is about to run. In
+// watch mode it only records what would happen; otherwise it acts on the
+// decision (rules_enforce.go). nil: the key may be used.
+func (a *App) checkRules(t *store.Token) error {
+	if len(a.ruleCmd) == 0 || t == nil || a.checking {
+		return nil
 	}
 	sets, err := a.ruleSets()
 	if err != nil {
-		if !a.rulesWarned {
-			a.rulesWarned = true
-			a.eprintf("ocluso: warning: %v. The rules are ignored until it is fixed (ocluso rules explain).\n", err)
-		}
-		return
+		// A rule that is skipped silently is worse than none: keys stop until the file is fixed.
+		e := audit.Entry{Event: "denied", Via: firstNonEmpty(a.use.via, "cli"), Tokens: []string{t.Name}, Command: a.asked(), Cwd: a.askDir, Result: "rules: the rules can't be read: " + err.Error()}
+		a.audit(e)
+		return notApproved{msg: fmt.Sprintf("%s was not used: the rules can't be read (%v). Fix %s, or ask the user to", t.Name, err, tilde(rulesPath()))}
 	}
 	if len(sets) == 0 {
-		return
+		return nil
 	}
 	if a.rulesAlarm && !a.rulesWarned {
 		a.rulesWarned = true
 		a.eprintf("ocluso: warning: %s\n", a.rulesNote)
 	}
-	dir, _ := os.Getwd()
-	act := rules.Classify(a.ruleCmd[0], a.ruleCmd[1:])
-	r := rules.Decide(sets, rules.Use{Key: t.Name, Provider: t.Provider, Action: act, Who: a.ruleWho(), Folder: dir})
-	if !r.Ruled || r.Decision.Kind == rules.Allow && !r.RemoteRefused {
-		return
+	u := a.ruleUse(t)
+	r := rules.Decide(sets, u)
+	if !r.Ruled || r.Decision.Kind == rules.Allow && !r.RemoteRefused && len(r.Then) == 0 {
+		return nil
 	}
-	a.audit(audit.Entry{Event: "rules", Via: a.use.via, Tokens: []string{t.Name}, Command: cmdline(), Result: ruleLine(act, r), Extra: true})
+	if r.Watch {
+		a.audit(audit.Entry{Event: "rules", Via: a.use.via, Tokens: []string{t.Name}, Command: cmdline(), Result: ruleLine(u.Action, r), Extra: true})
+		return nil
+	}
+	return a.enforce(t, sets, u, r)
 }
 
 // ruleLine is the log's Result for a decision: "would touch-id each: admin,
@@ -157,8 +169,10 @@ func (a *App) cmdRules(in []string) error {
 		return a.rulesApply()
 	case "lock":
 		return a.rulesLock(p.has("off"))
+	case "suggest":
+		return a.rulesSuggest(p)
 	}
-	return usagef("unknown: ocluso rules %s. Try: ocluso rules explain | init | test -- COMMAND | report", sub)
+	return usagef("unknown: ocluso rules %s. Try: ocluso rules explain | init | test -- COMMAND | report | suggest", sub)
 }
 
 // rulesInit writes the example file, if there is none.
@@ -201,7 +215,11 @@ func (a *App) rulesExplain(p *args) error {
 	if a.rulesNote != "" {
 		a.printf("Note: %s.\n", a.rulesNote)
 	}
-	a.printf("This version only watches: it records what would happen (ocluso rules report) and asks nothing.\n\n")
+	if watching(sets) {
+		a.printf("Watch mode: it records what would happen (ocluso rules report) and asks nothing. To act on the rules: watch = false, then ocluso rules apply.\n\n")
+	} else {
+		a.printf("The rules are in force: what they deny is refused, and what asks, asks.\n\n")
+	}
 	want := ""
 	if len(p.pos) > 0 {
 		want = p.pos[0]
@@ -238,13 +256,7 @@ func (a *App) ruledKeys(f *store.File, sets []*rules.Set) (out []ruledKey) {
 	}
 	for _, t := range f.Tokens {
 		for _, s := range sets {
-			covered := false
-			for _, k := range s.Keys {
-				if k.Covers(t.Name, t.Provider) {
-					covered = true
-				}
-			}
-			if covered {
+			if s.Covers(t.Name, t.Provider) {
 				out = append(out, ruledKey{t.Name, t.Provider})
 				break
 			}
@@ -270,6 +282,11 @@ func (a *App) rulesTest(p *args) error {
 		who.Agent = a.AgentName
 	}
 	dir, _ := os.Getwd()
+	now := a.ruleNow()
+	var zone *rules.Zone
+	if z, err := a.ruleZone(); err == nil {
+		zone = &z
+	}
 	f, _ := a.load()
 	var keys []ruledKey
 	if n := p.str("key"); n != "" {
@@ -290,8 +307,13 @@ func (a *App) rulesTest(p *args) error {
 	}
 	var rows []row
 	for _, k := range keys {
-		r := rules.Decide(sets, rules.Use{Key: k.name, Provider: k.provider, Action: act, Who: who, Folder: dir})
+		u := rules.Use{Key: k.name, Provider: k.provider, Action: act, Who: who, Folder: dir, Now: now, Zone: zone}
+		r := rules.Decide(sets, u)
 		d := r.Decision.String()
+		if at, ok := rules.OpensAt(sets, u); ok {
+			z := ruleZoneOf(r, u)
+			d += fmt.Sprintf(" (it opens again %s, %s)", rules.Spoken(at, now, z), z.Name)
+		}
 		if r.RemoteRefused {
 			d = "refuse (" + d + ": nobody can be asked over SSH)"
 		}
@@ -318,7 +340,9 @@ func (a *App) rulesTest(p *args) error {
 			a.printf("      %s\n", b)
 		}
 	}
-	a.printf("This version only watches: nothing is asked or refused yet.\n")
+	if watching(sets) {
+		a.printf("Watch mode: nothing is asked or refused yet.\n")
+	}
 	return nil
 }
 

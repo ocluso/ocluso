@@ -60,10 +60,10 @@ func TestRulesWatch(t *testing.T) {
 	out, _, _ = s.tw("", nil, "rules", "explain", "GITHUB_TOKEN")
 	must(t, strings.Contains(out, "admin = touch-id each") && strings.Contains(out, "agents write = deny"), "explain: %s", out)
 
-	// A broken file: a warning, and the command still runs (this version only watches).
+	// A broken file stops the key: a rule skipped silently is worse than none.
 	os.WriteFile(filepath.Join(s.home, ".config", "ocluso", "rules.toml"), []byte("[key.GITHUB_TOKEN]\nread = \"maybe\"\n"), 0o600)
 	out, errb, code = s.tw("", nil, "run", "-t", "GITHUB_TOKEN", "--", "gh", "pr", "list")
-	must(t, code == 0 && strings.Contains(out, "gh ran with a key") && strings.Contains(errb, "line 2"), "broken file: %d %s %s", code, out, errb)
+	must(t, code != 0 && !strings.Contains(out, "gh ran with a key") && strings.Contains(errb, "line 2"), "broken file: %d %s %s", code, out, errb)
 	_, errb, code = s.tw("", nil, "rules", "explain")
 	must(t, code != 0, "explain should fail on a broken file")
 
@@ -155,9 +155,11 @@ func TestRulesSigned(t *testing.T) {
 	rec["content"] = "watch = true\n[key.GITHUB_TOKEN]\nadmin = \"allow\"\n"
 	raw, _ = json.Marshal(rec)
 	os.WriteFile(applied, raw, 0o600)
+	b.prompts()
 	out, code = b.do("", "shim-exec", "gh", "issue", "list")
 	must(t, code == 0 && strings.Contains(out, "doesn't match its signature"), "tampered: %s", out)
-	must(t, strings.Contains(last(), "would touch-id each: read, gh issue list"), "tampered decision: %s", last())
+	p = b.prompts()
+	must(t, len(p) == 1 && strings.Contains(p[0], "gh issue list"), "tampered: a read didn't ask: %q", p)
 
 	// Lock, then delete the copy: everything asks.
 	os.WriteFile(rulesFile, []byte(rules0), 0o600)
@@ -168,8 +170,10 @@ func TestRulesSigned(t *testing.T) {
 	out, code = b.do("", "rules", "lock")
 	must(t, code == 0 && strings.Contains(out, "Locked"), "lock: %s", out)
 	os.Remove(applied)
+	b.prompts()
 	out, _ = b.do("", "shim-exec", "gh", "pr", "view", "1")
-	must(t, strings.Contains(out, "rules are locked") && strings.Contains(last(), "would touch-id each: read, gh pr view"), "locked, copy deleted: %s / %s", out, last())
+	p = b.prompts()
+	must(t, strings.Contains(out, "rules are locked") && len(p) == 1 && strings.Contains(p[0], "gh pr view"), "locked, copy deleted: %s / %q", out, p)
 	// Without the record of its key, apply can't sign for the lock.
 	out, code = b.do("", "rules", "apply")
 	must(t, code != 0 && strings.Contains(out, "lock --off"), "apply with a lost key: %s", out)

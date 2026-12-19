@@ -140,7 +140,7 @@ secret managers, SSH keys, version managers, scripts and cron, and log tools:
 | `hacked` / `hacked --cancel [NAME…]` | A break-in? Every key, the worst first, and cancel them at once. Humans only. See [below](#after-a-break-in) |
 | `alerts` / `alerts ok` | Did something new use a key, or was anything refused? Humans only. See [below](#when-something-new-uses-a-key) |
 | `logins` / `logins move [gh\|npm\|aws\|docker\|terraform]` | Take over the logins those programs keep themselves. Humans only. See [below](#logins-of-gh-npm-aws-docker-and-terraform) |
-| `rules` / `rules init` / `rules test -- CMD` / `rules apply` / `rules lock` / `rules report` | What a key may do: reads go through, secrets and releases ask. This version only watches. See [below](#rules-what-a-key-may-do) |
+| `rules` / `rules init` / `rules test -- CMD` / `rules apply` / `rules lock` / `rules report` / `rules suggest` | What a key may do: reads go through, secrets and releases ask, at set times or how often. See [below](#rules-what-a-key-may-do) |
 | `lock` / `lock DIR --every 1h` / `lock DIR --off` / `lock --list` | Every key used in a folder asks for Touch ID, once per window. Alone: close every open window now. See [below](#touch-id-once-an-hour) |
 | `pause --session ID` / `pause --agents` / `pause --list` | Stop giving keys to one agent conversation (its `session` in `ocluso log --json`), or to all agents, new conversations too. Terminals keep working; refusals are logged as `paused` |
 | `resume --session ID` / `resume --agents` / `resume --all` | Give paused agents their keys again. Humans only |
@@ -1082,9 +1082,42 @@ command = "gh release *"
 do      = "deny"
 ```
 
-- **This version only watches.** Every use of a key that has rules is decided, and the decision goes to the log
-  (`ocluso log --event rules`). Nothing is asked or refused yet. `rules report` says how many prompts a day the rules
-  would cost, before anyone feels them.
+- **Watch first.** With `watch = true` every use of a key that has rules is decided, and the decision only goes to
+  the log (`ocluso log --event rules`). `rules report` says how many prompts a day the rules would cost, before anyone
+  feels them, and `rules suggest` drafts rules from what your keys were used for in the last 30 days.
+- **Then act.** With `watch = false` (and `rules apply`): `deny` refuses and names the rule, `touch-id each` asks in
+  ocluso's Touch ID window every time, `touch-id 15m` asks once and then holds for that terminal or agent
+  conversation, that key and that class (approving a write doesn't open admin), and `notify` lets it through with an
+  alert. A refusal is logged and, for agents, raises a "refused" alert. A rules file that can't be read stops the keys
+  it might cover until it is fixed.
+- **At set times, and how often.** `[[rule]]` tables add conditions: `keys`, `class`, `command`, `who`, `folder`,
+  `when` and `rate`.
+
+  ```toml
+  [[rule]]                      # agents never touch the live payment key at weekends
+  keys = ["STRIPE_LIVE_KEY"]
+  who = "agents"
+  when = "weekends"             # or "Mon-Fri 08:00-19:00", "outside …", "2026-12-22..2027-01-04", or a list
+  decision = "deny"
+
+  [[rule]]                      # an agent that clones many repos at once
+  who = "agents"
+  action = "clone"              # git clone, gh repo clone, fetch and pull
+  rate = "5 repos / 10m"        # or "30 uses / 1h"; per conversation, per terminal for you
+  decision = "deny"
+  then = "pause"                # also pause that conversation's keys until you resume it
+  ```
+
+  Times are in the Mac's own time zone, read from the system and never from `TZ`, so a command run with another zone
+  is refused all the same (a rule may name one: `tz = "Europe/London"`). The refusal says when the key opens again.
+  There is no way round a closed period but changing the rule. A window that would last past the start of one ends
+  there. ocluso logs a jump of the clock of more than two minutes, and a change of the system's time zone.
+- **A conversation keeps to its project.** An AI agent's conversation belongs to the repository it started in (a git
+  worktree counts as its repository). Keys tied to another project (`--only`, a trusted `.ocluso.toml`,
+  `ocluso use`) ask for Touch ID there: once, or for that conversation for an hour. `project = "refuse"` refuses
+  instead, `project = "off"` lets keys follow the folder. A conversation that started outside any project gets no
+  project's keys. People at the keyboard are never held to a project. Honest limit: the conversation's id is what
+  the agent says.
 - **Classes.** ocluso knows every gh command (from gh's own source) and git. `gh api` is sorted by its method and
   path, and a GraphQL query by every field of it, so `gh api -X PUT …/actions/secrets/X` is admin like
   `gh secret set`. Deletes that can't be undone, `pr merge --admin` and `repo sync --force` are admin too. Every

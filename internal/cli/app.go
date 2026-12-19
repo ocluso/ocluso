@@ -70,6 +70,7 @@ type App struct {
 	rulesErr               error
 	rulesNote              string            // something to know about the rules in force (rules_signed.go)
 	rulesAlarm             bool              // they couldn't be checked, so every action asks
+	rateSeen               map[string]bool   // rates counted for this command (rules_enforce.go)
 	scopeAt                string            // a shim: the folder the program works in, if not this one (see scope.go)
 	scopeUnsure            string            // a shim: why that folder can't be told
 	scopeOK                map[string]bool   // keys kept to other folders that the person let this command use
@@ -574,7 +575,13 @@ func (a *App) resolveTokens(f *store.File, names []string, aliases map[string]st
 			a.eprintf("ocluso: %s (not injected)\n", msg)
 			continue
 		}
-		a.checkRules(t)
+		if err := a.ruleGates(f, t); err != nil {
+			if explicit {
+				return nil, err
+			}
+			a.eprintf("ocluso: %v (not injected)\n", err)
+			continue
+		}
 		if v := a.held(t); v != "" {
 			vars := t.EnvFor(cmd)
 			for e, n := range aliases {
