@@ -300,6 +300,7 @@ func (a *App) cmdHook(in []string) error {
 		}
 		return nil
 	case "claude-session-start":
+		a.conversationStarted(firstNonEmpty(str(input, "cwd"), a.workDir()))
 		if envFile := os.Getenv("CLAUDE_ENV_FILE"); envFile != "" {
 			if fh, err := os.OpenFile(envFile, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600); err == nil {
 				fmt.Fprintf(fh, "export PATH=%s:\"$PATH\"\nexport OCLUSO_AGENT=claude-code\n", shellQuote(config.ShimDir()))
@@ -309,6 +310,7 @@ func (a *App) cmdHook(in []string) error {
 		a.printf("%s", a.agentBriefing())
 		return nil
 	case "codex-session-start":
+		a.conversationStarted(firstNonEmpty(str(input, "cwd"), a.workDir()))
 		return json.NewEncoder(a.Stdout).Encode(map[string]any{
 			"hookSpecificOutput": map[string]any{"hookEventName": "SessionStart", "additionalContext": a.agentBriefing()},
 		})

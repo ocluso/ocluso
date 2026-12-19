@@ -575,7 +575,7 @@ func (a *App) resolveTokens(f *store.File, names []string, aliases map[string]st
 			a.eprintf("ocluso: %s (not injected)\n", msg)
 			continue
 		}
-		if err := a.checkRules(t); err != nil {
+		if err := a.ruleGates(f, t); err != nil {
 			if explicit {
 				return nil, err
 			}

@@ -1,6 +1,8 @@
 package rules
 
 import (
+	"crypto/rand"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"net/url"
@@ -208,7 +210,9 @@ type Count struct {
 // window has left behind, and reports whether this use is over the rate.
 func (r *Rate) Reached(counts []Count, now time.Time, repo string) (bool, []Count) {
 	if r.Repos && repo == "" {
-		repo = "unreadable:" + strconv.FormatInt(now.UnixNano(), 36)
+		b := make([]byte, 8)
+		_, _ = rand.Read(b)
+		repo = "unreadable:" + hex.EncodeToString(b)
 	}
 	var kept []Count
 	for _, c := range counts {

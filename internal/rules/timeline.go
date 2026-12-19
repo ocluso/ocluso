@@ -106,9 +106,16 @@ func Spoken(at, now time.Time, z Zone) string {
 
 // Sentence says why a key is closed to a use, from the rules that closed it:
 // "GITHUB_TOKEN is closed to AI agents at weekends (rule 2 in rules.toml)".
-func Sentence(key string, r Result) string {
+func Sentence(key string, act Action, r Result) string {
 	if len(r.Rules) == 0 {
-		return fmt.Sprintf("%s is refused for this by %s", key, strings.Join(r.Because, "; "))
+		who := ""
+		switch b := strings.Join(r.Because, " "); {
+		case strings.Contains(b, ".agents."):
+			who = " to AI agents"
+		case strings.Contains(b, ".ssh."):
+			who = " over SSH"
+		}
+		return fmt.Sprintf("%s is closed for %s actions%s, such as %s (%s)", key, act.Class, who, act.Label, strings.Join(r.Because, "; "))
 	}
 	x := r.Rules[0]
 	var b strings.Builder

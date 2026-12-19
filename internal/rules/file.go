@@ -18,8 +18,13 @@ const Example = `# What keys may do. ocluso rules test -- gh secret set X shows 
 # deletes), unknown (what ocluso can't sort). Decisions: allow, notify,
 # touch-id, touch-id 15m, touch-id each, approve, deny. The strictest wins.
 
-# Record what would happen and change nothing. This version only watches.
+# Record what would happen and change nothing. Set false to act on the rules,
+# then sign them: ocluso rules apply.
 watch = true
+
+# An AI agent's conversation that reaches the keys of another project than the
+# one it started in: "ask" (Touch ID, the default), "refuse" or "off".
+# project = "ask"
 
 [key.GITHUB_TOKEN]
 read    = "allow"
@@ -36,6 +41,19 @@ read = "touch-id each"
 # [[key.GITHUB_TOKEN.rule]]
 # command = "gh release *"
 # do      = "deny"
+
+# [[rule]]                     # at set times, in this Mac's time zone
+# keys     = ["GITHUB_TOKEN"]
+# class    = "admin"
+# when     = "2026-12-22..2027-01-04"
+# decision = "deny"
+
+# [[rule]]                     # an agent that clones many repos at once
+# who      = "agents"
+# action   = "clone"
+# rate     = "5 repos / 10m"
+# decision = "deny"
+# then     = "pause"
 `
 
 // Parse reads a rules file. Anything it doesn't know is an error, with its
@@ -194,8 +212,18 @@ func (p *parser) assign(name, v string) error {
 				return fmt.Errorf("version %s: this ocluso knows version 1 only; update ocluso", v)
 			}
 			return nil
+		case "project":
+			x, err := parseString(v)
+			if err != nil {
+				return fmt.Errorf("project: %w", err)
+			}
+			if _, ok := projectModes[x]; !ok {
+				return fmt.Errorf("project = %q: say ask, refuse or off", x)
+			}
+			p.set.Project = x
+			return nil
 		}
-		return fmt.Errorf("unknown setting %q at the top: watch and version are known", name)
+		return fmt.Errorf("unknown setting %q at the top: watch, project and version are known", name)
 	}
 	s, err := parseString(v)
 	if err != nil {

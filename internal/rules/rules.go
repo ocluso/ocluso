@@ -314,6 +314,27 @@ type Set struct {
 	Keys  []*KeyRules
 	// Rules are the [[rule]]s at the top: for any key they name, or every key.
 	Rules []Rule
+	// Project: what happens when an AI agent's conversation reaches the keys
+	// of another project than the one it started in: "ask", "refuse" or
+	// "off". "" leaves it to the other sets, or the default, ask.
+	Project string
+}
+
+var projectModes = map[string]int{"off": 0, "ask": 1, "refuse": 2}
+
+// ProjectMode is the strictest project setting of the sets: ask unless one
+// says otherwise, and an unsigned file can only make it stricter.
+func ProjectMode(sets []*Set) string {
+	mode, set := "ask", false
+	for _, s := range sets {
+		if s == nil || s.Project == "" {
+			continue
+		}
+		if !set || projectModes[s.Project] > projectModes[mode] {
+			mode, set = s.Project, true
+		}
+	}
+	return mode
 }
 
 // KeyRules are the rules of one table: [key.NAME] or [provider.NAME].

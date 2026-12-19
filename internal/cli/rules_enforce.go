@@ -75,7 +75,7 @@ func (a *App) enforce(t *store.Token, sets []*rules.Set, u rules.Use, r rules.Re
 	case r.RemoteRefused:
 		return a.ruleDeny(t, u, r, fmt.Sprintf("%s for %s (%s) asks for Touch ID, and nobody can be asked over SSH (%s)", t.Name, act.Label, act.Class, strings.Join(r.Because, "; ")))
 	case r.Decision.Kind == rules.Deny:
-		msg := rules.Sentence(t.Name, r)
+		msg := rules.Sentence(t.Name, act, r)
 		if at, ok := rules.OpensAt(sets, u); ok {
 			z := ruleZoneOf(r, u)
 			msg += fmt.Sprintf(". It opens again %s (%s)", rules.Spoken(at, u.Now, z), z.Name)
@@ -143,6 +143,14 @@ func (a *App) ruleAlert(t *store.Token, why string) {
 // the conversation, or tell the user.
 func (a *App) ruleThen(t *store.Token, r rules.Result) {
 	for _, then := range r.Then {
+		once := "then:" + then + ":" + strings.Join(r.Because, ";")
+		if a.rateSeen[once] { // a command with several keys does it once
+			continue
+		}
+		if a.rateSeen == nil {
+			a.rateSeen = map[string]bool{}
+		}
+		a.rateSeen[once] = true
 		switch then {
 		case "notify":
 			a.ruleAlert(t, "rule: "+strings.Join(r.Because, "; "))
@@ -209,7 +217,9 @@ func (a *App) ruleAsk(t *store.Token, sets []*rules.Set, u rules.Use, r rules.Re
 			if k, ok := held[t.Name]; ok && isTouch(t) {
 				b.Give(t.Name, k.Sum, k.Value)
 			}
-			a.timed.allow(a.stateKey(scope), t.Name)
+			if a.timed != nil {
+				a.timed.allow(a.stateKey(scope), t.Name)
+			}
 			return nil
 		}
 	}
@@ -241,7 +251,9 @@ func (a *App) ruleAsk(t *store.Token, sets []*rules.Set, u rules.Use, r rules.Re
 		}
 		return deny(fmt.Sprintf("%s for %s asks for Touch ID (%s), and it was not given: %s", t.Name, act.Label, because, why))
 	}
-	a.timed.allow(a.stateKey(scope), t.Name)
+	if a.timed != nil {
+		a.timed.allow(a.stateKey(scope), t.Name)
+	}
 	if !window || lasts <= 0 {
 		a.audit(audit.Entry{Event: "unlock", Via: "touch-id", Tokens: []string{t.Name}, Command: a.asked(), Cwd: a.askDir, Result: "rules: approved for this command only: " + ruleDone(act, r)})
 		return nil
@@ -254,19 +266,27 @@ func (a *App) ruleAsk(t *store.Token, sets []*rules.Set, u rules.Use, r rules.Re
 		until = closes
 	}
 	kept := a.startHolder() == nil && unlock.Put(unlockSocket(), a.holderScope(scope), until, keysOf(values, sums)) == nil
-	result := fmt.Sprintf("rules: %s open for %s actions until %s: %s", t.Name, act.Class, until.Local().Format("15:04"), ruleDone(act, r))
+	result := fmt.Sprintf("rules: %s open for %s actions until %s: %s", t.Name, act.Class, a.inZone(until).Format("15:04"), ruleDone(act, r))
 	if !kept {
 		result = "rules: approved for this command only, as ocluso could not keep the approval: " + ruleDone(act, r)
 	}
 	a.audit(audit.Entry{Event: "unlock", Via: "touch-id", Tokens: []string{t.Name}, Command: a.asked(), Cwd: a.askDir, Result: result})
 	if kept && (a.Agent || a.atTerminal()) {
-		end := until.Local().Format("15:04")
+		end := a.inZone(until).Format("15:04")
 		if cut && !closes.After(until) {
 			end += ", when a rule closes it"
 		}
 		a.eprintf("ocluso: %s is open for %s actions until %s. It closes early when the screen locks; to close now: ocluso lock\n", t.Name, act.Class, end)
 	}
 	return nil
+}
+
+// inZone is t in the system's time zone, as the rules read it; never TZ.
+func (a *App) inZone(t time.Time) time.Time {
+	if z, err := a.ruleZone(); err == nil {
+		return t.In(z.Loc)
+	}
+	return t.UTC()
 }
 
 func whoAsks(a *App) string {
