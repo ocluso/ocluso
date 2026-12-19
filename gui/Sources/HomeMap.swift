@@ -12,6 +12,9 @@ struct HomeMap: View {
     @AppStorage(ViewMode.hintKey) private var hintDone = false
     @State private var focus: String?
     @State private var focusLane: String?
+    /// The Time Machine's minute, 0–59; nil is now.
+    @State private var at: Int?
+    @State private var picked: PickedSlot?
 
     var body: some View {
         TimelineView(.periodic(from: .now, by: 60)) { t in page(now: t.date) }
@@ -53,10 +56,16 @@ struct HomeMap: View {
                     if lanes.isEmpty {
                         quiet
                     } else {
-                        LaneMap(rows: rows(lanes, hot: hot), nodes: nodes(lanes, hot: hot), axis: axisLabels(.hour, now: now),
-                                nodesTitle: "Keys it reached · this hour", now: now, focus: $focus, focusLane: $focusLane) { n in
-                            nav.open(.key(n.id))
-                        }
+                        let window = at.map { TimeWindow(at: $0) }
+                        let hosts = Self.newHosts(alerts.items)
+                        TimeMachineBar(at: $at, events: events(lanes),
+                                       note: window?.sentence(store.activity, lanes: lanes, now: now, newHosts: hosts)
+                                           ?? "Showing now. Drag back to see which keys were in use at any minute.")
+                            .padding(.top, 6)
+                        LaneMap(rows: rows(lanes, hot: hot, window: window, now: now), nodes: nodes(lanes, hot: hot), axis: axisLabels(.hour, now: now),
+                                nodesTitle: at == nil ? "Keys it reached · this hour" : "Keys it reached · those 10 minutes", now: now,
+                                focus: $focus, focusLane: $focusLane, open: { n in nav.open(.key(n.id)) },
+                                window: window?.slots, picked: $picked, popover: { p in AnyView(minute(p, lanes: lanes, now: now)) })
                     }
                 } foot: {
                     LegendItem(look: .bar, text: "uses in that minute")
@@ -84,7 +93,12 @@ struct HomeMap: View {
             MapHeadline(eyebrow: "Right now", text: text, warn: warn)
             Spacer(minLength: 0)
             if let (id, h) = hot.first, let lane = lanes.first(where: { $0.id == id }) {
-                Button { focus = nil; focusLane = focusLane == id ? nil : id } label: {
+                Button {
+                    focus = nil
+                    focusLane = nil
+                    at = nil
+                    if let s = lane.slots.indices.last(where: { (lane.slots[$0].byKey[h.key] ?? 0) > 0 }) { picked = PickedSlot(row: id, slot: s) }
+                } label: {
                     HStack(spacing: 8) {
                         Circle().fill(Palette.amberFill).frame(width: 8, height: 8)
                         Text("One \(Agents.label(lane.actor)) conversation uses \(h.key) \(Int(h.times.rounded()))× more than usual")
@@ -94,7 +108,7 @@ struct HomeMap: View {
                     .background(Palette.amberBg, in: Capsule())
                     .overlay(Capsule().strokeBorder(Palette.amberEdge))
                 }
-                .buttonStyle(.plain).help("Show only this conversation's lines")
+                .buttonStyle(.plain).help("What it ran in its last busy minute")
             }
         }
     }
@@ -127,8 +141,34 @@ struct HomeMap: View {
         return out
     }
 
-    private func rows(_ lanes: [LaneData], hot: [String: (key: String, times: Double)]) -> [MapRow] {
-        lanes.map { l in
+    /// Minutes with a mark (stopped, new place, asked), for ‹ Event and Event ›.
+    private func events(_ lanes: [LaneData]) -> [Int] {
+        Array(Set(lanes.flatMap { $0.marks.map(\.slot) })).sorted()
+    }
+
+    /// What each lane reached in the Time Machine's ten minutes, by lane.
+    private func windowReach(_ w: TimeWindow, now: Date) -> [String: [String: Reach]] {
+        let (from, to) = w.range(now: now)
+        let inside = store.activity.filter { $0.time >= from && $0.time < to && $0.event != "request" }
+        let lanes = Lanes.conversations(inside, span: .hour, now: now, newHosts: Self.newHosts(alerts.items))
+        return Dictionary(uniqueKeysWithValues: lanes.map { ($0.id, $0.reach) })
+    }
+
+    private func minute(_ p: PickedSlot, lanes: [LaneData], now: Date) -> some View {
+        let lane = lanes.first { $0.id == p.row }
+        let these = Lanes.entries(store.activity, lane: p.row, slot: p.slot, span: .hour, now: now)
+        let hour = store.activity.filter { $0.time >= now.addingTimeInterval(-3600) && Lanes.laneID($0) == p.row }
+        let f = DateFormatter()
+        f.dateFormat = "HH:mm"
+        var who = lane?.title ?? ""
+        if let l = lane, let n = names.name(l.session) { who = "\(Agents.label(l.actor)) · \(Outside.name(n, max: 30))" }
+        let title = "\(f.string(from: Lanes.time(of: p.slot, span: .hour, now: now))) · \(who) · \(Fmt.count(these.count, "call"))"
+        return MinutePopover(title: title, entries: these, hour: hour) { k in picked = nil; nav.open(.key(k)) }
+    }
+
+    private func rows(_ lanes: [LaneData], hot: [String: (key: String, times: Double)], window: TimeWindow? = nil, now: Date = Date()) -> [MapRow] {
+        let inWindow = window.map { windowReach($0, now: now) }
+        return lanes.map { l in
             var lane = l
             if let s = l.session, let n = names.name(s) { lane.title = "\(Agents.label(l.actor)) · \(Outside.name(n, max: 40))" }
             let h = hot[l.id]
@@ -139,7 +179,7 @@ struct HomeMap: View {
             .buttonStyle(.plain)
             .accessibilityLabel(LaneLabel.spoken(lane, note: note))
             .accessibilityHint("Shows only this conversation's lines")
-            return MapRow(lane: lane, height: 64, hot: h.map { [$0.key] } ?? [], label: AnyView(label))
+            return MapRow(lane: lane, height: 64, hot: h.map { [$0.key] } ?? [], windowReach: inWindow.map { $0[l.id] ?? [:] }, label: AnyView(label))
         }
     }
 

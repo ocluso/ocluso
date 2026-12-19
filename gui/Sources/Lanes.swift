@@ -122,6 +122,8 @@ struct UseBars: View {
     var onPick: ((Int) -> Void)?
     /// 28 on a lane; less on a session's thin lane.
     var maxHeight: CGFloat = 28
+    /// The Time Machine's window: bars after it fade almost away, bars before it fade a little.
+    var window: ClosedRange<Int>?
 
     static let busy = 20
     static func height(_ n: Int, max: CGFloat = 28) -> CGFloat { n == 0 ? 0 : min(max, (4 + 7 * CGFloat(Double(n).squareRoot())) * max / 28) }
@@ -139,6 +141,7 @@ struct UseBars: View {
                     let rect = CGRect(x: CGFloat(i) * w, y: size.height - 1 - h, width: max(w - 1, 1), height: h)
                     var c = ctx
                     if lit == 0 { c.opacity = 0.2 }
+                    if let w = window, !w.contains(i) { c.opacity *= i > w.upperBound ? 0.12 : 0.45 }
                     c.fill(Path(roundedRect: rect, cornerRadius: 1), with: .color(colour))
                 }
             }
@@ -182,12 +185,14 @@ struct EventMarks: View {
     let marks: [LaneMark]
     var slots = 60
     var focus: String?
+    /// With the Time Machine: marks after this slot fade, and a request not yet made isn't there.
+    var after: Int?
 
     var body: some View {
         GeometryReader { g in
-            ForEach(shown, id: \.mark.id) { m, offset in
+            ForEach(shown.filter { !($0.mark.kind == .asking && $0.mark.slot > (after ?? .max)) }, id: \.mark.id) { m, offset in
                 Glyph(kind: m.kind)
-                    .opacity(focus == nil || focus == m.key ? 1 : 0.2)
+                    .opacity((focus == nil || focus == m.key ? 1 : 0.2) * (m.slot > (after ?? .max) ? 0.12 : 1))
                     .help(m.text)
                     .accessibilityLabel(m.text)
                     .position(x: g.size.width * (CGFloat(m.slot) + 0.5) / CGFloat(max(slots, 1)) + offset, y: m.kind == .asking ? 8 : 7)
@@ -261,11 +266,12 @@ struct LaneTrack: View {
     var picked: Int?
     var now = Date()
     var maxHeight: CGFloat = 28
+    var window: ClosedRange<Int>?
     var onPick: ((Int) -> Void)?
     var body: some View {
         VStack(spacing: 0) {
-            if maxHeight >= 28 { EventMarks(marks: lane.marks, slots: lane.span.slots, focus: focus) }
-            UseBars(slots: lane.slots, span: lane.span, now: now, focus: focus, picked: picked, onPick: onPick, maxHeight: maxHeight)
+            if maxHeight >= 28 { EventMarks(marks: lane.marks, slots: lane.span.slots, focus: focus, after: window?.upperBound) }
+            UseBars(slots: lane.slots, span: lane.span, now: now, focus: focus, picked: picked, onPick: onPick, maxHeight: maxHeight, window: window)
         }
         .padding(.bottom, 4)
     }
