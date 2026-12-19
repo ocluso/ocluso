@@ -142,11 +142,21 @@ struct BreakInPage: View {
             let width = min(g.size.width, S(1120)) - 56
             Scroll {
                 VStack(alignment: .leading, spacing: 18) {
-                    PageTop(title: "Break-in", text: title(open, dead) + (open == 0 && !board.keys.isEmpty ? ". Make new ones on a computer you trust" : "")) {
-                        Text("Since").font(.ui(size: 12)).foregroundStyle(Theme.soft)
-                        Segments(options: BreakIn.ranges.map { ($0.id, $0.name) }, selection: $board.since).disabled(board.busy).help("When it may have happened. Keys replaced since then are only revoked one by one")
+                    HStack(alignment: .top, spacing: 16) {
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text("Think someone got in?").font(.ui(size: 26, weight: .semibold)).foregroundStyle(Palette.ink).accessibilityAddTraits(.isHeader)
+                            Text("Four steps, in this order. Ocluso keeps your place if you stop. The same as ocluso hacked in a terminal.")
+                                .font(.ui(size: 13.5)).foregroundStyle(Palette.soft).fixedSize(horizontal: false, vertical: true)
+                        }
+                        Spacer(minLength: 10)
+                        HStack(spacing: 8) {
+                            Text("Since").font(.ui(size: 12)).foregroundStyle(Palette.faint)
+                            Segments(options: BreakIn.ranges.map { ($0.id, $0.name) }, selection: $board.since).disabled(board.busy).help("When it may have happened. Keys replaced since then are only revoked one by one")
+                        }
                     }
+                    StopEverything()
                     if !board.keys.isEmpty {
+                        StepTitle(n: 2, title: "Revoke and replace each key", note: "\(dead) of \(board.keys.count) done", text: "Most dangerous first. Revoke at the provider, then paste the new one; ocluso remembers what is left.")
                         GeometryReader { g in
                             let n = CGFloat(board.keys.count)
                             HStack(spacing: 0) {
@@ -163,13 +173,20 @@ struct BreakInPage: View {
                         let done = board.keys.filter { [.dead, .replaced].contains(board.state($0)) }
                         let yours = board.keys.filter { k in !done.contains(k) && (hand.contains(k) || board.state(k) == .doubt) }
                         let ocluso = board.keys.filter { k in !done.contains(k) && !yours.contains(k) }
-                        group(1, "Ocluso revokes these", ocluso, width) { if !live.isEmpty || board.busy { main(live, wide: width > S(620)) } }
-                        group(ocluso.isEmpty ? 1 : 2, "You revoke these on the provider's page", yours, width) { EmptyView() }
+                        group(nil, "Ocluso revokes these", ocluso, width) { if !live.isEmpty || board.busy { main(live, wide: width > S(620)) } }
+                        group(nil, "You revoke these on the provider's page", yours, width) { EmptyView() }
                         group(nil, "Done", done, width) { EmptyView() }
-                        SignOutList(step: [ocluso, yours].filter { !$0.isEmpty }.count + 1)
+                        SignOutList(step: 3)
                     } else if board.loaded, board.problem.isEmpty {
-                        Text("There are no keys in Ocluso yet, so there is nothing to revoke here.").font(.ui(size: 13)).foregroundStyle(Theme.soft)
+                        StepTitle(n: 2, title: "Revoke and replace each key", note: nil, text: "There are no keys in Ocluso yet, so there is nothing to revoke here.")
+                        SignOutList(step: 3)
                     }
+                    VStack(alignment: .leading, spacing: 10) {
+                        StepTitle(n: 4, title: "See what used your keys", note: nil, text: "History shows each command that got a key, who ran it and where it went.")
+                        Button("Open History") { Nav.shared.go(.activity) }.buttonStyle(MainButton(strong: false))
+                    }
+                    Text("Ocluso can't tell you a break-in happened or didn't; it shows what went through it.")
+                        .font(.ui(size: 12)).foregroundStyle(Palette.faint).fixedSize(horizontal: false, vertical: true)
                 }
                 .page()
                 .animation(reduceMotion ? nil : .easeOut(duration: 0.25), value: dead)
@@ -354,8 +371,7 @@ private struct SignOutList: View {
     private static let places: [(String, String?)] = [("GitHub", "https://github.com/settings/sessions"), ("Google", "https://myaccount.google.com/device-activity"), ("Your cloud consoles (AWS, Google Cloud, Azure)", nil)]
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text("\(step) · Sign out everywhere").font(.ui(size: 12, weight: .medium)).foregroundStyle(Theme.faint).accessibilityAddTraits(.isHeader)
-                .help("Passwords and browser sessions aren't in Ocluso")
+            StepTitle(n: step, title: "End signed-in sessions", note: nil, text: "Ocluso doesn't hold these logins. End them on each account page:")
             VStack(spacing: 0) {
                 ForEach(Array(Self.places.enumerated()), id: \.offset) { i, p in
                     if i > 0 { Hairline() }
@@ -372,5 +388,61 @@ private struct SignOutList: View {
             }
             .card()
         }
+    }
+}
+
+/// A numbered step of the break-in page.
+private struct StepTitle: View {
+    let n: Int
+    let title: String
+    let note: String?
+    let text: String
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Text("\(n) · \(title)").font(.ui(size: 15, weight: .semibold)).foregroundStyle(Palette.ink).accessibilityAddTraits(.isHeader)
+                if let note { Text(note).font(.ui(size: 12.5)).foregroundStyle(Palette.faint) }
+            }
+            Text(text).font(.ui(size: 13)).foregroundStyle(Palette.soft).fixedSize(horizontal: false, vertical: true)
+        }
+    }
+}
+
+/// Step 1: close every open Touch ID window and pause all AI agents, at once.
+private struct StopEverything: View {
+    @EnvironmentObject var store: TokenStore
+    @State private var since: Date? // all agents paused since then
+    @State private var working = false
+    @State private var error: String?
+    var body: some View {
+        HStack(alignment: .center, spacing: 16) {
+            StepTitle(n: 1, title: "Stop everything now", note: nil,
+                      text: "Closes every open Touch ID window and pauses all AI agents: they get no key until you resume them. Your terminals keep working.")
+            Spacer(minLength: 10)
+            if let since {
+                Text("Stopped at \(since.formatted(date: .omitted, time: .shortened)) · agents get no key").font(.ui(size: 13, weight: .semibold)).foregroundStyle(Palette.red)
+            } else {
+                Button { Task { await stop() } } label: { Text("Stop everything").font(.ui(size: 13, weight: .semibold)).foregroundStyle(.white).padding(.horizontal, 14).frame(height: 30).background(Palette.red, in: RoundedRectangle(cornerRadius: 7)) }
+                    .buttonStyle(.plain).disabled(working)
+            }
+        }
+        .padding(16)
+        .background(Palette.card.fill(Palette.box))
+        .overlay(Palette.card.strokeBorder(since == nil ? Palette.red.opacity(0.45) : Palette.separator))
+        .overlay(alignment: .bottomLeading) { if let e = error { InlineError(text: e).padding(8) } }
+        .task { await load() }
+    }
+    private func load() async {
+        struct Paused: Decodable { var agents: Date? }
+        let p: Paused? = await CLI.run(["pause", "--list", "--json"], timeout: 10).json()
+        since = p?.agents
+    }
+    private func stop() async {
+        working = true
+        defer { working = false }
+        let a = await store.perform(["lock"])
+        let b = await store.perform(["pause", "--agents"])
+        error = !a.ok ? a.message : !b.ok ? b.message : nil
+        await load()
     }
 }
