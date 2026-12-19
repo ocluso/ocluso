@@ -195,10 +195,10 @@ struct MenuBarPanel: View {
                 let n = bars.reduce(0, +)
                 let waiting = store.asks.contains { a in l.session != nil && a.session == l.session }
                 let hot = bars.filter { $0 > 2 }.count >= 5
-                Button { store.show(); nav.open(.folder(l.folder)) } label: {
+                Button { store.show(); nav.open(.conversation(l.id)) } label: {
                     HStack(spacing: 10) {
                         VStack(alignment: .leading, spacing: 1) {
-                            Text(l.title).font(.ui(size: 12.5, weight: .semibold)).foregroundStyle(Palette.ink)
+                            Text(l.session.flatMap { SessionNames.shared.name($0) }.map { "\(Agents.label(l.actor)) · \(Outside.name($0, max: 40))" } ?? l.title).font(.ui(size: 12.5, weight: .semibold)).foregroundStyle(Palette.ink)
                             Text(allPaused && l.actor != "human" ? "paused · keys refused" : waiting ? "waiting for you" : hot ? "busy · a loop?" : l.folder)
                                 .font(.ui(size: 11.5)).foregroundStyle(waiting || hot ? Palette.amber : Palette.faint)
                         }
@@ -216,7 +216,7 @@ struct MenuBarPanel: View {
                     .opacity(allPaused && l.actor != "human" ? 0.45 : 1)
                     .padding(.horizontal, 14).frame(minHeight: S(38)).contentShape(Rectangle())
                 }
-                .buttonStyle(.plain).help("Open its folder")
+                .buttonStyle(.plain).help("Open this conversation")
                 .accessibilityLabel("\(l.title), \(Fmt.count(n, "use")) in 15 minutes")
             }
             Hairline().padding(.top, 6)
