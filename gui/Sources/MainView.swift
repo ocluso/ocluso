@@ -128,7 +128,9 @@ struct MainLayout: View {
             default: HomeMap()
             }
         } else if nav.page == .activity {
-            ActivityView()
+            if nav.classic { ActivityView() } else { HistoryPage() }
+        } else if nav.page == .alerts {
+            AlertsPage()
         } else if !nav.q.isEmpty {
             SideList().padding(.horizontal, 18).frame(maxWidth: S(1120)).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         } else if nav.page == .access {

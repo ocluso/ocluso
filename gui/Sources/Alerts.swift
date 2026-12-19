@@ -63,6 +63,7 @@ struct AlertsResponse: Codable {
         var count: Int
         var file: String? // for kind protection: the file it was in
         var happened: Date? // when it happened, when that is earlier than `at`, when ocluso noticed
+        var open: Bool? // false once answered; with `alerts --all`
 
         /// A program that isn't ocluso asked the Touch ID helper, or a guard went or changed. Never answered by "Was that you?" alone.
         var isTamper: Bool { kind == "touch-id" || kind == "protection" }
