@@ -124,6 +124,7 @@ struct MainLayout: View {
             switch nav.page {
             case .vault: KeysMap()
             case .projects: ProjectsMap()
+            case .integrations: AgentsMap()
             default: HomeMap()
             }
         } else if nav.page == .activity {

@@ -155,6 +155,8 @@ func (a *App) Run(argv []string) int {
 		err = a.cmdWhere(rest)
 	case "impact":
 		err = a.cmdImpact(rest)
+	case "review":
+		err = a.cmdReview(rest)
 	case "integrations":
 		err = a.cmdIntegrations(rest)
 	case "doctor":
