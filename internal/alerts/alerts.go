@@ -47,7 +47,7 @@ func (u Use) key() string {
 
 // Item is something to tell the user.
 type Item struct {
-	ID      string    `json:"id"`
+	ID string `json:"id"`
 	// new | refused | host (a command that had the key connected to a new host) |
 	// touch-id (a program that isn't ocluso asked the Touch ID helper) |
 	// protection (a guard hook, a shim or the shell lines went or changed)

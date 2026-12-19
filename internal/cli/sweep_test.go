@@ -81,7 +81,10 @@ func TestTouchIDRefusalAlert(t *testing.T) {
 		t.Errorf("read from %v", asked)
 	}
 	// A failed read is tried again from the same place.
-	touchIDLog = func(since time.Time) ([]byte, error) { asked = append(asked, since); return nil, os.ErrDeadlineExceeded }
+	touchIDLog = func(since time.Time) ([]byte, error) {
+		asked = append(asked, since)
+		return nil, os.ErrDeadlineExceeded
+	}
 	now = now.Add(time.Minute)
 	a.sweep(true)
 	a.sweep(true)
@@ -145,7 +148,7 @@ func TestProtectionChangeAlert(t *testing.T) {
 	if it := openItems(t)[1]; it.File != "~/.claude/settings.json" || it.Happened.IsZero() {
 		t.Errorf("where and when: %+v", it)
 	}
-	want(2) // once per change
+	want(2)                    // once per change
 	write(settings, hook("*")) // back again is no news
 	want(2)
 	write(settings, hook("Read")) // the guard no longer sees Bash
