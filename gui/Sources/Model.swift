@@ -716,7 +716,10 @@ final class TokenStore: ObservableObject {
         // Before activating: switching later can leave another app's menu bar showing.
         NSApp.setActivationPolicy(.regular)
         openMainWindow()
+        // What comes next is on the main window: Settings would stay in front of it.
+        for w in NSApp.windows where w.identifier?.rawValue.contains("Settings_window") == true && w.isVisible { w.close() }
         NSApp.activate(ignoringOtherApps: true)
+        DispatchQueue.main.async { NSApp.windows.first { $0.identifier?.rawValue.hasPrefix("main") == true }?.makeKeyAndOrderFront(nil) }
     }
 
     var attentionCount: Int { tokens.filter { $0.needsAttention && !isSnoozed($0) }.count + asks.count }
