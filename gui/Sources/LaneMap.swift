@@ -15,6 +15,12 @@ struct MapNode: Identifiable, Hashable {
     var openTitle: String?
 }
 
+/// A bar picked for its minute popover.
+struct PickedSlot: Equatable {
+    let row: String
+    let slot: Int
+}
+
 /// A row on the left: a lane with its label, or a session's thin lane under it.
 struct MapRow: Identifiable {
     var id: String { lane.id }
@@ -25,6 +31,8 @@ struct MapRow: Identifiable {
     var hot: Set<String> = []
     /// Lines for targets the lane lists but didn't use (dotted), or lists but ocluso lacks (dashed red).
     var listed: [String: FlowStyle] = [:]
+    /// With the Time Machine: what the lane reached in its window, which the lines then show instead.
+    var windowReach: [String: Reach]?
     var label: AnyView
 }
 
@@ -38,16 +46,31 @@ struct LaneMap: View {
     @Binding var focus: String?
     @Binding var focusLane: String?
     var open: ((MapNode) -> Void)?
+    /// The Time Machine's ten minutes, as slots.
+    var window: ClosedRange<Int>?
+    /// The bar whose minute popover is open, and what it says.
+    var picked: Binding<PickedSlot?>?
+    var popover: ((PickedSlot) -> AnyView)?
 
-    private let top: CGFloat = 28, nodeGap: CGFloat = 16, lines: CGFloat = 180
+    private let top: CGFloat = 28, nodeGap: CGFloat = 16
+    static let lines: CGFloat = 180
+    private var lines: CGFloat { Self.lines }
+
+    /// The widths of the columns at a given width: the track, whether lines and nodes fit, the nodes' width.
+    static func columns(_ width: CGFloat, label: CGFloat) -> (track: CGFloat, wide: Bool, nodeW: CGFloat) {
+        let wide = width >= 860
+        let nodeW: CGFloat = width >= 1060 ? Node.size.width : 180
+        return (max(160, width - label - (wide ? lines + nodeW : 150)), wide, nodeW)
+    }
 
     var body: some View {
         GeometryReader { g in
-            let wide = g.size.width >= 860
-            let nodeW: CGFloat = g.size.width >= 1060 ? Node.size.width : 180
-            let track = max(160, g.size.width - labelWidth - (wide ? lines + nodeW : 150))
+            let (track, wide, nodeW) = Self.columns(g.size.width, label: labelWidth)
             ZStack(alignment: .topLeading) {
                 header(track: track, wide: wide)
+                if let w = window, let n = rows.first?.lane.span.slots {
+                    timeShade(w, slots: n, track: track)
+                }
                 if wide {
                     FlowLines(links: links, focus: focus, focusLane: focusLane)
                         .frame(width: lines, height: height).offset(x: labelWidth + track)
@@ -105,7 +128,7 @@ struct LaneMap: View {
         var out: [FlowLink] = []
         for (i, r) in rows.enumerated() where !r.sub {
             let y = rowY[i] + r.height - 14
-            for (target, reach) in r.lane.reach where ids.contains(target) {
+            for (target, reach) in r.windowReach ?? r.lane.reach where ids.contains(target) {
                 let j = index[target]!
                 out.append(FlowLink(id: r.id + "→" + target, lane: r.id, fromY: y, toY: nodeY(j) + Node.size.height / 2, key: target,
                                     count: reach.uses + (reach.uses == 0 ? reach.stopped : 0), style: FlowLink.style(reach, hot: r.hot.contains(target))))
@@ -139,14 +162,47 @@ struct LaneMap: View {
     }
 
     private func row(_ r: MapRow, track: CGFloat, wide: Bool) -> some View {
-        let dim = (focusLane.map { $0 != r.id && !r.sub } ?? false) || (focus.map { r.lane.reach[$0] == nil && r.listed[$0] == nil } ?? false)
+        let quietThen = window != nil && (r.windowReach ?? [:]).isEmpty
+        let dim = (focusLane.map { $0 != r.id && !r.sub } ?? false) || (focus.map { r.lane.reach[$0] == nil && r.listed[$0] == nil } ?? false) || quietThen
+        let pickedHere = picked?.wrappedValue.flatMap { $0.row == r.id ? $0.slot : nil }
         return HStack(spacing: 0) {
             r.label.frame(width: labelWidth, height: r.height, alignment: .leading)
-            LaneTrack(lane: r.lane, focus: focus, now: now, maxHeight: r.sub ? 16 : 28)
+            LaneTrack(lane: r.lane, focus: focus, picked: pickedHere, now: now, maxHeight: r.sub ? 16 : 28, window: window,
+                      onPick: picked == nil || r.sub ? nil : { s in picked?.wrappedValue = pickedHere == s ? nil : PickedSlot(row: r.id, slot: s) })
                 .frame(width: track, height: r.height, alignment: .bottom)
+                .overlay(alignment: .bottomLeading) { anchor(r, slot: pickedHere, track: track) }
             if !wide { chips(r).frame(width: 150, alignment: .leading).padding(.leading, 10) }
         }
         .opacity(dim ? 0.35 : 1)
+    }
+
+    /// The Time Machine on the tracks: the ten minutes shaded, a blue line at the minute picked, its time on top.
+    private func timeShade(_ w: ClosedRange<Int>, slots: Int, track: CGFloat) -> some View {
+        let x0 = labelWidth + track * CGFloat(w.lowerBound) / CGFloat(slots)
+        let x1 = labelWidth + track * CGFloat(w.upperBound + 1) / CGFloat(slots)
+        let f = DateFormatter()
+        f.dateFormat = "HH:mm"
+        let at = f.string(from: Lanes.time(of: w.upperBound, span: rows.first?.lane.span ?? .hour, now: now))
+        return ZStack(alignment: .topLeading) {
+            Rectangle().fill(Palette.blue.opacity(0.07)).frame(width: x1 - x0, height: height - top + 6).offset(x: x0, y: top - 6)
+            Rectangle().fill(Palette.blue).frame(width: 1.5, height: height - top + 10).offset(x: x1 - 1, y: top - 10)
+            Text(at).font(.mono(size: 10, weight: .semibold)).foregroundStyle(.white)
+                .padding(.horizontal, 7).frame(height: 18).background(Palette.blue, in: Capsule())
+                .fixedSize().offset(x: x1 - 24, y: -2)
+        }
+        .allowsHitTesting(false).accessibilityHidden(true)
+    }
+
+    /// Where the minute popover hangs from: the picked bar.
+    @ViewBuilder private func anchor(_ r: MapRow, slot: Int?, track: CGFloat) -> some View {
+        if let s = slot, let popover, let binding = picked {
+            // Padding, not offset: a popover hangs from the view's laid-out place.
+            Color.clear.frame(width: 2, height: 2)
+                .padding(.leading, track * (CGFloat(s) + 0.5) / CGFloat(max(r.lane.slots.count, 1)) - 1).padding(.bottom, 6)
+                .popover(isPresented: Binding(get: { binding.wrappedValue != nil }, set: { if !$0 { binding.wrappedValue = nil } }), arrowEdge: .bottom) {
+                    popover(PickedSlot(row: r.id, slot: s))
+                }
+        }
     }
 
     /// In a narrow window the lines go; each lane names what it reached instead.
