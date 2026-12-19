@@ -63,6 +63,11 @@ type App struct {
 	timed                  *timedState
 	asker                  func() (id, label string) // whom this process acts for, if not itself (the SSH agent)
 	noWindows              bool                      // callers can't be told apart, so no approval may last (the broker)
+	scopeAt                string                    // a shim: the folder the program works in, if not this one (see scope.go)
+	scopeUnsure            string                    // a shim: why that folder can't be told
+	scopeOK                map[string]bool           // keys kept to other folders that the person let this command use
+	scopeTitle             map[string]string         // Touch ID keys kept to other folders: what their prompt says
+	checking               bool                      // reads are for checking keys with their providers, not for a command
 }
 
 // NewApp builds an App from the real environment.

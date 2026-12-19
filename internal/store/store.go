@@ -54,44 +54,49 @@ type Token struct {
 	Env  []string `json:"env"` // env var names it is injected as (always)
 	// CommandEnv adds names for specific commands, e.g. {"gh": ["GH_TOKEN"]}:
 	// the same secret is $GITHUB_TOKEN for tofu but also $GH_TOKEN for gh.
-	CommandEnv      map[string][]string `json:"command_env,omitempty"`
-	Provider        string              `json:"provider,omitempty"`       // github|gitlab|openai|anthropic|gemini|jwt|custom
-	APIURL          string              `json:"api_url,omitempty"`        // override (GHE, self-hosted GitLab)
-	Commands        []string            `json:"commands,omitempty"`       // shimmed commands it is injected into
-	Store           string              `json:"store,omitempty"`          // where the value lives: macos-keychain|secret-service|1password ("" = platform keychain)
-	AWSProfile      string              `json:"aws_profile,omitempty"`    // no stored value: temporary credentials for this AWS profile
-	From            string              `json:"from,omitempty"`           // value kept in another secret manager: the reference (Store is its scheme)
-	Repo            string              `json:"repo,omitempty"`           // with From: the repository's file whose approval made this entry; "" = the user's own
-	KeptIn          string              `json:"kept_in,omitempty"`        // with Store touch-id: where a spare copy is (1password)
-	LastPrint       string              `json:"last_print,omitempty"`     // with From or Touch ID: fingerprint of the value when the user last added or re-checked it
-	BaseURL         string              `json:"base_url,omitempty"`       // with StandIn: the company gateway this key is for
-	CAFile          string              `json:"ca_file,omitempty"`        // extra root certificates for BaseURL
-	CASum           string              `json:"ca_sum,omitempty"`         // SHA-256 of CAFile when the user approved it
-	Headers         []string            `json:"headers,omitempty"`        // "Name: value", not secret, added to requests through a stand-in
-	Kube            *KubeLogin          `json:"kube,omitempty"`           // a Kubernetes login taken out of kubeconfig
-	KeyFile         *KeyFile            `json:"key_file,omitempty"`       // the value opens a key file (see package keyfile)
-	StandIn         bool                `json:"stand_in,omitempty"`       // commands never get the value, only a stand-in (see package standin)
-	RecordHosts     bool                `json:"record_hosts,omitempty"`   // note which hosts commands connect to while they have it (see package hostlog)
-	ShortLived      bool                `json:"short_lived,omitempty"`    // an AWS key: commands get a temporary one made from it
-	Login           string              `json:"login,omitempty"`          // the sign-in of another program: gh, npm, aws:PROFILE, docker:HOST or terraform:HOST (see logins.go)
-	LoginUser       string              `json:"login_user,omitempty"`     // with Login: the user name that goes with it
-	LoginUndo       *LoginUndo          `json:"login_undo,omitempty"`     // with Login: how it was taken out of its file
-	AgentDenied     bool                `json:"agent_denied,omitempty"`   // off-limits to every agent not in AgentsAllowed
-	AgentsAllowed   []string            `json:"agents_allowed,omitempty"` // set together with AgentDenied, so an ocluso that predates it refuses too
-	Level           string              `json:"level,omitempty"`          // how careful, as chosen for this key (see level.go); "" = the floor
-	Note            string              `json:"note,omitempty"`
-	CreatedAt       time.Time           `json:"created_at"`
-	RotatedAt       *time.Time          `json:"rotated_at,omitempty"`
-	ExpiresAt       *time.Time          `json:"expires_at,omitempty"`
-	ExpirySource    string              `json:"expiry_source,omitempty"` // provider|jwt|manual
-	RotateEveryDays int                 `json:"rotate_every_days,omitempty"`
-	WarnDays        int                 `json:"warn_days,omitempty"`
-	Check           *CustomCheck        `json:"check,omitempty"`
-	LastCheck       *CheckResult        `json:"last_check,omitempty"`
-	CancelledAt     *time.Time          `json:"cancelled_at,omitempty"` // `ocluso hacked --cancel` had the provider cancel this value
-	Cleaned         bool                `json:"cleaned,omitempty"`      // its value was taken out of a plain-text file
-	Replaced        []Replaced          `json:"replaced,omitempty"`     // fingerprints of values rotated out
-	Copies          []Copy              `json:"copies,omitempty"`       // places outside this machine that have the value too
+	CommandEnv    map[string][]string `json:"command_env,omitempty"`
+	Provider      string              `json:"provider,omitempty"`       // github|gitlab|openai|anthropic|gemini|jwt|custom
+	APIURL        string              `json:"api_url,omitempty"`        // override (GHE, self-hosted GitLab)
+	Commands      []string            `json:"commands,omitempty"`       // shimmed commands it is injected into
+	Store         string              `json:"store,omitempty"`          // where the value lives: macos-keychain|secret-service|1password ("" = platform keychain)
+	AWSProfile    string              `json:"aws_profile,omitempty"`    // no stored value: temporary credentials for this AWS profile
+	From          string              `json:"from,omitempty"`           // value kept in another secret manager: the reference (Store is its scheme)
+	Repo          string              `json:"repo,omitempty"`           // with From: the repository's file whose approval made this entry; "" = the user's own
+	KeptIn        string              `json:"kept_in,omitempty"`        // with Store touch-id: where a spare copy is (1password)
+	LastPrint     string              `json:"last_print,omitempty"`     // with From or Touch ID: fingerprint of the value when the user last added or re-checked it
+	BaseURL       string              `json:"base_url,omitempty"`       // with StandIn: the company gateway this key is for
+	CAFile        string              `json:"ca_file,omitempty"`        // extra root certificates for BaseURL
+	CASum         string              `json:"ca_sum,omitempty"`         // SHA-256 of CAFile when the user approved it
+	Headers       []string            `json:"headers,omitempty"`        // "Name: value", not secret, added to requests through a stand-in
+	Kube          *KubeLogin          `json:"kube,omitempty"`           // a Kubernetes login taken out of kubeconfig
+	KeyFile       *KeyFile            `json:"key_file,omitempty"`       // the value opens a key file (see package keyfile)
+	StandIn       bool                `json:"stand_in,omitempty"`       // commands never get the value, only a stand-in (see package standin)
+	RecordHosts   bool                `json:"record_hosts,omitempty"`   // note which hosts commands connect to while they have it (see package hostlog)
+	ShortLived    bool                `json:"short_lived,omitempty"`    // an AWS key: commands get a temporary one made from it
+	Login         string              `json:"login,omitempty"`          // the sign-in of another program: gh, npm, aws:PROFILE, docker:HOST or terraform:HOST (see logins.go)
+	LoginUser     string              `json:"login_user,omitempty"`     // with Login: the user name that goes with it
+	LoginUndo     *LoginUndo          `json:"login_undo,omitempty"`     // with Login: how it was taken out of its file
+	AgentDenied   bool                `json:"agent_denied,omitempty"`   // off-limits to every agent not in AgentsAllowed
+	AgentsAllowed []string            `json:"agents_allowed,omitempty"` // set together with AgentDenied, so an ocluso that predates it refuses too
+	Level         string              `json:"level,omitempty"`          // how careful, as chosen for this key (see level.go); "" = the floor
+	// Only: the folders (real paths) the key is given in, with what is under
+	// them and their git worktrees. None: every folder.
+	Only []string `json:"only,omitempty"`
+	// Elsewhere says what happens outside Only: "" refuses the key, ElsewhereTouchID asks at each use.
+	Elsewhere       string       `json:"elsewhere,omitempty"`
+	Note            string       `json:"note,omitempty"`
+	CreatedAt       time.Time    `json:"created_at"`
+	RotatedAt       *time.Time   `json:"rotated_at,omitempty"`
+	ExpiresAt       *time.Time   `json:"expires_at,omitempty"`
+	ExpirySource    string       `json:"expiry_source,omitempty"` // provider|jwt|manual
+	RotateEveryDays int          `json:"rotate_every_days,omitempty"`
+	WarnDays        int          `json:"warn_days,omitempty"`
+	Check           *CustomCheck `json:"check,omitempty"`
+	LastCheck       *CheckResult `json:"last_check,omitempty"`
+	CancelledAt     *time.Time   `json:"cancelled_at,omitempty"` // `ocluso hacked --cancel` had the provider cancel this value
+	Cleaned         bool         `json:"cleaned,omitempty"`      // its value was taken out of a plain-text file
+	Replaced        []Replaced   `json:"replaced,omitempty"`     // fingerprints of values rotated out
+	Copies          []Copy       `json:"copies,omitempty"`       // places outside this machine that have the value too
 	// ID stays the same while the key is replaced or moved to another store; a key
 	// deleted and added again under the same name gets a new one. Put and
 	// Update give it. It is this computer's: a key taken to another one gets another.
@@ -302,6 +307,20 @@ func contains(l []string, s string) bool {
 	return false
 }
 
+// foldersMeet reports whether two keys kept to folders share one, or one is
+// inside the other. A key for every folder (none) meets none: it gives way.
+func foldersMeet(a, b []string) bool {
+	in := func(x, y string) bool { return x == y || strings.HasPrefix(x, strings.TrimSuffix(y, "/")+"/") }
+	for _, x := range a {
+		for _, y := range b {
+			if in(x, y) || in(y, x) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 func overlaps(a, b []string) bool {
 	for _, x := range a {
 		if contains(b, x) {
@@ -320,11 +339,20 @@ func sortedKeys(m map[string][]string) []string {
 	return out
 }
 
+// ElsewhereTouchID is Token.Elsewhere for a key that asks for Touch ID at each
+// use outside its folders.
+const ElsewhereTouchID = "touch-id"
+
 // Conflict reports another token that would be injected under the same env
-// var name as t for some command (two values for one variable).
+// var name as t for some command (two values for one variable). A key kept to
+// some folders may share a variable with a key for every folder: in its
+// folders it stands in for that one.
 func (f *File) Conflict(t *Token) error {
 	for _, o := range f.Tokens {
 		if o.Name == t.Name {
+			continue
+		}
+		if (len(t.Only) > 0 || len(o.Only) > 0) && !foldersMeet(t.Only, o.Only) {
 			continue
 		}
 		// AWS profiles all use the same variables, so they, and a stored AWS
