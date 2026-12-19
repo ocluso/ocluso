@@ -35,7 +35,8 @@ struct AppCommands: Commands {
                 Button(sec.rawValue) { store.show(); nav.go(section: sec) }.keyboardShortcut(sec.shortcut).disabled(inSheet)
             }
             // The older pages, until each is replaced by the new screens.
-            Button("Activity") { store.show(); nav.go(.activity) }.keyboardShortcut("5").disabled(inSheet)
+            Button("History") { store.show(); nav.go(.activity) }.keyboardShortcut("5").disabled(inSheet)
+            Button("Alerts") { store.show(); nav.go(.alerts) }.disabled(inSheet)
             Button("Access") { store.show(); nav.go(.access) }.keyboardShortcut("6").disabled(inSheet)
             Button("Clean Up") { store.show(); nav.go(.clean) }.keyboardShortcut("7").disabled(inSheet)
             Button("Break-In") { store.show(); nav.go(.breakIn) }.keyboardShortcut("8").disabled(inSheet)

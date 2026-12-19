@@ -32,7 +32,7 @@ final class Nav: ObservableObject {
     static let shared = Nav()
 
     /// `keys` is what needs you. `vault` is every key. The first five are the main places; the rest sit lower in the sidebar.
-    enum Page: String, CaseIterable { case keys = "Needs you", vault = "Keys", activity = "Activity", access = "Access", projects = "Projects", integrations = "Agents", clean = "Clean up", breakIn = "Break-in" }
+    enum Page: String, CaseIterable { case keys = "Needs you", vault = "Keys", activity = "History", alerts = "Alerts", access = "Access", projects = "Projects", integrations = "Agents", clean = "Clean up", breakIn = "Break-in" }
     enum Item: Hashable {
         case ask(String), key(String), tip(String), folder(String), task(String), command(String), tool(String), server(String), health, plain, trace(String), alert(String)
     }
@@ -92,7 +92,7 @@ final class Nav: ObservableObject {
         case .vault: all = q.isEmpty ? [Group(title: "Keys", items: (store.tokens.filter(\.needsAttention) + working).filter { keyFilter.keeps($0, store) }.map { .key($0.name) })] : Array(results.prefix(1))
         case .activity: all = [Group(title: "Activity", items: shownTasks.map { .task($0.id) })]
         case .integrations: all = integrationGroups
-        case .clean, .breakIn, .access, .projects: all = q.isEmpty ? [] : results
+        case .clean, .breakIn, .access, .projects, .alerts: all = q.isEmpty ? [] : results
         }
         return all.filter { !$0.items.isEmpty }
     }

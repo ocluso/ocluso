@@ -74,6 +74,7 @@ struct HomeMap: View {
                     LegendItem(look: .asking, text: "asking now")
                     Spacer(minLength: 8)
                     MapLink(title: "History") { nav.go(.activity) }
+                    if !alerts.items.isEmpty { MapLink(title: "Alerts · \(alerts.items.count) open") { nav.go(.alerts) } }
                     if needCount > 0 { MapLink(title: needCount == 1 ? "1 thing needs you" : "\(needCount) things need you") { nav.classic = true } }
                     MapLink(title: "All \(Fmt.count(store.tokens.count, "key"))") { nav.go(section: .keys) }
                 }
