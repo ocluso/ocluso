@@ -233,7 +233,10 @@ case "sign":
     #if TESTS
     if let t = ProcessInfo.processInfo.environment["OCLUSO_TEST_TEAM"], !t.isEmpty { team = t }
     #endif
-    if let team, !callerIsOcluso(team: team) { answer(["error": "not-ocluso"]) }
+    if let team, !callerIsOcluso(team: team) {
+        logNotOcluso() // as for "open": a program asking to sign rules is news too
+        answer(["error": "not-ocluso"])
+    }
     guard let blob = Data(base64Encoded: r.blob ?? ""), !blob.isEmpty, let data = Data(base64Encoded: r.data ?? "") else { answer(["error": "bad request"]) }
     let who = missingPerson()
     if !who.isEmpty { answer(["error": "nobody", "detail": who]) }
