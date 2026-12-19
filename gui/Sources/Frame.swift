@@ -81,11 +81,13 @@ struct MainToolbar: ToolbarContent {
         if #available(macOS 26.0, *) {
             ToolbarItem(placement: .navigation) { SectionSwitch(store: store, nav: nav).padding(.leading, 10) }.sharedBackgroundVisibility(.hidden)
             ToolbarSpacer(.flexible)
+            ToolbarItem(placement: .primaryAction) { SettingsGear() }.sharedBackgroundVisibility(.hidden)
             ToolbarItem(placement: .primaryAction) { ViewModeSwitch() }.sharedBackgroundVisibility(.hidden)
             ToolbarItem(placement: .primaryAction) { ToolbarSearch(nav: nav, busy: store.busy) }.sharedBackgroundVisibility(.hidden)
             ToolbarItem(placement: .primaryAction) { MainActionButton(store: store, section: nav.section) }.sharedBackgroundVisibility(.hidden)
         } else {
             ToolbarItem(placement: .navigation) { SectionSwitch(store: store, nav: nav).padding(.leading, 10) }
+            ToolbarItem(placement: .primaryAction) { SettingsGear() }
             ToolbarItem(placement: .primaryAction) { ViewModeSwitch() }
             ToolbarItem(placement: .primaryAction) { ToolbarSearch(nav: nav, busy: store.busy) }
             ToolbarItem(placement: .primaryAction) { MainActionButton(store: store, section: nav.section) }
@@ -155,6 +157,27 @@ extension View {
     /// The field-coloured, 8-point box a group of segments sits in.
     func segmentGroup() -> some View {
         padding(2).background(Palette.field, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+    }
+}
+
+/// A plain gear: opens Settings on Access. ⌘, and the app menu do the same.
+struct SettingsGear: View {
+    @Environment(\.openSettings) private var openSettings
+    @State private var over = false
+    var body: some View {
+        Button {
+            UserDefaults.standard.set("access", forKey: "settingsTab")
+            openSettings()
+        } label: {
+            // The system's cog, not the canvas's rayed gear: at this size that one reads as brightness.
+            Image(systemName: "gearshape").font(.system(size: 15, weight: .regular))
+                .foregroundStyle(over ? Palette.ink : Palette.soft)
+                .frame(width: 30, height: 28).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain).focusEffectDisabled()
+        .onHover { over = $0 }
+        .help("Settings (⌘,)")
+        .accessibilityLabel("Settings")
     }
 }
 
