@@ -16,6 +16,15 @@ extension Nav {
             case .agents: return "terminal"
             }
         }
+        /// The canvas's own icon for it, in a 24-point grid.
+        var svg: String {
+            switch self {
+            case .home: return "M3 11 12 4l9 7v9h-6v-6H9v6H3z"
+            case .projects: return SVGShape.Canvas.folder
+            case .keys: return "M12 15a4 4 0 1 1-8 0 4 4 0 0 1 8 0z M11 12l9-9m-3 3 3 3m-6 0 2 2"
+            case .agents: return "M6 4h12a3 3 0 0 1 3 3v10a3 3 0 0 1-3 3H6a3 3 0 0 1-3-3V7a3 3 0 0 1 3-3z M7 9l3 3-3 3m5 0h5"
+            }
+        }
         /// The page the section opens on.
         var root: Page {
             switch self {
@@ -102,7 +111,7 @@ struct SectionSwitch: View {
         let n = count(s)
         return Button { store.show(); nav.go(section: s) } label: {
             HStack(spacing: 6) {
-                Image(systemName: s.symbol).font(.system(size: 12.5, weight: .regular)).frame(width: 15)
+                SVGIcon(d: s.svg, lineWidth: 1.8).frame(width: 15, height: 15)
                 if nav.width >= Self.namesFrom { Text(s.rawValue).font(.system(size: 13, weight: on ? .medium : .regular)) }
                 if n > 0 { Text("\(n)").font(.system(size: 11, weight: .semibold)).monospacedDigit().foregroundStyle(Palette.amber) }
             }
