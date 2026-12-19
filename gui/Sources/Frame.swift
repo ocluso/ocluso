@@ -45,7 +45,7 @@ extension Nav {
     /// The section shows its new Detailed picture rather than its older page.
     var mapShown: Bool {
         guard !classic, opened == nil, q.isEmpty else { return false }
-        return [.keys, .vault, .projects].contains(page)
+        return [.keys, .vault, .projects, .integrations].contains(page)
     }
 }
 
