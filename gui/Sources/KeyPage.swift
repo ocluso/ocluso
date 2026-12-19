@@ -380,24 +380,7 @@ struct FolderPage: View {
         let gone = !keys.isEmpty && !keys.contains { !$0.place.isGone }
         Scroll {
             VStack(alignment: .leading, spacing: 18) {
-                PageHeader(title: Folder.name(folder), text: Folder.short(folder) + (gone ? " · this folder is gone" : " · " + Fmt.count(keys.count, "key") + " used here")) { SymbolMark(symbol: gone ? "questionmark.folder" : "folder", size: 46) } action: {
-                    if !gone { Button("Show in Finder") { Nav.reveal(folder) }.buttonStyle(MainButton(strong: false)) }
-                }
-                VStack(alignment: .leading, spacing: 2) {
-                    ForEach(keys, id: \.name) { k in
-                        Button { nav.open(.key(k.name)) } label: {
-                            HStack(spacing: 10) {
-                                ProviderMark(provider: store.tokens.first { $0.name == k.name }?.provider, name: k.name, size: 24)
-                                Text(k.name).fontWeight(.medium).foregroundStyle(Theme.ink).lineLimit(1).truncationMode(.middle)
-                                Text(FolderRow.how(k.place)).foregroundStyle(Theme.soft).lineLimit(1)
-                                Spacer(minLength: 6)
-                                Text([k.place.uses.flatMap { $0 > 0 ? Fmt.count($0, "time") : nil }, k.place.last.map { Fmt.ago($0) }].compactMap { $0 }.joined(separator: ", ")).foregroundStyle(Theme.soft).fixedSize()
-                            }
-                            .font(.ui(size: 13)).frame(minHeight: S(32)).contentShape(Rectangle())
-                        }
-                        .buttonStyle(.plain)
-                    }
-                }
+                ProjectTop(folder: Folder.short(folder))
                 if !gone { envFiles; projectFile }
             }
             .page()

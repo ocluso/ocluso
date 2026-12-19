@@ -49,6 +49,8 @@ struct Token: Codable, Identifiable, Hashable {
     var short_lived: Bool? // AWS: commands get a temporary key made from it
     var agent_denied: Bool?
     var agents_allowed: [String]? // if set, only these agents (with agent_denied)
+    var only: [String]? // the folders it is given in (`add --only`); nil: every folder
+    var elsewhere: String? // outside `only`: "" refuses, "touch-id" asks each time
     var record_hosts: Bool? // note which hosts its commands connect to
     var note: String?
     var created_at: Date?
