@@ -95,6 +95,7 @@ struct MainLayout: View {
         case .key(let n): return n
         case .folder(let f): return Folder.name(f)
         case .trace: return "Trace"
+        case .alert: return "New place"
         default: return firstRun ? "Welcome" : nav.page.rawValue
         }
     }
@@ -152,6 +153,7 @@ struct MainLayout: View {
             if let t = store.tokens.first(where: { $0.name == n }) { KeyPage(token: t).id(n) } else { gone }
         case .folder(let f): FolderPage(folder: f).id(f)
         case .trace(let r): TracePage(ref: r).id(r)
+        case .alert(let id): PlacePage(id: id).id(id)
         case .tool, .server, .health: IntegrationDetail()
         default: gone
         }
@@ -169,7 +171,7 @@ private struct BackBar: View {
             Button { nav.close() } label: {
                 HStack(spacing: 5) {
                     Image(systemName: "chevron.left").font(.ui(size: 11, weight: .bold))
-                    Text(nav.page.rawValue).font(.ui(size: 13, weight: .medium))
+                    Text(nav.isSubpage ? nav.page.rawValue : nav.section.rawValue).font(.ui(size: 13, weight: .medium))
                 }
                 .foregroundStyle(Theme.soft).padding(.horizontal, 8).frame(minHeight: S(28)).contentShape(Rectangle())
             }
@@ -544,6 +546,7 @@ struct ListRow: View {
             Row2(title: "Your setup", detail: p.count == 1 ? p[0].title : "\(p.count) things to fix", tint: Theme.warn) { SymbolMark(symbol: "stethoscope", tint: Theme.warn) } action: { EmptyView() }
         case .plain: Row1(title: "Keys in plain text") { SymbolMark(symbol: "eye", tint: Theme.warn) }
         case .trace: Row1(title: "What happened") { SymbolMark(symbol: "point.topleft.down.to.point.bottomright.curvepath", tint: Theme.accent) }
+        case .alert: Row1(title: "A key went somewhere new") { SymbolMark(symbol: "diamond.fill", tint: Palette.blue) }
         }
     }
 
@@ -562,6 +565,7 @@ struct ListRow: View {
         case .health: return "Your setup, \(Fmt.count(store.problems.count, "thing")) to fix"
         case .plain: return "Keys in plain text"
         case .trace: return "What happened"
+        case .alert: return "A key went somewhere new"
         }
     }
 }

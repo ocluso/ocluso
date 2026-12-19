@@ -251,9 +251,8 @@ struct AlertsResponse: Codable {
         TokenStore.shared.show()
         guard let a = items.first(where: { $0.id == id }) else { return Nav.shared.go(.activity) } // answered already
         if a.kind == "refused" { Task { await ok([id]) }; return Nav.shared.go(.activity) }
-        Nav.shared.go(.keys)
-        Nav.shared.select(.tip("alert-\(id)"))
-        opened = id
+        // Its own page (APP_DESIGN.md §6, New place), over the page you are on, so Back returns there.
+        Nav.shared.open(.alert(id))
     }
 
     struct Line {
@@ -321,7 +320,7 @@ struct AlertDetail: View {
                     Button("Trace") { Nav.shared.open(.trace(u)) }.buttonStyle(LinkButton())
                         .help("What happened around it: the rest of the conversation, and why Ocluso let it through")
                 }
-                Button("Decide Later") { watch.opened = nil }.buttonStyle(LinkButton()).keyboardShortcut(.cancelAction)
+                Button("Decide Later") { watch.opened = nil; if case .alert = Nav.shared.opened { Nav.shared.close() } }.buttonStyle(LinkButton()).keyboardShortcut(.cancelAction)
             }
         }
         .padding(.leading, 40).padding(.trailing, 14).padding(.top, 2).padding(.bottom, 12)
@@ -459,7 +458,7 @@ struct AlertGroupDetail: View {
                     Button("Trace") { Nav.shared.open(.trace(u)) }.buttonStyle(LinkButton())
                         .help("What happened around the newest one: the rest of the conversation, and why Ocluso let it through")
                 }
-                Button("Decide Later") { watch.opened = nil }.buttonStyle(LinkButton()).keyboardShortcut(.cancelAction)
+                Button("Decide Later") { watch.opened = nil; if case .alert = Nav.shared.opened { Nav.shared.close() } }.buttonStyle(LinkButton()).keyboardShortcut(.cancelAction)
             }
         }
         .padding(.leading, 40).padding(.trailing, 14).padding(.top, 2).padding(.bottom, 12)
