@@ -32,11 +32,12 @@ struct PlainResponse: Codable {
 @MainActor final class PlainWatch: ObservableObject {
     static let shared = PlainWatch()
 
-    @Published var on = UserDefaults.standard.object(forKey: "plainAlerts") as? Bool ?? true {
-        didSet {
-            UserDefaults.standard.set(on, forKey: "plainAlerts")
-            Task { await look(tell: false) } // what appeared while it was off is on Clean up, and no news
-        }
+    /// The user's choice, kept by ocluso where agents can't change it (`ocluso notify plain`).
+    var on: Bool { SafetySwitches.shared.on("plain") }
+    /// The switch changed, here or in a terminal.
+    func switched() async {
+        objectWillChange.send()
+        await look(tell: false) // what appeared while it was off is on Clean up, and no news
     }
     /// What no other part of the app knows about: kubeconfig, history, config files. For Clean up.
     @Published private(set) var others: [PlainResponse.Spot] = []

@@ -207,7 +207,7 @@ func call(r request, limit time.Duration) (*reply, error) {
 	case "timeout":
 		return nil, ErrDeclined{"nobody answered the Touch ID prompt"}
 	case "no-enclave":
-		return nil, errors.New("this Mac has no Secure Enclave, which Touch ID keys need")
+		return nil, ErrNoEnclave
 	case "other-mac":
 		return nil, ErrGone
 	case "not-ocluso":
@@ -235,6 +235,9 @@ func nobody(why string) error {
 	return keyring.ErrNotRead{Store: "Touch ID", Why: "needs Touch ID, which works only at the Mac itself, not over SSH or from a background service"}
 }
 
+// ErrNoEnclave: this Mac can't ask for Touch ID at all.
+var ErrNoEnclave = errors.New("this Mac has no Secure Enclave, which Touch ID keys need")
+
 // Ready reports why a prompt can't be shown right now. It shows none.
 func Ready() error {
 	if _, err := Helper(); err != nil {
@@ -248,7 +251,7 @@ func Ready() error {
 	case err != nil:
 		return err
 	case !s.Enclave:
-		return errors.New("this Mac has no Secure Enclave, which Touch ID keys need")
+		return ErrNoEnclave
 	case s.Person != "":
 		return nobody(s.Person)
 	}

@@ -142,6 +142,8 @@ secret managers, SSH keys, version managers, scripts and cron, and log tools:
 | `logins` / `logins move [gh\|npm\|aws\|docker\|terraform]` | Take over the logins those programs keep themselves. Humans only. See [below](#logins-of-gh-npm-aws-docker-and-terraform) |
 | `rules` / `rules init` / `rules test -- CMD` / `rules apply` / `rules lock` / `rules report` | What a key may do: reads go through, secrets and releases ask. This version only watches. See [below](#rules-what-a-key-may-do) |
 | `lock` / `lock DIR --every 1h` / `lock DIR --off` / `lock --list` | Every key used in a folder asks for Touch ID, once per window. Alone: close every open window now. See [below](#touch-id-once-an-hour) |
+| `pause --session ID` / `pause --agents` / `pause --list` | Stop giving keys to one agent conversation (its `session` in `ocluso log --json`), or to all agents, new conversations too. Terminals keep working; refusals are logged as `paused` |
+| `resume --session ID` / `resume --agents` / `resume --all` | Give paused agents their keys again. Humans only |
 | `protect [NAME…]` | Make production and admin keys ask before they are used. Humans only. See [below](#production-and-admin-keys) |
 | `level [NAME…] [--json]` | How careful ocluso is with each key (Standard, Ask, Never handed out, Vault), the highest level it could reach, and why not. See [below](#how-careful-levels) |
 | `level --floor ask` | Every key is at least this; new keys start there. Anyone may raise it; lowering it is for people, with Touch ID from Ask up |
@@ -760,6 +762,21 @@ computer; a user name or token in the remote is left out), the key's copies else
 version: the id stays the same when the key is replaced, and the version goes up by one. A key from
 an older ocluso gets its id the next time anything about the keys changes.
 
+### The monthly review
+
+```bash
+ocluso review                       # what was left open, each with the command that tidies it
+ocluso review --keep ID             # that one is fine: out of the review for 90 days
+ocluso review --done                # through; the next review is a month later
+```
+
+Approvals and keys nothing used for 30 days (or never used on this Mac), approvals for folders that
+are gone, Touch ID windows still open, agents that get keys in temporary folders (`/tmp`,
+`/var/folders`) without asking, and connected agents with no conversation for 30 days whose MCP
+servers can still get a key. Each says why in one sentence. Nothing is called unused before the log
+reaches back 30 days. `--json` is what the Mac app reads; it reads names, dates and the log, never a
+key. Agents may look; `--keep` and `--done` are for you.
+
 ### Before replacing a key
 
 ```bash
@@ -1016,14 +1033,16 @@ To make it a setting, for a project or for one key:
 ocluso lock ~/client-repo --every 1h            # every key used in this folder (undo: --off)
 ocluso edit PROD_KEY --touch-id --every 15m     # one key, wherever it is used (undo: --every 0)
 ocluso lock                                     # close everything that is open, now
+ocluso lock --session ID                        # close only one AI agent conversation's windows
 ocluso lock --list                              # what asks, and what is open
 ```
 
 - **Who:** an approval covers only whoever asked: one terminal, or one AI agent conversation. Claude Code's approval doesn't
   let Codex or your other terminal in. Where there is neither, as in a script started by an app, it covers the program that
   started the command, so it may ask more often.
-- **How long:** 1 hour unless you say otherwise, 1 minute to 12 hours. In the window you can choose less than the setting, not more. It ends early when the screen locks, when the Mac sleeps, and
-  with `ocluso lock`. One prompt opens all the keys a command needs.
+- **How long:** 1 hour unless you say otherwise, 1 minute to 12 hours. In the window you can choose less than the setting, not more. It ends early when the screen locks, when the Mac sleeps,
+  with `ocluso lock`, and when the AI agent conversation it belongs to ends, where ocluso can tell: Claude Code says so (after
+  `ocluso setup`), and any agent's conversations end when the agent quits. One prompt opens all the keys a command needs.
 - **In a folder,** every key used there asks, also those in the plain macOS Keychain. For those it is a question, not
   encryption: a program that reads the keychain itself isn't stopped. Touch ID keys stay encrypted until you approve.
 - The choice stays on this Mac. A repository can't turn it off, and AI agents can't choose folders; anyone can close what is open.
@@ -1079,6 +1098,20 @@ do      = "deny"
   removing the rules.
 - **Honest limit.** Sorting a command line is a guess, and a program can do with a key whatever the key allows.
   Later versions hand out a key cut down to the class, and check each request on its way to GitHub.
+
+### AI agents ask each time
+
+Where agents try things out, they need no window: have them ask for Touch ID at every use of a key, while you in a
+terminal are not asked at all.
+
+```sh
+ocluso lock --scratch --agents                  # /tmp, /var/folders and agents' scratch space (undo: --off)
+ocluso lock ~/client-repo --agents              # one folder and its subfolders (undo: --off)
+```
+
+For agents this wins over a window there, a key's own window and a level that asks. A "no" is logged with the reason,
+and the agent can't ask again for 2 minutes. Agents can't choose these folders or turn them off; turning one off takes
+Touch ID. `ocluso lock --list --json` lists them (`agents_each`, `agents_scratch`, `scratch_folders`).
 
 ### Keys kept in another secret manager
 

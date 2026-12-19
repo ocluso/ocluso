@@ -66,6 +66,9 @@ func (a *App) cmdAlerts(in []string) error {
 	if verb == "ok" && p.has("group") {
 		return a.cmdAlertsOKGroup(p)
 	}
+	if verb == "" && !p.has("json") { // the app sweeps on its own, every minute
+		a.sweep(true)
+	}
 	s, err := alerts.Load(alertsFile())
 	if err != nil {
 		return errors.New("the alerts can't be read; they start again with the next use of a key")
@@ -332,6 +335,9 @@ func alertLine(it alerts.Item) string {
 		}
 		// The recorder sees connections, not what was sent over them.
 		return "New host: " + by + " connected to " + printable(it.Host) + " while it had " + keys
+	}
+	if it.Kind == "touch-id" || it.Kind == "protection" {
+		return protectionLine(it)
 	}
 	if it.Kind == "refused" {
 		s := who + " was refused " + firstNonEmpty(keys, "something") + ": " + printable(it.Why)

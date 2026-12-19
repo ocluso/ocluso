@@ -15,7 +15,7 @@ struct KeyPage: View {
             let wide = min(g.size.width, S(1120)) - 56 > S(660)
             Scroll {
                 VStack(alignment: .leading, spacing: 18) {
-                    header(t)
+                    KeyTop(token: t)
                     unfinished(t)
                     SSHUnfinished(token: t)
                     if t.isElsewhere, t.needsAttention {
@@ -45,37 +45,6 @@ struct KeyPage: View {
             guard today(t).isEmpty else { return }
             if let log = await store.log([t.name, "-n", "30"]), !Task.isCancelled { earlier = Array(ActivityTask.group(log, roots: store.roots).prefix(8)) }
         }
-    }
-
-    private func header(_ t: Token) -> some View {
-        let s = KeyWords.status(t)
-        let main = nav.mainAction(t)
-        return HStack(alignment: .center, spacing: 14) {
-            KeyMark(token: t, size: 44)
-            VStack(alignment: .leading, spacing: 2) {
-                HStack(alignment: .firstTextBaseline, spacing: 8) {
-                    Text(t.name).font(.ui(size: 20, weight: .semibold)).foregroundStyle(Theme.ink).lineLimit(2).minimumScaleFactor(0.7).truncationMode(.middle)
-                        .textSelection(.enabled).help(t.name).accessibilityAddTraits(.isHeader)
-                    if let v = t.version ?? impact?.version, v > 0 {
-                        Text("version \(v)").font(.ui(size: 12)).foregroundStyle(Theme.soft).fixedSize()
-                            .help(v == 1 ? "The first value of this key" : "Replaced \(v - 1 == 1 ? "once" : "\(v - 1) times") since it was added")
-                    }
-                }
-                ViewThatFits(in: .horizontal) { // in a small window, when it was checked goes first
-                    status(s.word, s.rest, s.color).lineLimit(1)
-                    status(s.word, s.rest.components(separatedBy: ", checked")[0], s.color).lineLimit(2)
-                }
-                .font(.ui(size: 13)).help(s.word + s.rest)
-            }
-            Spacer(minLength: 8)
-            Button(main.title) { main.run() }.buttonStyle(MainButton(strong: t.needsAttention || main.title != "Replace")).disabled(!main.enabled || store.loadState == .cliMissing)
-            Menu { MenuItems(entries: nav.actions(t)) } label: { Image(systemName: "ellipsis").font(.ui(size: 14, weight: .bold)).foregroundStyle(Theme.ink) }
-                .menuStyle(.borderlessButton).menuIndicator(.hidden).frame(width: 26, height: 30).help("More actions (⇧⌘A)").accessibilityLabel("More actions")
-        }
-    }
-
-    private func status(_ word: String, _ rest: String, _ color: Color) -> Text {
-        Text(word).foregroundStyle(color).fontWeight(.semibold) + Text(rest).foregroundStyle(Theme.soft)
     }
 
     /// A replacement that was started and not finished.
@@ -411,24 +380,7 @@ struct FolderPage: View {
         let gone = !keys.isEmpty && !keys.contains { !$0.place.isGone }
         Scroll {
             VStack(alignment: .leading, spacing: 18) {
-                PageHeader(title: Folder.name(folder), text: Folder.short(folder) + (gone ? " · this folder is gone" : " · " + Fmt.count(keys.count, "key") + " used here")) { SymbolMark(symbol: gone ? "questionmark.folder" : "folder", size: 46) } action: {
-                    if !gone { Button("Show in Finder") { Nav.reveal(folder) }.buttonStyle(MainButton(strong: false)) }
-                }
-                VStack(alignment: .leading, spacing: 2) {
-                    ForEach(keys, id: \.name) { k in
-                        Button { nav.open(.key(k.name)) } label: {
-                            HStack(spacing: 10) {
-                                ProviderMark(provider: store.tokens.first { $0.name == k.name }?.provider, name: k.name, size: 24)
-                                Text(k.name).fontWeight(.medium).foregroundStyle(Theme.ink).lineLimit(1).truncationMode(.middle)
-                                Text(FolderRow.how(k.place)).foregroundStyle(Theme.soft).lineLimit(1)
-                                Spacer(minLength: 6)
-                                Text([k.place.uses.flatMap { $0 > 0 ? Fmt.count($0, "time") : nil }, k.place.last.map { Fmt.ago($0) }].compactMap { $0 }.joined(separator: ", ")).foregroundStyle(Theme.soft).fixedSize()
-                            }
-                            .font(.ui(size: 13)).frame(minHeight: S(32)).contentShape(Rectangle())
-                        }
-                        .buttonStyle(.plain)
-                    }
-                }
+                ProjectTop(folder: Folder.short(folder))
                 if !gone { envFiles; projectFile }
             }
             .page()

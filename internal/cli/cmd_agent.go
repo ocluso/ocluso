@@ -80,7 +80,10 @@ func (a *App) cmdSetup(in []string, isSetup bool) error {
 	var changes []setup.Change
 	if isSetup {
 		if f, err := a.load(); err == nil && !p.has("dry-run") {
-			if _, _, err := shims.Sync(config.ShimDir(), o.Bin, f.Commands()); err != nil {
+			if err := a.ownChange(f, func() error {
+				_, _, err := shims.Sync(config.ShimDir(), o.Bin, f.Commands())
+				return err
+			}); err != nil {
 				return err
 			}
 		}
@@ -156,7 +159,7 @@ func (a *App) cmdSetup(in []string, isSetup bool) error {
 			break
 		}
 	}
-	if err := setup.Apply(o, changes, isSetup); err != nil {
+	if err := a.ownChange(nil, func() error { return setup.Apply(o, changes, isSetup) }); err != nil {
 		return err
 	}
 	if isSetup {
@@ -828,8 +831,11 @@ func (a *App) cmdShims(in []string) error {
 		if err != nil {
 			return err
 		}
-		added, removed, err := shims.Sync(config.ShimDir(), bin, f.Commands())
-		if err != nil {
+		var added, removed []string
+		if err := a.ownChange(f, func() (err error) {
+			added, removed, err = shims.Sync(config.ShimDir(), bin, f.Commands())
+			return err
+		}); err != nil {
 			return err
 		}
 		a.printf("shims synced (added: %v, removed: %v)\n", added, removed)
@@ -859,8 +865,10 @@ func (a *App) cmdShims(in []string) error {
 				}
 			}
 			sort.Strings(f.Settings.ExtraShims)
-			_, _, err := shims.Sync(config.ShimDir(), bin, f.Commands())
-			return err
+			return a.ownChange(f, func() error {
+				_, _, err := shims.Sync(config.ShimDir(), bin, f.Commands())
+				return err
+			})
 		})
 	}
 	return usagef("unknown shims subcommand %q", in[0])

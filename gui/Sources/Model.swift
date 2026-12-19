@@ -49,6 +49,8 @@ struct Token: Codable, Identifiable, Hashable {
     var short_lived: Bool? // AWS: commands get a temporary key made from it
     var agent_denied: Bool?
     var agents_allowed: [String]? // if set, only these agents (with agent_denied)
+    var only: [String]? // the folders it is given in (`add --only`); nil: every folder
+    var elsewhere: String? // outside `only`: "" refuses, "touch-id" asks each time
     var record_hosts: Bool? // note which hosts its commands connect to
     var note: String?
     var created_at: Date?
@@ -595,8 +597,11 @@ final class TokenStore: ObservableObject {
     /// Key files in ~/.ssh, and in Downloads if the user lets Ocluso look there.
     @Published var keyFiles: [KeyFound] = []
     var knownDownloads: Set<String>? // after the first look that worked
-    @Published var watchDownloads = UserDefaults.standard.bool(forKey: "watchDownloads") {
-        didSet { UserDefaults.standard.set(watchDownloads, forKey: "watchDownloads"); DownloadsWatch.shared.update(on: watchDownloads); Task { await refreshKeyFiles() } }
+    /// Kept by ocluso where agents can't change it (`ocluso notify downloads`). Setting it asks the CLI,
+    /// which asks for Touch ID to turn it off; SafetySwitches starts or stops the watch once it has.
+    var watchDownloads: Bool {
+        get { SafetySwitches.shared.on("downloads") }
+        set { Task { await SafetySwitches.shared.set("downloads", newValue) } }
     }
     @Published var autoKeep = UserDefaults.standard.bool(forKey: "autoKeep") { didSet { UserDefaults.standard.set(autoKeep, forKey: "autoKeep") } }
     /// 0 standard, 1 large, 2 larger. The window and the panel are drawn anew when it changes.
@@ -648,7 +653,7 @@ final class TokenStore: ObservableObject {
         didSet { UserDefaults.standard.set(replacing, forKey: "replacing") }
     }
     /// Blocked attempts up to here have been seen in Activity.
-    @Published private var blockedSeen = UserDefaults.standard.object(forKey: "blockedSeen") as? Date ?? .distantPast {
+    @Published private var blockedSeen = min(UserDefaults.standard.object(forKey: "blockedSeen") as? Date ?? .distantPast, Date()) {
         didSet { UserDefaults.standard.set(blockedSeen, forKey: "blockedSeen") }
     }
 
@@ -720,9 +725,11 @@ final class TokenStore: ObservableObject {
     @Published var snoozed: [String: Date] = (UserDefaults.standard.dictionary(forKey: "snoozed") as? [String: Date]) ?? [:] {
         didSet { UserDefaults.standard.set(snoozed.filter { $0.value > Date() }, forKey: "snoozed") }
     }
+    /// The longest a key is put off. Anything later in the preferences wasn't put there by this app.
+    static let snoozeCap: TimeInterval = 14 * 86400
     /// Put off until then, unless it has stopped working or run out: that is never put off.
-    func isSnoozed(_ t: Token) -> Bool { t.rank != 0 && (snoozed[t.name].map { $0 > Date() } ?? false) }
-    func snooze(_ t: Token, until: Date) { snoozed[t.name] = until; objectWillChange.send() }
+    func isSnoozed(_ t: Token) -> Bool { t.rank != 0 && (snoozed[t.name].map { $0 > Date() && $0.timeIntervalSinceNow <= Self.snoozeCap } ?? false) }
+    func snooze(_ t: Token, until: Date) { snoozed[t.name] = min(until, Date().addingTimeInterval(Self.snoozeCap)); objectWillChange.send() }
     func unsnooze(_ name: String) { snoozed[name] = nil }
 
     /// One line on all keys. Only keys a check has confirmed count as working.
@@ -749,6 +756,7 @@ final class TokenStore: ObservableObject {
         Task {
             await CLI.loadVersions()
             AskListener.shared.start()
+            SafetySwitches.shared.start()
             AlertWatch.shared.start()
             LogWatch.shared.start()
             await refresh()
@@ -766,6 +774,8 @@ final class TokenStore: ObservableObject {
     }
 
     func tick() async {
+        // What no command of ocluso's sees: the Touch ID helper's refusals, guards that went. New alerts reach AlertWatch.
+        _ = await CLI.run(["_sweep"], timeout: 40)
         await refresh()
         await refreshTrusted()
         guard backgroundChecks else { return }

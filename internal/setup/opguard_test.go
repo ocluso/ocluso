@@ -16,9 +16,11 @@ func TestShellOpGuard(t *testing.T) {
 	if err := os.MkdirAll(bin, 0o755); err != nil {
 		t.Fatal(err)
 	}
+	calls := filepath.Join(dir, "ocluso.calls")
 	for p, c := range map[string]string{
-		initsh:                   shellInit(filepath.Join(dir, "shims")),
-		filepath.Join(bin, "op"): "#!/bin/sh\necho \"RAN $*\"\n",
+		initsh:                       shellInit(filepath.Join(dir, "shims")),
+		filepath.Join(bin, "op"):     "#!/bin/sh\necho \"RAN $*\"\n",
+		filepath.Join(bin, "ocluso"): "#!/bin/sh\necho \"$*\" >> " + calls + "\nexit 3\n", // a failure changes nothing
 	} {
 		if err := os.WriteFile(p, []byte(c), 0o755); err != nil {
 			t.Fatal(err)
@@ -109,14 +111,23 @@ func TestShellOpGuard(t *testing.T) {
 			return string(out), err == nil
 		}
 		for _, cmd := range deny {
+			os.Remove(calls)
 			if out, _ := run(cmd, true); strings.Contains(out, "RAN") || !strings.Contains(out, "blocked in agent shells") {
 				t.Errorf("%s: should refuse: %s\n%s", sh, cmd, out)
 			}
+			// Logged with the rule's name only, never the command's words.
+			if b, _ := os.ReadFile(calls); string(b) != "_refused 1password-cli\n" {
+				t.Errorf("%s: %s: ocluso was told %q", sh, cmd, b)
+			}
 		}
+		os.Remove(calls)
 		for _, cmd := range allow {
 			if out, ok := run(cmd, true); !ok || !strings.HasPrefix(out, "RAN ") {
 				t.Errorf("%s: should run: %s\n%s", sh, cmd, out)
 			}
+		}
+		if b, err := os.ReadFile(calls); err == nil {
+			t.Errorf("%s: what ran was logged as refused: %q", sh, b)
 		}
 		if out, ok := run(`op item get X --format json`, false); !ok || out != "RAN item get X --format json\n" {
 			t.Errorf("%s: outside an agent op is left alone: %q", sh, out)
@@ -131,10 +142,12 @@ func TestShellKeychainGuard(t *testing.T) {
 	if err := os.MkdirAll(bin, 0o755); err != nil {
 		t.Fatal(err)
 	}
+	calls := filepath.Join(dir, "ocluso.calls")
 	for p, c := range map[string]string{
 		initsh:                            shellInit(filepath.Join(dir, "shims")),
 		filepath.Join(bin, "security"):    "#!/bin/sh\necho \"RAN $*\"\n",
 		filepath.Join(bin, "secret-tool"): "#!/bin/sh\necho \"RAN $*\"\n",
+		filepath.Join(bin, "ocluso"):      "#!/bin/sh\necho \"$*\" >> " + calls + "\n",
 	} {
 		if err := os.WriteFile(p, []byte(c), 0o755); err != nil {
 			t.Fatal(err)
@@ -152,25 +165,30 @@ func TestShellKeychainGuard(t *testing.T) {
 			out, _ := c.CombinedOutput()
 			return string(out)
 		}
-		for _, cmd := range []string{
-			`security find-generic-password -s x -w`,
-			`security find-internet-password -s x -g`,
-			`security dump-keychain`,
-			`security -q dump-keychain`,
-			`security export -k x`,
-			`security find-key`,
-			`security unlock-keychain`,
-			`security -i`,
-			`security -q -i`,
-			`X=1 security dump-keychain`,
-			"cd /\nsecurity dump-keychain",
-			`secret-tool lookup a b`,
-			`X=1 secret-tool search a b`,
+		for cmd, rule := range map[string]string{
+			`security find-generic-password -s x -w`:  "keychain-cli",
+			`security find-internet-password -s x -g`: "keychain-cli",
+			`security dump-keychain`:                  "keychain-dump",
+			`security -q dump-keychain`:               "keychain-dump",
+			`security export -k x`:                    "keychain-dump",
+			`security find-key`:                       "keychain-dump",
+			`security unlock-keychain`:                "keychain-dump",
+			`security -i`:                             "keychain-dump",
+			`security -q -i`:                          "keychain-dump",
+			`X=1 security dump-keychain`:              "keychain-dump",
+			"cd /\nsecurity dump-keychain":            "keychain-dump",
+			`secret-tool lookup a b`:                  "secret-tool",
+			`X=1 secret-tool search a b`:              "secret-tool",
 		} {
+			os.Remove(calls)
 			if out := run(cmd); strings.Contains(out, "RAN") || !strings.Contains(out, "blocked in agent shells") {
 				t.Errorf("%s: should refuse: %s\n%s", sh, cmd, out)
 			}
+			if b, _ := os.ReadFile(calls); string(b) != "_refused "+rule+"\n" {
+				t.Errorf("%s: %s: ocluso was told %q", sh, cmd, b)
+			}
 		}
+		os.Remove(calls)
 		for _, cmd := range []string{
 			`security list-keychains`,
 			`security -v list-keychains`,
@@ -181,6 +199,9 @@ func TestShellKeychainGuard(t *testing.T) {
 			if out := run(cmd); !strings.HasPrefix(out, "RAN ") {
 				t.Errorf("%s: should run: %s\n%s", sh, cmd, out)
 			}
+		}
+		if b, err := os.ReadFile(calls); err == nil {
+			t.Errorf("%s: what ran was logged as refused: %q", sh, b)
 		}
 	}
 }

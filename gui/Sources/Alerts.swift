@@ -4,7 +4,7 @@ import SwiftUI
 struct AlertsResponse: Codable {
     struct Item: Codable, Hashable, Identifiable {
         var id: String
-        var kind: String // new | refused | host (a command that had the key connected to a new host)
+        var kind: String // new | refused | host (a command that had the key connected to a new host) | touch-id | protection
         var host: String?
         /// Where a Kubernetes login went. The CLI compared it with the clusters the login was saved for.
         struct Cluster: Codable, Hashable {
@@ -61,7 +61,11 @@ struct AlertsResponse: Codable {
         /// "shop" for ~/code/shop. nil in the home folder, which is no project.
         var project: String? { folder.flatMap { $0.hasPrefix("~/") || $0.hasPrefix("/") && $0 != "/" ? Outside.name(($0 as NSString).lastPathComponent, max: 60) : nil } }
         var count: Int
+        var file: String? // for kind protection: the file it was in
+        var happened: Date? // when it happened, when that is earlier than `at`, when ocluso noticed
 
+        /// A program that isn't ocluso asked the Touch ID helper, or a guard went or changed. Never answered by "Was that you?" alone.
+        var isTamper: Bool { kind == "touch-id" || kind == "protection" }
         var isAgent: Bool { !["", "human"].contains(who ?? "") }
         var name: String {
             if isAgent, client == nil, let w = who, Agents.known.contains(w) { return Agents.label(w) } // our own words: no quotes
@@ -73,10 +77,12 @@ struct AlertsResponse: Codable {
             let t = tokens ?? []
             return t.isEmpty ? "a key" : (t.count > 2 ? "\(t.count) keys" : t.map { Outside.name($0, max: 40) }.joined(separator: " and "))
         }
-        var serious: Bool { kind == "new" && why?.isEmpty == false }
+        var serious: Bool { kind == "new" && why?.isEmpty == false || isTamper }
         var title: String {
             switch kind {
             case "refused": return "\(name) was stopped"
+            case "touch-id": return "A program that isn\u{2019}t ocluso tried to open a Touch ID key"
+            case "protection": return Outside.text(why ?? "Ocluso\u{2019}s protection changed", max: 100).replacingOccurrences(of: "'", with: "\u{2019}")
             case "host": return "\(program) with \(keys) reached a new host"
             default: return "\(name) used \(keys) for the first time"
             }
@@ -89,6 +95,9 @@ struct AlertsResponse: Codable {
             return "\(by) connected to \(Outside.name(host ?? "", max: 80)) while it had \(keys)."
         }
         var text: String {
+            let when = (happened ?? at).formatted(date: .abbreviated, time: .shortened)
+            if kind == "touch-id" { return "\(Outside.name(from ?? "", max: 120)), \(when). Ocluso didn\u{2019}t ask." }
+            if kind == "protection" { return "In \(Outside.name(file ?? "", max: 120)), \(when). Ocluso didn\u{2019}t make this change. Was it you?" }
             if kind == "host" { return reached + (place.map { " \($0.says)." } ?? "") + (folder.map { " In \(Outside.name($0, max: 60))." } ?? "") }
             if kind == "refused" { return (tokens?.isEmpty == false ? "\(keys): " : "") + Outside.text(why ?? "", max: 120) }
             if serious { return "Check this: \(Outside.text(why ?? "", max: 120))." }
@@ -105,11 +114,12 @@ struct AlertsResponse: Codable {
     private var stamp: Date?
     private var timer: Timer?
 
-    /// The user's choice, in Settings.
-    @Published var on = UserDefaults.standard.object(forKey: "alerts") as? Bool ?? true { didSet { UserDefaults.standard.set(on, forKey: "alerts") } }
+    /// The user's choice, kept by ocluso where agents can't change it (`ocluso notify alerts`).
+    var on: Bool { SafetySwitches.shared.on("alerts") }
     /// Everything up to here was announced. The first start announces nothing old.
     private var told: Date {
-        get { UserDefaults.standard.object(forKey: "alertsTold") as? Date ?? .distantPast }
+        // Never later than now: a date in the future would keep every new alert quiet.
+        get { min(UserDefaults.standard.object(forKey: "alertsTold") as? Date ?? .distantPast, Date()) }
         set { UserDefaults.standard.set(newValue, forKey: "alertsTold") }
     }
 
@@ -229,9 +239,12 @@ struct AlertsResponse: Codable {
     /// Home shows what was new until it is answered, one row for each group. What was refused is in Activity.
     var tips: [Tip] {
         var seen = Set<String>()
-        return items.filter { ($0.kind == "new" || $0.kind == "host") && ($0.group.map { seen.insert($0).inserted } ?? true) }.prefix(3).map { a in
+        return items.filter { ($0.kind == "new" || $0.kind == "host" || $0.isTamper) && ($0.group.map { seen.insert($0).inserted } ?? true) }.prefix(3).map { a in
             let n = members(a).count
-            return a.kind == "host" && n > 1
+            return a.isTamper
+                ? Tip(id: "alert-\(a.id)", symbol: a.kind == "touch-id" ? "touchid" : "shield.slash", title: a.title, short: a.kind == "touch-id" ? "Touch ID" : "protection",
+                      text: a.text, button: "Review", command: "ocluso alerts", hideable: false) { AlertWatch.shared.review(a.id) }
+                : a.kind == "host" && n > 1
                 ? Tip(id: "alert-\(a.id)", symbol: "arrow.up.forward", title: "\(a.program) with \(a.keys) reached \(n) \(Outside.name(a.owner?.label ?? "", max: 40)) addresses", short: "new hosts",
                       text: "\(a.program) connected to \(n) new hosts at \(Outside.name(a.owner?.label ?? "", max: 40)) while it had \(a.keys). Was that you?", button: "Review", command: "ocluso alerts", hideable: false) { AlertWatch.shared.review(a.id) }
                 : a.kind == "host"
@@ -251,9 +264,8 @@ struct AlertsResponse: Codable {
         TokenStore.shared.show()
         guard let a = items.first(where: { $0.id == id }) else { return Nav.shared.go(.activity) } // answered already
         if a.kind == "refused" { Task { await ok([id]) }; return Nav.shared.go(.activity) }
-        Nav.shared.go(.keys)
-        Nav.shared.select(.tip("alert-\(id)"))
-        opened = id
+        // Its own page (APP_DESIGN.md §6, New place), over the page you are on, so Back returns there.
+        Nav.shared.open(.alert(id))
     }
 
     struct Line {
@@ -264,7 +276,9 @@ struct AlertsResponse: Codable {
 
     /// What there is to know about it, a line each.
     static func lines(_ a: AlertsResponse.Item) -> [Line] {
-        var l = [Line("", a.kind == "host" ? a.reached : (a.serious ? a.text : "Was that you?"))]
+        var l = [Line("", a.kind == "host" ? a.reached : a.isTamper ? a.title + "." : (a.serious ? a.text : "Was that you?"))]
+        if a.kind == "touch-id" { l.append(Line("Program", Outside.name(a.from ?? "", max: 200), mono: true, odd: true)) }
+        if a.kind == "protection", let f = a.file { l.append(Line("File", Outside.name(f, max: 200), mono: true)) }
         if a.kind == "host" {
             l.append(Line("Address", Outside.text(a.host ?? "", max: 200), mono: true))
             if let p = a.place { l.append(Line("", (p.ok ? "\u{2713} " : "") + p.says, odd: p.odd)) }
@@ -278,7 +292,7 @@ struct AlertsResponse: Codable {
         if let f = a.path ?? a.folder, !f.isEmpty { l.append(Line("Folder", Outside.name(f, max: 200))) }
         if let n = SessionNames.shared.name(a.session) { l.append(Line("Conversation", "\u{201C}\(n)\u{201D}")) }
         if let c = a.chain, !c.isEmpty { l.append(Line("Started by", c.map { Outside.name($0, max: 40) }.joined(separator: " \u{2190} "))) }
-        l.append(Line("When", a.at.formatted(date: .abbreviated, time: .shortened)))
+        l.append(Line("When", (a.happened ?? a.at).formatted(date: .abbreviated, time: .shortened)))
         return l
     }
 }
@@ -321,7 +335,7 @@ struct AlertDetail: View {
                     Button("Trace") { Nav.shared.open(.trace(u)) }.buttonStyle(LinkButton())
                         .help("What happened around it: the rest of the conversation, and why Ocluso let it through")
                 }
-                Button("Decide Later") { watch.opened = nil }.buttonStyle(LinkButton()).keyboardShortcut(.cancelAction)
+                Button("Decide Later") { watch.opened = nil; if case .alert = Nav.shared.opened { Nav.shared.close() } }.buttonStyle(LinkButton()).keyboardShortcut(.cancelAction)
             }
         }
         .padding(.leading, 40).padding(.trailing, 14).padding(.top, 2).padding(.bottom, 12)
@@ -459,7 +473,7 @@ struct AlertGroupDetail: View {
                     Button("Trace") { Nav.shared.open(.trace(u)) }.buttonStyle(LinkButton())
                         .help("What happened around the newest one: the rest of the conversation, and why Ocluso let it through")
                 }
-                Button("Decide Later") { watch.opened = nil }.buttonStyle(LinkButton()).keyboardShortcut(.cancelAction)
+                Button("Decide Later") { watch.opened = nil; if case .alert = Nav.shared.opened { Nav.shared.close() } }.buttonStyle(LinkButton()).keyboardShortcut(.cancelAction)
             }
         }
         .padding(.leading, 40).padding(.trailing, 14).padding(.top, 2).padding(.bottom, 12)

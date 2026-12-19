@@ -95,6 +95,10 @@ func (a *App) Run(argv []string) int {
 		err = a.cmdPlain(rest)
 	case "_plain-env":
 		err = a.cmdPlainEnv(rest)
+	case "_refused":
+		err = a.cmdRefused(rest)
+	case "_sweep":
+		err = a.cmdSweep(rest)
 	case "_audit-copy":
 		err = a.cmdAuditCopy(rest)
 	case "_ship":
@@ -117,6 +121,10 @@ func (a *App) Run(argv []string) int {
 		err = a.cmdRules(rest)
 	case "lock":
 		err = a.cmdLock(rest)
+	case "pause":
+		err = a.cmdPause(rest)
+	case "resume":
+		err = a.cmdResume(rest)
 	case "kube":
 		err = a.cmdKube(rest)
 	case "kube-login":
@@ -157,6 +165,8 @@ func (a *App) Run(argv []string) int {
 		err = a.cmdWhere(rest)
 	case "impact":
 		err = a.cmdImpact(rest)
+	case "review":
+		err = a.cmdReview(rest)
 	case "integrations":
 		err = a.cmdIntegrations(rest)
 	case "doctor":
@@ -175,6 +185,8 @@ func (a *App) Run(argv []string) int {
 		err = a.cmdProtect(rest)
 	case "level":
 		err = a.cmdLevel(rest)
+	case "notify":
+		err = a.cmdNotify(rest)
 	case "broker":
 		err = a.cmdBroker(rest)
 	case "report":
