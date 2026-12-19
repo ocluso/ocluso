@@ -157,8 +157,8 @@ struct ProjectsMap: View {
         let last = l.marks.isEmpty && l.lastUse == nil ? nil : Lanes.time(of: max(l.lastUse ?? 0, l.marks.map(\.slot).max() ?? 0), span: .day, now: now)
         let f = DateFormatter()
         f.dateFormat = "HH:mm"
-        let recent = last.map { now.timeIntervalSince($0) < 3600 } ?? false
-        let status = recent ? "active this hour" : last.map { "last use \(f.string(from: $0))" } ?? ""
+        let recent = last.map { now.timeIntervalSince($0) <= 3600 } ?? false // the hour slot that ends now
+        let status = recent ? "active this hour" : last.map { "last use before \(f.string(from: $0.addingTimeInterval(3600)))" } ?? ""
         let label = HStack(spacing: 0) {
             Rectangle().fill(Palette.separator).frame(width: 2).padding(.trailing, 14)
             VStack(alignment: .leading, spacing: 1) {
