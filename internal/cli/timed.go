@@ -37,6 +37,10 @@ func unlockSocket() string { return filepath.Join(config.Dir(), "unlock.sock") }
 type timedSettings struct {
 	Folders map[string]string `json:"folders,omitempty"` // folder -> how long one approval lasts
 	Keys    map[string]string `json:"keys,omitempty"`    // Touch ID key -> the same
+	// Folders where AI agents ask at every use, and the same for scratch
+	// folders (askeach.go).
+	AgentsEach    []string `json:"agents_each,omitempty"`
+	AgentsScratch bool     `json:"agents_scratch,omitempty"`
 }
 
 func readTimed() (timedSettings, error) {
@@ -228,6 +232,7 @@ type timedGroup struct {
 	every        time.Duration
 	toks         []*store.Token
 	level        bool // the key's level asks, not a folder or its own Touch ID (see levels.go)
+	each         bool // an AI agent in a folder where agents ask at every use (askeach.go)
 }
 
 // unlockTokens asks once for the keys that need it here: those of a timed
@@ -256,7 +261,18 @@ func (a *App) unlockTokens(f *store.File, toks []*store.Token) error {
 	}
 	groups := map[string]*timedGroup{}
 	var order []string
+	each := a.asksEachTime(ts, dir) // for agents it wins over windows and levels
 	for _, t := range todo {
+		if each != "" {
+			g := groups["each:"+each]
+			if g == nil {
+				g = &timedGroup{scope: "each:" + each, place: each, each: true}
+				groups[g.scope] = g
+				order = append(order, g.scope)
+			}
+			g.toks = append(g.toks, t)
+			continue
+		}
 		scope, every, place := timedScope(ts, t, dir, a.noWindows)
 		level := scope == "" && levelAsks(f, t)
 		if level && a.noWindows {
@@ -290,6 +306,9 @@ func (a *App) unlockTokens(f *store.File, toks []*store.Token) error {
 }
 
 func (a *App) openGroup(g *timedGroup) error {
+	if g.each {
+		return a.openEach(g)
+	}
 	if a.noWindows {
 		return keyring.ErrNotRead{Store: "Touch ID", Why: "asks for Touch ID in " + g.place + ", which works only for the command itself, not through the broker"}
 	}
@@ -545,13 +564,16 @@ func (a *App) cmdUnlockHolder() error {
 	}
 }
 
-var lockSpecs = []spec{{"every", "", kString}, {"off", "", kBool}, {"list", "", kBool}, {"json", "", kBool}}
+var lockSpecs = []spec{{"every", "", kString}, {"off", "", kBool}, {"list", "", kBool}, {"json", "", kBool}, {"agents", "", kBool}, {"scratch", "", kBool}}
 
 // cmdLock: close what is open, show it, or choose folders that ask.
 func (a *App) cmdLock(in []string) error {
 	p, err := parse(in, lockSpecs, false)
 	if err != nil {
 		return err
+	}
+	if p.has("agents") || p.has("scratch") {
+		return a.lockAgents(p)
 	}
 	if len(p.pos) > 1 {
 		return usagef("usage: ocluso lock [FOLDER] [--every 1h | --off]")
@@ -651,7 +673,12 @@ func (a *App) lockList(asJSON bool) error {
 			Folders map[string]string `json:"folders"`
 			Keys    map[string]string `json:"keys"`
 			Open    []window          `json:"open"`
-		}{map[string]string{}, map[string]string{}, []window{}}
+			// Where AI agents ask at every use; scratch_folders is what
+			// agents_scratch covers.
+			AgentsEach    []string `json:"agents_each"`
+			AgentsScratch bool     `json:"agents_scratch"`
+			Scratch       []string `json:"scratch_folders"`
+		}{map[string]string{}, map[string]string{}, []window{}, append([]string{}, ts.AgentsEach...), ts.AgentsScratch, scratchFolders()}
 		for f, e := range ts.Folders {
 			out.Folders[f] = e
 		}
@@ -666,6 +693,16 @@ func (a *App) lockList(asJSON bool) error {
 	}
 	if terr != nil {
 		a.eprintf("ocluso: %v\n", terr)
+	}
+	if len(ts.AgentsEach) > 0 || ts.AgentsScratch {
+		var rows []string
+		for _, f := range ts.AgentsEach {
+			rows = append(rows, "  "+tilde(f))
+		}
+		if ts.AgentsScratch {
+			rows = append(rows, "  "+scratchMark+" ("+strings.Join(tildes(scratchFolders()), ", ")+")")
+		}
+		a.printf("AI agents ask for Touch ID at every use:\n%s\n\n", strings.Join(rows, "\n"))
 	}
 	if len(ts.Folders) == 0 && len(ts.Keys) == 0 && len(open) == 0 {
 		a.printf("No folder or key asks once per window. To start: ocluso lock FOLDER --every 1h\n")

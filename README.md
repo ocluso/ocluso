@@ -1029,6 +1029,20 @@ ocluso lock --list                              # what asks, and what is open
 - **While a window is open,** a small ocluso process keeps the opened keys in memory, and a program running as you that
   passes for that terminal or agent can get them. For keys that should never be open without a question, keep asking at every use.
 
+### AI agents ask each time
+
+Where agents try things out, they need no window: have them ask for Touch ID at every use of a key, while you in a
+terminal are not asked at all.
+
+```sh
+ocluso lock --scratch --agents                  # /tmp, /var/folders and agents' scratch space (undo: --off)
+ocluso lock ~/client-repo --agents              # one folder and its subfolders (undo: --off)
+```
+
+For agents this wins over a window there, a key's own window and a level that asks. A "no" is logged with the reason,
+and the agent can't ask again for 2 minutes. Agents can't choose these folders or turn them off; turning one off takes
+Touch ID. `ocluso lock --list --json` lists them (`agents_each`, `agents_scratch`, `scratch_folders`).
+
 ### Keys kept in another secret manager
 
 If a key already lives in Vault, AWS or another manager, leave it there. Ocluso keeps only a
