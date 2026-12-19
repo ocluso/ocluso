@@ -63,7 +63,7 @@ struct AgentsMap: View {
                     MapHeadline(text: list.count == 1 ? "1 agent on this Mac." : "\(list.count) agents on this Mac.",
                                 warn: cards.isEmpty ? nil : cards.count == 1 ? "1 needs you." : "\(cards.count) need you.")
                     HStack(spacing: 16) {
-                        MapLink(title: "MCP servers") { nav.classic = true }
+                        MapLink(title: "MCP servers") { nav.go(.mcp) }
                         MapLink(title: "Connect Terminal and agents") { store.show(sheet: .agents) }
                     }
                 }
