@@ -442,6 +442,14 @@ type Settings struct {
 	// Paused: agents, or single agent conversations, that get no keys for now.
 	// Kept in tokens-extra.json.
 	Paused *Paused `json:"paused,omitempty"`
+	// Review: the monthly review, when it was last finished and what was kept.
+	Review *Review `json:"review,omitempty"`
+}
+
+// Review is the state of `ocluso review`.
+type Review struct {
+	Done *time.Time           `json:"done,omitempty"` // the user last finished it; the next one is a month later
+	Kept map[string]time.Time `json:"kept,omitempty"` // item id -> until when it stays out of the review
 }
 
 // MCPLaunch is an approved MCP server start, with {{ocluso:NAME}} in place of keys.

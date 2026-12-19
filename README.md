@@ -761,6 +761,21 @@ computer; a user name or token in the remote is left out), the key's copies else
 version: the id stays the same when the key is replaced, and the version goes up by one. A key from
 an older ocluso gets its id the next time anything about the keys changes.
 
+### The monthly review
+
+```bash
+ocluso review                       # what was left open, each with the command that tidies it
+ocluso review --keep ID             # that one is fine: out of the review for 90 days
+ocluso review --done                # through; the next review is a month later
+```
+
+Approvals and keys nothing used for 30 days (or never used on this Mac), approvals for folders that
+are gone, Touch ID windows still open, agents that get keys in temporary folders (`/tmp`,
+`/var/folders`) without asking, and connected agents with no conversation for 30 days whose MCP
+servers can still get a key. Each says why in one sentence. Nothing is called unused before the log
+reaches back 30 days. `--json` is what the Mac app reads; it reads names, dates and the log, never a
+key. Agents may look; `--keep` and `--done` are for you.
+
 ### Before replacing a key
 
 ```bash
@@ -1017,14 +1032,16 @@ To make it a setting, for a project or for one key:
 ocluso lock ~/client-repo --every 1h            # every key used in this folder (undo: --off)
 ocluso edit PROD_KEY --touch-id --every 15m     # one key, wherever it is used (undo: --every 0)
 ocluso lock                                     # close everything that is open, now
+ocluso lock --session ID                        # close only one AI agent conversation's windows
 ocluso lock --list                              # what asks, and what is open
 ```
 
 - **Who:** an approval covers only whoever asked: one terminal, or one AI agent conversation. Claude Code's approval doesn't
   let Codex or your other terminal in. Where there is neither, as in a script started by an app, it covers the program that
   started the command, so it may ask more often.
-- **How long:** 1 hour unless you say otherwise, 1 minute to 12 hours. In the window you can choose less than the setting, not more. It ends early when the screen locks, when the Mac sleeps, and
-  with `ocluso lock`. One prompt opens all the keys a command needs.
+- **How long:** 1 hour unless you say otherwise, 1 minute to 12 hours. In the window you can choose less than the setting, not more. It ends early when the screen locks, when the Mac sleeps,
+  with `ocluso lock`, and when the AI agent conversation it belongs to ends, where ocluso can tell: Claude Code says so (after
+  `ocluso setup`), and any agent's conversations end when the agent quits. One prompt opens all the keys a command needs.
 - **In a folder,** every key used there asks, also those in the plain macOS Keychain. For those it is a question, not
   encryption: a program that reads the keychain itself isn't stopped. Touch ID keys stay encrypted until you approve.
 - The choice stays on this Mac. A repository can't turn it off, and AI agents can't choose folders; anyone can close what is open.

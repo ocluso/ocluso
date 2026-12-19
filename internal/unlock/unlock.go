@@ -21,6 +21,8 @@ import (
 	"net"
 	"os"
 	"sort"
+	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -84,14 +86,51 @@ type Window struct {
 	Label string    `json:"label"` // who, for people
 	Until time.Time `json:"until"`
 	Keys  []string  `json:"keys,omitempty"` // names it holds a value of (never the values)
-	keys  map[string]Key
+	// Session is the id of the AI agent conversation it belongs to, when the
+	// agent gives one.
+	Session string `json:"session,omitempty"`
+	keys    map[string]Key
+	proc    int   // the AI agent's process, when known: the window ends with it
+	start   int64 // when proc started
+}
+
+// owner is whom w belongs to: who asked the holder, or whom that ocluso
+// process acts for (the part of the scope after \x1f, see the CLI's
+// holderScope).
+func (w *Window) owner() string {
+	if _, id, ok := strings.Cut(w.Scope, "\x1f"); ok && id != "" {
+		return id
+	}
+	return w.Who
+}
+
+// SessionOf is the conversation in an id that Agent made, or "".
+func SessionOf(id string) string {
+	p := strings.Split(id, ":")
+	if len(p) == 3 && p[0] == "agent" && p[2] != "" {
+		return p[2]
+	}
+	return ""
+}
+
+// processOf is the agent process in an id that Agent made when its
+// conversation has no id, with its start time; 0 for any other id.
+func processOf(id string) (pid int, start int64) {
+	p := strings.Split(id, ":")
+	if len(p) != 5 || p[0] != "agent" || p[2] != "pid" {
+		return 0, 0
+	}
+	pid, _ = strconv.Atoi(p[3])
+	start, _ = strconv.ParseInt(p[4], 10, 64)
+	return pid, start
 }
 
 type request struct {
-	Op    string         `json:"op"` // get, put, add, lock, list
-	Scope string         `json:"scope,omitempty"`
-	Until int64          `json:"until,omitempty"`
-	Keys  map[string]Key `json:"keys,omitempty"`
+	Op      string         `json:"op"` // get, put, add, lock, list
+	Scope   string         `json:"scope,omitempty"`
+	Until   int64          `json:"until,omitempty"`
+	Keys    map[string]Key `json:"keys,omitempty"`
+	Session string         `json:"session,omitempty"` // lock: only this conversation's windows
 }
 
 type response struct {
@@ -100,20 +139,73 @@ type response struct {
 	Keys    map[string]Key `json:"keys,omitempty"`
 	Windows []Window       `json:"windows,omitempty"`
 	Closed  int            `json:"closed,omitempty"`
+	Names   []string       `json:"names,omitempty"` // lock: the keys of the windows it closed
 }
 
 // Server holds the windows.
 type Server struct {
 	Now   func() time.Time
 	WhoOf func(pid int) (id, label string)
-	mu    sync.Mutex
-	w     map[string]*Window
-	quiet time.Time // since when nothing is held
+	// Alive says whether process pid, started at start, still runs.
+	Alive func(pid int, start int64) bool
+	// AgentOf is the AI agent's own process at or above pid, and when it
+	// started; 0 if there is none.
+	AgentOf func(pid int) (int, int64)
+	mu      sync.Mutex
+	w       map[string]*Window
+	quiet   time.Time // since when nothing is held
 }
 
 // NewServer returns a holder that tells people apart with Who.
 func NewServer() *Server {
-	return &Server{Now: time.Now, WhoOf: Who, w: map[string]*Window{}, quiet: time.Now()}
+	return &Server{Now: time.Now, WhoOf: Who, Alive: alive, AgentOf: agentOf, w: map[string]*Window{}, quiet: time.Now()}
+}
+
+func alive(pid int, start int64) bool { return started(pid) == start }
+
+func agentOf(pid int) (int, int64) {
+	if p := agent.Process(pid); p > 0 {
+		return p, started(p)
+	}
+	return 0, 0
+}
+
+// Ended is a window closed because the conversation it belonged to ended.
+type Ended struct {
+	Label string   // who, for people
+	Keys  []string // names it held
+}
+
+// Reap closes the windows of AI agent conversations that have ended, as far
+// as the holder can tell: the agent's process has quit. A conversation that
+// ends while its agent goes on ends when the agent says so (Lock with its
+// session).
+func (s *Server) Reap() []Ended {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	var out []Ended
+	for k, w := range s.w {
+		pid, start := w.proc, w.start
+		if pid == 0 {
+			pid, start = processOf(w.owner())
+		}
+		if pid > 0 && !s.Alive(pid, start) {
+			out = append(out, Ended{Label: w.Label, Keys: keyNames(w)})
+			delete(s.w, k)
+		}
+	}
+	s.sweep(s.Now())
+	sort.Slice(out, func(i, j int) bool { return out[i].Label < out[j].Label })
+	return out
+}
+
+func keyNames(w *Window) []string {
+	var out []string
+	for n := range w.keys {
+		out = append(out, n)
+	}
+	sort.Strings(out)
+	return out
 }
 
 func (s *Server) sweep(now time.Time) {
@@ -184,6 +276,12 @@ func (s *Server) Handle(pid int, r request) response {
 				until = now.Add(Max)
 			}
 			w = &Window{Scope: r.Scope, Who: who, Label: label, Until: until, keys: map[string]Key{}}
+			w.Session = SessionOf(w.owner())
+			if w.Session != "" && w.owner() == who {
+				// The asker is the agent's conversation itself, not an ocluso
+				// process acting for one: the window ends with that agent.
+				w.proc, w.start = s.AgentOf(pid)
+			}
 			s.w[id] = w
 			s.quiet = time.Time{}
 		}
@@ -192,19 +290,36 @@ func (s *Server) Handle(pid int, r request) response {
 		}
 		return response{Until: w.Until.Unix()}
 	case "lock":
-		n := len(s.w)
-		s.w = map[string]*Window{}
-		s.quiet = now
-		return response{Closed: n}
+		if r.Session == "" {
+			n := len(s.w)
+			s.w = map[string]*Window{}
+			s.quiet = now
+			return response{Closed: n}
+		}
+		var out response
+		seen := map[string]bool{}
+		for k, w := range s.w {
+			if w.Session != r.Session {
+				continue
+			}
+			out.Closed++
+			for _, n := range keyNames(w) {
+				if !seen[n] {
+					seen[n] = true
+					out.Names = append(out.Names, n)
+				}
+			}
+			delete(s.w, k)
+		}
+		sort.Strings(out.Names)
+		s.sweep(now)
+		return out
 	case "list":
 		var out []Window
 		for _, w := range s.w {
 			c := *w
 			c.keys = nil
-			for n := range w.keys {
-				c.Keys = append(c.Keys, n)
-			}
-			sort.Strings(c.Keys)
+			c.Keys = keyNames(w)
 			out = append(out, c)
 		}
 		sort.Slice(out, func(i, j int) bool { return out[i].Until.Before(out[j].Until) })
@@ -295,6 +410,25 @@ func Lock(sock string) (int, error) {
 		return 0, err
 	}
 	return r.Closed, nil
+}
+
+// LockSession closes the windows of one AI agent conversation: how many, and
+// the names of the keys they held. No holder: 0.
+func LockSession(sock, session string) (int, []string, error) {
+	if session == "" {
+		return 0, nil, errors.New("no conversation")
+	}
+	r, err := call(sock, request{Op: "lock", Session: session})
+	if err != nil {
+		if _, e := os.Stat(sock); os.IsNotExist(e) {
+			return 0, nil, nil
+		}
+		return 0, nil, err
+	}
+	if r.Error != "" {
+		return 0, nil, errors.New(r.Error)
+	}
+	return r.Closed, r.Names, nil
 }
 
 // List returns the open windows, without values.

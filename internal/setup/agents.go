@@ -52,6 +52,9 @@ func claudeSettingsAdd(d *jdoc, bin string, ck *keySet) error {
 	if err := d.upsertElem([]string{"hooks", "UserPromptSubmit"}, claudeHookEntry("", hookCommand(bin, "claude-prompt")), isOurClaudeEntry, ck.add); err != nil {
 		return err
 	}
+	if err := d.upsertElem([]string{"hooks", "SessionEnd"}, claudeHookEntry("", hookCommand(bin, "claude-session-end")), isOurClaudeEntry, ck.add); err != nil {
+		return err
+	}
 	if env := d.at("env"); env == nil || func() bool { _, m := env.member("OCLUSO_AGENT"); return m == nil }() {
 		ck.add("env.OCLUSO_AGENT")
 		return d.setMember([]string{"env"}, "OCLUSO_AGENT", "claude-code", ck.add)
@@ -61,7 +64,7 @@ func claudeSettingsAdd(d *jdoc, bin string, ck *keySet) error {
 
 func claudeSettingsRemove(d *jdoc, ck *keySet) bool {
 	changed := false
-	for _, ev := range []string{"PreToolUse", "SessionStart", "PostToolUseFailure", "UserPromptSubmit"} {
+	for _, ev := range []string{"PreToolUse", "SessionStart", "PostToolUseFailure", "UserPromptSubmit", "SessionEnd"} {
 		removed, empty := d.removeElems([]string{"hooks", ev}, isOurClaudeEntry)
 		if removed {
 			changed = true
