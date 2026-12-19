@@ -439,6 +439,9 @@ type Settings struct {
 	CommitHooks map[string]string `json:"commit_hooks,omitempty"`
 	// Floor is the level every key has at least ("" = standard). New keys start there.
 	Floor string `json:"floor,omitempty"`
+	// Paused: agents, or single agent conversations, that get no keys for now.
+	// Kept in tokens-extra.json.
+	Paused *Paused `json:"paused,omitempty"`
 	// Review: the monthly review, when it was last finished and what was kept.
 	Review *Review `json:"review,omitempty"`
 }

@@ -115,6 +115,10 @@ func (a *App) Run(argv []string) int {
 		err = a.cmdUnlockHolder()
 	case "lock":
 		err = a.cmdLock(rest)
+	case "pause":
+		err = a.cmdPause(rest)
+	case "resume":
+		err = a.cmdResume(rest)
 	case "kube":
 		err = a.cmdKube(rest)
 	case "kube-login":

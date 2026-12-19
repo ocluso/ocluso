@@ -37,7 +37,7 @@ import (
 type Entry struct {
 	Time    time.Time `json:"time"`
 	ID      string    `json:"id,omitempty"`     // links an "access" to its "end"
-	Event   string    `json:"event"`            // access | end | denied | failed | read | check | copy | add | rotate | cancel | edit | remove | setup | teardown
+	Event   string    `json:"event"`            // access | end | denied | failed | read | check | copy | add | rotate | cancel | edit | remove | setup | teardown | pause | resume
 	Actor   string    `json:"actor"`            // "human" or the agent's name (claude-code, codex, cursor, mcp-client…)
 	Client  string    `json:"client,omitempty"` // what an MCP client calls itself, e.g. "Zed 1.2"
 	Via     string    `json:"via,omitempty"`    // run | shim | mcp | check | cli | gui | hook

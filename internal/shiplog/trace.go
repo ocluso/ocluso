@@ -169,6 +169,7 @@ func client(label string) string {
 // The first that fits counts.
 var reasons = []struct{ word, text string }{
 	{"guard", "guard: "},
+	{"paused", "paused: "},
 	{"approval", "approval "},
 	{"log-not-sent", "no key was used, because another program"}, {"log-not-sent", "no key was used, because activity"}, {"log-not-sent", "could not be sent in time"},
 	{"policy", "your company"},

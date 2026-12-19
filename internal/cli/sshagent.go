@@ -311,6 +311,7 @@ func (x *sshSession) app() *App {
 	a.kr, a.Stdin, a.Stdout, a.Stderr = nil, nil, io.Discard, io.Discard
 	a.Agent, a.AgentName, a.parent, a.byParent = x.name != "", x.name, nil, false
 	a.askFor, a.askDir = x.command(), firstNonEmpty(x.facts.Dir, "/")
+	a.session = audit.PlainID(x.facts.Session) // for a pause of this conversation
 	// macOS hides the variables of its own ssh, so what `_ssh-ready` said counts.
 	a.asker = func() (string, string) {
 		if x.name != "" {

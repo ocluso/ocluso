@@ -239,7 +239,7 @@ type timedGroup struct {
 // folder, Touch ID keys that ask once per window, and keys whose level asks
 // before they are handed out. f has the floor.
 func (a *App) unlockTokens(f *store.File, toks []*store.Token) error {
-	if a.timed == nil {
+	if a.timed == nil || a.pausedWhy(f) != "" { // nobody is asked for keys that are refused anyway
 		return nil
 	}
 	dir := a.workDir()
