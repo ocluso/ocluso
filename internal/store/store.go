@@ -439,6 +439,9 @@ type Settings struct {
 	CommitHooks map[string]string `json:"commit_hooks,omitempty"`
 	// Floor is the level every key has at least ("" = standard). New keys start there.
 	Floor string `json:"floor,omitempty"`
+	// Paused: agents, or single agent conversations, that get no keys for now.
+	// Kept in tokens-extra.json.
+	Paused *Paused `json:"paused,omitempty"`
 }
 
 // MCPLaunch is an approved MCP server start, with {{ocluso:NAME}} in place of keys.

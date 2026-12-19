@@ -53,7 +53,7 @@ shows who worked on what, and when.
 | `client` | Which MCP client asked, if it is a well-known one. Others are `another client` |
 | `program` | Also for MCP, git, Kubernetes, AWS and `ocluso send`. `sh` for a longer line of shell. It is the program ocluso started or answered, not what that program started |
 | `to` | Where the key went, if ocluso knows for sure: `github:acme/shop` after `ocluso send`, the host after a git or Kubernetes login, a stand-in or the [broker](BROKER.md). Missing for everything else: a program that has a key can send it anywhere |
-| `reason` | Why a key was not given: `off-limits`, `not-for-agents`, `policy`, `approval`, `guard`, `touch-id`, `not-trusted`, `asking-program`, `host-not-allowed`, `unknown-cluster`, `stand-in`, `short-lived`, `not-stored`, `not-readable`, `log-not-sent`, `other-settings`, `prints-values`, `key-in-commit`, `key-in-message`, `other` |
+| `reason` | Why a key was not given: `off-limits`, `not-for-agents`, `policy`, `approval`, `guard`, `paused`, `touch-id`, `not-trusted`, `asking-program`, `host-not-allowed`, `unknown-cluster`, `stand-in`, `short-lived`, `not-stored`, `not-readable`, `log-not-sent`, `other-settings`, `prints-values`, `key-in-commit`, `key-in-message`, `other` |
 | `keys` | Which key was behind the name. `print` is its SHA-256 in base64, only for random keys in a provider's known format, never for passwords. `id` is the AWS access key id, or an SSH key's fingerprint as sshd logs it |
 | `extra` | A line that only this level has: events `failed` (a key was wanted and not given) and `read` (ocluso read a key for something without a line of its own) |
 
