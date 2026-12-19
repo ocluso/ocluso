@@ -139,7 +139,7 @@ struct KeepView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            PageHeader(title: replacing.map { "Replace \($0.name)" } ?? "Store this key and clean up", text: (path as NSString).lastPathComponent) { SymbolMark(symbol: KeyFileInfo.symbol(plan?.kind ?? ""), size: 40) } action: { EmptyView() }
+            SheetTop(title: replacing.map { "Replace \($0.name)" } ?? "Store this key and clean up", same: "ocluso keep \(Folder.short(path))" + (replacing.map { " --replace \($0.name)" } ?? ""), intro: (path as NSString).lastPathComponent)
             if let p = plan { facts(p) } else if error == nil { ProgressView().frame(maxWidth: .infinity, minHeight: 80) }
             if let e = error { InlineError(text: e) }
             HStack(spacing: 8) {

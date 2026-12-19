@@ -391,3 +391,49 @@ struct SimpleHint: View {
 }
 
 #Preview("Simple hint") { SimpleHint().padding(20).frame(width: 900) }
+
+// MARK: - Sheets
+
+/// A sheet's top, as the canvas draws every sheet: its title, the command that does
+/// the same in a terminal, and a line on what happens.
+struct SheetTop: View {
+    let title: String
+    var same: String?
+    var intro: String?
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(alignment: .firstTextBaseline, spacing: 10) {
+                Text(title).font(.ui(size: 17, weight: .semibold)).foregroundStyle(Palette.ink).lineLimit(2).truncationMode(.middle).accessibilityAddTraits(.isHeader)
+                Spacer(minLength: 10)
+                if let same {
+                    Text(same).font(.system(size: 12, design: .monospaced)).foregroundStyle(Palette.faint).lineLimit(1).truncationMode(.middle)
+                        .textSelection(.enabled).help("The same, in a terminal")
+                }
+            }
+            if let intro, !intro.isEmpty { Text(intro).font(.ui(size: 13)).foregroundStyle(Palette.soft).fixedSize(horizontal: false, vertical: true) }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+/// Where a sheet of several steps is: done ones ticked, the current one in mint.
+struct SheetSteps: View {
+    let labels: [String]
+    let current: Int // from 1; past the last: all done
+    var body: some View {
+        FlowLayout(spacing: 6) {
+            ForEach(labels.indices, id: \.self) { i in
+                let n = i + 1, done = n < current, on = n == current
+                HStack(spacing: 6) {
+                    Text(done ? "✓" : "\(n)").font(.system(size: 10.5, weight: .bold)).frame(width: 18, height: 18)
+                        .foregroundStyle(done ? Color.white : on ? Palette.onMint : Palette.faint)
+                        .background(Circle().fill(done ? Palette.green : on ? Palette.mintFill : Palette.field))
+                    Text(labels[i]).font(.ui(size: 12, weight: on ? .semibold : .regular)).foregroundStyle(on ? Palette.ink : done ? Palette.soft : Palette.faint)
+                }
+                .padding(.leading, 4).padding(.trailing, 10).frame(height: 26)
+                .overlay(Capsule().strokeBorder(on ? Palette.mintFill : Palette.separator))
+                .accessibilityElement(children: .combine).accessibilityValue(done ? "Done" : on ? "Now" : "")
+            }
+        }
+    }
+}

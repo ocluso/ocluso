@@ -55,7 +55,7 @@ struct ConvertView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            PageHeader(title: done ? "\(name) is converted" : "Convert \(name)", text: Folder.short(url.deletingLastPathComponent().path)) { SymbolMark(symbol: "doc.text.fill", size: 40) } action: { EmptyView() }
+            SheetTop(title: done ? "\(name) is converted" : "Convert \(Folder.short(url.path))", same: "ocluso convert \(name)", intro: done ? nil : "Keys move into ocluso; the file keeps only names. Values that aren't secrets stay as they are.")
             if plan != nil {
                 if done { finished } else {
                     Text(changes.contains(where: \.ready) ? "Each key moves into Ocluso, and its line keeps only the name. Everything else in the file stays the same."
