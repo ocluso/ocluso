@@ -48,7 +48,10 @@ func (u Use) key() string {
 // Item is something to tell the user.
 type Item struct {
 	ID      string    `json:"id"`
-	Kind    string    `json:"kind"`           // new | refused | host (a command that had the key connected to a new host)
+	// new | refused | host (a command that had the key connected to a new host) |
+	// touch-id (a program that isn't ocluso asked the Touch ID helper) |
+	// protection (a guard hook, a shim or the shell lines went or changed)
+	Kind    string    `json:"kind"`
 	Host    string    `json:"host,omitempty"` // with kind host
 	Cluster *Cluster  `json:"cluster,omitempty"`
 	At      time.Time `json:"at"`
@@ -66,6 +69,11 @@ type Item struct {
 	Count   int       `json:"count"`             // how often a refusal was repeated
 	Last    time.Time `json:"last"`
 	Open    bool      `json:"open"` // the user has not answered
+	// File: with kind protection, the file it was in.
+	File string `json:"file,omitempty"`
+	// Happened: when it happened, if that is known and earlier than At, when
+	// ocluso noticed: the time in the system log, or the file's.
+	Happened time.Time `json:"happened,omitzero"`
 }
 
 // Cluster is where a Kubernetes login went. There is one only after ocluso
@@ -238,9 +246,10 @@ func (s *State) Learn(u Use, now time.Time) (news bool) {
 }
 
 // Tell adds it. Within a day the same refusal only counts up, and is no news.
+// So does the same program refused by the Touch ID helper.
 func (s *State) Tell(it Item) (news bool) {
 	it.Count, it.Last, it.Open = 1, it.At, true
-	if it.Kind == "refused" {
+	if it.Kind == "refused" || it.Kind == "touch-id" {
 		for i := len(s.Items) - 1; i >= 0; i-- {
 			o := &s.Items[i]
 			if o.Kind == it.Kind && o.Who == it.Who && o.From == it.From && o.Why == it.Why && o.Folder == it.Folder && same(o.Tokens, it.Tokens) && it.At.Sub(o.At) < 24*time.Hour {

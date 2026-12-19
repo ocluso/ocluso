@@ -23,10 +23,15 @@
 // own and shows its own prompt: the enclave key isn't tied to this helper.
 // An ad-hoc signed helper (built from source, or the CLI archives today) has
 // no team to compare with and answers as before.
+//
+// Refusing a program that isn't ocluso is written to the system log, subsystem
+// dev.ocluso, category touch-id, with the program's pid and path (see
+// logNotOcluso). ocluso reads it back with `log show` and raises an alert.
 import CoreGraphics
 import CryptoKit
 import Foundation
 import LocalAuthentication
+import os
 import Security
 
 typealias EnclaveKey = SecureEnclave.P256.KeyAgreement.PrivateKey
@@ -87,6 +92,16 @@ func callerIsOcluso(team: String) -> Bool {
     return getppid() == parent
 }
 
+/// Writes the refusal of a program that isn't ocluso to the system log. The
+/// line's format is read by ocluso (internal/cli/sweep.go): keep them together.
+/// The path is last, as it may hold spaces. Error level, so it is kept on disk.
+func logNotOcluso() {
+    let pid = getppid()
+    var buf = [CChar](repeating: 0, count: 4 * Int(MAXPATHLEN)) // PROC_PIDPATHINFO_MAXSIZE
+    let path = pid > 1 && proc_pidpath(pid, &buf, UInt32(buf.count)) > 0 ? String(cString: buf) : ""
+    Logger(subsystem: "dev.ocluso", category: "touch-id").error("refused not-ocluso pid=\(pid, privacy: .public) path=\(path, privacy: .public)")
+}
+
 func secret(_ key: EnclaveKey, _ eph: Data) throws -> String {
     let shared = try key.sharedSecretFromKeyAgreement(with: P256.KeyAgreement.PublicKey(x963Representation: eph))
     return shared.hkdfDerivedSymmetricKey(using: SHA256.self, salt: eph, sharedInfo: Data("ocluso-touch-id-1".utf8), outputByteCount: 32)
@@ -115,7 +130,10 @@ case "open", "confirm":
     #if TESTS
     if let t = ProcessInfo.processInfo.environment["OCLUSO_TEST_TEAM"], !t.isEmpty { team = t } // acts as if signed by t
     #endif
-    if let team, !callerIsOcluso(team: team) { answer(["error": "not-ocluso"]) }
+    if let team, !callerIsOcluso(team: team) {
+        logNotOcluso()
+        answer(["error": "not-ocluso"])
+    }
     var pairs: [(Data, Data)] = []
     if r.do == "open" {
         for i in r.items ?? [Item(blob: r.blob ?? "", eph: r.eph ?? "")] {

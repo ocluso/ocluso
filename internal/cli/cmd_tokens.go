@@ -241,7 +241,10 @@ func (a *App) syncShims(f *store.File) {
 	if err != nil {
 		return
 	}
-	if _, _, err := shims.Sync(config.ShimDir(), bin, f.Commands()); err != nil {
+	if err := a.ownChange(f, func() error {
+		_, _, err := shims.Sync(config.ShimDir(), bin, f.Commands())
+		return err
+	}); err != nil {
 		a.eprintf("ocluso: warning: updating shims: %v\n", err)
 	}
 }

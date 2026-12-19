@@ -768,6 +768,8 @@ final class TokenStore: ObservableObject {
     }
 
     func tick() async {
+        // What no command of ocluso's sees: the Touch ID helper's refusals, guards that went. New alerts reach AlertWatch.
+        _ = await CLI.run(["_sweep"], timeout: 40)
         await refresh()
         await refreshTrusted()
         guard backgroundChecks else { return }
