@@ -308,6 +308,9 @@ func rawRefused(t *store.Token, cmd, src string) error {
 	if tool == "" {
 		tool = "this command"
 	}
+	if t.Store == holderStore {
+		return fmt.Errorf("%s was not given to %s: the holder keeps it and never hands the key itself out, and %s can only work with the key. Use a tool the holder can serve (gh, git, an AI SDK), or put the key back in the keychain: ocluso holder back %s", t.Name, tool, tool, t.Name)
+	}
 	if t.Store == brokerStore {
 		return fmt.Errorf("%s was not given to %s: the %s holds it and never hands the key itself out, and %s can only work with the key. Use a tool the broker can serve (gh, git, an AI SDK), or keep a copy here for such tools: ocluso broker raw %s on", t.Name, tool, src, tool, t.Name)
 	}
