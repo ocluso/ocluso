@@ -43,6 +43,17 @@ func TestAgentScratch(t *testing.T) {
 	if !agentScratch(filepath.Join(inTmp, ".gemini", "tmp", "x")) {
 		t.Errorf("Gemini's scratch in a home under /tmp did not count")
 	}
+	// A relative folder is never scratch, even when ocluso runs in /tmp.
+	t.Setenv("HOME", home)
+	cwd, err := os.MkdirTemp("/tmp", "cwd")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer os.RemoveAll(cwd)
+	t.Chdir(cwd)
+	if agentScratch("relative/tmp") {
+		t.Errorf("agentScratch(%q) run from %s = true, want false", "relative/tmp", cwd)
+	}
 }
 
 func TestEachPlace(t *testing.T) {
