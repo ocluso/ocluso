@@ -95,6 +95,10 @@ type Reply struct {
 	// real answer, a second line. Reason is what the helper shows the person.
 	Presence string `json:"presence,omitempty"`
 	Reason   string `json:"reason,omitempty"`
+	// TouchID (in the answer to "list"): the daemon can ask a person for
+	// Touch ID, so keys that need one can be used; NoTouchID says why not.
+	TouchID   bool   `json:"touch_id,omitempty"`
+	NoTouchID string `json:"no_touch_id,omitempty"`
 }
 
 // Held is one token a source holds, as "list" reports it: what its policy
@@ -337,7 +341,7 @@ func (d *Daemon) handle(c *net.UnixConn) {
 		return
 	}
 	if req.Op == "list" {
-		writeReply(c, Reply{V: ProtocolVersion, Tokens: d.list(), Version: d.Version})
+		writeReply(c, Reply{V: ProtocolVersion, Tokens: d.list(), Version: d.Version, TouchID: d.Presence != nil, NoTouchID: d.NoPresence})
 		return
 	}
 	if req.Op != "http" && req.Op != "git" && req.Op != "gh" {

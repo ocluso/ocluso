@@ -15,6 +15,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"runtime"
+	"sort"
 	"strconv"
 	"strings"
 	"syscall"
@@ -535,42 +536,159 @@ func (a *App) brokerOpen(op string, in []string) error {
 }
 
 // brokerStatus says whether a broker is installed, which ocluso it runs and
-// which keys it holds. It reads nothing but the broker's answer to "list".
+// which keys it holds. It reads nothing but the broker's answer to "list",
+// the policy file (anyone may read it) and ocluso's own list of keys.
+// --json is for the app; its field names are kept stable.
 func (a *App) brokerStatus(in []string) error {
-	if len(in) != 0 {
-		return usagef("broker status")
-	}
-	src := installedBroker()
-	if src == nil {
-		a.printf("No broker is installed on this Mac (no socket at %s). To install one: ocluso broker install\n", broker.SystemSocket)
-		return nil
-	}
-	rep, err := src.src.Status()
+	p, err := parse(in, []spec{{"json", "", kBool}}, false)
 	if err != nil {
-		return fmt.Errorf("a broker is installed (%s) but did not answer: %v", broker.SystemSocket, err)
+		return err
 	}
-	a.printf("Broker: installed, running as %s, socket %s\n", brokerAccount, broker.SystemSocket)
-	if note := staleBroker(rep.Version); note != "" {
-		a.printf("ocluso: %s (%s)\n", rep.Version, note)
+	if len(p.pos) != 0 {
+		return usagef("broker status [--json]")
+	}
+	st := a.brokerReport()
+	if p.has("json") {
+		enc := json.NewEncoder(a.Stdout)
+		enc.SetIndent("", "  ")
+		enc.SetEscapeHTML(false)
+		return enc.Encode(st)
+	}
+	switch {
+	case !st.Installed:
+		a.printf("No broker is installed on this Mac (no socket at %s). To install one: %s\n", st.Socket, st.Fix)
+		return nil
+	case !st.Answering:
+		return fmt.Errorf("a broker is installed (%s) but did not answer: %s. %s", st.Socket, st.Error, st.Fix)
+	}
+	a.printf("Broker: installed, running as %s, socket %s\n", st.Account, st.Socket)
+	if note := staleBroker(st.Version); note != "" {
+		a.printf("ocluso: %s (%s)\n", st.Version, note)
 	} else {
-		a.printf("ocluso: %s, the same as this one\n", rep.Version)
+		a.printf("ocluso: %s, the same as this one\n", st.Version)
 	}
-	if len(rep.Tokens) == 0 {
-		a.printf("Keys: none in its policy (%s)\n", broker.SystemPolicy)
+	if !st.TouchID {
+		a.printf("Touch ID: can't ask (%s), so keys for people only are refused\n", st.NoTouchID)
+	}
+	for _, w := range st.Warnings {
+		a.printf("Warning: %s\n", w)
+	}
+	if len(st.Keys) == 0 {
+		a.printf("Keys: none in its policy (%s)\n", st.Policy)
 		return nil
 	}
 	a.printf("Keys:\n")
-	for _, h := range rep.Tokens {
+	for _, k := range st.Keys {
 		state := "held"
-		if h.Presence {
+		switch {
+		case !k.InPolicy:
+			state = "moved to the broker, but its policy no longer names it: add it back (sudo nano " + st.Policy + ")"
+		case !k.Stored:
+			state = "named in the policy, not moved: ocluso broker migrate " + k.Name
+		case k.RequirePresence:
 			state += ", Touch ID before each use"
 		}
-		if !h.Stored {
-			state = "named in the policy, not moved: ocluso broker migrate " + h.Name
-		}
-		a.printf("  %-24s %s\n", h.Name, state)
+		a.printf("  %-24s %s\n", k.Name, state)
 	}
 	return nil
+}
+
+// brokerStatusReport is what `ocluso broker status` reports. Installed: the socket
+// or the LaunchDaemon is there. Answering: the broker said what it holds.
+// Fix is the one command that moves things on, when there is one.
+type brokerStatusReport struct {
+	Installed     bool             `json:"installed"`
+	Answering     bool             `json:"answering"`
+	Error         string           `json:"error,omitempty"`
+	Account       string           `json:"account"`
+	Socket        string           `json:"socket"`
+	Policy        string           `json:"policy"`
+	Version       string           `json:"version,omitempty"` // the ocluso the broker runs
+	OclusoVersion string           `json:"ocluso_version"`    // this one
+	UpToDate      bool             `json:"up_to_date"`
+	TouchID       bool             `json:"touch_id"`
+	NoTouchID     string           `json:"no_touch_id,omitempty"`
+	Warnings      []string         `json:"warnings,omitempty"` // policy entries over shared hosting
+	Keys          []brokerKeyState `json:"keys"`
+	Fix           string           `json:"fix,omitempty"`
+}
+
+// brokerKeyState is one key: what the policy lets it reach, whether the
+// broker holds a value, and whether ocluso has it as moved to the broker.
+// Never a value.
+type brokerKeyState struct {
+	Name            string   `json:"name"`
+	Hosts           []string `json:"hosts"`
+	Methods         []string `json:"methods,omitempty"`
+	Paths           []string `json:"paths,omitempty"`
+	AgentAllowed    bool     `json:"agent_allowed"`
+	RequirePresence bool     `json:"require_presence"`
+	InPolicy        bool     `json:"in_policy"`
+	Stored          bool     `json:"stored"`
+	Moved           bool     `json:"moved"`
+}
+
+func (a *App) brokerReport() brokerStatusReport {
+	st := brokerStatusReport{Account: brokerAccount, Socket: broker.SystemSocket, Policy: broker.SystemPolicy, OclusoVersion: Version, Keys: []brokerKeyState{}}
+	moved := map[string]bool{}
+	if f, err := a.load(); err == nil {
+		for _, t := range f.Tokens {
+			if t.Store == brokerStore {
+				moved[t.Name] = true
+			}
+		}
+	}
+	src := installedBroker()
+	if src == nil {
+		_, err := os.Stat(broker.DefaultPlan(brokerAccount, 1, "/").PlistPath)
+		if err != nil {
+			st.Fix = "ocluso broker install"
+		} else {
+			st.Installed, st.Error = true, "its LaunchDaemon is there, but it has no socket: it isn't running"
+			st.Fix = "sudo launchctl kickstart -k system/com.ocluso.broker   (or reinstall: ocluso broker install)"
+		}
+		st.addMoved(moved, nil)
+		return st
+	}
+	st.Installed = true
+	rep, err := src.src.Status()
+	if err != nil {
+		st.Error = err.Error()
+		st.Fix = "sudo launchctl kickstart -k system/com.ocluso.broker   (or reinstall: ocluso broker install)"
+		st.addMoved(moved, nil)
+		return st
+	}
+	st.Answering, st.Version, st.TouchID, st.NoTouchID = true, rep.Version, rep.TouchID, rep.NoTouchID
+	st.UpToDate = staleBroker(rep.Version) == ""
+	if !st.UpToDate {
+		st.Fix = "ocluso broker update"
+	}
+	if pol, err := broker.Load(broker.SystemPolicy); err == nil {
+		st.Warnings = pol.Warnings()
+	}
+	held := map[string]bool{}
+	for _, h := range rep.Tokens {
+		held[h.Name] = true
+		st.Keys = append(st.Keys, brokerKeyState{Name: h.Name, Hosts: h.Hosts, Methods: h.Methods, Paths: h.Paths, AgentAllowed: h.AgentAllowed,
+			RequirePresence: h.Presence, InPolicy: true, Stored: h.Stored, Moved: moved[h.Name]})
+	}
+	st.addMoved(moved, held)
+	return st
+}
+
+// addMoved lists the keys ocluso has as moved to the broker that the broker
+// didn't name: its policy no longer does, or it couldn't be asked.
+func (st *brokerStatusReport) addMoved(moved, held map[string]bool) {
+	var names []string
+	for n := range moved {
+		if !held[n] {
+			names = append(names, n)
+		}
+	}
+	sort.Strings(names)
+	for _, n := range names {
+		st.Keys = append(st.Keys, brokerKeyState{Name: n, Hosts: []string{}, Moved: true})
+	}
 }
 
 // staleBroker is what to say when the installed broker runs another ocluso
