@@ -38,7 +38,7 @@ func (a *App) cmdBroker(in []string) error {
 		return err
 	}
 	if len(in) == 0 {
-		return usagef("broker serve | check [FILE] | http TOKEN HOST | git TOKEN HOST | install | uninstall | migrate")
+		return usagef("broker serve | check [FILE] | http TOKEN HOST | git TOKEN HOST | gh TOKEN [HOST] | install | uninstall | migrate")
 	}
 	sub, rest := in[0], in[1:]
 	switch sub {
@@ -46,12 +46,12 @@ func (a *App) cmdBroker(in []string) error {
 		return a.brokerServe(rest)
 	case "check":
 		return a.brokerCheck(rest)
-	case "http", "git":
+	case "http", "git", "gh":
 		return a.brokerOpen(sub, rest)
 	case "install", "uninstall", "migrate":
 		return a.brokerInstall(sub, rest)
 	default:
-		return usagef("broker: unknown subcommand %q (serve, check, http, git, install, uninstall, migrate)", sub)
+		return usagef("broker: unknown subcommand %q (serve, check, http, git, gh, install, uninstall, migrate)", sub)
 	}
 }
 
@@ -257,7 +257,13 @@ func (a *App) brokerOpen(op string, in []string) error {
 		}
 		args = append(args, in[i])
 	}
+	if op == "gh" && len(args) == 1 {
+		args = append(args, "api.github.com")
+	}
 	if len(args) != 2 || strings.HasPrefix(args[0], "-") || strings.HasPrefix(args[1], "-") {
+		if op == "gh" {
+			return usagef("broker gh [--socket PATH] TOKEN [HOST]")
+		}
 		return usagef("broker %s [--socket PATH] TOKEN HOST", op)
 	}
 	token, host := args[0], args[1]
@@ -269,11 +275,24 @@ func (a *App) brokerOpen(op string, in []string) error {
 		return err
 	}
 	defer sess.Close()
-	if op == "git" {
+	switch op {
+	case "gh":
+		dir, err := os.MkdirTemp("", "ocluso-gh-")
+		if err != nil {
+			return err
+		}
+		defer os.RemoveAll(dir)
+		env, err := broker.GHEnv(rep.Socket, rep.StandIn, broker.GHConfigDir(os.Getenv), dir)
+		if err != nil {
+			return err
+		}
+		// The stand-in is worth nothing without the socket, which answers only you.
+		a.printf("env -u GITHUB_TOKEN GH_CONFIG_DIR=%s GH_TOKEN=%s GH_TELEMETRY=0 gh <command>\n", shellQuote(env["GH_CONFIG_DIR"]), env["GH_TOKEN"])
+	case "git":
 		// Run git so the credential is attached by the broker, never seen by git.
 		// rep.Header is "insteadOf https://<host>/", with the host as the broker reads it.
 		a.printf("git -c url.%s.%s <command>\n", rep.BaseURL, strings.Replace(rep.Header, " ", "=", 1))
-	} else {
+	default:
 		// The stand-in is a random placeholder, not the key: safe to print.
 		a.printf("base_url  %s\nheader    %s\nscheme    %s\nstand-in  %s\n", rep.BaseURL, rep.Header, rep.Scheme, rep.StandIn)
 	}

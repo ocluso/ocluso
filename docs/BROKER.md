@@ -112,6 +112,7 @@ is code-signed (see Phase 5).
 | Verb | How | Brokered safely? |
 |---|---|---|
 | **http** | Generalise `standin`: swap the stand-in for the credential and forward only to the token's allowlisted host(s), method(s) and path prefix(es), over TLS with system certs. Covers LLM APIs, the GitHub/Okta/Cloudflare/JFrog REST APIs, Vault's HTTP API. | **Yes** — this is where host-allowlisting bites: a request to any other host is refused |
+| **gh** | gh's own `http_unix_socket` setting: gh sends plain HTTP down a unix socket the broker opens, for every host it talks to. The broker routes by `Host:`, swaps the stand-in for the key on the token's allowed hosts, and checks methods and paths. No certificate to trust. | **Yes** |
 | **git** | Route git-over-HTTPS through the same proxy (`git -c http.proxy=…` / `insteadOf` pointing at 127.0.0.1). The credential is attached broker-side; your own `git` process never sees it. | **Yes** |
 | **ssh-sign** | ocluso's existing SSH-agent model, moved into `_ocluso`: it signs per allowlisted host, never releases the key, optionally gated by Touch ID. | **Yes** |
 | **exec with the value in env** | Spawning a child with the token in its environment hands it straight back to a process running as you. | **No — excluded by design** |
@@ -293,6 +294,37 @@ via an approved command) was already closed in Phase 1 by the host allowlist; Ph
 the *value itself* is now unreachable, so even a gateways-are-same-user weakness is gone. What
 stays open is unchanged: an allowlisted host is still a destination, the confused-deputy choice is
 still the caller's, and root defeats everything.
+
+## gh through the broker (built)
+
+`gh` can't be given a base URL, and making it trust a certificate of ocluso's would mean a CA for
+the whole system, which ocluso doesn't do (RULES.md phase 0, A). gh has its own way: with
+`http_unix_socket` in its config, it sends every request, for every host, as **plain HTTP** down
+that socket. The daemon op `{"op":"gh","token":…,"host":"api.github.com"}` opens one, next to the
+control socket (`/var/db/ocluso-broker/run/gh-<random>.sock` for the installed broker), and
+replies with its path and a stand-in.
+
+- **Who may connect**: the peer is checked on every connection, as on the control socket; a
+  connection from another uid is closed before anything is read. The socket goes away with the
+  session.
+- **Per request, by `Host:`**: a host in the token's `hosts` gets the real key in place of the
+  stand-in gh sends (`Authorization: token …` keeps its scheme word), once its method and path
+  pass the policy. A request without the stand-in is refused, so another program running as you
+  needs both the socket and the stand-in. GitHub's download hosts (`objects.githubusercontent.com`
+  and the like, where gh is redirected for release assets) are forwarded **without** any key.
+  Anything else is refused.
+- **Upstream**: verified TLS with the system's certificates, as for the other gateways; the key
+  is masked in answers.
+- **The run**: gh reads the setting only from its config folder, and there is no variable for it
+  (phase 0, D). So each run gets a folder of its own (`broker.GHEnv`): the user's `config.yml`
+  with the socket added (aliases kept), an empty `hosts.yml` so no stored login is used, the
+  stand-in in `GH_TOKEN` and `GH_TELEMETRY=0`. Extensions live in gh's data folder and keep
+  working, with the stand-in. git started by gh asks `gh auth git-credential`, which answers with
+  the stand-in: point git at the git gateway too (shims do).
+- `ocluso broker gh TOKEN [HOST]` opens one and prints the command line to use.
+
+Covered by a test that runs the real `gh api /user` through the gateway to a fake GitHub: gh
+only ever holds the stand-in, and the fake GitHub receives the key.
 
 ## Phase 3: git and ssh
 
