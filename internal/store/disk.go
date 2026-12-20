@@ -305,6 +305,9 @@ func Save(path string, f *File) error {
 		if t.From == "" && t.AWSProfile == "" && (t.Login != "" || t.ShortLived) {
 			e.Rules = "0.10"
 		}
+		if t.LockedOnly && e.Rules == "" { // an ocluso before 0.10 would give it to any agent
+			e.Rules = "0.16"
+		}
 		c := *t
 		c.KeptIn, c.BaseURL, c.CAFile, c.CASum, c.Headers, c.Kube, c.KeyFile, c.ID, c.Version = "", "", "", "", nil, nil, nil, "", 0
 		if e.vital() {
