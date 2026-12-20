@@ -266,6 +266,50 @@ listed with `in_policy: false`. Never a value.
 typed in macOS's own window, not in Terminal. (The person's MDM may block `osascript`, so not
 through that.) Whatever runs as root runs reviewed, root-owned code only, never a script file
 that a program running as the person could swap between writing and running it.
+
+What the app runs, with one authorization (the admin password asked once, in macOS's window):
+
+| | as | command | stdin | stdout |
+|---|---|---|---|---|
+| 1 | you | `ocluso broker export --policy FILE KEY...` | | a setup request (with the values: refuses a terminal) |
+| 2 | root | `ocluso broker setup` | that request | progress, one JSON object per line |
+| 3 | you | `ocluso broker handover KEY`, for each key that moved | | |
+| | | **to undo** | | |
+| 4 | root | `ocluso broker teardown --read KEY...` | | `{"keys": [{"name", "value_hex"}], "missing": [...]}` |
+| 5 | you | `ocluso broker restore KEY`, for each | the value | |
+| 6 | root | `ocluso broker teardown --remove`, only once every key is back | | `{"done": true}` |
+
+`FILE` maps each key to its policy, as `tokens` in `broker.json` does. The setup request:
+
+```json
+{"v": 1, "owner_uid": 501, "service": "ocluso",
+ "keys": [{"name": "GH", "value_hex": "6768…", "policy": {"hosts": ["api.github.com"], "methods": ["GET"]}}]}
+```
+
+`setup` does what the install script and the root half of the migrate script do: the account,
+ocluso's own copy and the daemon's folders, the keychain, the LaunchDaemon, then each key's policy
+(other keys' entries are kept; the file is replaced in one rename) and each key into the daemon's
+keychain. Progress lines, with `step` one of `user`, `files`, `keychain`, `daemon`, `policy`,
+`key`:
+
+```json
+{"step": "user", "state": "started"}
+{"step": "user", "state": "done"}
+{"step": "key", "key": "GH", "state": "done"}
+{"step": "keychain", "state": "failed", "error": "…"}
+{"done": true, "moved": ["GH"], "failed": []}
+```
+
+It stops at the first failed install step, and exits non-zero if any key did not move. The keys'
+copies in your login keychain are not touched: `handover` removes each once the broker holds it,
+and then `ocluso broker status --json` is the test. `setup` and `teardown` refuse to run as anyone
+but root; the scripts they run are this program's own text, run with `/bin/sh -c` and the
+system's own `PATH`, never a file. Running `setup` again does no harm.
+
+How the app gets root is the app's part (Authorization Services or a helper it registers with
+`SMAppService`). Either way the program root runs should be checked first: an app in
+`/Applications` can be replaced by a program running as an admin user, so the app checks the
+signature of the `ocluso` it is about to run, or lets `SMAppService`'s launchd check it.
 - **State in `/var/db/ocluso-broker`**, owned by root: the policy (`broker.json`, root's), the
   socket's folder (`run/`, the daemon's) and the daemon's audit log (`home/`, the daemon's, closed
   to you). `/var/run` would be emptied at every restart.

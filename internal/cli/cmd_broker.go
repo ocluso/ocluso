@@ -1,15 +1,20 @@
 package cli
 
 import (
+	"bytes"
 	"context"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"golang.org/x/term"
 	"io"
 	"net"
 	"os"
 	"os/signal"
 	"path/filepath"
+	"regexp"
+	"runtime"
 	"sort"
 	"strconv"
 	"strings"
@@ -59,6 +64,12 @@ func (a *App) cmdBroker(in []string) error {
 		return a.brokerStatus(rest)
 	case "install", "update", "uninstall", "migrate":
 		return a.brokerInstall(sub, rest)
+	case "setup":
+		return a.brokerSetup(rest)
+	case "export":
+		return a.brokerExport(rest)
+	case "teardown":
+		return a.brokerTeardown(rest)
 	case "handover":
 		return a.brokerHandover(rest)
 	case "restore":
@@ -770,3 +781,209 @@ func (a *App) brokerInstall(sub string, in []string) error {
 	}
 	return nil
 }
+
+// The app's install (docs/BROKER.md, "In the app"). macOS asks for the admin
+// password once, in its own window; the app then runs, with that one
+// authorization:
+//
+//	ocluso broker export --policy FILE KEY...   as the person: a SetupRequest on stdout
+//	ocluso broker setup                         as root: reads it on stdin, installs, moves the keys
+//	ocluso broker handover KEY                  as the person, for each key that moved
+//
+// and to undo it:
+//
+//	ocluso broker teardown --read KEY...        as root: the keys, hex-encoded, on stdout
+//	ocluso broker restore KEY < value           as the person, for each
+//	ocluso broker teardown --remove             as root, once every key is back
+//
+// What runs as root is this program's own text, never a script file.
+
+// brokerSetup is `ocluso broker setup`: the whole install, as root, from a
+// SetupRequest on stdin, with one JSON line per step on stdout.
+func (a *App) brokerSetup(in []string) error {
+	if len(in) != 0 {
+		return usagef("broker setup < request.json   (run as root, by the app)")
+	}
+	if err := runningAsRoot("setup"); err != nil {
+		return err
+	}
+	if a.stdinTTY() {
+		return errors.New("broker setup reads the app's request on stdin, not from a terminal")
+	}
+	var req broker.SetupRequest
+	dec := json.NewDecoder(io.LimitReader(a.Stdin, 16<<20))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(&req); err != nil {
+		return fmt.Errorf("broker setup: the request is not one this ocluso reads: %v", err)
+	}
+	plan, err := rootPlan(req.OwnerUID, req.Service)
+	if err != nil {
+		return err
+	}
+	if err := broker.Setup(plan, req, a.Stdout, broker.RunAsRoot); err != nil {
+		return exitError{1, ""} // said on stdout, line by line
+	}
+	return nil
+}
+
+// brokerTeardown is `ocluso broker teardown --read KEY...` and `--remove`,
+// as root: the two root halves of the uninstall.
+func (a *App) brokerTeardown(in []string) error {
+	if len(in) == 0 || (in[0] != "--read" && in[0] != "--remove") || (in[0] == "--remove" && len(in) != 1) {
+		return usagef("broker teardown --read KEY... | --remove   (run as root, by the app)")
+	}
+	if err := runningAsRoot("teardown"); err != nil {
+		return err
+	}
+	// The owner matters to the install only; reading keys out and removing
+	// the daemon work without one (a LaunchDaemon that is gone names none).
+	owner := ownerOfSocket()
+	if owner <= 0 {
+		owner = 1
+	}
+	plan, err := rootPlan(owner, "")
+	if err != nil {
+		return err
+	}
+	enc := json.NewEncoder(a.Stdout)
+	if in[0] == "--remove" {
+		if err := broker.Remove(plan, broker.RunAsRoot); err != nil {
+			return err
+		}
+		return enc.Encode(broker.Progress{Done: true})
+	}
+	plan.Names = in[1:]
+	keys, err := broker.ReadKeys(plan, broker.RunAsRoot)
+	if err != nil {
+		return err
+	}
+	type key struct {
+		Name     string `json:"name"`
+		ValueHex string `json:"value_hex"`
+	}
+	out := struct {
+		Keys    []key    `json:"keys"`
+		Missing []string `json:"missing,omitempty"`
+	}{Keys: []key{}}
+	for _, n := range plan.Names {
+		if h, ok := keys[n]; ok {
+			out.Keys = append(out.Keys, key{n, h})
+		} else {
+			out.Missing = append(out.Missing, n)
+		}
+	}
+	return enc.Encode(out)
+}
+
+// brokerExport is `ocluso broker export --policy FILE KEY...`, as the person:
+// the SetupRequest that moves KEY... with the policies in FILE (a JSON object
+// of key name to policy, as in broker.json's "tokens"). It carries the
+// values, so it goes to a pipe, never to a terminal.
+func (a *App) brokerExport(in []string) error {
+	var policyFile string
+	var names []string
+	for i := 0; i < len(in); i++ {
+		switch {
+		case in[i] == "--policy" && i+1 < len(in):
+			policyFile, i = in[i+1], i+1
+		case !strings.HasPrefix(in[i], "-"):
+			names = append(names, in[i])
+		default:
+			return usagef("broker export --policy FILE KEY...")
+		}
+	}
+	if policyFile == "" || len(names) == 0 {
+		return usagef("broker export --policy FILE KEY...")
+	}
+	if f, ok := a.Stdout.(*os.File); ok && term.IsTerminal(int(f.Fd())) {
+		return errors.New("broker export writes the keys' values for the app's install; it won't print them to a terminal")
+	}
+	b, err := os.ReadFile(policyFile)
+	if err != nil {
+		return err
+	}
+	var pols map[string]broker.TokenPolicy
+	dec := json.NewDecoder(bytes.NewReader(b))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(&pols); err != nil {
+		return fmt.Errorf("%s: %v", policyFile, err)
+	}
+	f, err := a.load()
+	if err != nil {
+		return err
+	}
+	kr, err := a.keyring()
+	if err != nil {
+		return err
+	}
+	req := broker.SetupRequest{V: 1, OwnerUID: os.Getuid(), Service: config.KeychainService()}
+	for _, n := range names {
+		t := f.Get(n)
+		if t == nil {
+			return noToken(f, n)
+		}
+		if err := notMovable(t); err != nil {
+			return err
+		}
+		tp, ok := pols[n]
+		if !ok {
+			return fmt.Errorf("%s names no policy for %s: say where it may go", policyFile, n)
+		}
+		v, err := kr.Get(n)
+		if err != nil {
+			return fmt.Errorf("%s: %v", n, err)
+		}
+		req.Keys = append(req.Keys, broker.SetupKey{Name: n, ValueHex: hex.EncodeToString([]byte(v)), Policy: tp})
+	}
+	if err := req.Validate(); err != nil {
+		return err
+	}
+	a.audit(audit.Entry{Event: "access", Via: "cli", Tokens: names, Command: cmdline(), Result: "exported for the broker's install"})
+	return json.NewEncoder(a.Stdout).Encode(req)
+}
+
+// runningAsRoot refuses a root half of the app's install that isn't root.
+func runningAsRoot(sub string) error {
+	if runtime.GOOS != "darwin" {
+		return errors.New("the broker installs as its own user on macOS only")
+	}
+	if os.Geteuid() != 0 {
+		return fmt.Errorf("broker %s runs as root, with the app's authorization (macOS asks for the admin password). For a script to read and run yourself: ocluso broker install", sub)
+	}
+	return nil
+}
+
+// rootPlan is the install plan for owner, run by this very program as root.
+func rootPlan(owner int, service string) (broker.InstallPlan, error) {
+	exe, err := os.Executable()
+	if err != nil {
+		return broker.InstallPlan{}, err
+	}
+	if real, err := filepath.EvalSymlinks(exe); err == nil {
+		exe = real
+	}
+	plan := broker.DefaultPlan(brokerAccount, owner, exe)
+	if service != "" {
+		plan.Service = service
+	}
+	if err := plan.Validate(); err != nil {
+		return broker.InstallPlan{}, err
+	}
+	return plan, nil
+}
+
+// ownerOfSocket is the uid the installed broker answers, from its
+// LaunchDaemon (--owner), or 0 when there is none to read.
+func ownerOfSocket() int {
+	b, err := os.ReadFile(broker.DefaultPlan(brokerAccount, 1, "/").PlistPath)
+	if err != nil {
+		return 0
+	}
+	if m := ownerRe.FindSubmatch(b); m != nil {
+		n, _ := strconv.Atoi(string(m[1]))
+		return n
+	}
+	return 0
+}
+
+var ownerRe = regexp.MustCompile(`<string>--owner</string><string>([0-9]+)</string>`)
