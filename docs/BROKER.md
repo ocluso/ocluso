@@ -267,17 +267,24 @@ that account can read. The pieces:
   explicit, different owner.
 
 **ocluso does not perform any of this.** Creating a user, a keychain and a system daemon are
-changes the person makes. `ocluso broker install` prints a reviewable script to run with `sudo`;
-`ocluso broker migrate` prints a script that copies your tokens from your login keychain into the
-daemon's (values read as you, written as `_ocluso` over stdin, never on `argv` — the keychain
-password too: every user of the machine can read a command line with `ps`); `ocluso broker
-uninstall` reverses it, and deletes the daemon's keychain with the keys in it. Review them, then
-run them yourself.
+changes the person makes. `ocluso broker install` prints a reviewable script to run with `sudo`.
+`ocluso broker migrate KEY...` prints a script, run as yourself, that **moves** the keys you name
+and no others: each value is read from your login keychain and written into the daemon's as
+`_ocluso` over stdin, never on `argv` (the keychain password too: every user of the machine can
+read a command line with `ps`). The script checks that the daemon's keychain has it, then runs
+`ocluso broker handover KEY`, which asks the broker whether it holds the key and only then
+removes it from your login keychain and records it as the broker's (`store: "broker"`, level
+Vault). A key the policy doesn't name is refused before the script is printed. `ocluso broker
+uninstall` prints a script, run as yourself, that brings every such key back first (read as
+`_ocluso`, handed to `ocluso broker restore KEY` on stdin) and removes the daemon and its keychain
+only if every key came back. Review them, then run them yourself.
 
-**Migrating copies; it does not move.** After it, each key is in both keychains, and the copy in
-your login keychain is exactly as readable as before. A key is out of reach of programs running
-as you only once you remove it there (`ocluso remove NAME`) — and from then on it works through
-the broker only, not through `ocluso run` or the shims.
+The installed policy is root's. The daemon reads it again when it changes, so editing it with
+`sudo` takes effect without a restart; a file that no longer loads leaves the old policy in force
+and says so in the daemon's log. `ocluso broker check` reads it as the daemon would.
+
+Once a key has moved, no program running as you can read it, and `ocluso run`, the shims and MCP
+reach it only through the broker's gateways (see "Key sources").
 
 Not yet checked on a real machine, because it needs an administrator: the scripts are tested for
 their content and syntax, the keychain backend against a real temporary keychain, the daemon and

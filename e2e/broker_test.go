@@ -162,8 +162,14 @@ func TestBroker(t *testing.T) {
 	_, errb, code = s.tw("", append(api, "CLAUDECODE=1"), "broker", "http", "--socket", sock, "API_KEY", "api.openai.com")
 	must(t, code != 0 && strings.Contains(errb, "not available to AI agents"), "an agent ran broker http: %d %s", code, errb)
 
+	// migrate moves only keys someone named, and only ones the installed policy names.
+	_, errb, code = s.tw("", []string{"OCLUSO_BROKER_PREVIEW=1"}, "broker", "migrate")
+	must(t, code != 0 && strings.Contains(errb, "no key moves unless you name it"), "broker migrate with no names: %d %s", code, errb)
+	_, errb, code = s.tw("", []string{"OCLUSO_BROKER_PREVIEW=1"}, "broker", "migrate", "NOT_A_KEY")
+	must(t, code != 0, "broker migrate of a key that doesn't exist: %d %s", code, errb)
+
 	// The scripts are printed, never run, and are valid sh.
-	for _, sub := range []string{"install", "migrate", "uninstall"} {
+	for _, sub := range []string{"install", "uninstall"} {
 		out, _, code := s.tw("", nil, "broker", sub)
 		must(t, (code == 0) == (sub == "uninstall") && (code == 0 || out == ""), "broker %s without the preview switch: %d %s", sub, code, out)
 		out, errb, code := s.tw("", []string{"OCLUSO_BROKER_PREVIEW=1"}, "broker", sub)

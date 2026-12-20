@@ -52,6 +52,10 @@ func (a *App) cmdBroker(in []string) error {
 		return a.brokerOpen(sub, rest)
 	case "install", "uninstall", "migrate":
 		return a.brokerInstall(sub, rest)
+	case "handover":
+		return a.brokerHandover(rest)
+	case "restore":
+		return a.brokerRestore(rest)
 	default:
 		return usagef("broker: unknown subcommand %q (serve, check, http, git, gh, raw, install, uninstall, migrate)", sub)
 	}
@@ -146,6 +150,8 @@ func (a *App) brokerServe(in []string) error {
 	}
 	a.noWindows = true
 	d := broker.New(notedKeys{kr, a}, pol, owner)
+	d.PolicyFile = policyFile
+	d.ReadPolicyNow()
 	d.Log(func(e audit.Entry) {
 		b := *a // sessions run at the same time
 		b.addKeys(&e)
@@ -190,6 +196,133 @@ func (a *App) brokerCheck(in []string) error {
 		a.printf("warning: %s\n", w)
 	}
 	a.printf("%s: %d token(s), the broker would start with it\n", file, len(pol.Tokens))
+	return nil
+}
+
+// inLoginKeychain reports whether t's value is in the platform keychain
+// that ocluso writes to by default: what the migrate script can read.
+func inLoginKeychain(t *store.Token) bool {
+	s := t.RealStore()
+	return t.From == "" && (s == "" || s == keyring.PlatformDefault())
+}
+
+// brokerHandover is the migrate script's last step for one key: once the
+// installed broker says it holds NAME, the copy in the login keychain is
+// removed and ocluso notes that the broker has it. From then on no program
+// running as the user can read it, and commands reach it only through the
+// broker. Human-only, like every broker command.
+func (a *App) brokerHandover(in []string) error {
+	if len(in) != 1 || strings.HasPrefix(in[0], "-") {
+		return usagef("broker handover KEY")
+	}
+	name := in[0]
+	f, err := a.load()
+	if err != nil {
+		return err
+	}
+	t := f.Get(name)
+	switch {
+	case t == nil:
+		return noToken(f, name)
+	case t.Store == brokerStore:
+		a.printf("%s is with the broker already.\n", name)
+		return nil
+	case !inLoginKeychain(t):
+		return fmt.Errorf("%s is not in your login keychain, so there is nothing here to remove", name)
+	}
+	src := installedBroker()
+	if src == nil {
+		return errors.New("no broker is installed on this Mac (its socket is not at " + broker.SystemSocket + "); nothing was removed")
+	}
+	if _, err := src.src.List(); err != nil {
+		return fmt.Errorf("the broker did not answer (%v); nothing was removed", err)
+	}
+	if _, ok := src.Holds(t); !ok {
+		return fmt.Errorf("the broker doesn't hold %s, or its policy doesn't name it; your copy was kept", name)
+	}
+	kr, err := a.keyring()
+	if err != nil {
+		return err
+	}
+	b, err := kr.For(name)
+	if err != nil {
+		return err
+	}
+	if err := b.Delete(name); err != nil && !errors.Is(err, keyring.ErrNotFound) {
+		return fmt.Errorf("could not remove %s from your login keychain: %w", name, err)
+	}
+	before, _ := keyLevel(f, t)
+	if err := a.update(func(f *store.File) error {
+		x := f.Get(name)
+		if x == nil {
+			return noToken(f, name)
+		}
+		x.Store, x.VaultRaw = brokerStore, false
+		if rank(x.Level) < rankVault {
+			x.Level = store.LevelVault
+		}
+		a.syncShims(f)
+		return nil
+	}); err != nil {
+		return err
+	}
+	a.audit(audit.Entry{Event: "edit", Via: "cli", Tokens: []string{name}, Command: cmdline(), Result: "moved to the broker; level " + before + " -> vault"})
+	a.printf("%s is with the broker now, at Vault: removed from your login keychain.\n", name)
+	return nil
+}
+
+// brokerRestore is the uninstall script's step for one key: it reads the
+// value on stdin, as the script hands it over from the daemon's keychain, and
+// puts it back in the login keychain. Human-only.
+func (a *App) brokerRestore(in []string) error {
+	if len(in) != 1 || strings.HasPrefix(in[0], "-") {
+		return usagef("broker restore KEY < value")
+	}
+	if a.stdinTTY() {
+		return errors.New("broker restore reads the value from the uninstall script, not from a terminal; to put a key in by hand: ocluso add NAME")
+	}
+	name := in[0]
+	f, err := a.load()
+	if err != nil {
+		return err
+	}
+	t := f.Get(name)
+	if t == nil {
+		return noToken(f, name)
+	}
+	if t.Store != brokerStore {
+		return fmt.Errorf("%s is not with the broker, so there is nothing to bring back", name)
+	}
+	b, err := io.ReadAll(io.LimitReader(a.Stdin, 1<<20))
+	if err != nil {
+		return err
+	}
+	value := strings.TrimSuffix(string(b), "\n")
+	if value == "" {
+		return fmt.Errorf("no value arrived for %s; nothing was changed", name)
+	}
+	kr, err := a.keyring()
+	if err != nil {
+		return err
+	}
+	kr.Assign(name, "")
+	if err := kr.Set(name, value); err != nil {
+		kr.Assign(name, brokerStore)
+		return fmt.Errorf("could not put %s back in your login keychain: %w", name, err)
+	}
+	if err := a.update(func(f *store.File) error {
+		x := f.Get(name)
+		if x == nil {
+			return noToken(f, name)
+		}
+		x.Store = ""
+		a.syncShims(f)
+		return nil
+	}); err != nil {
+		return err
+	}
+	a.audit(audit.Entry{Event: "edit", Via: "cli", Tokens: []string{name}, Command: cmdline(), Result: "brought back from the broker"})
+	a.printf("%s is back in your login keychain. Its level is still %s: ocluso level %s\n", name, store.LevelTitle(t.Level), name)
 	return nil
 }
 
@@ -358,13 +491,56 @@ func (a *App) brokerInstall(sub string, in []string) error {
 	if sub != "uninstall" && os.Getenv("OCLUSO_BROKER_PREVIEW") != "1" {
 		return errors.New("running the broker as its own user is a preview, and its scripts have not been tried on a real Mac yet. To see them anyway, on a Mac you can afford to repair: OCLUSO_BROKER_PREVIEW=1 ocluso broker " + sub)
 	}
-	user := "_ocluso"
+	user := brokerAccount
+	var names []string
 	for i := 0; i < len(in); i++ {
-		if in[i] == "--user" && i+1 < len(in) {
+		switch {
+		case in[i] == "--user" && i+1 < len(in):
 			user, i = in[i+1], i+1
-			continue
+		case sub == "migrate" && !strings.HasPrefix(in[i], "-"):
+			names = append(names, in[i])
+		default:
+			if sub == "migrate" {
+				return usagef("broker migrate [--user NAME] KEY...")
+			}
+			return usagef("broker %s [--user NAME]", sub)
 		}
-		return usagef("broker %s [--user NAME]", sub)
+	}
+	f, err := a.load()
+	if err != nil {
+		return err
+	}
+	switch sub {
+	case "migrate":
+		if len(names) == 0 {
+			return usagef("broker migrate KEY...: name the keys to move; no key moves unless you name it")
+		}
+		pol, err := broker.Load(broker.SystemPolicy)
+		if err != nil {
+			return err
+		}
+		for _, n := range names {
+			t := f.Get(n)
+			switch {
+			case t == nil:
+				return noToken(f, n)
+			case t.Store == brokerStore:
+				return fmt.Errorf("%s is with the broker already", n)
+			case !inLoginKeychain(t):
+				return fmt.Errorf("%s is not kept in your login keychain (it is in %s), so this script can't move it", n, storeLabel(t.Store))
+			case t.Login != "" || t.ShortLived || t.AWSProfile != "" || t.KeyFile != nil || t.Kube != nil:
+				return fmt.Errorf("%s is a login, a key file or makes short-lived keys, which the broker can't use", n)
+			}
+			if _, ok := pol.Tokens[n]; !ok {
+				return fmt.Errorf("the broker's policy (%s) doesn't name %s: say where it may go first (sudo nano %s), or the broker couldn't use it", broker.SystemPolicy, n, broker.SystemPolicy)
+			}
+		}
+	case "uninstall":
+		for _, t := range f.Tokens {
+			if t.Store == brokerStore {
+				names = append(names, t.Name)
+			}
+		}
 	}
 	exe, err := os.Executable()
 	if err != nil {
@@ -375,6 +551,7 @@ func (a *App) brokerInstall(sub string, in []string) error {
 	}
 	plan := broker.DefaultPlan(user, os.Getuid(), exe)
 	plan.Service = config.KeychainService()
+	plan.Names = names
 	if err := plan.Validate(); err != nil {
 		return usagef("broker %s: %v", sub, err)
 	}
@@ -383,10 +560,10 @@ func (a *App) brokerInstall(sub string, in []string) error {
 		a.eprintf("# Review this, then run it with sudo. ocluso does not run it for you.\n# It creates the %s account, a root-owned copy of ocluso, a dedicated keychain, and a LaunchDaemon.\n", user)
 		a.printf("%s", plan.Script())
 	case "uninstall":
-		a.eprintf("# Review this, then run it with sudo. It deletes the daemon's keychain and the keys in it.\n")
+		a.eprintf("# Review this, then run it as yourself (it asks for sudo). It brings back %d key(s) first, and removes nothing if one fails.\n", len(names))
 		a.printf("%s", plan.UninstallScript())
 	case "migrate":
-		a.eprintf("# Review this, then run it as yourself. It copies your keys into the daemon's keychain.\n")
+		a.eprintf("# Review this, then run it as yourself (it asks for sudo). It moves %s into the daemon's keychain.\n", strings.Join(names, ", "))
 		a.printf("%s", plan.MigrateScript())
 	}
 	return nil

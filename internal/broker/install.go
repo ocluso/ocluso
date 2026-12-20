@@ -9,6 +9,8 @@ import (
 	"regexp"
 	"strings"
 	"text/template"
+
+	"github.com/DeeAjayi/ocluso/internal/keyring"
 )
 
 // Where a broker that runs as its own user lives. /var/db survives a restart
@@ -41,6 +43,10 @@ type InstallPlan struct {
 	PasswordFile string // daemon-only file holding the keychain password
 	PlistPath    string // where the LaunchDaemon plist is written
 	Service      string // keychain service name the items are stored under
+	// Names are the keys the migrate script moves to the broker, or the
+	// uninstall script brings back to the login keychain. Only these: a
+	// script never touches a key nobody named.
+	Names []string
 }
 
 // DefaultPlan fills in the conventional paths for a daemon user named user,
@@ -81,6 +87,11 @@ func (p InstallPlan) Validate() error {
 	}
 	if p.OwnerUID <= 0 {
 		return errors.New("the broker is for a person's account, not root: run this as yourself, without sudo")
+	}
+	for _, n := range p.Names {
+		if err := keyring.ValidateName(n); err != nil || strings.HasPrefix(n, "-") {
+			return fmt.Errorf("%q can't be used in the script: not a key name", n)
+		}
 	}
 	for _, path := range []string{p.UserHome, p.SourceExe, p.Exe, p.StateDir, p.Socket, p.Policy, p.Home, p.Keychain, p.PasswordFile, p.PlistPath} {
 		if !filepath.IsAbs(path) || strings.ContainsFunc(path, func(r rune) bool { return r < ' ' || r == 0x7f || r == '"' || r == '\\' }) {
@@ -153,6 +164,8 @@ PWFILE={{sh .PasswordFile}}
 PLIST={{sh .PlistPath}}
 LABEL={{sh .Label}}
 SERVICE={{sh .Service}}
+OCLUSO={{sh .SourceExe}}
+NAMES={{range $i, $n := .Names}}{{if $i}} {{end}}{{sh $n}}{{end}}
 `
 
 var installTmpl = template.Must(template.New("install").Funcs(funcs).Parse(`#!/bin/sh
@@ -204,10 +217,10 @@ chmod 600 "$PWFILE"
 #    "security -i" on stdin (printf is part of the shell), never on a command
 #    line, where every user of this Mac could read it with ps.
 if [ ! -f "$KEYCHAIN" ]; then
-  printf 'create-keychain -p %s "%s"\n' "$(cat "$PWFILE")" "$KEYCHAIN" | sudo -u "$SVC" /usr/bin/security -i >/dev/null
+  printf 'create-keychain -p %s "%s"\n' "$(cat "$PWFILE")" "$KEYCHAIN" | sudo -H -u "$SVC" /usr/bin/security -i >/dev/null
   if [ ! -f "$KEYCHAIN" ]; then echo "could not create $KEYCHAIN" >&2; exit 1; fi
 fi
-sudo -u "$SVC" /usr/bin/security set-keychain-settings "$KEYCHAIN"   # no auto-lock timeout
+sudo -H -u "$SVC" /usr/bin/security set-keychain-settings "$KEYCHAIN"   # no auto-lock timeout
 
 # 6. The LaunchDaemon, owned by root.
 cat > "$PLIST" <<'OCLUSO_PLIST'
@@ -227,13 +240,15 @@ echo "next: sudo nano $POLICY, then: ocluso broker migrate"
 func (p InstallPlan) Script() string { return render(installTmpl, p) }
 
 var migrateTmpl = template.Must(template.New("migrate").Funcs(funcs).Parse(`#!/bin/sh
-# ocluso broker: copy your keys into the daemon's keychain. Run as yourself
-# (it calls sudo for the daemon's side). Review first.
+# ocluso broker: move the keys named below into the daemon's keychain. Run as
+# yourself (it calls sudo for the daemon's side). Review first.
 #
-# Values are read from your login keychain and handed to "security -i" on
-# stdin; they are never on a command line. The originals STAY in your login
-# keychain: until you remove them there, a program running as you can still
-# read them, and the broker protects nothing. See the last lines.
+# For each key: its value is read from your login keychain and handed to
+# "security -i" on stdin, never on a command line; the script checks that the
+# daemon's keychain has it and that the broker can see it; and only then is
+# it removed from your login keychain ("ocluso broker handover"), so that
+# programs running as you can no longer read it. A key that fails any step
+# stays where it was. Keys not named here are not touched.
 set -eu
 
 ` + vars + `
@@ -241,54 +256,80 @@ if [ "$(id -u)" = 0 ]; then echo "run this as yourself, not with sudo" >&2; exit
 
 PW=$(sudo cat "$PWFILE")
 FAILED=0
-for NAME in $(ocluso list --quiet); do
+for NAME in $NAMES; do
   if ! VALUE=$(/usr/bin/security find-generic-password -s "$SERVICE" -a "$NAME" -w 2>/dev/null); then
-    echo "skipped $NAME (not in your login keychain)"
+    echo "skipped $NAME (not in your login keychain)" >&2
+    FAILED=1
     continue
   fi
   HEX=$(printf %s "$VALUE" | xxd -p | tr -d '\n')
   unset VALUE
   printf 'unlock-keychain -p %s "%s"\nadd-generic-password -U -s %s -a %s -l "ocluso: %s" -X %s "%s"\n' \
-    "$PW" "$KEYCHAIN" "$SERVICE" "$NAME" "$NAME" "$HEX" "$KEYCHAIN" | sudo -u "$SVC" /usr/bin/security -i >/dev/null 2>&1 || true
+    "$PW" "$KEYCHAIN" "$SERVICE" "$NAME" "$NAME" "$HEX" "$KEYCHAIN" | sudo -H -u "$SVC" /usr/bin/security -i >/dev/null 2>&1 || true
   unset HEX
   # "security -i" reports success even when a command in it failed: look.
-  if sudo -u "$SVC" /usr/bin/security find-generic-password -s "$SERVICE" -a "$NAME" "$KEYCHAIN" >/dev/null 2>&1; then
-    echo "copied $NAME"
+  if ! sudo -H -u "$SVC" /usr/bin/security find-generic-password -s "$SERVICE" -a "$NAME" "$KEYCHAIN" >/dev/null 2>&1; then
+    echo "FAILED $NAME: not in the daemon's keychain; left where it was" >&2
+    FAILED=1
+    continue
+  fi
+  # Asks the broker whether it holds the key, then removes your copy.
+  if "$OCLUSO" broker handover "$NAME"; then
+    echo "moved $NAME"
   else
-    echo "FAILED $NAME" >&2
+    echo "FAILED $NAME: copied, but your copy was kept (see above)" >&2
     FAILED=1
   fi
 done
 unset PW
-
-echo
-echo "Check one:  ocluso broker http SOME_KEY its.host.example"
-echo "The copies in your login keychain are still there. A key is only out of"
-echo "reach of programs running as you once you remove it:  ocluso remove NAME"
 exit $FAILED
 `))
 
-// MigrateScript copies the user's tokens from their login keychain into the
-// daemon's dedicated keychain. Values are read by the user (their login
-// keychain) and written as the daemon user over stdin (never on argv). The
+// MigrateScript moves the keys in Names from the user's login keychain into
+// the daemon's dedicated keychain. Values are read by the user (their login
+// keychain) and written as the daemon user over stdin (never on argv); the
+// login keychain's copy goes only once the broker says it holds the key. The
 // user runs it; ocluso does not touch the daemon keychain itself.
 func (p InstallPlan) MigrateScript() string { return render(migrateTmpl, p) }
 
 var uninstallTmpl = template.Must(template.New("uninstall").Funcs(funcs).Parse(`#!/bin/sh
-# ocluso broker: remove the daemon. Run with sudo; review first.
+# ocluso broker: bring your keys back, then remove the daemon. Run as yourself
+# (it calls sudo where it must). Review first.
 #
-# THIS DELETES THE DAEMON'S KEYCHAIN AND EVERY KEY IN IT. A key you removed
-# from your login keychain after migrating exists nowhere else: add it again
-# with "ocluso add NAME" first, or it is gone.
+# First, each key that moved to the broker (named below) is read from the
+# daemon's keychain and handed to "ocluso broker restore" on stdin, which puts
+# it back in your login keychain. Only if every one came back is the daemon
+# removed, with its keychain. If one fails, nothing is removed.
 set -u
 
 ` + vars + `
-if [ "$(id -u)" != 0 ]; then echo "run this with sudo" >&2; exit 1; fi
+if [ "$(id -u)" = 0 ]; then echo "run this as yourself, not with sudo: the keys go back to your login keychain" >&2; exit 1; fi
 
-launchctl bootout "system/$LABEL" 2>/dev/null || true
-rm -f "$PLIST" "$EXE" "$SOCKET"
-sudo -u "$SVC" /usr/bin/security delete-keychain "$KEYCHAIN" 2>/dev/null || true
-rm -f "$KEYCHAIN" "$PWFILE"
+FAILED=0
+if [ -n "$NAMES" ]; then
+  PW=$(sudo cat "$PWFILE") || exit 1
+  printf 'unlock-keychain -p %s "%s"\n' "$PW" "$KEYCHAIN" | sudo -H -u "$SVC" /usr/bin/security -i >/dev/null 2>&1
+  unset PW
+  for NAME in $NAMES; do
+    if VALUE=$(sudo -H -u "$SVC" /usr/bin/security find-generic-password -w -s "$SERVICE" -a "$NAME" "$KEYCHAIN" 2>/dev/null) &&
+       printf %s "$VALUE" | "$OCLUSO" broker restore "$NAME"; then
+      echo "brought back $NAME"
+    else
+      echo "FAILED $NAME: still only in the daemon's keychain" >&2
+      FAILED=1
+    fi
+    unset VALUE
+  done
+fi
+if [ "$FAILED" != 0 ]; then
+  echo "Nothing was removed, so no key is lost. Fix the above and run this again." >&2
+  exit 1
+fi
+
+sudo launchctl bootout "system/$LABEL" 2>/dev/null || true
+sudo rm -f "$PLIST" "$EXE" "$SOCKET" "$(dirname "$SOCKET")"/gh-*.sock
+sudo -H -u "$SVC" /usr/bin/security delete-keychain "$KEYCHAIN" 2>/dev/null || true
+sudo rm -f "$KEYCHAIN" "$PWFILE"
 
 echo "broker daemon removed. Left in place: the policy and audit log in $STATE,"
 echo "and the account $SVC with its home. Remove them yourself if you want:"
