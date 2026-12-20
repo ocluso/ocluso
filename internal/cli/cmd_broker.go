@@ -38,18 +38,20 @@ func (a *App) cmdBroker(in []string) error {
 		return err
 	}
 	if len(in) == 0 {
-		return usagef("broker serve | http TOKEN HOST | git TOKEN HOST | install | uninstall | migrate")
+		return usagef("broker serve | check [FILE] | http TOKEN HOST | git TOKEN HOST | install | uninstall | migrate")
 	}
 	sub, rest := in[0], in[1:]
 	switch sub {
 	case "serve":
 		return a.brokerServe(rest)
+	case "check":
+		return a.brokerCheck(rest)
 	case "http", "git":
 		return a.brokerOpen(sub, rest)
 	case "install", "uninstall", "migrate":
 		return a.brokerInstall(sub, rest)
 	default:
-		return usagef("broker: unknown subcommand %q (serve, http, git, install, uninstall, migrate)", sub)
+		return usagef("broker: unknown subcommand %q (serve, check, http, git, install, uninstall, migrate)", sub)
 	}
 }
 
@@ -130,6 +132,9 @@ func (a *App) brokerServe(in []string) error {
 	if err != nil {
 		return err
 	}
+	for _, w := range pol.Warnings() {
+		a.eprintf("broker policy: warning: %s\n", w)
+	}
 	// The daemon's own session is not its callers', and neither is its account.
 	os.Unsetenv("CLAUDE_CODE_SESSION_ID")
 	os.Unsetenv("CODEX_THREAD_ID")
@@ -155,6 +160,35 @@ func (a *App) brokerServe(in []string) error {
 		a.eprintf("running as another user than uid %d: callers can't be told apart from agents, so only tokens with agent_allowed can be used\n", owner)
 	}
 	return d.Serve(path)
+}
+
+// brokerCheck reads a policy as the broker would, and says what it would
+// refuse and what reaches shared hosting. With no file: the installed broker's
+// policy if there is one, else the one in your config folder. Exit 1 if the
+// broker would not start with it.
+func (a *App) brokerCheck(in []string) error {
+	file := brokerPolicyFile()
+	if _, err := os.Stat(broker.SystemPolicy); err == nil {
+		file = broker.SystemPolicy
+	}
+	switch {
+	case len(in) == 1 && !strings.HasPrefix(in[0], "-"):
+		file = in[0]
+	case len(in) > 0:
+		return usagef("broker check [FILE]")
+	}
+	if _, err := os.Stat(file); err != nil {
+		return fmt.Errorf("no broker policy at %s", file)
+	}
+	pol, err := broker.Load(file)
+	if err != nil {
+		return err
+	}
+	for _, w := range pol.Warnings() {
+		a.printf("warning: %s\n", w)
+	}
+	a.printf("%s: %d token(s), the broker would start with it\n", file, len(pol.Tokens))
+	return nil
 }
 
 // brokerMay applies the rules every other way to a key has: the broker's own

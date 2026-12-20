@@ -3,6 +3,7 @@ package cli
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/DeeAjayi/ocluso/internal/config"
@@ -38,5 +39,27 @@ func TestBrokerMay(t *testing.T) {
 		if err := a.brokerMay(c.actor, c.token, c.apart, false); (err == nil) != c.ok {
 			t.Errorf("%+v: %v", c, err)
 		}
+	}
+}
+
+// broker check says what the broker would refuse, and warns about shared
+// hosting, without starting anything.
+func TestBrokerCheck(t *testing.T) {
+	a, out, _ := testApp(t)
+	dir := t.TempDir()
+	good, bad := filepath.Join(dir, "good.json"), filepath.Join(dir, "bad.json")
+	os.WriteFile(good, []byte(`{"tokens": {"GH": {"hosts": ["api.github.com", "*.vercel.app"], "methods": ["GET"]}}}`), 0o600)
+	os.WriteFile(bad, []byte(`{"tokens": {"GH": {"hosts": ["api.github.com"], "rate": "1/s"}}}`), 0o600)
+	if err := a.brokerCheck([]string{good}); err != nil {
+		t.Fatal(err)
+	}
+	if s := out.String(); !strings.Contains(s, `warning: GH: "*.vercel.app"`) || !strings.Contains(s, "would start") {
+		t.Errorf("output: %s", s)
+	}
+	if err := a.brokerCheck([]string{bad}); err == nil || !strings.Contains(err.Error(), "rate") {
+		t.Errorf("a field the broker doesn't enforce: %v", err)
+	}
+	if err := a.brokerCheck([]string{filepath.Join(dir, "none.json")}); err == nil {
+		t.Error("a missing file should be an error here")
 	}
 }

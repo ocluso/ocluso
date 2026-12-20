@@ -149,7 +149,7 @@ func TestBroker(t *testing.T) {
 		"no broker answered":                           {"http", "--socket", filepath.Join(dir, "none.sock"), "API_KEY", "api.openai.com"},
 		"--keychain and --keychain-password-file go":   {"serve", "--socket", filepath.Join(dir, "x.sock"), "--keychain", "/tmp/x.keychain-db"},
 		"is not a usable account name":                 {"install", "--user", "x; rm -rf /"},
-		"unknown field":                                {"serve", "--socket", filepath.Join(dir, "x.sock"), "--policy", s.put("bad.json", `{"tokens": {"A": {"hosts": ["a.example"], "methods": ["GET"]}}}`)},
+		"unknown field":                                {"serve", "--socket", filepath.Join(dir, "x.sock"), "--policy", s.put("bad.json", `{"tokens": {"A": {"hosts": ["a.example"], "rate": "10/m"}}}`)},
 		"exists and is not a socket; not replacing it": {"serve", "--socket", policy},
 	} {
 		out, errb, code := s.tw("", append(api, "OCLUSO_BROKER_PREVIEW=1"), append([]string{"broker"}, args...)...)
