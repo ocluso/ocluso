@@ -1,0 +1,311 @@
+package cli
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"runtime"
+	"strings"
+
+	"github.com/DeeAjayi/ocluso/internal/audit"
+	"github.com/DeeAjayi/ocluso/internal/broker"
+	"github.com/DeeAjayi/ocluso/internal/config"
+	keyholder "github.com/DeeAjayi/ocluso/internal/holder"
+	"github.com/DeeAjayi/ocluso/internal/keyring"
+	"github.com/DeeAjayi/ocluso/internal/store"
+)
+
+// holderStore is the Store of a key that lives in the key holder inside the
+// signed app (internal/holder, docs/HOLDER.md).
+const holderStore = "holder"
+
+func holderSocket() string {
+	if s := testHolderSocket(); s != "" {
+		return s
+	}
+	return keyholder.SocketPath(config.Home())
+}
+
+// holderBackend stands for the key holder in the keyring router. It never
+// gives a value: that is the point of the holder.
+type holderBackend struct{}
+
+func (holderBackend) Get(name string) (string, error) {
+	return "", keyring.ErrNotRead{Store: "the key holder", Why: name + " is in ocluso's key holder, which never hands a key out. " +
+		"Commands reach it through the holder's gateway. To give commands the key itself again: ocluso holder back " + name}
+}
+
+func (holderBackend) Set(name, _ string) error {
+	return fmt.Errorf("%s is in the key holder; a new value goes in with: ocluso holder move %s", name, name)
+}
+
+// Delete deletes it in the holder, which asks for Touch ID.
+func (holderBackend) Delete(name string) error {
+	_, err := keyholder.Call(holderSocket(), keyholder.Request{Op: "remove", Name: name})
+	return err
+}
+
+func (holderBackend) Description() string { return "ocluso's key holder" }
+
+// cmdHolder:
+//
+//	ocluso holder [status] [--json]
+//	ocluso holder list [--json]
+//	ocluso holder move NAME [--host HOST]... [--header NAME] [--git-user USER] [--agents] [--touch-id]
+//	ocluso holder back NAME
+//	ocluso holder policy NAME [--host HOST]... [--header NAME] [--git-user USER] [--agents|--no-agents] [--touch-id|--no-touch-id]
+var holderSpecs = []spec{{"json", "", kBool}, {"host", "", kMulti}, {"header", "", kString}, {"git-user", "", kString},
+	{"agents", "", kBool}, {"no-agents", "", kBool}, {"touch-id", "", kBool}, {"no-touch-id", "", kBool}}
+
+func (a *App) cmdHolder(in []string) error {
+	sub := "status"
+	if len(in) > 0 && !strings.HasPrefix(in[0], "-") {
+		sub, in = in[0], in[1:]
+	}
+	p, err := parse(in, holderSpecs, false)
+	if err != nil {
+		return err
+	}
+	changes := p.has("host") || p.has("header") || p.has("git-user") || p.has("agents") || p.has("no-agents") || p.has("touch-id") || p.has("no-touch-id")
+	switch sub {
+	case "status", "list":
+		if len(p.pos) > 0 || changes {
+			return usagef("holder %s takes only --json", sub)
+		}
+	case "move", "policy", "back":
+		if len(p.pos) != 1 {
+			return usagef("holder %s NAME", sub)
+		}
+		if p.has("json") || sub == "back" && changes {
+			return usagef("holder %s NAME takes no such option", sub)
+		}
+	default:
+		return usagef("holder: unknown subcommand %q (status, list, move, back, policy)", sub)
+	}
+	if runtime.GOOS != "darwin" && testHolderSocket() == "" {
+		return errors.New("the key holder lives in the Mac app; on this system use the broker: ocluso broker")
+	}
+	switch sub {
+	case "move", "policy":
+		if err := a.refuseAgent("moving keys into the key holder"); err != nil {
+			return err
+		}
+		if sub == "move" {
+			return a.holderMove(p.pos[0], p)
+		}
+		return a.holderPolicy(p.pos[0], p)
+	case "back":
+		if err := a.refuseAgent("moving keys out of the key holder"); err != nil {
+			return err
+		}
+		return a.holderBack(p.pos[0])
+	}
+	return a.holderShow(sub, p.has("json"))
+}
+
+func (a *App) holderShow(what string, asJSON bool) error {
+	rep, err := keyholder.Call(holderSocket(), keyholder.Request{Op: what})
+	if err != nil {
+		return err
+	}
+	if asJSON {
+		if what == "status" {
+			return json.NewEncoder(a.Stdout).Encode(rep.Status)
+		}
+		return json.NewEncoder(a.Stdout).Encode(map[string]any{"keys": rep.Keys})
+	}
+	if what == "status" {
+		s := rep.Status
+		a.printf("The key holder is running (%s).\n  Keys: %d\n  Callers: %s\n  Keychain: %s\n", s.Version, s.Keys, s.Checks, s.Keychain)
+		if s.Team == "" {
+			a.printf("  This holder is not Developer ID signed: keys in it are tied to this one build.\n")
+		}
+		return nil
+	}
+	if len(rep.Keys) == 0 {
+		a.printf("The key holder keeps no keys. Move one in: ocluso holder move NAME --host HOST\n")
+		return nil
+	}
+	for _, k := range rep.Keys {
+		switch {
+		case k.Error != "":
+			a.printf("%-28s can't be read: %s\n", k.Name, k.Error)
+		case k.Kind == keyholder.KindSSH:
+			a.printf("%-28s SSH key%s\n", k.Name, map[bool]string{true: ", Touch ID each signature"}[k.Touch])
+		default:
+			agents := "people only"
+			if k.Policy.AgentAllowed {
+				agents = "agents too"
+			}
+			a.printf("%-28s %s; %s\n", k.Name, strings.Join(k.Policy.Hosts, ", "), agents)
+		}
+	}
+	return nil
+}
+
+// policyFrom applies the options to tp.
+func policyFrom(tp broker.TokenPolicy, p *args) (broker.TokenPolicy, *bool) {
+	if hosts := p.multi("host"); len(hosts) > 0 {
+		tp.Hosts = hosts
+	}
+	if h := p.str("header"); h != "" {
+		tp.Scheme, tp.Header = broker.HeaderScheme, h
+	}
+	if u := p.str("git-user"); u != "" {
+		tp.GitUser = u
+	}
+	switch {
+	case p.has("agents"):
+		tp.AgentAllowed = true
+	case p.has("no-agents"):
+		tp.AgentAllowed = false
+	}
+	var touch *bool
+	switch {
+	case p.has("touch-id"):
+		on := true
+		touch = &on
+	case p.has("no-touch-id"):
+		off := false
+		touch = &off
+	}
+	return tp, touch
+}
+
+func (a *App) holderMove(name string, p *args) error {
+	f, err := a.load()
+	if err != nil {
+		return err
+	}
+	t := f.Get(name)
+	if t == nil {
+		return noToken(f, name)
+	}
+	switch {
+	case t.Store == holderStore:
+		a.printf("%s is in the key holder already. To change where it may go: ocluso holder policy %s --host HOST\n", name, name)
+		return nil
+	case t.From != "":
+		return fmt.Errorf("%s is kept in %s, and ocluso has only a reference to it. Add the key itself first: ocluso add %s", name, storeLabel(t.Store), name)
+	case isTouch(t):
+		return fmt.Errorf("%s is kept behind Touch ID. Move it back to the keychain first (ocluso edit %s --no-touch-id), then into the holder", name, name)
+	}
+	tp, touch := policyFrom(broker.TokenPolicy{}, p)
+	req := keyholder.Request{Op: "put", Name: name, Kind: keyholder.KindToken, Policy: &tp, Touch: touch}
+	if t.SSH() {
+		if len(tp.Hosts) > 0 || tp.Header != "" || tp.GitUser != "" {
+			return usagef("an SSH key takes no --host, --header or --git-user: ssh and git ask ocluso's SSH agent, which asks the holder to sign")
+		}
+		k, err := a.openBox(t, t.KeyFile.Box)
+		if err != nil {
+			return err
+		}
+		req.Kind, req.Value = keyholder.KindSSH, string(k.Sign)
+		clear(k.Sign)
+		clear(k.File)
+	} else {
+		if len(tp.Hosts) == 0 {
+			return usagef("say where %s may be sent: ocluso holder move %s --host api.example.com (repeat --host for more)", name, name)
+		}
+		kr, err := a.keyring()
+		if err != nil {
+			return err
+		}
+		if req.Value, err = kr.Fetch(name); err != nil {
+			return err
+		}
+	}
+	if _, err := keyholder.Call(holderSocket(), req); err != nil {
+		return err
+	}
+	req.Value = ""
+	if !keyholder.Has(holderSocket(), name) {
+		return fmt.Errorf("the key holder took %s but doesn't list it; it is still in %s", name, storeLabel(t.RealStore()))
+	}
+	// Out of the old place, or it was copied, not moved.
+	kr, err := a.keyring()
+	if err != nil {
+		return err
+	}
+	if err := kr.Delete(name); err != nil && !errors.Is(err, keyring.ErrNotFound) {
+		return fmt.Errorf("%s is in the key holder now, but the old copy in %s is still there (%v): run this again to finish", name, storeLabel(t.RealStore()), err)
+	}
+	if t.KeyFile != nil && t.KeyFile.Box != "" {
+		os.Remove(boxPath(t.KeyFile.Box))
+	}
+	if err := a.update(func(f *store.File) error {
+		if t := f.Get(name); t != nil {
+			t.Store = holderStore
+		}
+		a.syncShims(f)
+		return nil
+	}); err != nil {
+		return err
+	}
+	a.audit(audit.Entry{Event: "edit", Via: "cli", Tokens: []string{name}, Result: "moved into the key holder"})
+	if t.SSH() {
+		a.printf("Moved %s into the key holder. ocluso's SSH agent signs with it there; the key file is gone from this Mac's disk.\n", name)
+	} else {
+		a.printf("Moved %s into the key holder. It may go to %s only. Other programs can't read it from the keychain any more.\n", name, strings.Join(tp.Hosts, ", "))
+	}
+	return nil
+}
+
+func (a *App) holderPolicy(name string, p *args) error {
+	rep, err := keyholder.Call(holderSocket(), keyholder.Request{Op: "list"})
+	if err != nil {
+		return err
+	}
+	for _, k := range rep.Keys {
+		if k.Name != name {
+			continue
+		}
+		tp, touch := policyFrom(k.Policy, p)
+		if _, err := keyholder.Call(holderSocket(), keyholder.Request{Op: "policy", Name: name, Policy: &tp, Touch: touch}); err != nil {
+			return err
+		}
+		a.printf("Changed what %s may do in the key holder.\n", name)
+		return nil
+	}
+	return fmt.Errorf("the key holder keeps no key called %s", name)
+}
+
+func (a *App) holderBack(name string) error {
+	f, err := a.load()
+	if err != nil {
+		return err
+	}
+	t := f.Get(name)
+	if t == nil {
+		return noToken(f, name)
+	}
+	if t.Store != holderStore {
+		return fmt.Errorf("%s is not in the key holder", name)
+	}
+	if t.SSH() {
+		return fmt.Errorf("an SSH key stays in the key holder: its file is gone. To stop using it: ocluso remove %s", name)
+	}
+	// The holder writes where ocluso keeps keys by default.
+	if config.KeychainService() != "ocluso" {
+		return errors.New("the key holder puts keys back under the keychain service \"ocluso\"; unset OCLUSO_SERVICE first")
+	}
+	if keyring.PlatformDefault() != "macos-keychain" && testHolderSocket() == "" {
+		return errors.New("the key holder puts keys back in the macOS keychain; unset OCLUSO_KEYRING first")
+	}
+	if _, err := keyholder.Call(holderSocket(), keyholder.Request{Op: "back", Name: name}); err != nil {
+		return err
+	}
+	if err := a.update(func(f *store.File) error {
+		if t := f.Get(name); t != nil {
+			t.Store = "" // the login keychain, where the holder wrote it
+		}
+		a.syncShims(f)
+		return nil
+	}); err != nil {
+		return err
+	}
+	a.audit(audit.Entry{Event: "edit", Via: "cli", Tokens: []string{name}, Result: "moved back from the key holder"})
+	a.printf("Moved %s back to your login keychain. Shims hand it to commands again, and other programs can read it there.\n", name)
+	return nil
+}
