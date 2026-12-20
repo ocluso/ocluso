@@ -401,7 +401,7 @@ struct ImportResponse: Codable {
 struct BackendResponse: Codable { var `default`: String }
 
 enum SheetKind: Identifiable {
-    case add, addNamed(String), setUpProject(URL), edit(Token), rotate(Token), agents, connect(IntegrationsResponse.Tool), importRC, awsProfile, importFile(URL), start, moveMCP(IntegrationsResponse.Server), convert(URL), addFor(name: String, file: URL), keep(path: String, replacing: Token?), cleanUp(trash: Bool), newSSH(old: String?, name: String?, resume: String?), sendKube(Token), file(path: String, server: String?), sendLog, lockdown(String)
+    case add, addNamed(String), setUpProject(URL), edit(Token), rotate(Token), agents, connect(IntegrationsResponse.Tool), importRC, awsProfile, importFile(URL), start, moveMCP(IntegrationsResponse.Server), convert(URL), addFor(name: String, file: URL), keep(path: String, replacing: Token?), cleanUp(trash: Bool), newSSH(old: String?, name: String?, resume: String?), sendKube(Token), file(path: String, server: String?), sendLog, seal(Token), lockdown(String)
     var id: String {
         switch self {
         case .add: return "add"
@@ -421,6 +421,7 @@ enum SheetKind: Identifiable {
         case .keep(let p, _): return "keep-\(p)"
         case .sendKube(let t): return "k8s-\(t.name)"
         case .sendLog: return "send-log"
+        case .seal(let t): return "seal-\(t.name)"
         case .lockdown(let a): return "lockdown-\(a)"
         case .newSSH(let o, _, let r): return "ssh-\(o ?? r ?? "new")"
         case .cleanUp(let trash): return trash ? "clean-trash" : "clean-keep"

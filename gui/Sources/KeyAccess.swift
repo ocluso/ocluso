@@ -12,7 +12,9 @@ struct KeyAccess: View {
                 KeyWhen(token: token).frame(maxWidth: .infinity, alignment: .topLeading)
             }
             KeyLevelControl(token: token)
+            SealedOnKey(token: token)
         }
+        .task { await SealedState.shared.refresh() }
     }
 }
 
@@ -335,6 +337,8 @@ struct KeyLevelControl: View {
 
     private func set(_ l: String) async {
         guard l != info?.level else { return }
+        // Sealed means moving the key into the holder first: that's the Seal sheet.
+        if l == "sealed", SealedState.shared.held(token.name) == nil { store.sheet = .seal(token); return }
         working = true
         defer { working = false }
         let r = await store.perform(["edit", token.name, "--level", l])
