@@ -24,6 +24,7 @@ import (
 // another TZ must not move a closed period.
 type When struct {
 	Text  string
+	List  []string // as written
 	parts []whenPart
 }
 
@@ -45,7 +46,7 @@ func ParseWhen(list []string) (*When, error) {
 	if len(list) == 0 {
 		return nil, errors.New("when is empty")
 	}
-	w := &When{Text: strings.Join(list, ", ")}
+	w := &When{Text: strings.Join(list, ", "), List: list}
 	for _, s := range list {
 		p, err := parseWhenPart(s)
 		if err != nil {

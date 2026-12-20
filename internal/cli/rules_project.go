@@ -292,3 +292,25 @@ func (a *App) askVisit(t *store.Token, tied, home, what string, deny func(string
 	a.audit(audit.Entry{Event: "unlock", Via: "touch-id", Tokens: []string{t.Name}, Command: a.asked(), Cwd: a.askDir, Result: result})
 	return nil
 }
+
+// addProject records, on an agent's use of a key, the project its conversation
+// started in and, when it differs, the project of the folder it used the key
+// in. The conversation's page lists the projects it visited from these.
+func (a *App) addProject(e *audit.Entry) {
+	if !a.Agent || e.Project != "" || e.Event != "access" && e.Event != "denied" && e.Event != "unlock" {
+		return
+	}
+	id := firstNonEmpty(e.Session, a.sessionID())
+	if id == "" {
+		return
+	}
+	c, ok := readConversations()[id]
+	if !ok {
+		return
+	}
+	dir := firstNonEmpty(e.Cwd, a.workDir())
+	e.Project = firstNonEmpty(c.Project, "none")
+	if here := gitProject(dir); here != "" && here != c.Project {
+		e.InProject = here
+	}
+}

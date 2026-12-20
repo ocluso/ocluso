@@ -49,7 +49,11 @@ type Entry struct {
 	Chain   []string  `json:"chain,omitempty"`  // the programs behind it, nearest first: sh, node, npm install, zsh, Terminal
 	// Session is the agent's own id for the conversation it runs in, when it
 	// says so. It tells two sessions of one agent apart. Only level trace sends it.
-	Session    string `json:"session,omitempty"`
+	Session string `json:"session,omitempty"`
+	// Project is the project an agent's conversation started in, and
+	// InProject the folder's project when the use was in another one.
+	Project    string `json:"project,omitempty"`
+	InProject  string `json:"in_project,omitempty"`
 	Result     string `json:"result,omitempty"` // exit code, check status, guard rule…
 	DurationMS int64  `json:"duration_ms,omitempty"`
 	Hidden     int64  `json:"hidden,omitempty"` // how often a value was masked in the output
