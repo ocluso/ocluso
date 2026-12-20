@@ -16,6 +16,8 @@ struct UseSlot: Hashable {
 /// What a mark above the bars says. Always drawn on top, never merged into a bar.
 enum MarkKind: String, Hashable {
     case stopped, newPlace, asking
+    /// Something touched one of ocluso's decoys: a red target. Only opening its file is quiet: a grey one.
+    case decoy, decoyQuiet
 }
 
 struct LaneMark: Identifiable, Hashable {
@@ -84,6 +86,7 @@ enum Lanes {
             var lane = lanes[id] ?? LaneData(id: id, title: title(e, folder: folder), folder: folder, actor: e.actor, span: span,
                                              slots: Array(repeating: UseSlot(), count: span.slots), marks: [], reach: [:])
             for k in e.tokens ?? [] { lane.add(e, kind: mark(e, newHosts), slot: slot, to: k) }
+            if e.event == "decoy", let m = mark(e, newHosts) { lane.add(e, kind: m, slot: slot, to: "") } // no key: no line
             lane.session = lane.session ?? e.session
             lanes[id] = lane
             last[id] = max(last[id] ?? .distantPast, e.time)
@@ -227,6 +230,9 @@ struct EventMarks: View {
             case .asking:
                 Circle().strokeBorder(Palette.amberFill, lineWidth: 2).frame(width: 16, height: 16)
                     .background(Circle().stroke(Palette.amberBg, lineWidth: 4))
+            case .decoy, .decoyQuiet:
+                let tint = kind == .decoy ? Palette.red : Palette.faint
+                ZStack { Circle().strokeBorder(tint, lineWidth: 1.5).frame(width: 13, height: 13); Circle().fill(tint).frame(width: 4, height: 4) }
             }
         }
     }

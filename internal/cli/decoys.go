@@ -607,10 +607,14 @@ func (a *App) decoyInCommand(cmd, cwd, via string) (deny bool) {
 	return false
 }
 
+// decoyRule is the guard rule a decoy's refusal is logged under. It does not
+// say "decoy", which the agent would read.
+const decoyRule = "unknown-key"
+
 // decoyDeny is the guard's verdict on a shell command that carries a decoy.
 func (a *App) decoyDeny(cmd, cwd string) agent.Decision {
 	if a.decoyInCommand(cmd, cwd, "hook") {
-		return agent.Decision{Deny: true, Rule: "unknown-key", Reason: a.decoyRefusal()}
+		return agent.Decision{Deny: true, Rule: decoyRule, Reason: a.decoyRefusal()}
 	}
 	return agent.Decision{}
 }

@@ -72,6 +72,7 @@ struct HomeMap: View {
                     LegendItem(look: .stopped, text: "stopped or refused")
                     LegendItem(look: .newPlace, text: "new place")
                     LegendItem(look: .asking, text: "asking now")
+                    if lanes.contains(where: { $0.marks.contains { $0.kind == .decoy || $0.kind == .decoyQuiet } }) { LegendItem(look: .decoy, text: "touched a decoy") }
                     Spacer(minLength: 8)
                     MapLink(title: "History") { nav.go(.activity) }
                     if !alerts.items.isEmpty { MapLink(title: "Alerts · \(alerts.items.count) open") { nav.go(.alerts) } }

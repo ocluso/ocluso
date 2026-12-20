@@ -442,6 +442,32 @@ started it, and what would settle it. The button shows if Claude Code is install
 - For a cluster at Azure, AWS or Google Cloud, Ocluso first looks in your own account as above, and tells Claude the answer.
 - It is an opinion. The command in an alert was written by the program in question, and can try to mislead Claude.
 
+### Decoy keys
+
+Ocluso can't see a program read a file on its own. Decoys turn that blind spot into a signal: fake keys that look real
+(Stripe, GitHub with its checksum, AWS, Anthropic, OpenAI), put where malware and nosy agents look first. Nothing
+legitimate uses them, so any use ocluso sees is worth telling you about. They are off until you plant them:
+
+```bash
+ocluso decoy plant --dry-run   # every file and line first
+ocluso decoy plant             # a .env.backup in this project, one line at the end of your shell history
+ocluso decoy list              # 4 planted · none touched
+ocluso decoy test              # what an alert looks like
+ocluso decoy remove --all
+```
+
+- A project's decoy goes only in a file git ignores (`git check-ignore`), never under a name a framework loads (`.env`,
+  `.env.local`…), and never in a file that is there already. History gets one line appended. `ocluso decoy plant aws`
+  adds a `[prod-admin-old]` profile to `~/.aws/credentials`, and `files` an `api-keys-old.txt` on the Desktop; each only
+  when you name it.
+- A decoy used in a command (through the guard, a shim or `ocluso run`), in a request to an AI provider, in a commit or in
+  a command's output is refused, logged as `decoy` and alerted, and an agent's conversation is paused. One click in the
+  alert resumes it. An agent only opening a decoy file is logged quietly; searching for keys within ten minutes after
+  makes it an alert. Your own terminal is not watched. Ocluso never revokes real keys by itself.
+- `decoy remove` takes out exactly what was put in, byte for byte; a file that changed since is left alone and named.
+- Ocluso keeps a hash of each decoy, never the value, and its own reports, scans and `log --leaked` know them. Malware
+  that knows ocluso can still read its folder and tell decoys apart; decoys catch what doesn't.
+
 ### Many new hosts at once
 
 One `tofu plan` over three regions can reach a dozen AWS addresses, one for each service and region. New hosts of one

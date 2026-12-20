@@ -243,7 +243,7 @@ struct MapBox<Content: View, Foot: View>: View {
 
 /// One entry of a map's legend.
 struct LegendItem: View {
-    enum Look { case bar, stopped, newPlace, asking, used, refused }
+    enum Look { case bar, stopped, newPlace, asking, used, refused, decoy }
     let look: Look
     let text: String
     var body: some View {
@@ -255,6 +255,7 @@ struct LegendItem: View {
             case .asking: Dashed(colour: Palette.amberFill)
             case .used: Capsule().fill(Palette.line).frame(width: 18, height: 3)
             case .refused: Dashed(colour: Palette.red)
+            case .decoy: EventMarks.Glyph(kind: .decoy)
             }
             Text(text)
         }

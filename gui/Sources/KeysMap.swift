@@ -98,6 +98,7 @@ struct KeysMap: View {
                     MapLink(title: "Key cards") { nav.classic = true }
                 }
                 }
+                DecoysCard()
             }
             .page()
         }

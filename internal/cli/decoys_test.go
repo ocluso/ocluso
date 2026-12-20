@@ -262,6 +262,13 @@ func TestDecoySignalTwo(t *testing.T) {
 		t.Errorf("hook: %s", out)
 	}
 	b.expect(t, 1, 1)
+	if s, _ := alerts.Load(alertsFile()); s != nil {
+		for _, it := range s.Items {
+			if it.Kind == "refused" {
+				t.Errorf("a second alert for the same decoy: %+v", it)
+			}
+		}
+	}
 	if !pausedNow(t, b.a, "conv-dddd4444") {
 		t.Error("not paused")
 	}

@@ -31,4 +31,7 @@ if "$TW" _asks >"$T/asks" 2>/dev/null; then "$T/contract" asks <"$T/asks"; else 
 printf '{"mcpServers":{"a":{"command":"npx"}}}\n' >"$T/home/mcp.json"
 if "$TW" view "$T/home/mcp.json" --server a --json >"$T/view" 2>/dev/null; then "$T/contract" view <"$T/view"; else echo "skipped view: it is not for AI agents"; fi
 for r in logins protect hacked alerts; do if "$TW" $r --json >"$T/$r" 2>/dev/null; then "$T/contract" $r <"$T/$r"; else echo "skipped $r: it is not for AI agents"; fi; done
+if "$TW" decoy list --json >"$T/decoys" 2>/dev/null; then "$T/contract" decoys <"$T/decoys"; else echo "skipped decoys: it is not for AI agents"; fi
+if "$TW" decoy plant projects history --dry-run --json >"$T/decoy-plan" 2>/dev/null; then "$T/contract" decoy-plan <"$T/decoy-plan"; else echo "skipped decoy plan: it is not for AI agents"; fi
+if "$TW" decoy test >/dev/null 2>&1 && "$TW" alerts --json >"$T/alerts2" 2>/dev/null; then "$T/contract" alerts <"$T/alerts2"; fi
 if "$TW" _plain >"$T/plain" 2>/dev/null; then "$T/contract" plain <"$T/plain"; else echo "skipped plain: it is not for AI agents"; fi

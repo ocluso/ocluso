@@ -244,7 +244,9 @@ func (a *App) watch(e *audit.Entry, secrets []redact.Secret) {
 	it := alerts.Item{ID: audit.NewID(), At: now, Who: e.Actor, Client: e.Client, From: from, Why: why, Chain: e.Chain, Command: audit.MaskCommand(e.Command, secrets), Folder: folder, Path: path, Session: firstNonEmpty(e.Session, agentSession(e)), Use: e.ID}
 	if e.Event == "denied" {
 		// What a person did or declined just now is no news to them.
-		if who == "" && !contains([]string{"git", "aws", "kube", "mcp-server", "ssh"}, e.Via) || e.Via == "touch-id" || e.Via == "commit-check" {
+		if who == "" && !contains([]string{"git", "aws", "kube", "mcp-server", "ssh"}, e.Via) || e.Via == "touch-id" || e.Via == "commit-check" ||
+			e.Result == "guard: "+decoyRule { // the decoy alert says it
+
 			return
 		}
 		it.Command = "" // the key was not read, so its value could not be hidden there
