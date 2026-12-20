@@ -73,6 +73,9 @@ func (a *App) noteUpgrade(cmd string) {
 	if _, derr := os.Stat(config.Dir()); derr != nil || os.WriteFile(versionFile(), []byte(series(Version)+"\n"), 0o600) != nil {
 		return
 	}
+	if installedBroker() != nil {
+		a.eprintf("\nThe broker installed on this Mac still runs the ocluso it was installed with. To give it %s: ocluso broker update\n", Version)
+	}
 	// Nothing recorded: either the first use, or an upgrade from before 0.4.
 	if serr == nil && cmd != "setup" && cmd != "start" && cmd != "teardown" {
 		a.eprintf("\nocluso was updated to %s. Quit and reopen your AI apps, which still use the old one, and run once: ocluso setup\n", Version)

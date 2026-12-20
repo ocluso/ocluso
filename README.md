@@ -507,7 +507,7 @@ Instead of choosing between flags, choose one level per key:
 | **Standard** | Shims hand the key to the commands it is for; output is masked | Nothing |
 | **Ask** | Touch ID before use, every time or once for a while. A person's `--level ask` also seals the value in this Mac's keychain | A touch per use or per window |
 | **Never handed out** | Programs get a [stand-in](#programs-that-never-get-the-real-key) or an AWS key that ends within the hour, never the key | Only where the provider has one |
-| **Vault** | The [broker](docs/BROKER.md) holds the key under its own macOS user | The broker is a preview |
+| **Vault** | The [broker](docs/BROKER.md) holds the key under its own macOS user | Your admin password to install it, and again after updates (`ocluso broker update`) |
 
 ```
 ocluso level                                      # each key, what it could be, and why not

@@ -17,6 +17,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/DeeAjayi/ocluso/internal/broker"
 	"github.com/DeeAjayi/ocluso/internal/commitcheck"
 	"github.com/DeeAjayi/ocluso/internal/config"
 	"github.com/DeeAjayi/ocluso/internal/health"
@@ -109,6 +110,7 @@ func (a *App) cmdDoctor(in []string) error {
 	d.copies()
 	d.approvals()
 	d.policy()
+	d.broker()
 
 	code := exitOK
 	for _, c := range d.out {
@@ -1045,4 +1047,39 @@ func (d *doctor) forget(names []string) string {
 		}
 	}
 	return strings.Join(out, " && ")
+}
+
+// broker checks the installed broker, if there is one: that it answers and
+// runs this ocluso. An update of ocluso doesn't reach it.
+func (d *doctor) broker() {
+	const id, title = "broker", "The broker"
+	src := installedBroker()
+	if src == nil {
+		return
+	}
+	rep, err := src.src.Status()
+	switch {
+	case err != nil:
+		d.fail(id, title, "it is installed but did not answer: "+err.Error(), "sudo launchctl kickstart -k system/com.ocluso.broker   (or reinstall: ocluso broker install)")
+	case staleBroker(rep.Version) != "":
+		d.warn(id, title, "it runs ocluso "+orUnknown(rep.Version)+", not "+Version, "ocluso broker update > update.sh, review it, then: sudo sh update.sh")
+	default:
+		d.ok(id, title, fmt.Sprintf("installed, runs ocluso %s, holds %d key(s)", rep.Version, held(rep.Tokens)))
+	}
+}
+
+func orUnknown(v string) string {
+	if v == "" {
+		return "from before it reported its version"
+	}
+	return v
+}
+
+func held(hs []broker.Held) (n int) {
+	for _, h := range hs {
+		if h.Stored {
+			n++
+		}
+	}
+	return n
 }

@@ -1047,7 +1047,7 @@ ocluso run -- make deploy</code></pre>
       <li><strong>A stand-in.</strong> With <a href="#stand-in"><code>--stand-in</code></a>, a program that uses OpenAI, Anthropic, Gemini or Groq never gets the real key. It can still use it while it runs.</li>
       <li><strong>Off-limits to agents.</strong> Mark production and billing keys <code>--no-agents</code>.</li>
       <li><strong>A sandbox for the agent.</strong> Run it in a container or under another user, without access to your keychain, when the stakes are high.</li>
-      <li><strong>The broker, a preview.</strong> It makes web and git requests with a key, only to hosts you list, so the program that asks never gets the key. It keeps other programs away from the key only when it runs as its own user, which hasn't been tried on a real Mac yet. <a href="https://github.com/DeeAjayi/ocluso/blob/main/docs/BROKER.md">How it works</a></li>
+      <li><strong>The broker.</strong> It makes web and git requests with a key, only to hosts you list, so the program that asks never gets the key. It keeps other programs away from the key only when it runs as its own user: <code>ocluso broker install</code> prints the script, which you review and run with your admin password. <a href="https://github.com/DeeAjayi/ocluso/blob/main/docs/BROKER.md">How it works</a></li>
     </ul>
     <p>Whichever you use, give each key as few rights as you can. The 1Password store also asks for Touch ID, but then stays open for a while.</p>
     <p>The full analysis is in the <a href="https://github.com/DeeAjayi/ocluso/blob/main/docs/THREAT_MODEL.md">threat model</a>. Report vulnerabilities privately, as described in <a href="https://github.com/DeeAjayi/ocluso/blob/main/SECURITY.md">SECURITY.md</a>.</p>
