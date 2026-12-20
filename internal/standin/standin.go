@@ -101,6 +101,10 @@ type Options struct {
 	// Nil: requests are not looked at.
 	Check func() *outgoing.Checker
 	Block bool // refuse a request with a key in it instead of replacing the key
+	// Allow, if set, is asked about every request that carries the stand-in,
+	// before it is sent, with its method and escaped path below the gateway's
+	// own address. A non-empty answer refuses the request with that reason.
+	Allow func(method, escPath string) string
 }
 
 // Stats counts what went through. Nothing about the content is kept.
@@ -389,6 +393,16 @@ func (s *Server) guard(next http.Handler) http.Handler {
 			return
 		}
 		s.count(func(x *Stats) { x.Requests++ })
+		if s.o.Allow != nil {
+			if rest == "" {
+				rest = "/"
+			}
+			if why := s.o.Allow(r.Method, rest); why != "" {
+				s.count(func(x *Stats) { x.Errors++ })
+				deny(why)
+				return
+			}
+		}
 		if s.o.Check != nil && !s.check(w, r) {
 			s.count(func(x *Stats) { x.Errors++ })
 			return

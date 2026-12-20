@@ -1,9 +1,11 @@
 package broker
 
 import (
+	"bytes"
 	"crypto/rand"
 	"crypto/subtle"
 	"encoding/base64"
+	"encoding/json"
 	"errors"
 	"io"
 	"log"
@@ -35,13 +37,18 @@ type gitGateway struct {
 	prefix string // "/<random>", the first part of every path
 	reqs   atomic.Int64
 	errs   atomic.Int64
+	allow  func(method, escPath string) string
 }
 
 // startGitGateway opens the listener. base is the upstream (https://host in
 // production) and tr its transport (standin.Transport in production, an
 // httptest client in tests), so the host pinning and TLS policy live in one
 // place and the gateway stays testable.
-func startGitGateway(gitUser, token string, base *url.URL, tr *http.Transport) (*gitGateway, error) {
+//
+// allow, if set, is asked about every git request with the method it counts
+// as (gitMethod) and its escaped path below the gateway's prefix; a non-empty
+// answer refuses it.
+func startGitGateway(gitUser, token string, base *url.URL, tr *http.Transport, allow func(method, escPath string) string) (*gitGateway, error) {
 	if strings.ContainsFunc(token, func(r rune) bool { return r <= ' ' || r > '~' }) {
 		return nil, errors.New("token can't be sent as an HTTP header")
 	}
@@ -52,7 +59,7 @@ func startGitGateway(gitUser, token string, base *url.URL, tr *http.Transport) (
 	if err != nil {
 		return nil, err
 	}
-	g := &gitGateway{addr: l.Addr().String(), tr: tr, prefix: "/" + rand.Text() + rand.Text()}
+	g := &gitGateway{addr: l.Addr().String(), tr: tr, prefix: "/" + rand.Text() + rand.Text(), allow: allow}
 	cred := "Basic " + base64.StdEncoding.EncodeToString([]byte(gitUser+":"+token))
 	basePath := strings.TrimRight(base.EscapedPath(), "/")
 	proxy := &httputil.ReverseProxy{
@@ -133,8 +140,62 @@ func (g *gitGateway) guard(next http.Handler) http.Handler {
 			return
 		}
 		g.reqs.Add(1)
+		if g.allow != nil {
+			m, err := gitMethod(r, path)
+			why := ""
+			if err != nil {
+				why = err.Error()
+			} else {
+				why = g.allow(m, esc[n:])
+			}
+			if why != "" {
+				g.errs.Add(1)
+				deny(why)
+				return
+			}
+		}
 		next.ServeHTTP(w, r)
 	})
+}
+
+// maxLFSBatch is how much of an LFS batch request is read to see what it asks.
+const maxLFSBatch = 1 << 20
+
+// gitMethod is the method a git request counts as for a policy's "methods":
+// GET for what only reads (ref listing and fetch for upload-pack, an LFS
+// download), POST for what writes (anything for receive-pack, an LFS upload,
+// lock or verify). git fetches with POST, so the request's own method would
+// make "methods": ["GET"] stop every clone rather than every push.
+func gitMethod(r *http.Request, path string) (string, error) {
+	switch {
+	case strings.HasSuffix(path, "/info/refs"):
+		if r.URL.Query().Get("service") == "git-receive-pack" {
+			return http.MethodPost, nil
+		}
+		return http.MethodGet, nil
+	case strings.HasSuffix(path, "/git-upload-pack"):
+		return http.MethodGet, nil
+	case strings.HasSuffix(path, "/git-receive-pack"):
+		return http.MethodPost, nil
+	case strings.HasSuffix(path, "/info/lfs/objects/batch") && r.Method == http.MethodPost:
+		body, err := io.ReadAll(io.LimitReader(r.Body, maxLFSBatch+1))
+		r.Body.Close()
+		if err != nil || len(body) > maxLFSBatch {
+			return "", errors.New("the LFS request could not be read to check it against the broker policy")
+		}
+		r.Body = io.NopCloser(bytes.NewReader(body))
+		var batch struct {
+			Operation string `json:"operation"`
+		}
+		if json.Unmarshal(body, &batch) != nil {
+			return "", errors.New("the LFS request is not one the broker can read")
+		}
+		if batch.Operation == "download" {
+			return http.MethodGet, nil
+		}
+		return http.MethodPost, nil
+	}
+	return r.Method, nil
 }
 
 // gitRequest reports whether a request is one git's smart-HTTP protocol or

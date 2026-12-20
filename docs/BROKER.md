@@ -132,7 +132,8 @@ widen it without `sudo`. The daemon reads it when it starts.
 
 ```json
 {"tokens": {
-  "GITHUB_TOKEN": {"hosts": ["api.github.com", "github.com"], "agent_allowed": true},
+  "GITHUB_TOKEN": {"hosts": ["api.github.com", "github.com"], "agent_allowed": true,
+                   "methods": ["GET", "HEAD"], "paths": ["/repos/DeeAjayi/*", "/user"]},
   "VAULT_TOKEN":  {"hosts": ["vault.corp.example:8200"], "scheme": "header", "header": "X-Vault-Token"}
 }}
 ```
@@ -142,7 +143,22 @@ Built:
 - `hosts[]` — the allowlist the http/git verbs enforce. An exact name, or `*.example.com` for
   its subdomains (not the apex). **The port is part of it**: an entry without one means 443 only,
   `host:8200` means that port only, so an allowed host does not also allow every other service on
-  it.
+  it. A wildcard over a whole top-level domain (`*.com`) is refused.
+- `methods[]` — the only HTTP methods a request may use, checked on **every request**:
+  `["GET", "HEAD"]` makes a key read-only. On the git gateway a fetch or clone counts as `GET`
+  and a push as `POST` (git itself fetches with POST), and an LFS batch counts by what it asks
+  for (`download` is GET, `upload` is POST). Leave it out to allow every method the gateway
+  forwards; TRACE, CONNECT and OPTIONS are never forwarded.
+- `paths[]` — the only paths a request may go to, checked on every request. Each entry is a
+  prefix of whole segments, with `*` for any one segment: `/repos/OWNER/*` allows
+  `/repos/OWNER/x` and everything below it, not `/repos/OWNER` or `/repos/OTHER/x`; `/user`
+  allows `/user/repos` but not `/users`. Case counts. A request whose path has an encoded `/` or
+  `\`, an empty part, `.` or `..` is refused when `paths` is set, because a server might read it
+  as a different path than the one matched. On the git gateway the path is the repository's
+  (`/OWNER/*` names an owner's repositories). The query string isn't looked at, nor a GraphQL
+  body: a `POST /graphql` is one path whatever it asks (RULES.md layer 3 is the classifier).
+- A refused request gets a 403 with the reason, and the broker writes a `denied` entry naming the
+  method and path.
 - `scheme`, `header` — `bearer` (the default: `Authorization: Bearer <value>`) or `header` with
   the name of the header that takes the value alone.
 - `agent_allowed` — whether a caller that looks like an agent, or that the broker can't look at,
@@ -151,15 +167,27 @@ Built:
 - `git_user` — the Basic-auth user name for git; `x-access-token` unless set.
 
 A field the broker does not know stops it from starting. A limit written down and silently
-ignored would be a limit that isn't there, and the ones below are not there yet.
+ignored would be a limit that isn't there, and the ones below are not there yet, so writing one
+stops the broker.
 
-Designed, not built:
+Not built (refused if written):
 
-- `methods[]`, `path_prefix[]` — narrower than a host.
 - `rate`, `max_ttl` — ceilings on how often and how long. (Built: at most 64 gateways open at
   once.)
 - `require_presence` — Touch ID or a 1Password approval before use; default on for `--no-agents`
   and production tokens.
+
+### Shared hosting
+
+An allowlist entry that reaches names anyone can sign up for (`*.amazonaws.com`, `*.vercel.app`,
+`*.github.io`, `*.workers.dev`, …), or a single host that serves many people's content by path
+(`raw.githubusercontent.com`, `storage.googleapis.com`, `webhook.site`, …), lets the key be sent
+to a stranger's site, which is what the allowlist exists to stop. `ocluso broker check [FILE]`
+and `ocluso broker serve` print a warning for each such entry; they don't refuse it, since
+someone may mean it. A wildcard for one customer's names (`*.myapp.vercel.app`) is fine, and a
+path-shared host is fine once `paths` narrows it. The list is a short one of common hosts in
+`internal/broker/sharedhosts.go`, not the Public Suffix List: the warning helps, it does not
+guarantee.
 
 Reuses `internal/keyring` (already a single interface — the threat model notes this was
 deliberate groundwork for exactly this), `internal/touchid`, and `internal/standin`'s transport
@@ -198,7 +226,8 @@ In increasing order of value and effort:
    memory-read and binary-replacement attacks — i.e. the phase that makes the broker worth
    building.
 3. **git-over-proxy** (built) **and ssh-sign** into the daemon — see below.
-4. **Allowlist enforcement, per-operation audit, presence gates.**
+4. **Allowlist enforcement** (built: hosts, methods and paths on every request), **per-operation
+   audit** (built for refusals), **presence gates** (not built).
 5. **Signed-app path.** Once the macOS app is code-signed, pin the Keychain item ACL to the
    signing identity, which allows a strong *same-user* mode and drops the separate-user install
    requirement.

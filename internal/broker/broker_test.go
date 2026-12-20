@@ -2,7 +2,9 @@ package broker
 
 import (
 	"errors"
+	"io"
 	"net"
+	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
@@ -86,6 +88,8 @@ func TestLoadRefusesWhatItWouldIgnore(t *testing.T) {
 		`{"tokens": {}}`,
 		`{"tokens": {"GH": {"hosts": ["api.github.com", "*.ghe.example.com:8443"], "agent_allowed": true, "git_user": "oauth2"}}}`,
 		`{"tokens": {"K": {"hosts": ["api.example.com"], "scheme": "header", "header": "x-api-key"}}}`,
+		`{"tokens": {"GH": {"hosts": ["api.github.com"], "methods": ["get", "HEAD"], "paths": ["/repos/o/*", "/user"]}}}`,
+		`{"tokens": {"GH": {"hosts": ["api.github.com"], "paths": ["/"]}}}`,
 	}
 	for _, body := range good {
 		if err := load(body); err != nil {
@@ -93,7 +97,18 @@ func TestLoadRefusesWhatItWouldIgnore(t *testing.T) {
 		}
 	}
 	bad := map[string]string{
-		"a limit the broker does not enforce":  `{"tokens": {"GH": {"hosts": ["api.github.com"], "methods": ["GET"]}}}`,
+		"a limit the broker does not enforce":  `{"tokens": {"GH": {"hosts": ["api.github.com"], "rate": "10/m"}}}`,
+		"presence it can't ask for yet":        `{"tokens": {"GH": {"hosts": ["api.github.com"], "require_presence": true}}}`,
+		"a method that is never forwarded":     `{"tokens": {"GH": {"hosts": ["a.com"], "methods": ["TRACE"]}}}`,
+		"no methods at all":                    `{"tokens": {"GH": {"hosts": ["a.com"], "methods": []}}}`,
+		"no paths at all":                      `{"tokens": {"GH": {"hosts": ["a.com"], "paths": []}}}`,
+		"a path without a slash":               `{"tokens": {"GH": {"hosts": ["a.com"], "paths": ["repos/x"]}}}`,
+		"a path with ..":                       `{"tokens": {"GH": {"hosts": ["a.com"], "paths": ["/repos/../admin"]}}}`,
+		"a path with a partial wildcard":       `{"tokens": {"GH": {"hosts": ["a.com"], "paths": ["/repos/o*"]}}}`,
+		"a path with **":                       `{"tokens": {"GH": {"hosts": ["a.com"], "paths": ["/repos/**"]}}}`,
+		"a path with a query":                  `{"tokens": {"GH": {"hosts": ["a.com"], "paths": ["/x?y=1"]}}}`,
+		"a path with an escape":                `{"tokens": {"GH": {"hosts": ["a.com"], "paths": ["/x%2Fy"]}}}`,
+		"a wildcard over a whole TLD":          `{"tokens": {"GH": {"hosts": ["*.com"]}}}`,
 		"a misspelt field":                     `{"tokens": {"GH": {"host": ["api.github.com"]}}}`,
 		"a host with a scheme":                 `{"tokens": {"GH": {"hosts": ["https://api.github.com"]}}}`,
 		"a host with a path":                   `{"tokens": {"GH": {"hosts": ["api.github.com/v3"]}}}`,
@@ -404,5 +419,123 @@ func TestMayIsAskedOncePerSession(t *testing.T) {
 	say = loggedErr{say}
 	if rep := ask(); rep.Error != "no" || calls != 3 || entries != 3 {
 		t.Errorf("refused and logged: %+v, %d calls, %d entries", rep, calls, entries)
+	}
+}
+
+func TestLoadUppercasesMethods(t *testing.T) {
+	f := filepath.Join(t.TempDir(), "broker.json")
+	os.WriteFile(f, []byte(`{"tokens": {"GH": {"hosts": ["api.github.com"], "methods": ["get"]}}}`), 0o600)
+	p, err := Load(f)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := p.Tokens["GH"].Methods; len(got) != 1 || got[0] != "GET" {
+		t.Errorf("methods = %v", got)
+	}
+}
+
+func TestAllowRequest(t *testing.T) {
+	tp := TokenPolicy{Methods: []string{"GET", "HEAD"}, Paths: []string{"/repos/o/*", "/user", "/search/"}}
+	cases := []struct {
+		method, path string
+		ok           bool
+	}{
+		{"GET", "/repos/o/r", true},
+		{"GET", "/repos/o/r/pulls/1", true},
+		{"get", "/repos/o/r/", true},
+		{"HEAD", "/user", true},
+		{"GET", "/user/repos", true}, // a prefix of whole segments
+		{"GET", "/search/code", true},
+		{"GET", "/search", true},
+		{"POST", "/repos/o/r/issues", false}, // method
+		{"DELETE", "/repos/o/r", false},
+		{"GET", "/repos/o", false}, // * needs a segment
+		{"GET", "/repos/other/r", false},
+		{"GET", "/repos/O/r", false}, // case counts
+		{"GET", "/users", false},     // not a segment prefix of /user
+		{"GET", "/", false},
+		{"GET", "/repos/o/r%2F..%2F..%2Fadmin", false}, // an encoded slash
+		{"GET", "/repos/o/r%5Cx", false},               // an encoded backslash
+		{"GET", "/repos/o/%2e%2e/x", false},
+		{"GET", "/repos//o/r", false},
+		{"GET", "repos/o/r", false},
+		{"GET", "/repos/o/r%zz", false},
+		{"GET", "/repos/o/a%20b", true}, // other escapes are fine
+	}
+	for _, c := range cases {
+		why := tp.allowRequest(c.method, c.path)
+		if (why == "") != c.ok {
+			t.Errorf("allowRequest(%q, %q) = %q, want ok=%v", c.method, c.path, why, c.ok)
+		}
+	}
+	if why := (TokenPolicy{}).allowRequest("DELETE", "/anything//at/all"); why != "" {
+		t.Errorf("no limits should allow everything, got %q", why)
+	}
+	if why := (TokenPolicy{Paths: []string{"/"}}).allowRequest("GET", "/a/b"); why != "" {
+		t.Errorf(`"/" should allow every path, got %q`, why)
+	}
+}
+
+func TestWarnings(t *testing.T) {
+	p := &Policy{Tokens: map[string]TokenPolicy{
+		"A": {Hosts: []string{"*.amazonaws.com", "*.execute-api.us-east-1.amazonaws.com", "api.github.com"}},
+		"B": {Hosts: []string{"*.vercel.app", "myapp.vercel.app", "*.myapp.vercel.app"}},
+		"C": {Hosts: []string{"raw.githubusercontent.com", "*.github.io", "webhook.site"}},
+		"D": {Hosts: []string{"raw.githubusercontent.com"}, Paths: []string{"/me/*"}},
+		"E": {Hosts: []string{"*.githubusercontent.com"}},
+		"F": {Hosts: []string{"*.example.com", "api.openai.com"}},
+	}}
+	got := strings.Join(p.Warnings(), "\n")
+	for _, want := range []string{
+		`A: "*.amazonaws.com"`, `A: "*.execute-api.us-east-1.amazonaws.com"`,
+		`B: "*.vercel.app"`,
+		`C: "raw.githubusercontent.com"`, `C: "*.github.io"`, `C: "webhook.site"`,
+		`E: "*.githubusercontent.com"`,
+	} {
+		if !strings.Contains(got, want) {
+			t.Errorf("no warning for %s in:\n%s", want, got)
+		}
+	}
+	for _, not := range []string{"api.github.com", `"myapp.vercel.app"`, `"*.myapp.vercel.app"`, "D:", "F:"} {
+		if strings.Contains(got, not) {
+			t.Errorf("a warning names %s:\n%s", not, got)
+		}
+	}
+}
+
+// The daemon's HTTP gateway holds every request to the token's methods and
+// paths, and logs what it refuses. Nothing here reaches the network: refused
+// requests never leave the gateway.
+func TestHTTPGatewayKeepsToThePolicy(t *testing.T) {
+	path, events := startTest(t,
+		map[string]TokenPolicy{"GH": {Hosts: []string{"api.github.com"}, AgentAllowed: true, Methods: []string{"GET"}, Paths: []string{"/repos/o/*"}}},
+		map[string]string{"GH": "ghp_secretvalue123456"})
+	rep, sess, err := Open(path, Request{Op: "http", Token: "GH", Host: "api.github.com"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer sess.Close()
+	for _, c := range [][2]string{{"POST", "/repos/o/r/issues"}, {"GET", "/user"}, {"DELETE", "/repos/o/r"}} {
+		req, _ := http.NewRequest(c[0], rep.BaseURL+c[1], nil)
+		req.Header.Set("Authorization", "Bearer "+rep.StandIn)
+		resp, err := http.DefaultTransport.RoundTrip(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		b, _ := io.ReadAll(resp.Body)
+		resp.Body.Close()
+		if resp.StatusCode != http.StatusForbidden || !strings.Contains(string(b), "broker policy") {
+			t.Errorf("%s %s: %d %s", c[0], c[1], resp.StatusCode, b)
+		}
+	}
+	var denied []string
+	for _, e := range events() {
+		if e.Event == "denied" {
+			denied = append(denied, e.Command)
+		}
+	}
+	want := "http -> api.github.com: POST /repos/o/r/issues|http -> api.github.com: GET /user|http -> api.github.com: DELETE /repos/o/r"
+	if strings.Join(denied, "|") != want {
+		t.Errorf("denied entries %q", denied)
 	}
 }

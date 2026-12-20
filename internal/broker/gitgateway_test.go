@@ -24,7 +24,7 @@ func testGateway(t *testing.T, upstream http.HandlerFunc) (*gitGateway, *httptes
 	up := httptest.NewServer(upstream)
 	t.Cleanup(up.Close)
 	base, _ := url.Parse(up.URL)
-	gw, err := startGitGateway("x-access-token", "ghp_tok", base, testTransport())
+	gw, err := startGitGateway("x-access-token", "ghp_tok", base, testTransport(), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -181,7 +181,7 @@ func TestGitGatewayKeepsRedirectsHere(t *testing.T) {
 func TestGitGatewayRefusesWhatBasicAuthCantCarry(t *testing.T) {
 	base, _ := url.Parse("https://example.com")
 	for _, c := range [][2]string{{"x-access-token", "line\nbreak"}, {"a:b", "tok"}, {"sp ace", "tok"}} {
-		if gw, err := startGitGateway(c[0], c[1], base, testTransport()); err == nil {
+		if gw, err := startGitGateway(c[0], c[1], base, testTransport(), nil); err == nil {
 			gw.close()
 			t.Errorf("startGitGateway(%q, %q) should fail", c[0], c[1])
 		}
@@ -244,5 +244,69 @@ func TestRealGitThroughGateway(t *testing.T) {
 	}
 	if reqs, errs, _ := gw.stats(); reqs == 0 || errs != 0 {
 		t.Errorf("reqs = %d, errs = %d", reqs, errs)
+	}
+}
+
+// methods and paths hold on the git gateway too: a fetch counts as GET, a push
+// as POST, and paths name repositories.
+func TestGitGatewayKeepsToThePolicy(t *testing.T) {
+	var seen []string
+	up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		b, _ := io.ReadAll(r.Body)
+		seen = append(seen, r.Method+" "+r.URL.Path+" "+string(b))
+	}))
+	t.Cleanup(up.Close)
+	base, _ := url.Parse(up.URL)
+	tp := TokenPolicy{Methods: []string{"GET"}, Paths: []string{"/o/*"}}
+	var refused []string
+	gw, err := startGitGateway("x-access-token", "ghp_tok", base, testTransport(), func(m, p string) string {
+		why := tp.allowRequest(m, p)
+		if why != "" {
+			refused = append(refused, m+" "+p)
+		}
+		return why
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(gw.close)
+	post := func(path, body string) int {
+		resp, err := http.Post(gw.baseURL()+path, "application/json", strings.NewReader(body))
+		if err != nil {
+			t.Fatal(err)
+		}
+		io.Copy(io.Discard, resp.Body)
+		resp.Body.Close()
+		return resp.StatusCode
+	}
+	if c := do(t, "GET", gw.baseURL()+"o/r.git/info/refs?service=git-upload-pack").StatusCode; c != 200 {
+		t.Errorf("ref listing for a fetch: %d", c)
+	}
+	if c := post("o/r.git/git-upload-pack", "want"); c != 200 {
+		t.Errorf("fetch: %d", c)
+	}
+	if c := post("o/r.git/info/lfs/objects/batch", `{"operation":"download","objects":[]}`); c != 200 {
+		t.Errorf("LFS download: %d", c)
+	}
+	if c := do(t, "GET", gw.baseURL()+"o/r.git/info/refs?service=git-receive-pack").StatusCode; c != 403 {
+		t.Errorf("ref listing for a push: %d", c)
+	}
+	if c := post("o/r.git/git-receive-pack", "push"); c != 403 {
+		t.Errorf("push: %d", c)
+	}
+	if c := post("o/r.git/info/lfs/objects/batch", `{"operation":"upload","objects":[]}`); c != 403 {
+		t.Errorf("LFS upload: %d", c)
+	}
+	if c := post("o/r.git/info/lfs/objects/batch", `not json`); c != 403 {
+		t.Errorf("an LFS batch nobody can read: %d", c)
+	}
+	if c := post("other/r.git/git-upload-pack", "want"); c != 403 {
+		t.Errorf("another owner's repository: %d", c)
+	}
+	if len(seen) != 3 || !strings.Contains(seen[2], `"download"`) {
+		t.Errorf("upstream saw %q; the LFS body must arrive whole", seen)
+	}
+	if len(refused) != 4 {
+		t.Errorf("refused %v", refused)
 	}
 }

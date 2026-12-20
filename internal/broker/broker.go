@@ -300,7 +300,12 @@ func (d *Daemon) handle(c *net.UnixConn) {
 		return
 	}
 
-	sess, rep, err := openSession(req.Op, req.Token, host, tp, value)
+	refused := func(method, path, why string) {
+		e := entry("denied", why)
+		e.Command = req.Op + " -> " + host + ": " + method + " " + path
+		d.audit(e)
+	}
+	sess, rep, err := openSession(req.Op, req.Token, host, tp, value, refused)
 	if err != nil {
 		failed(err.Error())
 		return
@@ -337,12 +342,21 @@ func (s httpSession) stats() (int64, int64, int64) {
 }
 
 // openSession starts the gateway for op and builds the reply the caller uses
-// to point its tool at the loopback address.
-func openSession(op, name, host string, tp TokenPolicy, value string) (gatewaySession, Reply, error) {
+// to point its tool at the loopback address. Every request through it is held
+// to tp's methods and paths; refused is told of each one that is not let
+// through.
+func openSession(op, name, host string, tp TokenPolicy, value string, refused func(method, path, why string)) (gatewaySession, Reply, error) {
+	allow := func(method, path string) string {
+		why := tp.allowRequest(method, path)
+		if why != "" && refused != nil {
+			refused(method, clip(path, 200), why)
+		}
+		return why
+	}
 	switch op {
 	case "http":
 		prov := standin.Custom(name, host, []string{tp.header()}, "")
-		srv, err := standin.Start(prov, []standin.Key{{Name: name, Value: value}}, standin.Options{})
+		srv, err := standin.Start(prov, []standin.Key{{Name: name, Value: value}}, standin.Options{Allow: allow})
 		if err != nil {
 			return nil, Reply{}, errors.New("could not open gateway: " + err.Error())
 		}
@@ -352,13 +366,21 @@ func openSession(op, name, host string, tp TokenPolicy, value string) (gatewaySe
 		if err != nil {
 			return nil, Reply{}, err
 		}
-		gw, err := startGitGateway(tp.gitUser(), value, &url.URL{Scheme: "https", Host: host}, tr)
+		gw, err := startGitGateway(tp.gitUser(), value, &url.URL{Scheme: "https", Host: host}, tr, allow)
 		if err != nil {
 			return nil, Reply{}, errors.New("could not open git gateway: " + err.Error())
 		}
 		return gw, Reply{BaseURL: gw.baseURL(), Scheme: "git", Header: "insteadOf https://" + host + "/"}, nil
 	}
 	return nil, Reply{}, fmt.Errorf("unknown op %q", op)
+}
+
+// clip shortens what a caller sent before it goes into the log.
+func clip(s string, n int) string {
+	if len(s) > n {
+		return s[:n] + "…"
+	}
+	return s
 }
 
 func writeReply(w io.Writer, r Reply) {
