@@ -2,8 +2,7 @@
 
 A process inside the signed Ocluso.app that keeps keys where other programs running as you can't read them, and
 uses them for you. It is the same idea as the [broker](BROKER.md), without a second macOS user or an
-administrator password. It backs the **Vault** level ([security levels](../README.md)) on a Mac where the person
-doesn't install the separate-user broker.
+administrator password. It backs the **Sealed** level, one below Vault (the separate-user broker).
 
 **Status: preview.** The holder, its keychain, its caller checks, moving keys in and back, SSH signing and the
 gateway are built and tested with throwaway keychains. Shims and `ocluso run` reach a held key through the
@@ -91,9 +90,9 @@ back, removing it. Moving a new key in asks nothing: it can only add.
 | Replacing the program | The signature changes, the keychain refuses it | Root-owned files |
 | Log | Written as you | Written as `_ocluso` |
 
-The broker as its own user is Vault's strongest form; the holder is Vault without admin rights.
+Sealed (the holder) needs no admin rights; Vault (the broker as its own user) is the stronger level.
 
 ## Moving keys
 
 `ocluso holder move NAME --host api.github.com` moves a key from your login keychain into the holder, and
-`ocluso holder back NAME` returns it (Touch ID). Both refuse agents. A held key's store is `holder`; `ocluso level` shows it at Vault.
+`ocluso holder back NAME` returns it (Touch ID). Both refuse agents. A held key's store is `holder`; `ocluso level` shows it at Sealed.

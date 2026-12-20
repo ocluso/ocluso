@@ -13,11 +13,12 @@ const (
 	LevelStandard = "standard"         // shims hand it to the commands it is for
 	LevelAsk      = "ask"              // Touch ID before use
 	LevelNever    = "never-handed-out" // programs get a stand-in or a key that ends within the hour
+	LevelSealed   = "sealed"           // the key holder in the signed app holds it, as you
 	LevelVault    = "vault"            // the broker holds it, under its own macOS user
 )
 
 // Levels lists them from least to most careful.
-var Levels = []string{LevelStandard, LevelAsk, LevelNever, LevelVault}
+var Levels = []string{LevelStandard, LevelAsk, LevelNever, LevelSealed, LevelVault}
 
 // LevelRank orders level names: 0 for Standard and "". A name this version
 // doesn't know ranks highest, so that a newer ocluso's level is never taken
@@ -35,7 +36,7 @@ func LevelRank(name string) int {
 }
 
 // ParseLevel reads a level as people type it: "Never handed out" and
-// never-handed-out are the same, and so are 1 to 4.
+// never-handed-out are the same, and so are 1 to 5.
 func ParseLevel(s string) (string, error) {
 	n := strings.ToLower(strings.Join(strings.FieldsFunc(s, func(r rune) bool { return r == ' ' || r == '_' || r == '-' }), "-"))
 	for i, l := range Levels {
@@ -58,6 +59,8 @@ func LevelTitle(name string) string {
 		return "Ask"
 	case LevelNever:
 		return "Never handed out"
+	case LevelSealed:
+		return "Sealed"
 	case LevelVault:
 		return "Vault"
 	}

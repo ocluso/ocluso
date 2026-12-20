@@ -92,7 +92,7 @@ func TestHeldKeyThroughTheHolder(t *testing.T) {
 	if done, err := a.throughGateway(f, tok, "tofu", nil, kr, r2); !done || err == nil || !strings.Contains(err.Error(), "ocluso holder back GH") || strings.Contains(err.Error(), "broker raw") {
 		t.Errorf("tofu: done=%v err=%v", done, err)
 	}
-	if k := a.describeLevel(f, tok, brokerState{}); k.SetBy != "holder" || k.Enforced != heldLevel {
+	if k := a.describeLevel(f, tok, brokerState{}); k.Enforced != store.LevelSealed || k.Level != store.LevelSealed {
 		t.Errorf("level: %+v", k)
 	}
 }
@@ -106,5 +106,24 @@ func TestHeldKeyWithNoHolder(t *testing.T) {
 	}
 	if s := holderSource(); s != nil {
 		t.Fatalf("a holder with no socket: %v", s)
+	}
+}
+
+// Sealed is below Vault: a held key chosen for Vault stays Sealed, says it
+// falls back, and a Vault floor is not met by it.
+func TestSealedIsNotVault(t *testing.T) {
+	if !(rankNever < rankSealed && rankSealed < rankVault) {
+		t.Fatal("order: never-handed-out < sealed < vault")
+	}
+	a, _, _ := testApp(t)
+	f := &store.File{Tokens: []*store.Token{{Name: "GH", Provider: "github", Store: holderStore, Level: store.LevelVault}}}
+	k := a.describeLevel(f, f.Get("GH"), brokerState{})
+	if k.Level != store.LevelVault || k.Enforced != store.LevelSealed || !k.Falls || !strings.Contains(k.Why, "broker") {
+		t.Errorf("a held key at Vault: %+v", k)
+	}
+	f.Settings.Floor = store.LevelVault
+	f.Get("GH").Level = ""
+	if level, _ := keyLevel(f, f.Get("GH")); level != store.LevelVault {
+		t.Errorf("a Vault floor taken as met by Sealed: %s", level)
 	}
 }

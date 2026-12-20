@@ -34,9 +34,10 @@ import (
 func rank(level string) int { return store.LevelRank(level) }
 
 var (
-	rankAsk   = rank(store.LevelAsk)
-	rankNever = rank(store.LevelNever)
-	rankVault = rank(store.LevelVault)
+	rankAsk    = rank(store.LevelAsk)
+	rankNever  = rank(store.LevelNever)
+	rankSealed = rank(store.LevelSealed)
+	rankVault  = rank(store.LevelVault)
 )
 
 // keyMech is the level t's own settings give, and how, in words.
@@ -44,6 +45,8 @@ func keyMech(t *store.Token) (level, how string) {
 	switch {
 	case t.Store == brokerStore:
 		return store.LevelVault, "the broker holds it under its own macOS user; programs only get what it does with the key"
+	case t.Store == holderStore:
+		return store.LevelSealed, "the key holder in Ocluso.app keeps it, where other programs can't read it; programs only get what it does with the key"
 	case t.SSH():
 		return store.LevelNever, "ocluso signs for ssh; the key never leaves it"
 	case t.StandIn:
@@ -202,6 +205,32 @@ func canNever(f *store.File, t *store.Token) (ok bool, how string) {
 	return false, "no stand-in or 1-hour key: " + why
 }
 
+// canSeal says how t can be at Sealed, or why not: the key holder takes
+// tokens and SSH keys.
+func canSeal(t *store.Token) (ok bool, how string) {
+	switch {
+	case t.Store == holderStore:
+		return true, "the key holder keeps it"
+	case t.Login != "" || t.ShortLived || t.AWSProfile != "" || t.Kube != nil:
+		return false, "the key holder can't use logins or keys that make short-lived ones"
+	case t.From != "":
+		return false, "ocluso has only a reference to it in " + storeLabel(t.Store) + "; the key holder needs the key itself"
+	case t.KeyFile != nil && !t.SSH():
+		return false, "the key holder doesn't hold key files other than SSH keys"
+	case !holderOn():
+		return false, "the key holder isn't on: turn it on in Ocluso → Settings → Access, then: ocluso holder move " + t.Name
+	case t.SSH():
+		return true, "move it into the key holder: ocluso holder move " + t.Name
+	}
+	return true, "move it into the key holder: ocluso holder move " + t.Name + " --host HOST"
+}
+
+// holderOn says whether the key holder's socket is there.
+func holderOn() bool {
+	fi, err := os.Lstat(holderSocket())
+	return err == nil && fi.Mode()&os.ModeSocket != 0
+}
+
 // canVault says why t can't be at Vault; the broker holds no key that ocluso
 // also keeps here.
 func canVault(t *store.Token, bs brokerState) string {
@@ -210,8 +239,6 @@ func canVault(t *store.Token, bs brokerState) string {
 		return "the broker can't use logins or keys that make short-lived ones"
 	case t.KeyFile != nil || t.Kube != nil:
 		return "the broker doesn't hold key files or Kubernetes logins"
-	case !bs.installed && t.KeyFile == nil:
-		return "move it into the key holder (a preview): ocluso holder move " + t.Name + " --host HOST. Or install the broker (docs/BROKER.md)"
 	case !bs.installed:
 		return "the broker isn't installed on this Mac; it is a preview (docs/BROKER.md)"
 	case bs.holds[t.Name]:
@@ -224,7 +251,7 @@ type levelKey struct {
 	Name     string     `json:"name"`
 	Level    string     `json:"level"` // the level it is at
 	Title    string     `json:"title"`
-	SetBy    string     `json:"set_by"`           // key | floor | settings | default | broker | holder
+	SetBy    string     `json:"set_by"`           // key | floor | settings | default | broker
 	Chosen   string     `json:"chosen,omitempty"` // its own choice, if it made one
 	Enforced string     `json:"enforced"`         // what ocluso really does: a level, or "refused"
 	How      string     `json:"how"`
@@ -239,17 +266,7 @@ type levelKey struct {
 	Weaker   string     `json:"weaker,omitempty"`  // what makes it weaker than its level promises (ocluso broker raw)
 }
 
-// heldLevel is the level a key in the app's holder is at. Proposed: Vault
-// (without admin rights); the user may name it a level of its own, so it is
-// written in one place.
-const heldLevel = store.LevelVault
-
 func (a *App) describeLevel(f *store.File, t *store.Token, bs brokerState) levelKey {
-	if t.Store == holderStore {
-		return levelKey{Name: t.Name, Level: heldLevel, Title: store.LevelTitle(heldLevel), SetBy: "holder", Chosen: t.Level, Tools: t.Commands,
-			Enforced: heldLevel, How: "the key holder in Ocluso.app keeps it, where other programs can't read it; programs only get what it does with the key",
-			Reach: heldLevel, Lowering: "touch-id"}
-	}
 	level, by := keyLevel(f, t)
 	m, mhow := keyMech(t)
 	k := levelKey{Name: t.Name, Level: level, Title: store.LevelTitle(level), SetBy: by, Chosen: t.Level, Tools: t.Commands, Enforced: m, How: mhow}
@@ -259,6 +276,7 @@ func (a *App) describeLevel(f *store.File, t *store.Token, bs brokerState) level
 	okAsk, askHow := canAsk(t)
 	okNever, neverHow := canNever(f, t)
 	vaultWhy := canVault(t, bs)
+	okSeal, sealHow := canSeal(t)
 	if rank(level) > rank(m) { // the level asks more than the settings give
 		k.Falls = rank(level) > rankAsk
 		switch {
@@ -272,6 +290,8 @@ func (a *App) describeLevel(f *store.File, t *store.Token, bs brokerState) level
 		case !k.Falls:
 		case rank(level) == rankNever:
 			k.Why = neverHow
+		case rank(level) == rankSealed:
+			k.Why = sealHow
 		default:
 			k.Why = vaultWhy
 		}
@@ -289,6 +309,11 @@ func (a *App) describeLevel(f *store.File, t *store.Token, bs brokerState) level
 		k.Reach, k.ReachHow = store.LevelNever, neverHow
 	} else {
 		k.WhyNot = append(k.WhyNot, levelGap{store.LevelNever, strings.TrimPrefix(neverHow, "no stand-in or 1-hour key: ")})
+	}
+	if okSeal {
+		k.Reach, k.ReachHow = store.LevelSealed, sealHow
+	} else {
+		k.WhyNot = append(k.WhyNot, levelGap{store.LevelSealed, sealHow})
 	}
 	if rank(m) >= rankVault {
 		k.Reach, k.ReachHow = store.LevelVault, mhow
@@ -333,7 +358,8 @@ var levelMeans = map[string][2]string{ // what it stops, what it costs
 	store.LevelStandard: {"keys in plain files and in every process's environment, leaks in output, naive reads by agents", "nothing; works with every tool"},
 	store.LevelAsk:      {"silent reads: nobody gets the key without your finger", "a touch per use, or per window (15 min to 8 h, ends when the screen locks)"},
 	store.LevelNever:    {"an approved command sending the key anywhere; the key in a command's environment", "only for providers and tools that have a stand-in or a 1-hour key; others fall back to Ask"},
-	store.LevelVault:    {"everything above, plus reading the keychain or memory, changing ocluso's files, editing the log", "the broker, installed with your admin password; tools that need the raw key can't use it"},
+	store.LevelSealed:   {"everything above, plus reading the keychain: the key holder in the app keeps it, as you", "turn the key holder on in the app; tools that need the raw key can't use it"},
+	store.LevelVault:    {"everything above, plus reading memory, changing ocluso's files, editing the log", "the broker, installed with your admin password; tools that need the raw key can't use it"},
 }
 
 func (a *App) cmdLevel(in []string) error {
@@ -517,7 +543,7 @@ func hasLevel(in []string) bool {
 
 func (a *App) editLevel(p *args) error {
 	if len(p.pos) != 1 {
-		return usagef("usage: ocluso edit NAME --level standard|ask|never-handed-out|vault")
+		return usagef("usage: ocluso edit NAME --level standard|ask|never-handed-out|sealed|vault")
 	}
 	for o := range p.set {
 		if o != "level" {
