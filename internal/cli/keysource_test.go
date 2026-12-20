@@ -240,7 +240,7 @@ func TestRawRefusedNamesTheSource(t *testing.T) {
 		t.Errorf("holder: %s", h)
 	}
 	b := rawRefused(&store.Token{Name: "K", Store: brokerStore}, "tofu", "broker").Error()
-	if !strings.Contains(b, "ocluso broker raw K on") {
+	if !strings.Contains(b, "ocluso broker uninstall") || strings.Contains(b, "broker raw") {
 		t.Errorf("broker: %s", b)
 	}
 }

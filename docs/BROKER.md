@@ -274,7 +274,9 @@ and no others: each value is read from your login keychain and written into the 
 read a command line with `ps`). The script checks that the daemon's keychain has it, then runs
 `ocluso broker handover KEY`, which asks the broker whether it holds the key and only then
 removes it from your login keychain and records it as the broker's (`store: "broker"`, level
-Vault). A key the policy doesn't name is refused before the script is printed. `ocluso broker
+Vault). A key the policy doesn't name is refused before the script is printed, and so is one kept
+elsewhere, such as 1Password, with the command that moves it to the keychain first
+(`ocluso migrate --to keychain KEY`). `ocluso broker
 uninstall` prints a script, run as yourself, that brings every such key back first (read as
 `_ocluso`, handed to `ocluso broker restore KEY` on stdin) and removes the daemon and its keychain
 only if every key came back. Review them, then run them yourself.
@@ -286,12 +288,28 @@ and says so in the daemon's log. `ocluso broker check` reads it as the daemon wo
 Once a key has moved, no program running as you can read it, and `ocluso run`, the shims and MCP
 reach it only through the broker's gateways (see "Key sources").
 
-Not yet checked on a real machine, because it needs an administrator: the scripts are tested for
-their content and syntax, the keychain backend against a real temporary keychain, the daemon and
-its gateways end to end as one user — but the install has not been run from start to finish.
-One thing to look at when it is: whether `sysadminctl -addUser` without `-password` leaves the
-account with an empty password. No shell means no `su` or `ssh`, but an empty password at the
-login window would be a way in.
+Checked on a real Mac (macOS 26.2, 20 Dec 2026), from start to finish, with a throwaway key:
+`install` created `_ocluso` (hidden, shell `/usr/bin/false`, no AuthenticationAuthority, and
+`dscl . -authonly _ocluso ''` fails: `sysadminctl -addUser` without `-password` does **not** leave
+an empty password to log in with), loaded the daemon as `_ocluso` from
+`/Library/PrivilegedHelperTools`, and made the socket. `migrate` moved the key into the daemon's
+keychain and out of the login keychain; `ocluso list` showed it held by the broker at Vault and
+`ocluso check` skipped it, never reading it back. Then, as the person's own user:
+
+- `gh api /user` went through the gh gateway and the HTTP gateway to GitHub with the key
+  attached (GitHub's answer was about the key itself, not the gateway);
+- `gh api -X POST /user/repos` was refused by the broker (403, the key allows only GET and HEAD)
+  before reaching GitHub;
+- a tool that needs the key itself (`ocluso run -t KEY -- true`) was refused, naming why;
+- `/Users/_ocluso` and the daemon's home were Permission denied.
+
+`uninstall` brought the key back to the login keychain first, then removed the daemon, its
+helper and the daemon keychain, leaving the policy, the audit log and the account as it says.
+
+Two things it showed. On a Mac where sudo doesn't remember the password (`timestamp_timeout=0`,
+common under MDM), the scripts ask for it at every `sudo` line, about ten times for `uninstall`.
+And macOS starts a `distnoted` for `_ocluso` when the scripts run `security` as it; it stays until
+the account is deleted or the Mac restarts.
 
 What this buys, mapped to the walkthrough's attacks: **B** (`security …-w`, directly or via
 `python -c`) now fails — the items are in `_ocluso`'s keychain, which your processes can't read.

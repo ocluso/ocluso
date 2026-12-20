@@ -206,6 +206,23 @@ func inLoginKeychain(t *store.Token) bool {
 	return t.From == "" && (s == "" || s == keyring.PlatformDefault())
 }
 
+// notMovable says why the migrate script can't move t to the broker, or nil.
+func notMovable(t *store.Token) error {
+	n := t.Name
+	switch {
+	case t.Store == brokerStore:
+		return fmt.Errorf("%s is with the broker already", n)
+	case !inLoginKeychain(t):
+		if t.From == "" {
+			return fmt.Errorf("%s is not kept in your login keychain (it is in %s), so this script can't move it. Move it there first: ocluso migrate --to keychain %s", n, storeLabel(t.Store), n)
+		}
+		return fmt.Errorf("%s is not kept in your login keychain (it is in %s), so this script can't move it", n, storeLabel(t.Store))
+	case t.Login != "" || t.ShortLived || t.AWSProfile != "" || t.KeyFile != nil || t.Kube != nil:
+		return fmt.Errorf("%s is a login, a key file or makes short-lived keys, which the broker can't use", n)
+	}
+	return nil
+}
+
 // brokerHandover is the migrate script's last step for one key: once the
 // installed broker says it holds NAME, the copy in the login keychain is
 // removed and ocluso notes that the broker has it. From then on no program
@@ -350,7 +367,7 @@ func (a *App) brokerRaw(in []string) error {
 	}
 	if on {
 		if t.Store == brokerStore {
-			return fmt.Errorf("%s has moved to the broker, which never hands the key itself out. To give it to such tools, keep a copy here first: ocluso add %s", name, name)
+			return fmt.Errorf("%s has moved to the broker, which never hands the key itself out, so there is no copy here to allow. Use a tool the broker can serve (gh, git, an AI SDK); moved keys come back to this Mac only with ocluso broker uninstall", name)
 		}
 		if err := a.confirmLower(name+" for tools that need the key itself", store.LevelVault, store.LevelAsk); err != nil {
 			return err
@@ -521,15 +538,11 @@ func (a *App) brokerInstall(sub string, in []string) error {
 		}
 		for _, n := range names {
 			t := f.Get(n)
-			switch {
-			case t == nil:
+			if t == nil {
 				return noToken(f, n)
-			case t.Store == brokerStore:
-				return fmt.Errorf("%s is with the broker already", n)
-			case !inLoginKeychain(t):
-				return fmt.Errorf("%s is not kept in your login keychain (it is in %s), so this script can't move it", n, storeLabel(t.Store))
-			case t.Login != "" || t.ShortLived || t.AWSProfile != "" || t.KeyFile != nil || t.Kube != nil:
-				return fmt.Errorf("%s is a login, a key file or makes short-lived keys, which the broker can't use", n)
+			}
+			if err := notMovable(t); err != nil {
+				return err
 			}
 			if _, ok := pol.Tokens[n]; !ok {
 				return fmt.Errorf("the broker's policy (%s) doesn't name %s: say where it may go first (sudo nano %s), or the broker couldn't use it", broker.SystemPolicy, n, broker.SystemPolicy)
