@@ -76,6 +76,14 @@ func open(path string, req Request, check func(*net.UnixConn) error) (Reply, io.
 	// A broker that never answers must not hang the caller.
 	c.SetDeadline(time.Now().Add(30 * time.Second))
 	if err := json.NewEncoder(c).Encode(req); err != nil {
+		// The source may have refused and hung up before reading the
+		// request (Daemon.Check refuses on connect): its answer can still be
+		// waiting. Say what it said, not "broken pipe".
+		var rep Reply
+		if json.NewDecoder(c).Decode(&rep) == nil && rep.Error != "" {
+			c.Close()
+			return rep, nil, errors.New(rep.Error)
+		}
 		c.Close()
 		return Reply{}, nil, err
 	}
