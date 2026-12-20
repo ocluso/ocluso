@@ -24,14 +24,17 @@ import (
 
 // brokerStore is a key's Store once its value has moved to the installed
 // broker: ocluso keeps its settings and never sees the value again.
-// (holderStore, in cmd_holder.go, is the same for the app's holder.)
-const brokerStore = "broker"
+// holderStore is the same for the app's holder.
+const (
+	brokerStore = "broker"
+	holderStore = "holder"
+)
 
-// levelSealed is the holder's level (store.LevelSealed, which the holder's
-// branch adds): between Never handed out and Vault. Vault is the broker's
-// alone, so a key at Sealed never goes to the broker, and a key at Vault never
-// to the holder: a company floor of Vault is not met by the holder.
-const levelSealed = "sealed"
+// levelSealed is the holder's level: between Never handed out and Vault.
+// Vault is the broker's alone, so a key at Sealed never goes to the broker,
+// and a key at Vault never to the holder: a company floor of Vault is not met
+// by the holder.
+const levelSealed = store.LevelSealed
 
 // holderSource is the app's holder as a KeySource, set by the code that knows
 // where the holder is (internal/holder, through cmd_holder.go). nil: this

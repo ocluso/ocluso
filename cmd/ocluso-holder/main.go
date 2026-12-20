@@ -21,7 +21,6 @@ import (
 	"os/signal"
 	"path/filepath"
 	"strings"
-	"sync"
 	"syscall"
 
 	"github.com/DeeAjayi/ocluso/internal/agent"
@@ -114,7 +113,7 @@ func run(args []string) error {
 		checks = "same user only: this holder is not Developer ID signed, so it can't check signatures"
 	}
 
-	gw := &gateway{store: store, path: filepath.Join(*dir, "gateway.sock")}
+	gw := &gateway{store: store, path: filepath.Join(*dir, "gateway.sock"), check: check}
 	srv := &holder.Server{
 		Store:   store,
 		Check:   check,
@@ -122,11 +121,10 @@ func run(args []string) error {
 		Confirm: confirm,
 		Export:  export,
 		Log:     func(e audit.Entry) { audit.Log(e) },
-		Changed: gw.restart,
 		Info: holder.Status{
 			Version:  version,
 			Team:     team,
-			Checks:   checks + "; the gateway socket checks the user only until internal/broker has a caller-check hook",
+			Checks:   checks,
 			Keychain: kc.Path(),
 			Gateway:  gw.path,
 		},
@@ -135,7 +133,7 @@ func run(args []string) error {
 	if err != nil {
 		return err
 	}
-	gw.restart()
+	gw.start()
 
 	sigs := make(chan os.Signal, 1)
 	signal.Notify(sigs, syscall.SIGTERM, syscall.SIGINT)
@@ -266,30 +264,27 @@ func confirm(pid int, what string) error {
 	return err
 }
 
-// gateway serves internal/broker's protocol for the tokens in the holder.
-// The broker's daemon reads its policy once, so a change starts a new one;
-// sessions already open keep going.
+// gateway serves internal/broker's protocol for the tokens in the holder:
+// one broker.Daemon that finds each token's policy in the holder's keychain
+// per request (Lookup), and checks callers as holder.sock does (Check).
 type gateway struct {
 	store *keychainStore
 	path  string
-	mu    sync.Mutex
+	check func(*net.UnixConn) (int, error)
 	d     *broker.Daemon
 }
 
-func (g *gateway) restart() {
-	g.mu.Lock()
-	defer g.mu.Unlock()
-	if g.d != nil {
-		g.d.Close()
-	}
-	p := &broker.Policy{Tokens: map[string]broker.TokenPolicy{}}
-	names, _ := g.store.Names()
-	for _, n := range names {
-		if it, err := g.store.Get(n); err == nil && it.Kind == holder.KindToken {
-			p.Tokens[n] = it.Policy
+func (g *gateway) start() {
+	d := broker.New(tokens{g.store}, &broker.Policy{Tokens: map[string]broker.TokenPolicy{}}, os.Getuid())
+	d.Lookup = func(name string) (broker.TokenPolicy, bool) {
+		it, err := g.store.Get(name)
+		if err != nil || it.Kind != holder.KindToken {
+			return broker.TokenPolicy{}, false
 		}
+		return it.Policy, true
 	}
-	d := broker.New(tokens{g.store}, p, os.Getuid())
+	d.Names = func() []string { n, _ := g.store.Names(); return n }
+	d.Check = func(c *net.UnixConn, _ int) error { _, err := g.check(c); return err }
 	g.d = d
 	go func() {
 		if err := d.Serve(g.path); err != nil {
@@ -299,8 +294,6 @@ func (g *gateway) restart() {
 }
 
 func (g *gateway) stop() {
-	g.mu.Lock()
-	defer g.mu.Unlock()
 	if g.d != nil {
 		g.d.Close()
 	}

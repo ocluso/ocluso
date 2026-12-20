@@ -2,12 +2,12 @@
 
 A process inside the signed Ocluso.app that keeps keys where other programs running as you can't read them, and
 uses them for you. It is the same idea as the [broker](BROKER.md), without a second macOS user or an
-administrator password. It backs the **Vault** level ([security levels](../README.md)) on a Mac where the person
-doesn't install the separate-user broker.
+administrator password. It backs the **Sealed** level, one below Vault (the separate-user broker).
 
 **Status: preview.** The holder, its keychain, its caller checks, moving keys in and back, SSH signing and the
-gateway are built and tested with throwaway keychains. Shims don't use it yet: that waits for the broker's
-handoff, which picks holder or broker per key.
+gateway are built and tested with throwaway keychains. Shims and `ocluso run` reach a held key through the
+holder's gateway ([key sources](BROKER.md)): gh, git and AI SDKs get gateways; a tool that needs the key itself
+is refused.
 
 ## Why it works
 
@@ -55,7 +55,11 @@ Any program can start the holder binary, so the holder checks every caller:
   (`dev.ocluso.app`), Developer ID signed by the same team. The check goes by the connection's audit token, so a
   process that exits and has its pid reused can't stand in for it. This is the Touch ID helper's rule since #54.
   An ad hoc holder has no team to compare with and checks the user only, and `status` says so.
-- The gateway socket checks the user only until `internal/broker` has a hook for the signature check (asked for).
+- The gateway socket checks callers the same way (`broker.Daemon.Check`), and finds each key's policy in the
+  holder's keychain per request (`Daemon.Lookup`).
+- The other way round, ocluso checks the holder before it sends anything: the program on the socket runs as you
+  and, when ocluso is Developer ID signed, is `dev.ocluso.holder` signed by the same team (`/usr/bin/codesign`
+  on the connection's pid). A program that listens in the holder's place gets no request.
 
 Moving a key in, back, or out, and changing what it may do, are **for people only**: the holder refuses a caller
 that looks like an AI agent. That check can be fooled (an agent can unset its markers), so the real gate is
@@ -71,9 +75,10 @@ back, removing it. Moving a new key in asks nothing: it can only add.
   limits as the broker's.
 - **The keychain dialog.** If you allow an unknown program when macOS asks, it reads the key.
 - **Root**, and anything that can sign code as ocluso's team.
-- **A fake holder.** A program of yours can stop the holder and listen in its place. It gets nothing it couldn't
-  read already: a key you move in is in your login keychain until the move finishes. It could see the requests a
-  command sends through the gateway.
+- **A fake holder, with an unsigned ocluso.** A program of yours can stop the holder and listen in its place. A
+  Developer ID signed ocluso refuses it; one built from source can't tell. Even then it gets nothing it couldn't
+  read already (a key you move in is in your login keychain until the move finishes), but it could see the
+  requests a command sends through the gateway.
 
 ## Compared with the separate-user broker
 
@@ -85,10 +90,9 @@ back, removing it. Moving a new key in asks nothing: it can only add.
 | Replacing the program | The signature changes, the keychain refuses it | Root-owned files |
 | Log | Written as you | Written as `_ocluso` |
 
-The broker as its own user is Vault's strongest form; the holder is Vault without admin rights.
+Sealed (the holder) needs no admin rights; Vault (the broker as its own user) is the stronger level.
 
 ## Moving keys
 
 `ocluso holder move NAME --host api.github.com` moves a key from your login keychain into the holder, and
-`ocluso holder back NAME` returns it (Touch ID). Both refuse agents. Until shims use the holder, a key in the
-holder is reached through the gateway only (`broker.Open` on `gateway.sock`), not through `ocluso run`.
+`ocluso holder back NAME` returns it (Touch ID). Both refuse agents. A held key's store is `holder`; `ocluso level` shows it at Sealed.

@@ -28,7 +28,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"os"
 	"path/filepath"
 	"strings"
 	"time"
@@ -111,24 +110,11 @@ func checkPolicy(name string, tp broker.TokenPolicy) error {
 	if len(tp.Hosts) == 0 {
 		return errors.New("a token in the holder needs at least one allowed host")
 	}
-	// TODO: call an exported broker validator once internal/broker has one
-	// (asked for); Load is its only way in today.
-	b, err := json.Marshal(broker.Policy{Tokens: map[string]broker.TokenPolicy{name: tp}})
-	if err != nil {
-		return err
-	}
-	f, err := os.CreateTemp("", "holder-policy-*.json")
-	if err != nil {
-		return err
-	}
-	defer os.Remove(f.Name())
-	if _, err := f.Write(b); err != nil {
-		f.Close()
-		return err
-	}
-	f.Close()
-	if _, err := broker.Load(f.Name()); err != nil {
-		_, msg, _ := strings.Cut(err.Error(), ": ")
+	if err := broker.ValidateToken(name, tp); err != nil {
+		_, msg, ok := strings.Cut(err.Error(), ": ")
+		if !ok {
+			msg = err.Error()
+		}
 		return errors.New(msg)
 	}
 	return nil

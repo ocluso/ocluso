@@ -571,7 +571,7 @@ func (x *sshSession) sign(t *store.Token, data []byte, flags sshagent.SignatureF
 
 // holderSign has the key holder sign: the private key stays there.
 func (x *sshSession) holderSign(t *store.Token, data []byte, flags sshagent.SignatureFlags) (*ssh.Signature, error) {
-	rep, err := keyholder.Call(holderSocket(), keyholder.Request{Op: "ssh-sign", Name: t.Name, Data: data, Flags: uint32(flags)})
+	rep, err := holderClient().Call(keyholder.Request{Op: "ssh-sign", Name: t.Name, Data: data, Flags: uint32(flags)})
 	if err != nil {
 		x.s.a.audit(x.entry(audit.Entry{Event: "failed", Tokens: []string{t.Name}, Result: why(err), Extra: true}))
 		return nil, err

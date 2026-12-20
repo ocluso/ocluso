@@ -68,7 +68,7 @@ func TestLevelFloor(t *testing.T) {
 
 func TestParseLevel(t *testing.T) {
 	for in, want := range map[string]string{"standard": store.LevelStandard, "Ask": store.LevelAsk, "Never handed out": store.LevelNever,
-		"never_handed_out": store.LevelNever, "never": store.LevelNever, "4": store.LevelVault} {
+		"never_handed_out": store.LevelNever, "never": store.LevelNever, "4": store.LevelSealed, "5": store.LevelVault, "Sealed": store.LevelSealed} {
 		if got, err := store.ParseLevel(in); err != nil || got != want {
 			t.Errorf("%q: %q %v", in, got, err)
 		}
@@ -157,7 +157,7 @@ func TestLevelJSON(t *testing.T) {
 	if err := json.Unmarshal(out.Bytes(), &got); err != nil {
 		t.Fatal(err)
 	}
-	if got.Floor != store.LevelStandard || len(got.Levels) != 4 || len(got.Keys) != 2 {
+	if got.Floor != store.LevelStandard || len(got.Levels) != 5 || len(got.Keys) != 2 {
 		t.Fatalf("%s", out)
 	}
 	gh, ai := got.Keys[0], got.Keys[1]
@@ -165,9 +165,9 @@ func TestLevelJSON(t *testing.T) {
 		t.Errorf("a GitHub token at Never handed out falls back, and says why: %+v", gh)
 	}
 	// Only a test build has a Touch ID helper (e2e has the rest).
-	enforced, reach, gaps := store.LevelAsk, store.LevelAsk, 2
+	enforced, reach, gaps := store.LevelAsk, store.LevelAsk, 3 // never, sealed (no holder here), vault
 	if touchHere() != nil {
-		enforced, reach, gaps = "refused", store.LevelStandard, 3
+		enforced, reach, gaps = "refused", store.LevelStandard, 4
 	}
 	if gh.Enforced != enforced || gh.Reach != reach || len(gh.WhyNot) != gaps || gh.WhyNot[gaps-1].Level != store.LevelVault {
 		t.Errorf("without Touch ID it is refused, with it asked first: %+v", gh)

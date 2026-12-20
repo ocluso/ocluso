@@ -15,17 +15,38 @@ var ErrNotRunning = errors.New("the key holder isn't running. Turn it on in Oclu
 // asks says which ops may wait on a person (Touch ID), so get longer.
 var asks = map[string]bool{"put": true, "policy": true, "back": true, "remove": true, "ssh-sign": true}
 
-// Call sends one request to the holder at path and returns its answer. An
-// answer with Error set is returned as an error too.
-func Call(path string, req Request) (Reply, error) {
-	c, err := net.DialTimeout("unix", path, 3*time.Second)
+// Client talks to the holder at Path. Check, if set, looks at the program at
+// the other end before anything is sent (CheckServer).
+type Client struct {
+	Path  string
+	Check func(*net.UnixConn) error
+}
+
+// Call sends one request to the holder at path, without checking who answers
+// (tests), and returns its answer.
+func Call(path string, req Request) (Reply, error) { return Client{Path: path}.Call(req) }
+
+// Has reports whether the holder at path keeps name, without checking who
+// answers (tests).
+func Has(path, name string) bool { return Client{Path: path}.Has(name) }
+
+// Call sends one request and returns the answer. An answer with Error set is
+// returned as an error too.
+func (cl Client) Call(req Request) (Reply, error) {
+	conn, err := net.DialTimeout("unix", cl.Path, 3*time.Second)
 	if err != nil {
 		if errors.Is(err, os.ErrNotExist) || isRefused(err) {
 			return Reply{}, ErrNotRunning
 		}
 		return Reply{}, err
 	}
+	c := conn.(*net.UnixConn)
 	defer c.Close()
+	if cl.Check != nil {
+		if err := cl.Check(c); err != nil {
+			return Reply{}, err
+		}
+	}
 	limit := 10 * time.Second
 	if asks[req.Op] {
 		limit = 3 * time.Minute
@@ -55,10 +76,10 @@ func isRefused(err error) bool {
 	return false
 }
 
-// Has reports whether the holder at path keeps name. A holder that isn't
-// running keeps nothing.
-func Has(path, name string) bool {
-	rep, err := Call(path, Request{Op: "list"})
+// Has reports whether the holder keeps name. A holder that isn't running
+// keeps nothing.
+func (cl Client) Has(name string) bool {
+	rep, err := cl.Call(Request{Op: "list"})
 	if err != nil {
 		return false
 	}
