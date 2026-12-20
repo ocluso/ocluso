@@ -232,3 +232,14 @@ func mapValues(m map[string]string) (out []string) {
 	}
 	return out
 }
+
+func TestRawRefusedNamesTheSource(t *testing.T) {
+	h := rawRefused(&store.Token{Name: "K", Store: holderStore}, "tofu", "holder").Error()
+	if !strings.Contains(h, "ocluso holder back K") || strings.Contains(h, "broker raw") {
+		t.Errorf("holder: %s", h)
+	}
+	b := rawRefused(&store.Token{Name: "K", Store: brokerStore}, "tofu", "broker").Error()
+	if !strings.Contains(b, "ocluso broker raw K on") {
+		t.Errorf("broker: %s", b)
+	}
+}
