@@ -86,6 +86,7 @@ type Change struct {
 	after     string
 	existed   bool
 	rec       *FileRecord
+	t         target
 }
 
 // describe fills the summary fields of a change to target t.
@@ -347,42 +348,96 @@ func (o Options) plan(ts []target) ([]Change, error) {
 	}
 	var changes []Change
 	for _, t := range ts {
-		before, existed, err := readFile(t.path)
+		ch, skip, err := o.planOne(t, man)
 		if err != nil {
 			return nil, err
 		}
-		var prev *FileRecord
-		if man != nil {
-			prev = man.Files[t.path]
+		if !skip {
+			changes = append(changes, ch)
 		}
-		rec := &FileRecord{Component: t.component, Kind: t.kind, Created: !existed}
-		if prev != nil {
-			rec.Created, rec.Sep, rec.CreatedKeys, rec.CreatedDirs = prev.Created, prev.Sep, prev.CreatedKeys, prev.CreatedDirs
-			// The original backup stays valid only if the file is exactly as we left it.
-			if sha(before) == prev.AfterSHA {
-				rec.Backup = prev.Backup
-			}
-		}
-		after, note, err := o.applyTarget(t, before, existed, rec)
-		if err != nil {
-			return nil, fmt.Errorf("%s: %w", t.path, err)
-		}
-		if after == before && existed {
-			continue
-		}
-		action := "modify"
-		if !existed {
-			action = "create"
-			rec.CreatedDirs = missingDirs(filepath.Dir(t.path), o.Home)
-		}
-		ch := Change{Path: t.path, Component: t.component, Action: action,
-			Diff: unifiedDiff(o.rel(t.path), before, after, existed), Note: note,
-			before: before, after: after, existed: existed, rec: rec,
-			Untouched: existed && prev != nil && sha(before) == prev.AfterSHA}
-		o.describe(&ch, t)
-		changes = append(changes, ch)
 	}
 	return changes, nil
+}
+
+// planOne works out the change to one file from what it holds now. skip is
+// true when the file needs nothing.
+func (o Options) planOne(t target, man *Manifest) (Change, bool, error) {
+	before, existed, err := readFile(t.path)
+	if err != nil {
+		return Change{}, false, err
+	}
+	var prev *FileRecord
+	if man != nil {
+		prev = man.Files[t.path]
+	}
+	rec := &FileRecord{Component: t.component, Kind: t.kind, Created: !existed}
+	if prev != nil {
+		rec.Created, rec.Sep, rec.CreatedKeys, rec.CreatedDirs = prev.Created, prev.Sep, prev.CreatedKeys, prev.CreatedDirs
+		// The original backup stays valid only if the file is exactly as we left it.
+		if sha(before) == prev.AfterSHA {
+			rec.Backup = prev.Backup
+		}
+	}
+	after, note, err := o.applyTarget(t, before, existed, rec)
+	if err != nil {
+		return Change{}, false, fmt.Errorf("%s: %w", t.path, err)
+	}
+	if after == before && existed {
+		return Change{}, true, nil
+	}
+	action := "modify"
+	if !existed {
+		action = "create"
+		rec.CreatedDirs = missingDirs(filepath.Dir(t.path), o.Home)
+	}
+	ch := Change{Path: t.path, Component: t.component, Action: action,
+		Diff: unifiedDiff(o.rel(t.path), before, after, existed), Note: note,
+		before: before, after: after, existed: existed, rec: rec, t: t,
+		Untouched: existed && prev != nil && sha(before) == prev.AfterSHA}
+	o.describe(&ch, t)
+	return ch, false, nil
+}
+
+// sameEdit reports whether two changes add and remove the same lines, in
+// whatever else the file holds. Setup shows the user what ocluso will add
+// or remove; a file an app rewrote meanwhile may still get exactly that.
+func sameEdit(a, b Change) bool {
+	edits := func(c Change) (map[string]int, map[string]int) {
+		add, del := map[string]int{}, map[string]int{}
+		old := map[string]int{}
+		for _, l := range splitLines(c.before) {
+			old[strings.TrimSpace(l)]++
+		}
+		nw := map[string]int{}
+		for _, l := range splitLines(c.after) {
+			nw[strings.TrimSpace(l)]++
+		}
+		for l, n := range nw {
+			if d := n - old[l]; d > 0 {
+				add[l] = d
+			}
+		}
+		for l, n := range old {
+			if d := n - nw[l]; d > 0 {
+				del[l] = d
+			}
+		}
+		return add, del
+	}
+	same := func(x, y map[string]int) bool {
+		if len(x) != len(y) {
+			return false
+		}
+		for k, v := range x {
+			if y[k] != v {
+				return false
+			}
+		}
+		return true
+	}
+	aa, ad := edits(a)
+	ba, bd := edits(b)
+	return a.Action == b.Action && same(aa, ba) && same(ad, bd)
 }
 
 func (o Options) rel(p string) string {
@@ -657,12 +712,23 @@ func Apply(o Options, changes []Change, isSetup bool) error {
 	if man == nil {
 		man = &Manifest{Version: 1, Files: map[string]*FileRecord{}}
 	}
-	// Apps write some of these files themselves, and the user may have taken a
-	// while to answer.
-	for _, c := range changes {
-		if now, ok, err := readFile(c.Path); err != nil || ok != c.existed || now != c.before {
-			return fmt.Errorf("%s changed in the meantime; nothing was written, run it again", c.Path)
+	// Apps write some of these files themselves (Claude Code rewrites
+	// ~/.claude.json all the time), and the user may have taken a while to
+	// answer. A file that changed is planned again from what it holds now: if
+	// ocluso's own lines come out the same as the user saw, that is applied and
+	// the app's change stays. Anything else stops, with nothing written.
+	for i, c := range changes {
+		now, ok, err := readFile(c.Path)
+		if err == nil && ok == c.existed && now == c.before {
+			continue
 		}
+		if err == nil && isSetup && c.t.path == c.Path {
+			if nc, skip, perr := o.planOne(c.t, man); perr == nil && !skip && sameEdit(c, nc) {
+				changes[i] = nc
+				continue
+			}
+		}
+		return fmt.Errorf("%s changed in the meantime, and ocluso's change there would now be different; nothing was written, run it again", c.Path)
 	}
 	stamp := o.Now.UTC().Format("20060102T150405Z")
 	var createdDirs []string
