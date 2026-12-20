@@ -80,6 +80,9 @@ type Token struct {
 	AgentsAllowed []string            `json:"agents_allowed,omitempty"` // set together with AgentDenied, so an ocluso that predates it refuses too
 	Level         string              `json:"level,omitempty"`          // how careful, as chosen for this key (see level.go); "" = the floor
 	VaultRaw      bool                `json:"vault_raw,omitempty"`      // at Vault, tools that need the key itself may have it, with Touch ID (ocluso broker raw)
+	// LockedOnly: AI agents get it only while they are locked down and tested
+	// (ocluso lockdown); people at a terminal are not affected.
+	LockedOnly bool `json:"locked_only,omitempty"`
 	// Only: the folders (real paths) the key is given in, with what is under
 	// them and their git worktrees. None: every folder.
 	Only []string `json:"only,omitempty"`

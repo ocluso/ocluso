@@ -21,6 +21,9 @@ enum LanePreviews {
         ("HealthCard", 420, AnyView(HealthCardSample())),
         ("Simple rows", 900, AnyView(SimpleRowsSample())),
         ("Simple hint", 900, AnyView(SimpleHint().padding(20).background(Palette.window))),
+        ("Lock down · agents", 1000, AnyView(LockdownSection(preview: LockdownPreviews.agents).padding(20).background(Palette.window))),
+        ("Lock down · sheet", 780, AnyView(LockdownSheet(agent: "claude-code", plan: LockdownPreviews.plan, diff: true))),
+        ("Lock down · tested", 780, AnyView(LockdownSheet(agent: "claude-code", plan: LockdownPreviews.plan, result: LockdownPreviews.result))),
     ]
 }
 

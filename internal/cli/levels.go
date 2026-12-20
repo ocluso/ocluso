@@ -264,12 +264,14 @@ type levelKey struct {
 	Lowering string     `json:"lowering"`          // what lowering it takes: touch-id | person | nothing (at Standard)
 	Raising  string     `json:"raising,omitempty"` // what raising it would change
 	Weaker   string     `json:"weaker,omitempty"`  // what makes it weaker than its level promises (ocluso broker raw)
+	// LockedOnly: agents get it only while locked down, and what that holds against.
+	LockedOnly string `json:"locked_only,omitempty"`
 }
 
 func (a *App) describeLevel(f *store.File, t *store.Token, bs brokerState) levelKey {
 	level, by := keyLevel(f, t)
 	m, mhow := keyMech(t)
-	k := levelKey{Name: t.Name, Level: level, Title: store.LevelTitle(level), SetBy: by, Chosen: t.Level, Tools: t.Commands, Enforced: m, How: mhow}
+	k := levelKey{Name: t.Name, Level: level, Title: store.LevelTitle(level), SetBy: by, Chosen: t.Level, Tools: t.Commands, Enforced: m, How: mhow, LockedOnly: lockdownOnlyNote(t, level)}
 	if k.How == "" {
 		k.How = "shims hand it to the commands it is for; output is masked"
 	}

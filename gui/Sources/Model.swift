@@ -52,6 +52,7 @@ struct Token: Codable, Identifiable, Hashable {
     var only: [String]? // the folders it is given in (`add --only`); nil: every folder
     var elsewhere: String? // outside `only`: "" refuses, "touch-id" asks each time
     var record_hosts: Bool? // note which hosts its commands connect to
+    var locked_only: Bool? // AI agents get it only while locked down (ocluso lockdown)
     var note: String?
     var created_at: Date?
     var rotated_at: Date?
@@ -400,7 +401,7 @@ struct ImportResponse: Codable {
 struct BackendResponse: Codable { var `default`: String }
 
 enum SheetKind: Identifiable {
-    case add, addNamed(String), setUpProject(URL), edit(Token), rotate(Token), agents, connect(IntegrationsResponse.Tool), importRC, awsProfile, importFile(URL), start, moveMCP(IntegrationsResponse.Server), convert(URL), addFor(name: String, file: URL), keep(path: String, replacing: Token?), cleanUp(trash: Bool), newSSH(old: String?, name: String?, resume: String?), sendKube(Token), file(path: String, server: String?), sendLog
+    case add, addNamed(String), setUpProject(URL), edit(Token), rotate(Token), agents, connect(IntegrationsResponse.Tool), importRC, awsProfile, importFile(URL), start, moveMCP(IntegrationsResponse.Server), convert(URL), addFor(name: String, file: URL), keep(path: String, replacing: Token?), cleanUp(trash: Bool), newSSH(old: String?, name: String?, resume: String?), sendKube(Token), file(path: String, server: String?), sendLog, lockdown(String)
     var id: String {
         switch self {
         case .add: return "add"
@@ -420,6 +421,7 @@ enum SheetKind: Identifiable {
         case .keep(let p, _): return "keep-\(p)"
         case .sendKube(let t): return "k8s-\(t.name)"
         case .sendLog: return "send-log"
+        case .lockdown(let a): return "lockdown-\(a)"
         case .newSSH(let o, _, let r): return "ssh-\(o ?? r ?? "new")"
         case .cleanUp(let trash): return trash ? "clean-trash" : "clean-keep"
         case .file(let p, let s): return "file-\(p)-\(s ?? "")"
@@ -780,6 +782,7 @@ final class TokenStore: ObservableObject {
     func tick() async {
         // What no command of ocluso's sees: the Touch ID helper's refusals, guards that went. New alerts reach AlertWatch.
         _ = await CLI.run(["_sweep"], timeout: 40)
+        await LockdownWatch.shared.refresh() // a locked agent the sweep found loosened shows within the minute
         await refresh()
         await refreshTrusted()
         guard backgroundChecks else { return }
