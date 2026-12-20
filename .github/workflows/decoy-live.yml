@@ -1,0 +1,25 @@
+name: Decoys are rejected
+
+# Once a week, fresh decoys of every kind are sent to their providers' real APIs
+# (GitHub, Stripe, Anthropic, OpenAI, AWS STS), which must refuse them. No key with
+# any rights is used. Run by hand too: Actions → Decoys are rejected → Run workflow.
+on:
+  schedule:
+    - cron: '17 6 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  live:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: ask the providers
+        env:
+          OCLUSO_DECOY_LIVE: '1'
+        run: go test ./internal/decoy -run TestLiveProvidersRejectDecoys -v -count=1

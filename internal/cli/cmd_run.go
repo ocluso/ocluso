@@ -118,6 +118,9 @@ func (a *App) cmdRun(in []string) (int, error) {
 	a.askFor = strings.Join(argv, " ")
 	a.use.program, a.use.via = argv[0], "run"
 	a.ruleCmd = argv
+	if err := a.decoyArgs(argv, "run"); err != nil {
+		return exitErr, err
+	}
 	if err := a.kubeGate(f, argv); err != nil {
 		return exitErr, err
 	}
@@ -281,7 +284,7 @@ func (a *App) cmdRun(in []string) (int, error) {
 		r.env[k] = v
 	}
 	code, err := runner.Run(argv, runner.Options{Hidden: &hidden, Base: base, Env: r.env, Secrets: r.secrets, Mask: !p.has("no-mask"),
-		PTY: pty, ExcludePathDir: config.ShimDir(), Stdin: a.Stdin, Stdout: a.Stdout, Stderr: a.Stderr, Pipes: files.pipes})
+		PTY: pty, ExcludePathDir: config.ShimDir(), Stdin: a.Stdin, Stdout: a.Stdout, Stderr: a.Stderr, Pipes: files.pipes, Tap: a.decoyTap("run", argv)})
 	if err == nil {
 		files.explain(a, code)
 	}
@@ -339,6 +342,9 @@ func (a *App) cmdShimExec(in []string) (int, error) {
 	a.askFor = strings.Join(in, " ")
 	a.use.program, a.use.via = cmd, "shim"
 	a.ruleCmd = in
+	if err := a.decoyArgs(in, "shim"); err != nil {
+		return exitErr, err
+	}
 	if a.Agent { // first, so that no variable skips it
 		f, err := a.load()
 		if err == nil {
@@ -534,6 +540,9 @@ func (a *App) cmdShimExec(in []string) (int, error) {
 				}
 			}
 		}
+	}
+	if opts.Tap = a.decoyTap("shim", in); opts.Tap != nil && a.Agent && !opts.Mask {
+		opts.Mask = true // an agent's output goes through ocluso, to see decoys in it (signal 5)
 	}
 	if len(injected) == 0 {
 		a.settleFailed()

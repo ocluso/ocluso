@@ -14,6 +14,7 @@ import (
 	"github.com/DeeAjayi/ocluso/internal/audit"
 	"github.com/DeeAjayi/ocluso/internal/commitcheck"
 	"github.com/DeeAjayi/ocluso/internal/config"
+	"github.com/DeeAjayi/ocluso/internal/decoy"
 	"github.com/DeeAjayi/ocluso/internal/dotenv"
 	"github.com/DeeAjayi/ocluso/internal/project"
 	"github.com/DeeAjayi/ocluso/internal/rcscan"
@@ -39,6 +40,22 @@ type reportItem struct {
 }
 
 func (p *reportPlace) add(where string, names []string, values ...string) {
+	if m := decoy.Known(); !m.Empty() { // ocluso's own decoys are not keys in plain text
+		var ns, vs []string
+		for i, v := range values {
+			if m.Is(v) {
+				continue
+			}
+			vs = append(vs, v)
+			if len(names) == len(values) {
+				ns = append(ns, names[i])
+			}
+		}
+		if len(names) == len(values) {
+			names = ns
+		}
+		values = vs
+	}
 	set := map[string]bool{}
 	for _, v := range values {
 		set[v], p.all[v] = true, true

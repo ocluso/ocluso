@@ -228,13 +228,16 @@ func (a *App) cmdGuard(in []string) error {
 	gc := a.guardContext()
 	var d agent.Decision
 	if p.has("path") {
+		a.decoyInTool("Read", []string{p.str("path")}, "", "", "guard")
 		d = agent.EvaluatePath(p.str("path"), gc)
 	} else {
 		cmd := strings.Join(append(p.pos, p.after...), " ")
 		if cmd == "" {
 			return usagef("usage: ocluso guard -- 'shell command'  |  ocluso guard --path FILE")
 		}
-		d = agent.Evaluate(cmd, gc)
+		if d = a.decoyDeny(cmd, ""); !d.Deny {
+			d = agent.Evaluate(cmd, gc)
+		}
 	}
 	if p.has("json") {
 		json.NewEncoder(a.Stdout).Encode(d)
@@ -273,12 +276,17 @@ func (a *App) cmdHook(in []string) error {
 		toolInput, _ := input["tool_input"].(map[string]any)
 		gc := a.guardContext()
 		var d agent.Decision
+		cwd := str(input, "cwd")
 		switch str(input, "tool_name") {
 		case "Bash":
-			d = agent.Evaluate(str(toolInput, "command"), gc)
+			if d = a.decoyDeny(str(toolInput, "command"), cwd); !d.Deny {
+				d = agent.Evaluate(str(toolInput, "command"), gc)
+			}
 		case "Read":
+			a.decoyInTool("Read", []string{str(toolInput, "file_path")}, "", cwd, "hook")
 			d = agent.EvaluatePath(str(toolInput, "file_path"), gc)
 		case "Grep", "Glob":
+			a.decoyInTool(str(input, "tool_name"), []string{str(toolInput, "path")}, str(toolInput, "pattern"), cwd, "hook")
 			d = agent.EvaluatePath(str(toolInput, "path"), gc)
 		case "Write", "Edit", "MultiEdit", "NotebookEdit":
 			d = evaluateWrite(firstNonEmpty(str(toolInput, "file_path"), str(toolInput, "notebook_path")), str(input, "cwd"), toolInput)
@@ -315,7 +323,10 @@ func (a *App) cmdHook(in []string) error {
 			"hookSpecificOutput": map[string]any{"hookEventName": "SessionStart", "additionalContext": a.agentBriefing()},
 		})
 	case "cursor-before-shell":
-		d := agent.Evaluate(str(input, "command"), a.guardContext())
+		d := a.decoyDeny(str(input, "command"), str(input, "cwd"))
+		if !d.Deny {
+			d = agent.Evaluate(str(input, "command"), a.guardContext())
+		}
 		out := map[string]any{"continue": true, "permission": "allow"}
 		if d.Deny {
 			a.audit(audit.Entry{Event: "denied", Via: "hook", Actor: "cursor", Command: str(input, "command"), Cwd: str(input, "cwd"), Result: "guard: " + d.Rule})
@@ -331,6 +342,9 @@ type agentDecision = agent.Decision
 func (a *App) evaluate(command string) agent.Decision {
 	if strings.TrimSpace(command) == "" {
 		return agent.Decision{}
+	}
+	if d := a.decoyDeny(command, ""); d.Deny {
+		return d
 	}
 	return agent.Evaluate(command, a.guardContext())
 }
@@ -353,6 +367,7 @@ func (a *App) judgeGemini(tool string, in map[string]any, cwd string) (agent.Dec
 		s, _ := p.(string)
 		paths = append(paths, s)
 	}
+	a.decoyInTool(tool, paths, firstNonEmpty(str("pattern"), str("query")), cwd, "hook")
 	gc := a.guardContext()
 	for _, p := range paths {
 		if d := agent.EvaluatePath(p, gc); p != "" && d.Deny {
@@ -670,6 +685,7 @@ func (a *App) cmdProject(in []string) error {
 		if err := a.trustWritten(written); err != nil || a.Agent {
 			return err
 		}
+		defer a.offerProjectDecoy(filepath.Dir(abs))
 		return a.finishInit(written)
 	case "show", "check":
 		gate, err := a.lookupProject(".")

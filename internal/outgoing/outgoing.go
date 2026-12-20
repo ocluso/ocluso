@@ -14,6 +14,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/DeeAjayi/ocluso/internal/commitcheck"
+	"github.com/DeeAjayi/ocluso/internal/decoy"
 	"github.com/DeeAjayi/ocluso/internal/redact"
 )
 
@@ -25,11 +26,16 @@ type Checker struct {
 
 	// Printed, if set, finds keys that are known by a fingerprint only.
 	Printed func(b []byte) []commitcheck.Found
+
+	// decoys are ocluso's fake keys. One in a request means a program read
+	// it: it is replaced like a key, and OnDecoy, if set, is told.
+	decoys  *decoy.Matcher
+	OnDecoy func([]decoy.Hit)
 }
 
 // New looks for these stored keys and for known formats.
 func New(secrets []redact.Secret) *Checker {
-	c := &Checker{plain: map[string]bool{}}
+	c := &Checker{plain: map[string]bool{}, decoys: decoy.Known()}
 	secrets = commitcheck.Lines(secrets)
 	var all []redact.Secret
 	for _, s := range secrets {
@@ -105,6 +111,15 @@ func (c *Checker) Text(b []byte, keep bool) (out []byte, names []string) {
 		}
 	}
 	printed := map[int]bool{}
+	if hits := c.decoys.Find(b); len(hits) > 0 {
+		for _, h := range hits {
+			found = append(found, commitcheck.Found{Start: h.Start, End: h.End, Token: h.Name})
+			printed[h.Start] = true
+		}
+		if c.OnDecoy != nil {
+			c.OnDecoy(hits)
+		}
+	}
 	if c.Printed != nil {
 		for _, f := range c.Printed(b) {
 			found = append(found, f)

@@ -49,6 +49,9 @@ func (a *App) cmdHome() error {
 			}
 		}()
 		if err := a.cmdStart(nil); err != nil || !inProject {
+			if err == nil {
+				a.offerDecoys(f)
+			}
 			return err
 		}
 		if !a.repoNeeds(pdir) {
@@ -104,6 +107,7 @@ func (a *App) cmdHome() error {
 			a.printf("\nThis project isn't set up yet. Set it up for you and your team: ocluso project init\n")
 		}
 	}
+	a.offerDecoys(f)
 	a.printf("\nAll keys: ocluso list   Add one: ocluso add NAME   Something not working: ocluso doctor   Everything else: ocluso help\n")
 	return nil
 }

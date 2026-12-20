@@ -50,7 +50,8 @@ type Item struct {
 	ID string `json:"id"`
 	// new | refused | host (a command that had the key connected to a new host) |
 	// touch-id (a program that isn't ocluso asked the Touch ID helper) |
-	// protection (a guard hook, a shim or the shell lines went or changed)
+	// protection (a guard hook, a shim or the shell lines went or changed) |
+	// decoy (something used one of ocluso's decoys; Decoy says how)
 	Kind    string    `json:"kind"`
 	Host    string    `json:"host,omitempty"` // with kind host
 	Cluster *Cluster  `json:"cluster,omitempty"`
@@ -74,6 +75,19 @@ type Item struct {
 	// Happened: when it happened, if that is known and earlier than At, when
 	// ocluso noticed: the time in the system log, or the file's.
 	Happened time.Time `json:"happened,omitzero"`
+	// Decoy: with kind decoy, which decoy and how it was touched.
+	Decoy *Decoy `json:"decoy,omitempty"`
+}
+
+// Decoy is what the alert for a decoy says about it.
+type Decoy struct {
+	Signal int      `json:"signal"`          // 1 opened its file (then searched for keys), 2 command, 3 AI request, 4 commit, 5 output; 0 a test
+	What   string   `json:"what"`            // in words
+	Place  string   `json:"place"`           // projects | history | aws | files
+	File   string   `json:"file"`            // where it lies, with ~
+	Names  []string `json:"names,omitempty"` // the variables it was given as
+	Paused bool     `json:"paused,omitempty"`
+	Test   bool     `json:"test,omitempty"` // ocluso decoy test
 }
 
 // Cluster is where a Kubernetes login went. There is one only after ocluso
@@ -249,7 +263,7 @@ func (s *State) Learn(u Use, now time.Time) (news bool) {
 // So does the same program refused by the Touch ID helper.
 func (s *State) Tell(it Item) (news bool) {
 	it.Count, it.Last, it.Open = 1, it.At, true
-	if it.Kind == "refused" || it.Kind == "touch-id" {
+	if it.Kind == "refused" || it.Kind == "touch-id" || it.Kind == "decoy" {
 		for i := len(s.Items) - 1; i >= 0; i-- {
 			o := &s.Items[i]
 			if o.Kind == it.Kind && o.Who == it.Who && o.From == it.From && o.Why == it.Why && o.Folder == it.Folder && same(o.Tokens, it.Tokens) && it.At.Sub(o.At) < 24*time.Hour {
