@@ -674,3 +674,28 @@ func TestValidateToken(t *testing.T) {
 		t.Error("a bad name")
 	}
 }
+
+// Editing the policy file takes effect without restarting the daemon; a file
+// that no longer loads leaves the old policy in force.
+func TestPolicyFileIsReadAgain(t *testing.T) {
+	f := filepath.Join(t.TempDir(), "broker.json")
+	os.WriteFile(f, []byte(`{"tokens": {"A": {"hosts": ["a.example"]}}}`), 0o600)
+	p, err := Load(f)
+	if err != nil {
+		t.Fatal(err)
+	}
+	d := New(keyring.NewMemory(), p, os.Getuid())
+	d.PolicyFile = f
+	d.ReadPolicyNow()
+	if _, deny := d.Authorize("human", "B", "b.example"); deny == "" {
+		t.Fatal("B is not in the policy yet")
+	}
+	os.WriteFile(f, []byte(`{"tokens": {"A": {"hosts": ["a.example"]}, "B": {"hosts": ["b.example"]}}}`), 0o600)
+	if _, deny := d.Authorize("human", "B", "b.example"); deny != "" {
+		t.Fatalf("the new policy was not read: %s", deny)
+	}
+	os.WriteFile(f, []byte(`{"tokens": {"B": {"hosts": ["*"]}}}`), 0o600)
+	if _, deny := d.Authorize("human", "B", "b.example"); deny != "" {
+		t.Fatalf("a broken file should leave the policy as it was: %s", deny)
+	}
+}

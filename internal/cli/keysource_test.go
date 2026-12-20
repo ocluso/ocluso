@@ -12,6 +12,7 @@ import (
 
 	"github.com/DeeAjayi/ocluso/internal/audit"
 	"github.com/DeeAjayi/ocluso/internal/broker"
+	"github.com/DeeAjayi/ocluso/internal/config"
 	"github.com/DeeAjayi/ocluso/internal/keyring"
 	"github.com/DeeAjayi/ocluso/internal/store"
 )
@@ -239,7 +240,7 @@ func TestRawRefusedNamesTheSource(t *testing.T) {
 		t.Errorf("holder: %s", h)
 	}
 	b := rawRefused(&store.Token{Name: "K", Store: brokerStore}, "tofu", "broker").Error()
-	if !strings.Contains(b, "ocluso broker raw K on") {
+	if !strings.Contains(b, "ocluso broker uninstall") || strings.Contains(b, "broker raw") {
 		t.Errorf("broker: %s", b)
 	}
 }
@@ -274,5 +275,57 @@ func TestSealedToTheHolderVaultToTheBroker(t *testing.T) {
 	installedBroker = func() *socketSource { return nil }
 	if got := a.sourceFor(f, vault, kr).Name(); got == "holder" {
 		t.Error("a Vault key went to the holder when no broker is installed")
+	}
+}
+
+// handover removes the copy here only once the broker holds the key; restore
+// brings it back from the uninstall script's stdin.
+func TestHandoverAndRestore(t *testing.T) {
+	a, out, _ := testApp(t)
+	os.MkdirAll(filepath.Dir(config.TokensFile()), 0o700)
+	os.WriteFile(config.TokensFile(), []byte(`{"version":1,"tokens":[
+		{"name":"MOVE","env":["MOVE"],"provider":"github"},
+		{"name":"STAY","env":["STAY"]}]}`), 0o600)
+	a.kr = memRouter(map[string]string{"MOVE": "ghp_move0123456789abcdefghijklmnopqr", "STAY": "stay-value-0123456789"})
+	testBroker(t, map[string]broker.TokenPolicy{"MOVE": {Hosts: []string{"api.github.com"}}, "STAY": {Hosts: []string{"a.example"}}},
+		map[string]string{"MOVE": "ghp_move0123456789abcdefghijklmnopqr"}) // STAY was never copied in
+
+	if err := a.brokerHandover([]string{"STAY"}); err == nil || !strings.Contains(err.Error(), "your copy was kept") {
+		t.Errorf("STAY isn't in the broker: %v", err)
+	}
+	if v, err := a.kr.Get("STAY"); err != nil || v == "" {
+		t.Fatalf("STAY's copy here went: %v", err)
+	}
+	if err := a.brokerHandover([]string{"MOVE"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := a.kr.Get("MOVE"); err == nil {
+		t.Error("the copy here is still there")
+	}
+	f, _ := a.load()
+	if m := f.Get("MOVE"); m.Store != brokerStore || m.Level != store.LevelVault {
+		t.Errorf("after handover: store %q level %q", m.Store, m.Level)
+	}
+	if !strings.Contains(out.String(), "MOVE is with the broker now") {
+		t.Errorf("output: %s", out.String())
+	}
+
+	// The uninstall script pipes the value in.
+	in := filepath.Join(t.TempDir(), "v")
+	os.WriteFile(in, []byte("ghp_move0123456789abcdefghijklmnopqr\n"), 0o600)
+	a.Stdin, _ = os.Open(in)
+	a.kr = memRouter(nil)
+	if err := a.brokerRestore([]string{"MOVE"}); err != nil {
+		t.Fatal(err)
+	}
+	if v, err := a.kr.Get("MOVE"); err != nil || v != "ghp_move0123456789abcdefghijklmnopqr" {
+		t.Errorf("restored %q, %v", v, err)
+	}
+	f, _ = a.load()
+	if m := f.Get("MOVE"); m.Store != "" {
+		t.Errorf("after restore: store %q", m.Store)
+	}
+	if err := a.brokerRestore([]string{"STAY"}); err == nil {
+		t.Error("restore of a key that never moved")
 	}
 }

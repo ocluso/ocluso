@@ -126,6 +126,13 @@ type Daemon struct {
 	Lookup func(token string) (TokenPolicy, bool)
 	Names  func() []string
 
+	// PolicyFile, if set, is read again when it changes, before a request is
+	// decided: the installed broker's policy is root's, and editing it should
+	// not need the daemon restarted. A file that no longer loads leaves the
+	// policy as it was, and says so on stderr.
+	PolicyFile string
+	polStamp   string // size and time of the file last read
+
 	// audit and now are injectable for tests, and Log sets the first.
 	audit func(audit.Entry)
 	now   func() time.Time
@@ -389,11 +396,46 @@ func (d *Daemon) handle(c *net.UnixConn) {
 	d.audit(end)
 }
 
+// ReadPolicyNow notes the state of PolicyFile, so that a change from here on
+// is read again. Call it right after New with the policy read from the file.
+func (d *Daemon) ReadPolicyNow() { d.currentPolicy() }
+
+// currentPolicy is the policy, read again first if PolicyFile changed.
+func (d *Daemon) currentPolicy() *Policy {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if d.PolicyFile == "" {
+		return d.policy
+	}
+	stamp := ""
+	if fi, err := os.Stat(d.PolicyFile); err == nil {
+		stamp = fmt.Sprint(fi.Size(), fi.ModTime().UnixNano())
+	}
+	if d.polStamp == "" {
+		d.polStamp = stamp // what New was given was read from it
+		return d.policy
+	}
+	if stamp == d.polStamp {
+		return d.policy
+	}
+	p, err := Load(d.PolicyFile)
+	if err != nil {
+		d.polStamp = stamp // said once, until the file changes again
+		fmt.Fprintf(os.Stderr, "broker: %v; keeping the policy read before\n", err)
+		return d.policy
+	}
+	d.policy, d.polStamp = p, stamp
+	for _, w := range p.Warnings() {
+		fmt.Fprintf(os.Stderr, "broker policy: warning: %s\n", w)
+	}
+	return d.policy
+}
+
 // tokenPolicy finds token's policy, from Lookup or the file, and whether it
 // lets token reach host.
 func (d *Daemon) tokenPolicy(token, host string) (TokenPolicy, bool) {
 	if d.Lookup == nil {
-		return d.policy.allow(token, host)
+		return d.currentPolicy().allow(token, host)
 	}
 	tp, ok := d.Lookup(token)
 	if !ok || ValidateToken(token, tp) != nil {
@@ -406,7 +448,7 @@ func (d *Daemon) tokenPolicy(token, host string) (TokenPolicy, bool) {
 // the keychain has a value for each. Values are looked up, not read out.
 func (d *Daemon) list() []Held {
 	var out []Held
-	tokens := d.policy.Tokens
+	tokens := d.currentPolicy().Tokens
 	if d.Lookup != nil {
 		tokens = map[string]TokenPolicy{}
 		if d.Names != nil {

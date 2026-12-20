@@ -7,6 +7,8 @@ import (
 	"testing"
 
 	"github.com/DeeAjayi/ocluso/internal/config"
+	"github.com/DeeAjayi/ocluso/internal/keyring"
+	"github.com/DeeAjayi/ocluso/internal/store"
 )
 
 // The broker's own policy file can't widen what a key's settings allow.
@@ -61,5 +63,21 @@ func TestBrokerCheck(t *testing.T) {
 	}
 	if err := a.brokerCheck([]string{filepath.Join(dir, "none.json")}); err == nil {
 		t.Error("a missing file should be an error here")
+	}
+}
+
+func TestNotMovable(t *testing.T) {
+	if err := notMovable(&store.Token{Name: "K"}); err != nil {
+		t.Errorf("a key in the login keychain: %v", err)
+	}
+	err := notMovable(&store.Token{Name: "K", Store: keyring.OnePasswordName})
+	if err == nil || !strings.Contains(err.Error(), "1Password") || !strings.Contains(err.Error(), "ocluso migrate --to keychain K") {
+		t.Errorf("a key in 1Password should name the way to the keychain: %v", err)
+	}
+	if err := notMovable(&store.Token{Name: "K", Store: brokerStore}); err == nil || !strings.Contains(err.Error(), "already") {
+		t.Errorf("a key with the broker: %v", err)
+	}
+	if err := notMovable(&store.Token{Name: "K", Login: "app.terraform.io"}); err == nil {
+		t.Error("a login was let through")
 	}
 }
