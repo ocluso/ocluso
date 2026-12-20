@@ -219,6 +219,9 @@ func gatewayPlan(t *store.Token, cmd string, h broker.Held) []gateOp {
 // done is false when t should be read as before.
 func (a *App) throughGateway(f *store.File, t *store.Token, cmd string, aliases map[string]string, kr *keyring.Router, r *resolved) (done bool, _ error) {
 	src := a.sourceFor(f, t, kr)
+	if _, none := src.(noSource); none {
+		return false, nil // its store refuses it, and says why (holderBackend)
+	}
 	level, _ := keyLevel(f, t)
 	m, _ := keyMech(t)
 	h, held := src.Holds(t)
