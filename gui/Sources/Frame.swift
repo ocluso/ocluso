@@ -40,7 +40,7 @@ extension Nav {
     var section: Section {
         switch page {
         case .keys, .activity, .alerts: return .home
-        case .vault, .access, .clean, .breakIn: return .keys
+        case .vault, .access, .clean, .breakIn, .sealed: return .keys
         case .projects: return .projects
         case .integrations, .mcp: return .agents
         }
