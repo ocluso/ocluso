@@ -42,6 +42,8 @@ var (
 // keyMech is the level t's own settings give, and how, in words.
 func keyMech(t *store.Token) (level, how string) {
 	switch {
+	case t.Store == brokerStore:
+		return store.LevelVault, "the broker holds it under its own macOS user; programs only get what it does with the key"
 	case t.SSH():
 		return store.LevelNever, "ocluso signs for ssh; the key never leaves it"
 	case t.StandIn:
@@ -234,6 +236,7 @@ type levelKey struct {
 	WhyNot   []levelGap `json:"why_not,omitempty"` // for each level above Reach
 	Lowering string     `json:"lowering"`          // what lowering it takes: touch-id | person | nothing (at Standard)
 	Raising  string     `json:"raising,omitempty"` // what raising it would change
+	Weaker   string     `json:"weaker,omitempty"`  // what makes it weaker than its level promises (ocluso broker raw)
 }
 
 func (a *App) describeLevel(f *store.File, t *store.Token, bs brokerState) levelKey {
@@ -281,6 +284,12 @@ func (a *App) describeLevel(f *store.File, t *store.Token, bs brokerState) level
 		k.Reach, k.ReachHow = store.LevelNever, neverHow
 	} else {
 		k.WhyNot = append(k.WhyNot, levelGap{store.LevelNever, strings.TrimPrefix(neverHow, "no stand-in or 1-hour key: ")})
+	}
+	if rank(m) >= rankVault {
+		k.Reach, k.ReachHow = store.LevelVault, mhow
+	}
+	if t.VaultRaw && rank(level) >= rankVault && t.Store != brokerStore {
+		k.Weaker = "tools that need the key itself get it from this Mac's keychain, with Touch ID (ocluso broker raw " + t.Name + " off)"
 	}
 	k.WhyNot = append(k.WhyNot, levelGap{store.LevelVault, vaultWhy})
 	var above []levelGap // only what is above the reach matters

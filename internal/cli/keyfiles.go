@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"os/signal"
 	"path/filepath"
@@ -134,9 +135,13 @@ func notPlain(t *store.Token) error {
 // keyDir holds key files while one command runs. Programs that take a key as
 // a file open it by path, some of them more than once, so a pipe won't do.
 type keyDir struct {
-	dir  string
-	lock *os.File
+	dir   string
+	lock  *os.File
+	after []io.Closer // gateways and their folders, closed with the rest
 }
+
+// closeAfter has c closed when the keys are.
+func (k *keyDir) closeAfter(c io.Closer) { k.after = append(k.after, c) }
 
 const keyDirPrefix = "ocluso-key-"
 
@@ -201,6 +206,10 @@ func (k *keyDir) lend(t *store.Token, b []byte) (string, error) {
 }
 
 func (k *keyDir) close() {
+	for i := len(k.after) - 1; i >= 0; i-- {
+		k.after[i].Close()
+	}
+	k.after = nil
 	if k.dir != "" {
 		os.RemoveAll(k.dir)
 		lentMu.Lock()

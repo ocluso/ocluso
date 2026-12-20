@@ -28,6 +28,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"sort"
 	"sync"
 	"time"
 
@@ -37,11 +38,18 @@ import (
 	"github.com/DeeAjayi/ocluso/internal/standin"
 )
 
+// ProtocolVersion is the version of the control protocol this package speaks
+// (docs/BROKER.md, "The client protocol"). A source that speaks it answers
+// with it in Reply.V; one that answers with nothing is version 0, the same
+// protocol without "list".
+const ProtocolVersion = 1
+
 // Request is one JSON line a caller sends on the control socket.
 type Request struct {
-	Op    string `json:"op"`    // "http", "git" or "gh"
-	Token string `json:"token"` // a stored token name
-	Host  string `json:"host"`  // the host it wants to reach, with an optional :port
+	V     int    `json:"v,omitempty"` // the protocol version the caller speaks
+	Op    string `json:"op"`          // "http", "git", "gh" or "list"
+	Token string `json:"token"`       // a stored token name
+	Host  string `json:"host"`        // the host it wants to reach, with an optional :port
 }
 
 // Reply is the daemon's one-line answer. On success Error is empty and the
@@ -59,13 +67,28 @@ type Request struct {
 // setting takes, and StandIn is the token gh is given (GH_TOKEN). Host is the
 // API host the session was opened for; the token's other allowed hosts work
 // through the same socket.
+//
+// For "list" Tokens is filled and the connection closes after the reply.
 type Reply struct {
+	V       int    `json:"v,omitempty"`
+	Tokens  []Held `json:"tokens,omitempty"`
 	BaseURL string `json:"base_url,omitempty"`
 	Socket  string `json:"socket,omitempty"`
 	StandIn string `json:"standin,omitempty"`
 	Header  string `json:"header,omitempty"`
 	Scheme  string `json:"scheme,omitempty"`
 	Error   string `json:"error,omitempty"`
+}
+
+// Held is one token a source holds, as "list" reports it: what its policy
+// allows, and whether a value is stored for it. Never the value.
+type Held struct {
+	Name         string   `json:"name"`
+	Hosts        []string `json:"hosts"`
+	Methods      []string `json:"methods,omitempty"`
+	Paths        []string `json:"paths,omitempty"`
+	AgentAllowed bool     `json:"agent_allowed,omitempty"`
+	Stored       bool     `json:"stored"`
 }
 
 // maxSessions is how many gateways may be open at once. Each is a listener
@@ -90,6 +113,18 @@ type Daemon struct {
 	// May is asked as well as the policy file, for every session: what the key's
 	// own settings and the company's policy say. nil: nothing more to ask.
 	May func(actor, token string) error
+
+	// Check, if set, is asked about every connection after the uid check,
+	// with the caller's pid: an error answers "not allowed". The app's holder
+	// uses it to require a caller signed by ocluso's team.
+	Check func(c *net.UnixConn, pid int) error
+
+	// Lookup, if set, is where a token's policy is found, per request, in
+	// place of the file's; Names lists the tokens it knows, for "list". The
+	// holder keeps each key's policy next to the key, and keys come and go
+	// while it runs. A policy Lookup returns is checked with ValidateToken.
+	Lookup func(token string) (TokenPolicy, bool)
+	Names  func() []string
 
 	// audit and now are injectable for tests, and Log sets the first.
 	audit func(audit.Entry)
@@ -202,7 +237,7 @@ func (d *Daemon) Close() error {
 // an agent name, or "unverified". Exposed for testing the decision without a
 // socket.
 func (d *Daemon) Authorize(actor, token, host string) (TokenPolicy, string) {
-	tp, ok := d.policy.allow(token, host)
+	tp, ok := d.tokenPolicy(token, host)
 	if !ok {
 		return tp, fmt.Sprintf("token %q is not allowed to reach %s", token, host)
 	}
@@ -234,6 +269,14 @@ func (d *Daemon) handle(c *net.UnixConn) {
 		writeReply(c, Reply{Error: "not allowed"})
 		return
 	}
+	if d.Check != nil {
+		if err := d.Check(c, pid); err != nil {
+			exe, _ := agent.Program(pid)
+			d.audit(audit.Entry{Time: d.now(), Event: "denied", Actor: d.actorOf(pid), Via: "broker", PID: pid, Cwd: "/", Command: "connect", Parent: fmt.Sprintf("%s[%d]", filepath.Base(exe), pid), Result: err.Error()})
+			writeReply(c, Reply{Error: "not allowed"})
+			return
+		}
+	}
 	actor := d.actorOf(pid)
 
 	c.SetReadDeadline(time.Now().Add(10 * time.Second))
@@ -244,6 +287,10 @@ func (d *Daemon) handle(c *net.UnixConn) {
 	}
 	c.SetReadDeadline(time.Time{})
 
+	if req.Op == "list" {
+		writeReply(c, Reply{V: ProtocolVersion, Tokens: d.list()})
+		return
+	}
 	if req.Op != "http" && req.Op != "git" && req.Op != "gh" {
 		writeReply(c, Reply{Error: fmt.Sprintf("unknown op %.20q", req.Op)})
 		return
@@ -330,6 +377,7 @@ func (d *Daemon) handle(c *net.UnixConn) {
 	asks.ID = audit.NewID()
 	given := entry("access", "")
 	d.audit(given)
+	rep.V = ProtocolVersion
 	writeReply(c, rep)
 
 	// The gateway lives as long as the caller holds the control connection.
@@ -339,6 +387,42 @@ func (d *Daemon) handle(c *net.UnixConn) {
 	end := entry("end", "")
 	end.DurationMS, end.Requests, end.Errors, end.Redactions = end.Time.Sub(given.Time).Milliseconds(), reqs, errs, red
 	d.audit(end)
+}
+
+// tokenPolicy finds token's policy, from Lookup or the file, and whether it
+// lets token reach host.
+func (d *Daemon) tokenPolicy(token, host string) (TokenPolicy, bool) {
+	if d.Lookup == nil {
+		return d.policy.allow(token, host)
+	}
+	tp, ok := d.Lookup(token)
+	if !ok || ValidateToken(token, tp) != nil {
+		return TokenPolicy{}, false
+	}
+	return tp, hostAllowed(tp, host)
+}
+
+// list is what "list" answers: the tokens in the policy, sorted, and whether
+// the keychain has a value for each. Values are looked up, not read out.
+func (d *Daemon) list() []Held {
+	var out []Held
+	tokens := d.policy.Tokens
+	if d.Lookup != nil {
+		tokens = map[string]TokenPolicy{}
+		if d.Names != nil {
+			for _, n := range d.Names() {
+				if tp, ok := d.Lookup(n); ok {
+					tokens[n] = tp
+				}
+			}
+		}
+	}
+	for name, tp := range tokens {
+		_, err := d.keys.Get(name)
+		out = append(out, Held{Name: name, Hosts: tp.Hosts, Methods: tp.Methods, Paths: tp.Paths, AgentAllowed: tp.AgentAllowed, Stored: err == nil})
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].Name < out[j].Name })
+	return out
 }
 
 // gatewaySession is one open gateway, HTTP or git.
@@ -414,6 +498,56 @@ func clip(s string, n int) string {
 	}
 	return s
 }
+
+// Local opens a gateway in this process, for a key read here: the same
+// gateways as the daemon's, held to tp, for "Never handed out" where no broker
+// holds the key. The caller gets the reply and closes the gateway when its
+// command ends. gh's socket goes in a new folder only this user can open.
+func Local(op, name, host string, tp TokenPolicy, value string) (Reply, io.Closer, error) {
+	host, err := cleanHost(host)
+	if err != nil {
+		return Reply{}, nil, err
+	}
+	if !hostAllowed(tp, host) {
+		return Reply{}, nil, fmt.Errorf("%s is not allowed to reach %s", name, host)
+	}
+	d := New(nil, &Policy{}, os.Getuid())
+	if op == "gh" {
+		dir, err := shortTempDir("ocluso-gh-")
+		if err != nil {
+			return Reply{}, nil, err
+		}
+		d.dir = dir
+	}
+	sess, rep, err := d.openSession(op, name, host, tp, value, nil)
+	if err != nil {
+		if d.dir != "" {
+			os.RemoveAll(d.dir)
+		}
+		return Reply{}, nil, err
+	}
+	rep.V = ProtocolVersion
+	return rep, closeFunc(func() error {
+		sess.close()
+		if d.dir != "" {
+			os.RemoveAll(d.dir)
+		}
+		return nil
+	}), nil
+}
+
+// shortTempDir makes a folder only this user can open, with a path short
+// enough for a unix socket in it (104 bytes on macOS, whose $TMPDIR is long).
+func shortTempDir(prefix string) (string, error) {
+	if dir := os.TempDir(); len(dir) < 40 { // and "/ocluso-gh-NNNNNNNNNN/gh-<26>.sock" after it
+		return os.MkdirTemp(dir, prefix)
+	}
+	return os.MkdirTemp("/tmp", prefix)
+}
+
+type closeFunc func() error
+
+func (f closeFunc) Close() error { return f() }
 
 func writeReply(w io.Writer, r Reply) {
 	b, _ := json.Marshal(r)

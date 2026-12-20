@@ -3,23 +3,68 @@ package broker
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net"
 	"os"
+	"os/user"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
+
+	"github.com/DeeAjayi/ocluso/internal/agent"
 )
+
+// Source is a holder of keys that speaks this package's control protocol on a
+// unix socket: the broker, under its own macOS user, or the app's holder
+// (docs/BROKER.md, "The client protocol"). The keys stay with it; a caller
+// gets gateways.
+type Source struct {
+	Name   string // "broker" or "holder", for people and the log
+	Socket string
+	// Check, if set, looks at the connection before anything is sent: who is
+	// at the other end. nil: the socket's place is trusted to vouch for it.
+	Check func(*net.UnixConn) error
+}
+
+// Open asks the source for a gateway, as the package-level Open does.
+func (s Source) Open(req Request) (Reply, io.Closer, error) {
+	req.V = ProtocolVersion
+	return open(s.Socket, req, s.Check)
+}
+
+// List asks which tokens the source holds, and what each may reach.
+func (s Source) List() ([]Held, error) {
+	rep, c, err := open(s.Socket, Request{V: ProtocolVersion, Op: "list"}, s.Check)
+	if err != nil {
+		return nil, err
+	}
+	c.Close()
+	if rep.V < 1 {
+		return nil, fmt.Errorf("the %s at %s is too old to say which keys it holds; update it", s.Name, s.Socket)
+	}
+	return rep.Tokens, nil
+}
 
 // Open connects to the broker at the unix socket path and asks it to open a
 // gateway for req. On success it returns the reply and an io.Closer that keeps
 // the gateway open; close it to end the session. The real key never reaches
 // the caller: the reply carries only the loopback address and, for HTTP, a
 // stand-in.
-func Open(path string, req Request) (Reply, io.Closer, error) {
-	c, err := net.DialTimeout("unix", path, 5*time.Second)
+func Open(path string, req Request) (Reply, io.Closer, error) { return open(path, req, nil) }
+
+func open(path string, req Request, check func(*net.UnixConn) error) (Reply, io.Closer, error) {
+	conn, err := net.DialTimeout("unix", path, 5*time.Second)
 	if err != nil {
 		return Reply{}, nil, err
+	}
+	c := conn.(*net.UnixConn)
+	if check != nil {
+		if err := check(c); err != nil {
+			c.Close()
+			return Reply{}, nil, err
+		}
 	}
 	// A broker that never answers must not hang the caller.
 	c.SetDeadline(time.Now().Add(30 * time.Second))
@@ -95,4 +140,25 @@ func GHEnv(socket, standIn, userDir, dir string) (map[string]string, error) {
 		// down the socket (RULES.md phase 0, D).
 		"GH_TELEMETRY": "0",
 	}, nil
+}
+
+// RunsAs is a Source.Check for the installed broker: the process at the other
+// end must run as the daemon's own account. Only root can put a socket at
+// SystemSocket, so this is belt and braces; it also catches a socket left by
+// an install that was later undone by hand.
+func RunsAs(account string) func(*net.UnixConn) error {
+	return func(c *net.UnixConn) error {
+		u, err := user.Lookup(account)
+		if err != nil {
+			return fmt.Errorf("the broker's account %s does not exist on this Mac", account)
+		}
+		_, uid, err := agent.Peer(c)
+		if err != nil {
+			return err
+		}
+		if strconv.Itoa(uid) != u.Uid {
+			return fmt.Errorf("the broker's socket is served by uid %d, not by %s", uid, account)
+		}
+		return nil
+	}
 }
