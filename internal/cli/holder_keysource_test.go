@@ -89,9 +89,7 @@ func TestHeldKeyThroughTheHolder(t *testing.T) {
 	}
 	r2 := &resolved{env: map[string]string{}}
 	defer r2.keys.close()
-	// TODO: rawRefused (keysource.go) suggests "ocluso broker raw" for held
-	// keys too; asked the broker session to say "ocluso holder back" instead.
-	if done, err := a.throughGateway(f, tok, "tofu", nil, kr, r2); !done || err == nil || !strings.Contains(err.Error(), "was not given to tofu") {
+	if done, err := a.throughGateway(f, tok, "tofu", nil, kr, r2); !done || err == nil || !strings.Contains(err.Error(), "ocluso holder back GH") || strings.Contains(err.Error(), "broker raw") {
 		t.Errorf("tofu: done=%v err=%v", done, err)
 	}
 	if k := a.describeLevel(f, tok, brokerState{}); k.SetBy != "holder" || k.Enforced != heldLevel {
