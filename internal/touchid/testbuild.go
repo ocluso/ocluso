@@ -8,5 +8,5 @@ import "os"
 func testHelper() string { return os.Getenv("OCLUSO_TEST_TOUCHID") }
 
 func helperEnv() []string {
-	return []string{"FAKE_TOUCHID_DIR=" + os.Getenv("FAKE_TOUCHID_DIR"), "OCLUSO_TEST_TEAM=" + os.Getenv("OCLUSO_TEST_TEAM")}
+	return []string{"FAKE_TOUCHID_DIR=" + os.Getenv("FAKE_TOUCHID_DIR"), "OCLUSO_TEST_TEAM=" + os.Getenv("OCLUSO_TEST_TEAM"), "OCLUSO_TEST_APPROVE=" + os.Getenv("OCLUSO_TEST_APPROVE")}
 }

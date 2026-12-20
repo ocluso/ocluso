@@ -158,6 +158,8 @@ type request struct {
 	Eph    []byte  `json:"eph,omitempty"`
 	Data   []byte  `json:"data,omitempty"` // what "sign" signs
 	Reason string  `json:"reason,omitempty"`
+	Socket string  `json:"socket,omitempty"` // "broker": where the broker listens
+	ID     string  `json:"id,omitempty"`     // "broker": the request it asks about
 	Wait   float64 `json:"wait,omitempty"`
 	Quiet  bool    `json:"quiet,omitempty"`
 	Plain  bool    `json:"plain,omitempty"`
@@ -665,4 +667,14 @@ func Verify(pub, data, sig []byte) bool {
 	}
 	h := sha256.Sum256(data)
 	return ecdsa.VerifyASN1(k, h[:], sig)
+}
+
+// BrokerPresence asks the person, for the broker at socket, whether the
+// request id may have its key (docs/BROKER.md, "Touch ID for the broker").
+// The helper connects to the broker itself and gets the words to show from
+// it; the broker checks the helper's signature and takes its answer. This
+// program only starts it, and learns no more than whether it went through.
+func BrokerPresence(socket, id string) error {
+	_, err := call(request{Do: "broker", Socket: socket, ID: id, Wait: 60}, 100*time.Second)
+	return err
 }

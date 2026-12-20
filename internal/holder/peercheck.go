@@ -86,3 +86,49 @@ func checkPid(pid int, requirement string) error {
 	}
 	return nil
 }
+
+// TouchIDHelperRequirement is what ocluso's Touch ID helper is signed with,
+// for team (touchid/build.sh names it dev.ocluso.touch-id).
+func TouchIDHelperRequirement(team string) string {
+	return `anchor apple generic and certificate leaf[subject.OU] = "` + team + `" and identifier "dev.ocluso.touch-id"`
+}
+
+var runtimeFlags = regexp.MustCompile(`(?m)^CodeDirectory .*flags=0x([0-9a-f]+)`)
+
+// CheckTouchIDHelper says whether the process pid is ocluso's Touch ID
+// helper signed by team, with the hardened runtime, so that no other program
+// can have loaded code into it. The broker asks before it believes that a
+// person approved. pid is the one the kernel recorded for the connection; it
+// can't pass to another program while the connection is open.
+func CheckTouchIDHelper(pid int, team string) error {
+	if pid <= 1 {
+		return errors.New("no program at the other end")
+	}
+	var out bytes.Buffer
+	cmd := exec.Command(codesign, "--verify", "-R="+TouchIDHelperRequirement(team), strconv.Itoa(pid))
+	cmd.Stdout, cmd.Stderr = &out, &out
+	if err := cmd.Run(); err != nil {
+		return fmt.Errorf("not ocluso's Touch ID helper signed by team %s: %s", team, strings.TrimSpace(out.String()))
+	}
+	out.Reset()
+	cmd = exec.Command(codesign, "-dv", "--verbose=2", strconv.Itoa(pid))
+	cmd.Stdout, cmd.Stderr = &out, &out
+	if cmd.Run() != nil {
+		return errors.New("its signature could not be read")
+	}
+	if !hardened(out.String()) {
+		return errors.New("it runs without the hardened runtime, so other programs could load code into it")
+	}
+	return nil
+}
+
+// hardened says whether codesign -dv's output shows the hardened runtime
+// flag (0x10000) on the code directory.
+func hardened(codesignOut string) bool {
+	m := runtimeFlags.FindStringSubmatch(codesignOut)
+	if m == nil {
+		return false
+	}
+	f, err := strconv.ParseUint(m[1], 16, 32)
+	return err == nil && f&0x10000 != 0
+}

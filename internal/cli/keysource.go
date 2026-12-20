@@ -13,6 +13,7 @@ import (
 	"github.com/DeeAjayi/ocluso/internal/keyring"
 	"github.com/DeeAjayi/ocluso/internal/standin"
 	"github.com/DeeAjayi/ocluso/internal/store"
+	"github.com/DeeAjayi/ocluso/internal/touchid"
 )
 
 // Where a key comes from when a command needs it (docs/BROKER.md, "Key
@@ -125,7 +126,8 @@ var installedBroker = func() *socketSource {
 	if fi, err := os.Lstat(broker.SystemSocket); err != nil || fi.Mode()&os.ModeSocket == 0 {
 		return nil
 	}
-	return &socketSource{src: broker.Source{Name: "broker", Socket: broker.SystemSocket, Check: broker.RunsAs(brokerAccount)}}
+	return &socketSource{src: broker.Source{Name: "broker", Socket: broker.SystemSocket, Check: broker.RunsAs(brokerAccount),
+		Ask: func(id string) error { return touchid.BrokerPresence(broker.SystemSocket, id) }}}
 }
 
 // brokerAccount is the daemon's account, as `broker install` makes it.

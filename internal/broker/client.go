@@ -26,12 +26,18 @@ type Source struct {
 	// Check, if set, looks at the connection before anything is sent: who is
 	// at the other end. nil: the socket's place is trusted to vouch for it.
 	Check func(*net.UnixConn) error
+	// Ask, if set, brings a person when a key needs Touch ID: it starts
+	// ocluso's Touch ID helper with the id the source gives, and returns
+	// once the helper is done (docs/BROKER.md, "Touch ID for the broker").
+	// nil: such keys are refused.
+	Ask func(id string) error
 }
 
 // Open asks the source for a gateway, as the package-level Open does.
 func (s Source) Open(req Request) (Reply, io.Closer, error) {
 	req.V = ProtocolVersion
-	return open(s.Socket, req, s.Check)
+	req.Ask = s.Ask != nil
+	return open(s.Socket, req, s.Check, s.Ask)
 }
 
 // List asks which tokens the source holds, and what each may reach.
@@ -43,7 +49,7 @@ func (s Source) List() ([]Held, error) {
 // Status is the source's answer to "list": the tokens it holds and the
 // version of ocluso it runs.
 func (s Source) Status() (Reply, error) {
-	rep, c, err := open(s.Socket, Request{V: ProtocolVersion, Op: "list"}, s.Check)
+	rep, c, err := open(s.Socket, Request{V: ProtocolVersion, Op: "list"}, s.Check, nil)
 	if err != nil {
 		return Reply{}, err
 	}
@@ -59,9 +65,9 @@ func (s Source) Status() (Reply, error) {
 // the gateway open; close it to end the session. The real key never reaches
 // the caller: the reply carries only the loopback address and, for HTTP, a
 // stand-in.
-func Open(path string, req Request) (Reply, io.Closer, error) { return open(path, req, nil) }
+func Open(path string, req Request) (Reply, io.Closer, error) { return open(path, req, nil, nil) }
 
-func open(path string, req Request, check func(*net.UnixConn) error) (Reply, io.Closer, error) {
+func open(path string, req Request, check func(*net.UnixConn) error, ask func(id string) error) (Reply, io.Closer, error) {
 	conn, err := net.DialTimeout("unix", path, 5*time.Second)
 	if err != nil {
 		return Reply{}, nil, err
@@ -80,9 +86,27 @@ func open(path string, req Request, check func(*net.UnixConn) error) (Reply, io.
 		return Reply{}, nil, err
 	}
 	var rep Reply
-	if err := json.NewDecoder(c).Decode(&rep); err != nil {
+	dec := json.NewDecoder(c)
+	if err := dec.Decode(&rep); err != nil {
 		c.Close()
 		return Reply{}, nil, err
+	}
+	if rep.Presence != "" && rep.Error == "" {
+		if ask == nil {
+			c.Close()
+			return Reply{}, nil, errors.New("the key needs a person's Touch ID, and nothing here can ask for it")
+		}
+		// The source waits for the person; so does this.
+		c.SetDeadline(time.Now().Add(3 * time.Minute))
+		if err := ask(rep.Presence); err != nil {
+			c.Close()
+			return Reply{}, nil, err
+		}
+		rep = Reply{}
+		if err := dec.Decode(&rep); err != nil {
+			c.Close()
+			return Reply{}, nil, err
+		}
 	}
 	if rep.Error != "" {
 		c.Close()

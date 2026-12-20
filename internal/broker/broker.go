@@ -19,6 +19,7 @@ package broker
 
 import (
 	"crypto/rand"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -42,7 +43,7 @@ import (
 // (docs/BROKER.md, "The client protocol"). A source that speaks it answers
 // with it in Reply.V; one that answers with nothing is version 0, the same
 // protocol without "list".
-const ProtocolVersion = 1
+const ProtocolVersion = 2
 
 // Request is one JSON line a caller sends on the control socket.
 type Request struct {
@@ -50,6 +51,13 @@ type Request struct {
 	Op    string `json:"op"`          // "http", "git", "gh" or "list"
 	Token string `json:"token"`       // a stored token name
 	Host  string `json:"host"`        // the host it wants to reach, with an optional :port
+	// Ask: the caller can bring a person. When a key needs Touch ID, it
+	// starts ocluso's Touch ID helper with the id in Reply.Presence (since 2).
+	Ask bool `json:"ask,omitempty"`
+	// ID and OK are the Touch ID helper's: op "presence" names the request
+	// it answers for, and its second line says whether the person approved.
+	ID string `json:"id,omitempty"`
+	OK bool   `json:"ok,omitempty"`
 }
 
 // Reply is the daemon's one-line answer. On success Error is empty and the
@@ -82,6 +90,11 @@ type Reply struct {
 	// an installed broker runs a copy of ocluso that an update of ocluso
 	// doesn't replace, and the person needs to know when it is older.
 	Version string `json:"version,omitempty"`
+	// Presence: the key needs a person's Touch ID. The connection stays open;
+	// the caller starts the Touch ID helper with this id and then reads the
+	// real answer, a second line. Reason is what the helper shows the person.
+	Presence string `json:"presence,omitempty"`
+	Reason   string `json:"reason,omitempty"`
 }
 
 // Held is one token a source holds, as "list" reports it: what its policy
@@ -92,6 +105,7 @@ type Held struct {
 	Methods      []string `json:"methods,omitempty"`
 	Paths        []string `json:"paths,omitempty"`
 	AgentAllowed bool     `json:"agent_allowed,omitempty"`
+	Presence     bool     `json:"require_presence,omitempty"`
 	Stored       bool     `json:"stored"`
 }
 
@@ -139,6 +153,15 @@ type Daemon struct {
 
 	// Version is reported in the answer to "list".
 	Version string
+
+	// Presence, if set, checks that the program at the other end of c is
+	// ocluso's own Touch ID helper, which may then answer for a person (op
+	// "presence"): a key that needs Touch ID can be used. nil: the daemon
+	// can't ask, and NoPresence says why. See askPerson.
+	Presence   func(c *net.UnixConn, pid int) error
+	NoPresence string
+	askWait    time.Duration // how long a person has; 90 seconds when 0
+	asks       map[string]*pendingAsk
 
 	// audit and now are injectable for tests, and Log sets the first.
 	audit func(audit.Entry)
@@ -257,7 +280,14 @@ func (d *Daemon) Authorize(actor, token, host string) (TokenPolicy, string) {
 	}
 	if actor != "human" && !tp.AgentAllowed {
 		if actor == unverified {
-			return tp, fmt.Sprintf("token %q is for people only, and a broker that runs as another user can't tell a person from an agent. To use it here, set agent_allowed for it in the broker policy", token)
+			if d.Presence != nil {
+				return tp, "" // a person says so with Touch ID: needsPerson
+			}
+			why := d.NoPresence
+			if why == "" {
+				why = "it has no way to ask for Touch ID"
+			}
+			return tp, fmt.Sprintf("token %q is for people only, and a broker that runs as another user can't tell a person from an agent: %s. To use it here anyway, set agent_allowed for it in the broker policy", token, why)
 		}
 		return tp, fmt.Sprintf("token %q is off-limits to agents (%s)", token, actor)
 	}
@@ -295,12 +325,17 @@ func (d *Daemon) handle(c *net.UnixConn) {
 
 	c.SetReadDeadline(time.Now().Add(10 * time.Second))
 	var req Request
-	if err := json.NewDecoder(io.LimitReader(c, 1<<16)).Decode(&req); err != nil {
+	dec := json.NewDecoder(io.LimitReader(c, 1<<16))
+	if err := dec.Decode(&req); err != nil {
 		writeReply(c, Reply{Error: "bad request"})
 		return
 	}
 	c.SetReadDeadline(time.Time{})
 
+	if req.Op == "presence" {
+		d.answerAsk(c, dec, pid, req)
+		return
+	}
 	if req.Op == "list" {
 		writeReply(c, Reply{V: ProtocolVersion, Tokens: d.list(), Version: d.Version})
 		return
@@ -350,6 +385,12 @@ func (d *Daemon) handle(c *net.UnixConn) {
 			logged = errors.As(err, &l) && l.Logged()
 		}
 	}
+	if deny == "" && needsPerson(actor, tp) {
+		deny = d.askPerson(c, req, pid, exe, host)
+		if deny == "" {
+			asks.Result = "approved with Touch ID"
+		}
+	}
 	if deny != "" {
 		if !logged {
 			d.audit(entry("denied", deny))
@@ -389,7 +430,7 @@ func (d *Daemon) handle(c *net.UnixConn) {
 	defer sess.close()
 
 	asks.ID = audit.NewID()
-	given := entry("access", "")
+	given := entry("access", asks.Result)
 	d.audit(given)
 	rep.V = ProtocolVersion
 	writeReply(c, rep)
@@ -468,7 +509,7 @@ func (d *Daemon) list() []Held {
 	}
 	for name, tp := range tokens {
 		_, err := d.keys.Get(name)
-		out = append(out, Held{Name: name, Hosts: tp.Hosts, Methods: tp.Methods, Paths: tp.Paths, AgentAllowed: tp.AgentAllowed, Stored: err == nil})
+		out = append(out, Held{Name: name, Hosts: tp.Hosts, Methods: tp.Methods, Paths: tp.Paths, AgentAllowed: tp.AgentAllowed, Presence: tp.RequirePresence, Stored: err == nil})
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Name < out[j].Name })
 	return out
@@ -614,4 +655,117 @@ func cleanHost(h string) (string, error) {
 		return name + ":" + port, nil
 	}
 	return name, nil
+}
+
+// A key needs a person's Touch ID when its policy says so, and when it is for
+// people only and the daemon can't see who asks (it runs as another user).
+func needsPerson(actor string, tp TokenPolicy) bool {
+	return tp.RequirePresence || (actor == unverified && !tp.AgentAllowed)
+}
+
+// pendingAsk is a request waiting for a person.
+type pendingAsk struct {
+	reason string
+	answer chan bool // the helper's answer; room for one
+	taken  bool      // a helper has it: no second one may answer
+}
+
+// maxAsks is how many requests may wait for Touch ID at once.
+const maxAsks = 8
+
+// askPerson gets a person's Touch ID for req, or says why not. The daemon
+// can't show a prompt in the person's session, and can't take the word of
+// the program that asked: anything running as the person could say "yes".
+// So it tells the caller an id and waits. The caller starts ocluso's Touch ID
+// helper with it, the helper connects here itself (answerAsk), the daemon
+// checks its signature and gives it the words to show, and the helper says
+// whether the person approved. Neither the words nor the answer come from
+// the caller.
+func (d *Daemon) askPerson(c *net.UnixConn, req Request, pid int, exe, host string) string {
+	if d.Presence == nil {
+		why := d.NoPresence
+		if why == "" {
+			why = "this broker has no way to ask for it"
+		}
+		return fmt.Sprintf("token %q needs a person's Touch ID, and %s", req.Token, why)
+	}
+	if !req.Ask {
+		return fmt.Sprintf("token %q needs a person's Touch ID, and the program that asked can't bring one (an older ocluso?)", req.Token)
+	}
+	prog := "a program"
+	if exe != "" {
+		prog = filepath.Base(exe)
+	}
+	b := make([]byte, 16)
+	rand.Read(b)
+	id := hex.EncodeToString(b)
+	p := &pendingAsk{reason: clip(fmt.Sprintf("let %s (process %d) use %s for %s", prog, pid, req.Token, host), 200), answer: make(chan bool, 1)}
+	d.mu.Lock()
+	if d.asks == nil {
+		d.asks = map[string]*pendingAsk{}
+	}
+	if len(d.asks) >= maxAsks {
+		d.mu.Unlock()
+		return "too many requests are waiting for Touch ID; try again in a minute"
+	}
+	d.asks[id] = p
+	d.mu.Unlock()
+	defer func() {
+		d.mu.Lock()
+		delete(d.asks, id)
+		d.mu.Unlock()
+	}()
+	writeReply(c, Reply{V: ProtocolVersion, Presence: id})
+	wait := d.wait()
+	select {
+	case ok := <-p.answer:
+		if !ok {
+			return fmt.Sprintf("token %q was not approved with Touch ID", req.Token)
+		}
+		return ""
+	case <-time.After(wait):
+		return fmt.Sprintf("token %q needs a person's Touch ID, and none came within %d seconds", req.Token, int(wait.Seconds()))
+	}
+}
+
+func (d *Daemon) wait() time.Duration {
+	if d.askWait > 0 {
+		return d.askWait
+	}
+	return 90 * time.Second
+}
+
+// answerAsk takes the Touch ID helper's answer for a request that waits in
+// askPerson: first the helper's signature is checked, then it gets the words
+// to show, then it says yes or no. One answer per request.
+func (d *Daemon) answerAsk(c *net.UnixConn, dec *json.Decoder, pid int, req Request) {
+	if d.Presence == nil {
+		writeReply(c, Reply{Error: "this broker takes no Touch ID answers"})
+		return
+	}
+	if err := d.Presence(c, pid); err != nil {
+		exe, _ := agent.Program(pid)
+		d.audit(audit.Entry{Time: d.now(), Event: "denied", Actor: d.actorOf(pid), Via: "broker", PID: pid, Cwd: "/", Command: "presence", Parent: fmt.Sprintf("%s[%d]", filepath.Base(exe), pid), Result: "answered for a person, and is not ocluso's Touch ID helper: " + err.Error()})
+		writeReply(c, Reply{Error: "not allowed"})
+		return
+	}
+	d.mu.Lock()
+	p := d.asks[req.ID]
+	if p != nil && p.taken {
+		p = nil
+	}
+	if p != nil {
+		p.taken = true
+	}
+	d.mu.Unlock()
+	if p == nil {
+		writeReply(c, Reply{Error: "no request is waiting under that id"})
+		return
+	}
+	writeReply(c, Reply{V: ProtocolVersion, Reason: p.reason})
+	c.SetReadDeadline(time.Now().Add(d.wait() + 10*time.Second))
+	var ans Request
+	ok := dec.Decode(&ans) == nil && ans.Op == "presence" && ans.ID == req.ID && ans.OK
+	p.answer <- ok
+	writeReply(c, Reply{V: ProtocolVersion})
 }

@@ -13,6 +13,7 @@
 //   {"do":"watch"}                         -> {"event":"locked"}     when the screen locks
 //   {"do":"new-signing"}                   -> {"blob":…,"pub":…}   a signing key; asks nothing
 //   {"do":"sign","blob":…,"data":…,"reason":…,"wait":60} -> {"signature":…}   asks you
+//   {"do":"broker","socket":…,"id":…,"wait":60} -> {"ok":true}   asks you, for the broker (broker.swift)
 //
 // A signature is checked with the public key alone, so ocluso can check its
 // rules at every command without asking; only signing new rules asks.
@@ -47,6 +48,7 @@ struct Item: Decodable { var blob, eph: String }
 struct Request: Decodable {
     var `do`: String
     var blob, eph, reason, data: String?
+    var socket, id: String? // "broker": the broker's socket and the request it asks about
     var items: [Item]?
     var ask: Ask?
     var wait: Double?
@@ -260,6 +262,18 @@ case "sign":
         } catch { answer(["error": "other-mac", "detail": "\(error)"]) }
     }
     RunLoop.main.run()
+case "broker":
+    // As for "open": only for ocluso signed by this helper's team. The words
+    // come from the broker either way (broker.swift).
+    var team = ownTeam()
+    #if TESTS
+    if let t = ProcessInfo.processInfo.environment["OCLUSO_TEST_TEAM"], !t.isEmpty { team = t }
+    #endif
+    if let team, !callerIsOcluso(team: team) {
+        logNotOcluso()
+        answer(["error": "not-ocluso"])
+    }
+    brokerPresence(r)
 default:
     answer(["error": "bad request"])
 }
