@@ -214,6 +214,7 @@ struct AccessSettings: View {
                     if r.ok { savedBackend = v; store.defaultStore = v; backendError = nil } else { backendError = r.message; backend = savedBackend }
                 }
             }
+            KeyHolderSettings()
             SettingsGroup(title: "AI agents") {
                 SettingsRow(label: "Who may use each key", help: "On each key\u{2019}s page. Pausing all agents, closing a conversation\u{2019}s Touch ID window when it ends, and asking each time in a folder come here with the next ocluso.")
             }

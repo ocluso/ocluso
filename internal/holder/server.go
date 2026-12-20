@@ -1,0 +1,422 @@
+package holder
+
+import (
+	"crypto/rand"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/DeeAjayi/ocluso/internal/audit"
+	"github.com/DeeAjayi/ocluso/internal/keyring"
+	"golang.org/x/crypto/ssh"
+	sshagent "golang.org/x/crypto/ssh/agent"
+)
+
+// ErrNotFound: the holder keeps no key by that name.
+var ErrNotFound = errors.New("the key holder keeps no key by that name")
+
+// Store is where the holder keeps items: its own keychain in the real holder
+// (cmd/ocluso-holder), a map in tests.
+type Store interface {
+	Get(name string) (Item, error) // ErrNotFound when missing
+	Add(name string, it Item) error
+	Update(name string, it Item) error
+	Delete(name string) error
+	Names() ([]string, error)
+}
+
+// Server answers on holder.sock. Every field but Store has a safe default
+// for tests only where noted; the real holder sets them all.
+type Server struct {
+	Store Store
+
+	// Check is the caller check, run first on every connection: same user,
+	// and ocluso's signature when the holder has a team. It returns the
+	// caller's pid. Required.
+	Check func(c *net.UnixConn) (pid int, err error)
+
+	// Actor names the AI agent behind pid, "" for a person. Moving keys and
+	// changing what they may do are for people only; this is a check on top
+	// of Touch ID, which is the real gate.
+	Actor func(pid int) string
+
+	// Confirm asks the person at the Mac (Touch ID), naming what for.
+	Confirm func(pid int, what string) error
+
+	// Export writes a value into the login keychain where ocluso's CLI keeps
+	// keys: how "back" returns a key without the value crossing the socket.
+	Export func(name, value string) error
+
+	// Log records what happened, for ocluso's log.
+	Log func(audit.Entry)
+
+	// Changed is told after keys or their policies change, so the gateway
+	// can follow.
+	Changed func()
+
+	// Info fills "status".
+	Info Status
+
+	mu sync.Mutex // one change at a time
+	ln net.Listener
+}
+
+// Listen makes the socket at path, mode 0600 in a 0700 folder, replacing a
+// stale one but never a live holder or a file that is not a socket.
+func Listen(path string) (*net.UnixListener, error) {
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		return nil, err
+	}
+	if err := os.Chmod(filepath.Dir(path), 0o700); err != nil {
+		return nil, err
+	}
+	if c, err := net.DialTimeout("unix", path, 200*time.Millisecond); err == nil {
+		c.Close()
+		return nil, fmt.Errorf("a key holder is already listening at %s", path)
+	}
+	if fi, err := os.Lstat(path); err == nil {
+		if fi.Mode()&os.ModeSocket == 0 {
+			return nil, fmt.Errorf("%s exists and is not a socket; not replacing it", path)
+		}
+		if err := os.Remove(path); err != nil {
+			return nil, err
+		}
+	}
+	ln, err := net.ListenUnix("unix", &net.UnixAddr{Name: path, Net: "unix"})
+	if err != nil {
+		return nil, err
+	}
+	if err := os.Chmod(path, 0o600); err != nil {
+		ln.Close()
+		return nil, err
+	}
+	return ln, nil
+}
+
+// Serve answers on ln until it is closed.
+func (s *Server) Serve(ln *net.UnixListener) error {
+	if s.Check == nil {
+		return errors.New("holder: no caller check")
+	}
+	s.mu.Lock()
+	s.ln = ln
+	s.mu.Unlock()
+	for {
+		c, err := ln.AcceptUnix()
+		if err != nil {
+			if errors.Is(err, net.ErrClosed) {
+				return nil
+			}
+			return err
+		}
+		go s.handle(c)
+	}
+}
+
+// Close stops listening.
+func (s *Server) Close() error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.ln != nil {
+		return s.ln.Close()
+	}
+	return nil
+}
+
+func write(c io.Writer, r Reply) {
+	b, _ := json.Marshal(r)
+	c.Write(append(b, '\n'))
+}
+
+func (s *Server) log(e audit.Entry) {
+	if s.Log != nil {
+		e.Time = time.Now()
+		e.Via = "holder"
+		s.Log(e)
+	}
+}
+
+func (s *Server) handle(c *net.UnixConn) {
+	defer c.Close()
+	pid, err := s.Check(c)
+	if err != nil {
+		s.log(audit.Entry{Event: "denied", Actor: "unverified", PID: pid, Command: "holder", Result: "holder: " + err.Error(), Extra: true})
+		write(c, Reply{Error: "not allowed: the key holder answers only ocluso"})
+		return
+	}
+	c.SetReadDeadline(time.Now().Add(10 * time.Second))
+	var req Request
+	dec := json.NewDecoder(io.LimitReader(c, 1<<16))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(&req); err != nil {
+		write(c, Reply{Error: "bad request"})
+		return
+	}
+	c.SetReadDeadline(time.Time{})
+	if req.Name != "" && keyring.ValidateName(req.Name) != nil {
+		write(c, Reply{Error: "bad key name"})
+		return
+	}
+	actor := ""
+	if s.Actor != nil {
+		actor = s.Actor(pid)
+	}
+	rep := s.do(pid, actor, req)
+	write(c, rep)
+}
+
+func who(actor string) string {
+	if actor == "" {
+		return "human"
+	}
+	return actor
+}
+
+func (s *Server) do(pid int, actor string, req Request) Reply {
+	entry := func(event, result string) audit.Entry {
+		e := audit.Entry{Event: event, Actor: who(actor), PID: pid, Command: "holder " + req.Op, Result: result}
+		if req.Name != "" {
+			e.Tokens = []string{req.Name}
+		}
+		return e
+	}
+	refuse := func(why string) Reply {
+		s.log(entry("denied", "holder: "+why))
+		return Reply{Error: why}
+	}
+	// people only: moving keys and changing what they may do.
+	peopleOnly := func() *Reply {
+		if actor != "" {
+			verb := map[string]string{"put": "move", "back": "move", "policy": "change", "remove": "remove"}[req.Op]
+			r := refuse(fmt.Sprintf("%s can't %s keys in the key holder: that is for people only", actor, verb))
+			return &r
+		}
+		return nil
+	}
+	confirm := func(what string) *Reply {
+		if s.Confirm == nil {
+			r := refuse("Touch ID isn't available to the key holder")
+			return &r
+		}
+		if err := s.Confirm(pid, what); err != nil {
+			r := refuse(err.Error())
+			return &r
+		}
+		return nil
+	}
+
+	switch req.Op {
+	case "status":
+		st := s.Info
+		names, _ := s.Store.Names()
+		st.Keys = len(names)
+		return Reply{Status: &st}
+
+	case "list":
+		names, err := s.Store.Names()
+		if err != nil {
+			return Reply{Error: err.Error()}
+		}
+		keys := []KeyInfo{}
+		for _, n := range names {
+			ki := KeyInfo{Name: n}
+			it, err := s.Store.Get(n)
+			if err != nil {
+				ki.Error = err.Error()
+			} else {
+				ki.Kind, ki.Policy, ki.Touch, ki.Added = it.Kind, it.Policy, it.Touch, it.Added
+				if it.Kind == KindSSH {
+					ki.Pub, _ = publicLine(it.Value, n)
+				}
+			}
+			keys = append(keys, ki)
+		}
+		return Reply{Keys: keys}
+
+	case "put":
+		if r := peopleOnly(); r != nil {
+			return *r
+		}
+		it := Item{Kind: req.Kind, Value: req.Value, Added: time.Now().UTC()}
+		if req.Policy != nil {
+			it.Policy = *req.Policy
+		}
+		if req.Touch != nil {
+			it.Touch = *req.Touch
+		}
+		if err := it.Check(req.Name); err != nil {
+			return Reply{Error: fmt.Sprintf("%s: %v", req.Name, err)}
+		}
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		_, err := s.Store.Get(req.Name)
+		switch {
+		case err == nil:
+			// Replacing a held key could swap in someone else's.
+			if r := confirm(fmt.Sprintf("replace %s in the key holder", req.Name)); r != nil {
+				return *r
+			}
+			err = s.Store.Update(req.Name, it)
+		case errors.Is(err, ErrNotFound):
+			err = s.Store.Add(req.Name, it)
+		}
+		if err != nil {
+			return Reply{Error: err.Error()}
+		}
+		s.log(entry("add", "into the key holder"))
+		s.changed()
+		return Reply{}
+
+	case "policy":
+		if r := peopleOnly(); r != nil {
+			return *r
+		}
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		it, err := s.Store.Get(req.Name)
+		if err != nil {
+			return Reply{Error: err.Error()}
+		}
+		if req.Policy != nil {
+			it.Policy = *req.Policy
+		}
+		if req.Touch != nil {
+			it.Touch = *req.Touch
+		}
+		if err := it.Check(req.Name); err != nil {
+			return Reply{Error: fmt.Sprintf("%s: %v", req.Name, err)}
+		}
+		if r := confirm(fmt.Sprintf("change what %s may do in the key holder", req.Name)); r != nil {
+			return *r
+		}
+		if err := s.Store.Update(req.Name, it); err != nil {
+			return Reply{Error: err.Error()}
+		}
+		s.log(entry("edit", "key holder policy"))
+		s.changed()
+		return Reply{}
+
+	case "back", "remove":
+		if r := peopleOnly(); r != nil {
+			return *r
+		}
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		it, err := s.Store.Get(req.Name)
+		if err != nil {
+			return Reply{Error: err.Error()}
+		}
+		what := fmt.Sprintf("move %s out of the key holder, back to your login keychain, where other programs can read it", req.Name)
+		if req.Op == "remove" {
+			what = fmt.Sprintf("delete %s from the key holder for good", req.Name)
+		}
+		if r := confirm(what); r != nil {
+			return *r
+		}
+		if req.Op == "back" {
+			if it.Kind != KindToken {
+				return Reply{Error: "only tokens go back to the login keychain; an SSH key can only be removed"}
+			}
+			if s.Export == nil {
+				return Reply{Error: "the key holder can't write to the login keychain"}
+			}
+			// The holder writes it; the value never crosses the socket.
+			if err := s.Export(req.Name, it.Value); err != nil {
+				return Reply{Error: "could not put it back in the login keychain, so it stays in the key holder: " + err.Error()}
+			}
+		}
+		if err := s.Store.Delete(req.Name); err != nil {
+			return Reply{Error: err.Error()}
+		}
+		res := "deleted from the key holder"
+		if req.Op == "back" {
+			res = "moved back to the login keychain"
+		}
+		s.log(entry("remove", res))
+		s.changed()
+		return Reply{}
+
+	case "ssh-pub":
+		it, err := s.Store.Get(req.Name)
+		if err != nil {
+			return Reply{Error: err.Error()}
+		}
+		if it.Kind != KindSSH {
+			return Reply{Error: req.Name + " is not an SSH key"}
+		}
+		pub, err := publicLine(it.Value, req.Name)
+		if err != nil {
+			return Reply{Error: err.Error()}
+		}
+		return Reply{Pub: pub}
+
+	case "ssh-sign":
+		it, err := s.Store.Get(req.Name)
+		if err != nil {
+			return Reply{Error: err.Error()}
+		}
+		if it.Kind != KindSSH {
+			return Reply{Error: req.Name + " is not an SSH key"}
+		}
+		if actor != "" && !it.Policy.AgentAllowed {
+			return refuse(fmt.Sprintf("%s is off-limits to agents (%s)", req.Name, actor))
+		}
+		if it.Touch {
+			if r := confirm(fmt.Sprintf("sign with %s", req.Name)); r != nil {
+				return *r
+			}
+		}
+		sig, err := sign(it.Value, req.Data, sshagent.SignatureFlags(req.Flags))
+		if err != nil {
+			s.log(entry("failed", "holder: "+err.Error()))
+			return Reply{Error: err.Error()}
+		}
+		s.log(entry("access", "signed"))
+		return Reply{Sig: &Signature{Format: sig.Format, Blob: sig.Blob, Rest: sig.Rest}}
+	}
+	return Reply{Error: fmt.Sprintf("unknown op %.20q", req.Op)}
+}
+
+func (s *Server) changed() {
+	if s.Changed != nil {
+		s.Changed()
+	}
+}
+
+func publicLine(pemKey, name string) (string, error) {
+	signer, err := ssh.ParsePrivateKey([]byte(pemKey))
+	if err != nil {
+		return "", err
+	}
+	return strings.TrimSpace(string(ssh.MarshalAuthorizedKey(signer.PublicKey()))) + " " + name, nil
+}
+
+// sign signs data as an SSH agent would, honouring the RSA SHA-2 flags.
+func sign(pemKey string, data []byte, flags sshagent.SignatureFlags) (*ssh.Signature, error) {
+	signer, err := ssh.ParsePrivateKey([]byte(pemKey))
+	if err != nil {
+		return nil, err
+	}
+	alg := ""
+	switch {
+	case flags&sshagent.SignatureFlagRsaSha512 != 0:
+		alg = ssh.KeyAlgoRSASHA512
+	case flags&sshagent.SignatureFlagRsaSha256 != 0:
+		alg = ssh.KeyAlgoRSASHA256
+	}
+	if alg != "" && signer.PublicKey().Type() == ssh.KeyAlgoRSA {
+		as, ok := signer.(ssh.AlgorithmSigner)
+		if !ok {
+			return nil, errors.New("this key can't sign with " + alg)
+		}
+		return as.SignWithAlgorithm(rand.Reader, data, alg)
+	}
+	return signer.Sign(rand.Reader, data)
+}
