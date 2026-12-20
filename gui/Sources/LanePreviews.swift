@@ -26,6 +26,9 @@ enum LanePreviews {
         ("Decoy setup", 720, AnyView(DecoySetupSheet(preset: DecoyFixture.plan) {}.background(Palette.window))),
         ("Decoy hit", 1100, AnyView(DecoyHitPage(alert: DecoyFixture.alert, entries: DecoyFixture.entries).content.environmentObject(TokenStore.shared).background(Palette.window))),
         ("Lane with a decoy", 820, AnyView(DecoyLaneSample())),
+        ("Lock down · agents", 1000, AnyView(LockdownSection(preview: LockdownPreviews.agents).padding(20).background(Palette.window))),
+        ("Lock down · sheet", 780, AnyView(LockdownSheet(agent: "claude-code", plan: LockdownPreviews.plan, diff: true))),
+        ("Lock down · tested", 780, AnyView(LockdownSheet(agent: "claude-code", plan: LockdownPreviews.plan, result: LockdownPreviews.result))),
     ]
 }
 

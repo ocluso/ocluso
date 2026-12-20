@@ -210,6 +210,7 @@ struct SheetContent: View {
         case .cleanUp(let trash): CleanUpSheet(trash: trash)
         case .sendKube(let t): SendKubeView(token: t)
         case .sendLog: SendLogView()
+        case .lockdown(let a): LockdownSheet(agent: a)
         case .newSSH(let old, let name, let resume): NewSSHView(old: old, oldName: name, resume: resume)
         case .keep(let path, let t): KeepView(path: path, replacing: t)
         case .addFor(let n, let url): TokenForm(mode: .add, suggestedName: n, convert: url)

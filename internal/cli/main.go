@@ -127,6 +127,8 @@ func (a *App) Run(argv []string) int {
 		err = a.cmdDecoy(rest)
 	case "resume":
 		err = a.cmdResume(rest)
+	case "lockdown":
+		err = a.cmdLockdown(rest)
 	case "kube":
 		err = a.cmdKube(rest)
 	case "kube-login":

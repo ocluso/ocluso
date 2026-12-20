@@ -102,6 +102,9 @@ func (a *App) sweep(readLog bool) {
 	if _, err := os.Stat(rulesPath()); readLog && err == nil {
 		a.clockCheck() // the app runs this every minute
 	}
+	if readLog {
+		a.lockdownSweep("") // a locked agent whose settings loosened: within the app's minute
+	}
 	var items []alerts.Item
 	_ = updateSweep(func(st *sweepState) {
 		items = append(items, a.guardChanges(st, a.guards(nil))...)

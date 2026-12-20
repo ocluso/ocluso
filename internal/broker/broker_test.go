@@ -206,6 +206,7 @@ func TestBlindDaemonDoesNotVouch(t *testing.T) {
 func startTest(t *testing.T, tokens map[string]TokenPolicy, stored map[string]string) (string, func() []audit.Entry) {
 	t.Helper()
 	d := testDaemon(tokens, stored)
+	d.Version = "9.9.9-test"
 	var mu sync.Mutex
 	var log []audit.Entry
 	d.audit = func(e audit.Entry) { mu.Lock(); log = append(log, e); mu.Unlock() }
@@ -549,6 +550,9 @@ func TestList(t *testing.T) {
 		"GH": {Hosts: []string{"api.github.com", "github.com"}, AgentAllowed: true, Paths: []string{"/repos/o/*"}},
 	}, map[string]string{"GH": "ghp_secretvalue123456"})
 	src := Source{Name: "broker", Socket: path}
+	if rep, err := src.Status(); err != nil || rep.Version != "9.9.9-test" {
+		t.Errorf("status: version %q, %v", rep.Version, err)
+	}
 	held, err := src.List()
 	if err != nil {
 		t.Fatal(err)
@@ -697,5 +701,40 @@ func TestPolicyFileIsReadAgain(t *testing.T) {
 	os.WriteFile(f, []byte(`{"tokens": {"B": {"hosts": ["*"]}}}`), 0o600)
 	if _, deny := d.Authorize("human", "B", "b.example"); deny != "" {
 		t.Fatalf("a broken file should leave the policy as it was: %s", deny)
+	}
+}
+
+// A source that refuses on connect answers and hangs up before it reads the
+// request. The caller then fails to write it, and must still say what the
+// source said, not "broken pipe" (it did, now and then, on Linux).
+func TestOpenReadsARefusalAfterTheSourceHungUp(t *testing.T) {
+	dir, err := os.MkdirTemp("", "hu")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer os.RemoveAll(dir)
+	path := filepath.Join(dir, "s.sock")
+	ln, err := net.Listen("unix", path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ln.Close()
+	hungUp := make(chan struct{})
+	go func() {
+		c, err := ln.Accept()
+		if err != nil {
+			return
+		}
+		writeReply(c, Reply{Error: "not allowed"})
+		c.Close()
+		close(hungUp)
+	}()
+	src := Source{Name: "broker", Socket: path, Check: func(*net.UnixConn) error {
+		<-hungUp // the request goes out only after the source has gone
+		time.Sleep(20 * time.Millisecond)
+		return nil
+	}}
+	if _, _, err := src.Open(Request{Op: "http", Token: "GH", Host: "api.github.com"}); err == nil || err.Error() != "not allowed" {
+		t.Fatalf("got %v, want the source's own refusal", err)
 	}
 }

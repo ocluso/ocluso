@@ -168,6 +168,9 @@ func (a *App) allow(name string) error {
 	if err := a.pauseGate(name); err != nil {
 		return err
 	}
+	if err := a.lockedGate(name); err != nil {
+		return err
+	}
 	if handled, err := a.scopeGate(name); err != nil {
 		return err
 	} else if !handled {

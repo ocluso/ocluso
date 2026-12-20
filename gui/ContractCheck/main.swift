@@ -38,6 +38,8 @@ do {
         case "policy": print("decoded policy:", try d.decode(PolicyResponse.self, from: data).status)
         case "detect": _ = try d.decode(DetectResponse.self, from: data); print("decoded detect")
         case "asks": print("decoded asks:", try d.decode(AsksResponse.self, from: data).asks.count)
+        case "lockdown": print("decoded lockdown:", try d.decode(LockdownReport.self, from: data).agents.map { "\($0.agent)=\($0.state)" }.joined(separator: " "))
+        case "lockdown-plan": print("decoded lockdown plan:", try d.decode(LockdownPlan.self, from: data).changes.count, "changes")
         case "providers":
             let r = try d.decode(ProvidersResponse.self, from: data)
             guard r.providers.contains(where: { $0.check != nil }) else { print("providers: no capabilities"); exit(1) }
