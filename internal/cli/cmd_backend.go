@@ -43,6 +43,8 @@ func storeLabel(name string) string {
 		return "AWS profile (nothing stored)"
 	case touchid.StoreName:
 		return "Touch ID on this Mac"
+	case holderStore:
+		return "ocluso's key holder"
 	case "macos-keychain":
 		return "macOS Keychain"
 	case "secret-service":

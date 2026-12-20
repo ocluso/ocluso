@@ -1,0 +1,281 @@
+import SwiftUI
+
+/// The key page's access panels, as the canvas's ComboKey board draws them: who may use the key for what,
+/// where, when, and how careful ocluso is with it.
+struct KeyAccess: View {
+    let token: Token
+    var body: some View {
+        VStack(alignment: .leading, spacing: 22) {
+            KeyWho(token: token)
+            HStack(alignment: .top, spacing: 22) {
+                KeyWhere(token: token).frame(maxWidth: .infinity, alignment: .topLeading)
+                KeyWhen(token: token).frame(maxWidth: .infinity, alignment: .topLeading)
+            }
+            KeyLevelControl(token: token)
+        }
+    }
+}
+
+private func panel(_ title: String, note: String? = nil, @ViewBuilder content: () -> some View) -> some View {
+    VStack(alignment: .leading, spacing: 8) {
+        HStack(alignment: .firstTextBaseline) {
+            Text(title).font(.ui(size: 13, weight: .semibold)).foregroundStyle(Palette.ink).accessibilityAddTraits(.isHeader)
+            Spacer()
+            if let note { Text(note).font(.ui(size: 11.5)).foregroundStyle(Palette.faint) }
+        }
+        VStack(alignment: .leading, spacing: 0) { content() }
+            .background(Palette.card.fill(Palette.box))
+            .overlay(Palette.card.strokeBorder(Palette.separator))
+    }
+}
+
+// MARK: - Who may use it
+
+/// Who × Read / Push / Admin. Each cell cycles Allow → Touch ID · 1 h → Touch ID each → Never, and Save signs
+/// the change into rules.toml with Touch ID. The rows are those ocluso's rules can tell apart.
+struct KeyWho: View {
+    let token: Token
+    @EnvironmentObject var store: TokenStore
+    @State private var file = RulesFile.read()
+    @State private var saved = RulesFile.read()
+    @State private var working = false
+    @State private var error: String?
+    @State private var done = false
+
+    private static let classes = [("read", "Read", "gh pr list, git fetch"), ("write", "Push", "git push, tags, releases"), ("admin", "Admin", "secrets, workflows, settings")]
+    private static let rows = [("", "You · Terminal", "your own commands"), ("agents", "AI agents", "every agent conversation"), ("ssh", "Over SSH", "a remote session")]
+    private static let cycle = ["allow", "touch-id 1h", "touch-id each", "deny"]
+
+    var body: some View {
+        let hand = file.handWritten(token.name)
+        panel("Who may use it", note: hand ? "Set by hand in rules.toml" : "Click a cell to change it · applies with Touch ID") {
+            Text(sentence).font(.ui(size: 12.5)).foregroundStyle(Palette.soft).fixedSize(horizontal: false, vertical: true)
+                .padding(.horizontal, 14).padding(.vertical, 10)
+            Palette.separator.frame(height: 1)
+            Grid(alignment: .leading, horizontalSpacing: 10, verticalSpacing: 8) {
+                GridRow {
+                    Text("Who").font(.ui(size: 11, weight: .semibold)).foregroundStyle(Palette.faint)
+                    ForEach(Self.classes, id: \.0) { c in
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text(c.1).font(.ui(size: 11, weight: .semibold)).foregroundStyle(Palette.faint)
+                            Text(c.2).font(.ui(size: 10.5)).foregroundStyle(Palette.dim).lineLimit(1)
+                        }
+                    }
+                }
+                ForEach(Self.rows, id: \.0) { r in
+                    GridRow {
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text(r.1).font(.ui(size: 12.5, weight: .semibold)).foregroundStyle(Palette.ink)
+                            Text(r.2).font(.ui(size: 11)).foregroundStyle(Palette.faint)
+                        }
+                        ForEach(Self.classes, id: \.0) { c in cell(row: r.0, cls: c.0, locked: hand) }
+                    }
+                }
+            }
+            .padding(.horizontal, 14).padding(.vertical, 12)
+            if file != saved || error != nil || done {
+                Palette.separator.frame(height: 1)
+                HStack(spacing: 10) {
+                    if let e = error { InlineError(text: e) } else if done { Text("Saved and signed. Agents can't change it.").font(.ui(size: 12.5, weight: .medium)).foregroundStyle(Palette.green) }
+                    Spacer()
+                    if working { ProgressView().controlSize(.small) }
+                    if file != saved {
+                        Button("Undo Changes") { file = saved; error = nil }.buttonStyle(PillButton()).disabled(working)
+                        Button("Save with Touch ID") { Task { await save() } }.buttonStyle(MintButton()).disabled(working)
+                    }
+                }
+                .padding(.horizontal, 14).padding(.vertical, 10)
+            }
+        }
+        Text("Agents say who they are themselves, so this keeps well-behaved agents apart; it isn't a wall. The strictest setting wins: an agent is held to the You row too. Over SSH, Touch ID can't be asked, so it counts as Never.")
+            .font(.ui(size: 11.5)).foregroundStyle(Palette.faint).fixedSize(horizontal: false, vertical: true)
+    }
+
+    private func value(_ row: String, _ cls: String) -> String {
+        let t = file.keys[token.name] ?? RulesFile.KeyTable()
+        let m = row == "agents" ? t.agents : row == "ssh" ? t.ssh : t.all
+        return m[cls] ?? "allow"
+    }
+
+    private func cell(row: String, cls: String, locked: Bool) -> some View {
+        let v = value(row, cls)
+        let (label, ink, bg): (String, Color, Color) = switch v {
+        case "allow": ("Allow", Palette.green, Palette.green.opacity(0.13))
+        case "deny": ("Never", Palette.red, Palette.red.opacity(0.13))
+        case "touch-id each": ("Touch ID each", Palette.amber, Palette.amberBg)
+        default: ("Touch ID · 1 h", Palette.amber, Palette.amberBg)
+        }
+        return Button {
+            let next = Self.cycle[((Self.cycle.firstIndex(of: v) ?? 0) + 1) % Self.cycle.count]
+            var t = file.keys[token.name] ?? RulesFile.KeyTable()
+            let set: String? = next == "allow" ? nil : next
+            switch row { case "agents": t.agents[cls] = set; case "ssh": t.ssh[cls] = set; default: t.all[cls] = set }
+            file.keys[token.name] = t
+            done = false
+        } label: {
+            Text(label).font(.ui(size: 12, weight: .medium)).foregroundStyle(ink).frame(width: 118, height: 26)
+                .background(bg, in: RoundedRectangle(cornerRadius: 6))
+                .overlay { if v == "touch-id each" { RoundedRectangle(cornerRadius: 6).strokeBorder(Palette.amberEdge) } }
+        }
+        .buttonStyle(.plain).disabled(locked || working).opacity(locked ? 0.6 : 1)
+        .accessibilityLabel("\(label). Click to change")
+    }
+
+    private var sentence: String {
+        func how(_ v: String) -> String { ["allow": "freely", "deny": "never", "touch-id each": "with Touch ID every time"][v] ?? "after Touch ID, an hour at a time" }
+        var parts: [String] = []
+        for (cls, name, _) in Self.classes {
+            let you = value("", cls), ag = value("agents", cls)
+            let agents = Self.stricter(you, ag)
+            parts.append(you == agents ? "\(name): everyone \(how(you))." : "\(name): you \(how(you)); AI agents \(how(agents)).")
+        }
+        return parts.joined(separator: " ")
+    }
+
+    static func stricter(_ a: String, _ b: String) -> String { cycle.firstIndex(of: a) ?? 0 >= cycle.firstIndex(of: b) ?? 0 ? a : b }
+
+    private func save() async {
+        working = true
+        defer { working = false }
+        error = nil
+        let before = try? String(contentsOfFile: RulesFile.path, encoding: .utf8)
+        do { try file.write() } catch { self.error = "Couldn't write rules.toml: \(error.localizedDescription)"; return }
+        let r = await store.perform(["rules", "apply"])
+        if r.ok { saved = RulesFile.read(); file = saved; done = true }
+        else {
+            if let before { try? before.write(toFile: RulesFile.path, atomically: true, encoding: .utf8) } else { try? FileManager.default.removeItem(atPath: RulesFile.path) }
+            error = r.message
+        }
+    }
+}
+
+// MARK: - Where
+
+/// The folders it is given in (`--only`), and what happens in any other (`--elsewhere`).
+struct KeyWhere: View {
+    let token: Token
+    @EnvironmentObject var store: TokenStore
+    @State private var picked: Set<String> = []
+    @State private var other = "allow" // allow | touch-id | never
+    @State private var working = false
+    @State private var error: String?
+
+    private var folders: [String] { Array(Set(store.projects.filter { $0.kind == "folder" }.map { Folder.full($0.path) } + (token.only ?? []).map(Folder.full))).sorted() }
+    private var current: (Set<String>, String) {
+        guard let o = token.only, !o.isEmpty else { return ([], "allow") }
+        return (Set(o.map(Folder.full)), token.elsewhere == "touch-id" ? "touch-id" : "never")
+    }
+
+    var body: some View {
+        panel("Where") {
+            VStack(alignment: .leading, spacing: 8) {
+                ForEach(folders.prefix(8), id: \.self) { f in
+                    Toggle(isOn: Binding(get: { other == "allow" || picked.contains(f) }, set: { on in
+                        if other == "allow" { other = "touch-id"; picked = Set(folders) }
+                        if on { picked.insert(f) } else { picked.remove(f) }
+                    })) { Text(Folder.short(f)).font(.ui(size: 12.5)).lineLimit(1).truncationMode(.middle) }
+                    .toggleStyle(.checkbox)
+                }
+                HStack {
+                    Text("Any other folder").font(.ui(size: 12.5)).foregroundStyle(Palette.ink)
+                    Spacer()
+                    SettingsChoice(options: [("allow", "Allow"), ("touch-id", "Ask"), ("never", "Never")], value: $other)
+                }
+                if let e = error { InlineError(text: e) }
+                if (picked, other) != current, !(other == "allow" && current.1 == "allow") {
+                    HStack {
+                        Spacer()
+                        if working { ProgressView().controlSize(.small) }
+                        Button("Undo") { (picked, other) = current }.buttonStyle(PillButton())
+                        Button("Save") { Task { await save() } }.buttonStyle(MintButton()).disabled(working || other != "allow" && picked.isEmpty)
+                    }
+                }
+            }
+            .padding(14)
+        }
+        .onAppear { (picked, other) = current }
+        .onChange(of: token.only) { (picked, other) = current }
+    }
+
+    private func save() async {
+        working = true
+        defer { working = false }
+        let args = other == "allow" ? ["edit", token.name, "--everywhere"] : ["edit", token.name, "--only", picked.sorted().joined(separator: ","), "--elsewhere", other]
+        let r = await store.perform(args)
+        error = r.ok ? nil : r.message
+    }
+}
+
+// MARK: - When
+
+/// Its time rules from Settings › Rules, and the way to add one.
+struct KeyWhen: View {
+    let token: Token
+    @Environment(\.openSettings) private var openSettings
+    var body: some View {
+        let file = RulesFile.read()
+        let times = file.mine.filter { $0.key == token.name && !$0.when.isEmpty }
+        panel("When") {
+            VStack(alignment: .leading, spacing: 8) {
+                Text(times.isEmpty ? "Always." : "Always, except:").font(.ui(size: 12.5)).foregroundStyle(Palette.soft)
+                ForEach(times.indices, id: \.self) { i in
+                    Text(times[i].sentence).font(.ui(size: 12.5)).foregroundStyle(Palette.ink).fixedSize(horizontal: false, vertical: true)
+                }
+                Button("Add a time rule…") { UserDefaults.standard.set("rules", forKey: "settingsTab"); openSettings() }.buttonStyle(LinkButton())
+            }
+            .padding(14).frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+}
+
+// MARK: - Security level
+
+/// How careful ocluso is with the key: Standard, Ask, Never handed out or Vault (`ocluso level`).
+struct KeyLevelControl: View {
+    let token: Token
+    @EnvironmentObject var store: TokenStore
+    @State private var info: Info?
+    @State private var working = false
+    @State private var error: String?
+
+    struct Info: Decodable {
+        struct Why: Decodable { var level: String; var why: String }
+        var level: String; var enforced: String?; var how: String?; var set_by: String?; var why_not: [Why]?
+    }
+    struct Levels: Decodable { var keys: [Info]; var floor: String?; var broker_installed: Bool? }
+
+    var body: some View {
+        panel("How careful ocluso is with it") {
+            VStack(alignment: .leading, spacing: 8) {
+                if let i = info {
+                    SettingsChoice(options: [("standard", "Standard"), ("ask", "Ask"), ("never-handed-out", "Never handed out"), ("vault", "Vault")],
+                                   value: Binding(get: { i.level }, set: { l in Task { await set(l) } })).disabled(working)
+                    if let h = i.how { Text(KeyWords.sentence(h) + ".").font(.ui(size: 12.5)).foregroundStyle(Palette.soft).fixedSize(horizontal: false, vertical: true) }
+                    ForEach(i.why_not ?? [], id: \.level) { w in
+                        Text("\(w.level == "vault" ? "Vault" : w.level.capitalized): \(w.why == "the broker isn't installed on this Mac; it is a preview (docs/BROKER.md)" ? "not set up on this Mac" : w.why).")
+                            .font(.ui(size: 11.5)).foregroundStyle(Palette.faint).fixedSize(horizontal: false, vertical: true)
+                    }
+                    if let e = error { InlineError(text: e) }
+                } else {
+                    ProgressView().controlSize(.small)
+                }
+            }
+            .padding(14).frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .task(id: token.name) { await load() }
+    }
+
+    private func load() async {
+        let r: Levels? = await CLI.run(["level", token.name, "--json"], timeout: 15).json()
+        info = r?.keys.first
+    }
+
+    private func set(_ l: String) async {
+        guard l != info?.level else { return }
+        working = true
+        defer { working = false }
+        let r = await store.perform(["edit", token.name, "--level", l])
+        error = r.ok ? nil : r.message
+        await load()
+    }
+}

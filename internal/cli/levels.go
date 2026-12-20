@@ -208,6 +208,8 @@ func canVault(t *store.Token, bs brokerState) string {
 		return "the broker can't use logins or keys that make short-lived ones"
 	case t.KeyFile != nil || t.Kube != nil:
 		return "the broker doesn't hold key files or Kubernetes logins"
+	case !bs.installed && t.KeyFile == nil:
+		return "move it into the key holder (a preview): ocluso holder move " + t.Name + " --host HOST. Or install the broker (docs/BROKER.md)"
 	case !bs.installed:
 		return "the broker isn't installed on this Mac; it is a preview (docs/BROKER.md)"
 	case bs.holds[t.Name]:
@@ -220,7 +222,7 @@ type levelKey struct {
 	Name     string     `json:"name"`
 	Level    string     `json:"level"` // the level it is at
 	Title    string     `json:"title"`
-	SetBy    string     `json:"set_by"`           // key | floor | settings | default | broker
+	SetBy    string     `json:"set_by"`           // key | floor | settings | default | broker | holder
 	Chosen   string     `json:"chosen,omitempty"` // its own choice, if it made one
 	Enforced string     `json:"enforced"`         // what ocluso really does: a level, or "refused"
 	How      string     `json:"how"`
@@ -235,6 +237,11 @@ type levelKey struct {
 }
 
 func (a *App) describeLevel(f *store.File, t *store.Token, bs brokerState) levelKey {
+	if t.Store == holderStore {
+		return levelKey{Name: t.Name, Level: store.LevelVault, Title: store.LevelTitle(store.LevelVault), SetBy: "holder", Chosen: t.Level, Tools: t.Commands,
+			Enforced: store.LevelVault, How: "the key holder in Ocluso.app keeps it, where other programs can't read it; programs only get what it does with the key",
+			Reach: store.LevelVault, Lowering: "touch-id"}
+	}
 	level, by := keyLevel(f, t)
 	m, mhow := keyMech(t)
 	k := levelKey{Name: t.Name, Level: level, Title: store.LevelTitle(level), SetBy: by, Chosen: t.Level, Tools: t.Commands, Enforced: m, How: mhow}

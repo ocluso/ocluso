@@ -1,0 +1,200 @@
+// Package holder is ocluso's key holder inside the signed app: a process
+// (cmd/ocluso-holder, shipped in Ocluso.app with hardened runtime) that keeps
+// keys in a keychain file of its own, where each item trusts the holder alone,
+// and uses them on a caller's behalf. Keys there are out of reach of
+// `security find-generic-password` and of every other program running as the
+// user, without a second macOS user or an administrator password. The design
+// and its limits are in docs/HOLDER.md.
+//
+// The holder has two sockets:
+//
+//   - holder.sock speaks this package's Request/Reply: moving a key in and
+//     back, its policy, listing, and SSH signing. Nothing on it gives a value
+//     out: "back" writes the key into the login keychain from inside the
+//     holder, after Touch ID.
+//   - gateway.sock speaks internal/broker's protocol exactly (broker.Open),
+//     so a caller can't tell holder from broker: "http" and "git" open a
+//     loopback gateway with the key's allowed hosts.
+//
+// Both check the caller: same user, and when the holder is Developer ID
+// signed, ocluso's CLI or app signed by the same team (as the Touch ID helper
+// does since #54).
+//
+// This file and client.go are plain Go, so the CLI can use them; the parts
+// that need the Security framework are in internal/holder/mac.
+package holder
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+	"time"
+
+	"github.com/DeeAjayi/ocluso/internal/broker"
+	"github.com/DeeAjayi/ocluso/internal/keyring"
+	"golang.org/x/crypto/ssh"
+)
+
+// Kinds of key the holder keeps.
+const (
+	KindToken = "token" // an API key or token, used through the gateway
+	KindSSH   = "ssh"   // an SSH private key, used to sign (ssh, git commits)
+)
+
+// Service is the keychain service of the holder's items, in its own keychain.
+const Service = "ocluso-holder"
+
+// Item is what one keychain item holds. The value and its policy are one
+// item on purpose: the keychain lets another program delete an item, and
+// plant one of its own, but a planted item can only carry its planter's own
+// value, never widen the policy of a value it can't read.
+type Item struct {
+	Kind   string             `json:"kind"`
+	Value  string             `json:"value"`
+	Policy broker.TokenPolicy `json:"policy"`
+	// Touch: Touch ID for every use. For SSH keys now; tokens refuse it until
+	// the gateway can ask.
+	Touch bool      `json:"touch,omitempty"`
+	Added time.Time `json:"added"`
+}
+
+// Encode is the item as stored.
+func (it Item) Encode() ([]byte, error) { return json.Marshal(it) }
+
+// DecodeItem reads a stored item. Unknown fields are an error: an item this
+// holder doesn't fully understand is not used.
+func DecodeItem(b []byte) (Item, error) {
+	var it Item
+	dec := json.NewDecoder(strings.NewReader(string(b)))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(&it); err != nil {
+		return Item{}, fmt.Errorf("unreadable holder item: %w", err)
+	}
+	if it.Kind != KindToken && it.Kind != KindSSH {
+		return Item{}, fmt.Errorf("unreadable holder item: kind %q", it.Kind)
+	}
+	return it, nil
+}
+
+// Check refuses an item that would not do what it says.
+func (it Item) Check(name string) error {
+	if err := keyring.ValidateName(name); err != nil {
+		return err
+	}
+	if it.Value == "" {
+		return errors.New("an empty value")
+	}
+	switch it.Kind {
+	case KindToken:
+		if it.Touch {
+			return errors.New("Touch ID for each use of a token in the holder isn't built yet; keep the key at Ask instead")
+		}
+		return checkPolicy(name, it.Policy)
+	case KindSSH:
+		if _, err := ssh.ParseRawPrivateKey([]byte(it.Value)); err != nil {
+			return fmt.Errorf("not an SSH private key the holder can use (a key with a passphrase can't be held): %v", err)
+		}
+		if len(it.Policy.Hosts) > 0 || it.Policy.Scheme != "" || it.Policy.Header != "" || it.Policy.GitUser != "" {
+			return errors.New("an SSH key takes no hosts, scheme, header or git user")
+		}
+		return nil
+	}
+	return fmt.Errorf("unknown kind %q (token or ssh)", it.Kind)
+}
+
+// checkPolicy has internal/broker judge a token's policy, so the holder
+// accepts exactly what the broker does.
+func checkPolicy(name string, tp broker.TokenPolicy) error {
+	if len(tp.Hosts) == 0 {
+		return errors.New("a token in the holder needs at least one allowed host")
+	}
+	// TODO: call an exported broker validator once internal/broker has one
+	// (asked for); Load is its only way in today.
+	b, err := json.Marshal(broker.Policy{Tokens: map[string]broker.TokenPolicy{name: tp}})
+	if err != nil {
+		return err
+	}
+	f, err := os.CreateTemp("", "holder-policy-*.json")
+	if err != nil {
+		return err
+	}
+	defer os.Remove(f.Name())
+	if _, err := f.Write(b); err != nil {
+		f.Close()
+		return err
+	}
+	f.Close()
+	if _, err := broker.Load(f.Name()); err != nil {
+		_, msg, _ := strings.Cut(err.Error(), ": ")
+		return errors.New(msg)
+	}
+	return nil
+}
+
+// Dir is the holder's folder under home: its keychain and sockets. It is not
+// under ocluso's config folder, which $OCLUSO_HOME can move: the holder
+// finds home from the user database, the CLI from $HOME.
+func Dir(home string) string {
+	return filepath.Join(home, "Library", "Application Support", "ocluso-holder")
+}
+
+// SocketPath is holder.sock: moving keys, policies, signing.
+func SocketPath(home string) string { return filepath.Join(Dir(home), "holder.sock") }
+
+// GatewayPath is gateway.sock: internal/broker's protocol.
+func GatewayPath(home string) string { return filepath.Join(Dir(home), "gateway.sock") }
+
+// KeychainPath is the holder's own keychain file.
+func KeychainPath(home string) string { return filepath.Join(Dir(home), "holder.keychain-db") }
+
+// Request is one JSON line on holder.sock.
+type Request struct {
+	Op     string              `json:"op"` // status | list | put | policy | back | remove | ssh-pub | ssh-sign
+	Name   string              `json:"name,omitempty"`
+	Kind   string              `json:"kind,omitempty"`
+	Value  string              `json:"value,omitempty"` // put only: values go in, never out
+	Policy *broker.TokenPolicy `json:"policy,omitempty"`
+	Touch  *bool               `json:"touch,omitempty"`
+	Data   []byte              `json:"data,omitempty"`  // ssh-sign: what to sign
+	Flags  uint32              `json:"flags,omitempty"` // ssh-sign: the agent protocol's flags
+}
+
+// Reply is the one-line answer.
+type Reply struct {
+	Error  string     `json:"error,omitempty"`
+	Status *Status    `json:"status,omitempty"`
+	Keys   []KeyInfo  `json:"keys,omitempty"`
+	Pub    string     `json:"pub,omitempty"` // ssh-pub: an authorized_keys line
+	Sig    *Signature `json:"sig,omitempty"`
+}
+
+// Status is what "status" tells.
+type Status struct {
+	Version  string `json:"version"`
+	Team     string `json:"team,omitempty"` // "" when not Developer ID signed
+	Checks   string `json:"checks"`         // how callers are checked, in words
+	Keychain string `json:"keychain"`
+	Gateway  string `json:"gateway,omitempty"`
+	Keys     int    `json:"keys"`
+}
+
+// KeyInfo describes a held key without its value.
+type KeyInfo struct {
+	Name   string             `json:"name"`
+	Kind   string             `json:"kind"`
+	Policy broker.TokenPolicy `json:"policy"`
+	Touch  bool               `json:"touch,omitempty"`
+	Added  time.Time          `json:"added"`
+	Pub    string             `json:"pub,omitempty"` // SSH keys: the public half
+	Error  string             `json:"error,omitempty"`
+}
+
+// Signature is an SSH signature as the agent protocol returns it.
+type Signature struct {
+	Format string `json:"format"`
+	Blob   []byte `json:"blob"`
+	Rest   []byte `json:"rest,omitempty"`
+}

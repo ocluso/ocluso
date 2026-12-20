@@ -189,6 +189,8 @@ func (a *App) Run(argv []string) int {
 		err = a.cmdNotify(rest)
 	case "broker":
 		err = a.cmdBroker(rest)
+	case "holder":
+		err = a.cmdHolder(rest)
 	case "report":
 		err = a.cmdReport(rest)
 	case "start":

@@ -182,6 +182,9 @@ func (a *App) keyring() (*keyring.Router, error) {
 		if name == touchid.StoreName {
 			return a.touchBackend()
 		}
+		if name == holderStore {
+			return holderBackend{}, nil
+		}
 		return keyring.OpenNamed(name, config.KeychainService(), vault)
 	})
 	a.kr.Fetched, a.kr.Seen = a.noteFetched, a.noteRead
