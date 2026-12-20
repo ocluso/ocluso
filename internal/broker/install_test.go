@@ -62,7 +62,7 @@ func TestInstallPlan(t *testing.T) {
 		t.Fatal(err)
 	}
 	un := p.UninstallScript()
-	for _, want := range []string{"bootout", "delete-keychain", `"$OCLUSO" broker restore "$NAME"`, "NAMES='BROKER_TEST' 'OTHER.KEY'", "Nothing was removed"} {
+	for _, want := range []string{"bootout", "delete-keychain", `"$OCLUSO" broker restore "$NAME"`, "NAMES='BROKER_TEST OTHER.KEY'", "Nothing was removed"} {
 		if !strings.Contains(un, want) {
 			t.Errorf("uninstall script missing %q:\n%s", want, un)
 		}
@@ -72,7 +72,7 @@ func TestInstallPlan(t *testing.T) {
 		t.Error("the uninstall script deletes the daemon's keychain before every key is back")
 	}
 	m := p.MigrateScript()
-	for _, want := range []string{"NAMES='BROKER_TEST' 'OTHER.KEY'", "sudo -H -u", `"$OCLUSO" broker handover "$NAME"`, "OCLUSO='/usr/local/bin/ocluso'"} {
+	for _, want := range []string{"NAMES='BROKER_TEST OTHER.KEY'", "sudo -H -u", `"$OCLUSO" broker handover "$NAME"`, "OCLUSO='/usr/local/bin/ocluso'"} {
 		if !strings.Contains(m, want) {
 			t.Errorf("migrate script missing %q:\n%s", want, m)
 		}
@@ -84,6 +84,23 @@ func TestInstallPlan(t *testing.T) {
 	// The copy here goes only after the daemon's keychain is checked.
 	if strings.Index(m, "find-generic-password -s \"$SERVICE\" -a \"$NAME\" \"$KEYCHAIN\"") > strings.Index(m, `"$OCLUSO" broker handover`) {
 		t.Error("handover before the daemon's copy is checked")
+	}
+}
+
+// An update replaces only the daemon's copy of ocluso and restarts it.
+func TestUpdateScript(t *testing.T) {
+	p := DefaultPlan("_ocluso", 501, "/opt/homebrew/bin/ocluso")
+	u := p.UpdateScript()
+	for _, want := range []string{`install -o root -g wheel -m 755 "$SRC" "$EXE"`, `launchctl kickstart -k "system/$LABEL"`, `"$(id -u)" != 0`, "SRC='/opt/homebrew/bin/ocluso'"} {
+		if !strings.Contains(u, want) {
+			t.Errorf("update script missing %q:\n%s", want, u)
+		}
+	}
+	body := u[strings.Index(u, `if [ "$(id -u)"`):] // what runs, after the shared names
+	for _, never := range []string{"KEYCHAIN", "sysadminctl", "POLICY", "rm "} {
+		if strings.Contains(body, never) {
+			t.Errorf("update script touches %q:\n%s", never, body)
+		}
 	}
 }
 
@@ -102,8 +119,8 @@ func TestPlanNames(t *testing.T) {
 // the machine with ps. They may only ever travel on stdin.
 func TestScriptsKeepSecretsOffCommandLines(t *testing.T) {
 	p := DefaultPlan("_ocluso", 501, "/usr/local/bin/ocluso")
-	onArgv := regexp.MustCompile(`security +[a-z-]+ .*(-p|-w|-X) +"?\$`)
-	for name, s := range map[string]string{"install": p.Script(), "migrate": p.MigrateScript(), "uninstall": p.UninstallScript()} {
+	onArgv := regexp.MustCompile(`(?i)security"? +[a-z-]+ .*(-p|-w|-X) +"?\$`)
+	for name, s := range map[string]string{"install": p.Script(), "update": p.UpdateScript(), "migrate": p.MigrateScript(), "uninstall": p.UninstallScript()} {
 		for _, line := range strings.Split(s, "\n") {
 			if strings.HasPrefix(strings.TrimSpace(line), "#") {
 				continue
@@ -126,7 +143,7 @@ func TestScriptsAreValidShell(t *testing.T) {
 		t.Fatal(err)
 	}
 	p.Names = []string{"A", "B_2"}
-	for name, s := range map[string]string{"install": p.Script(), "migrate": p.MigrateScript(), "uninstall": p.UninstallScript()} {
+	for name, s := range map[string]string{"install": p.Script(), "update": p.UpdateScript(), "migrate": p.MigrateScript(), "uninstall": p.UninstallScript()} {
 		cmd := exec.Command(sh, "-n")
 		cmd.Stdin = strings.NewReader(s)
 		if out, err := cmd.CombinedOutput(); err != nil {

@@ -34,6 +34,7 @@ var metaSpecs = []spec{
 	{"command-env", "", kMulti}, {"stand-in", "", kBool}, {"no-stand-in", "", kBool}, {"record-hosts", "", kBool}, {"no-record-hosts", "", kBool},
 	{"base-url", "", kString}, {"ca-file", "", kString}, {"header", "", kString},
 	{"short-lived", "", kBool}, {"no-short-lived", "", kBool},
+	{"locked-agents", "", kBool}, {"no-locked-agents", "", kBool},
 }
 
 // parseCommandEnv parses "gh=GH_TOKEN,glab=GITLAB_TOKEN" items.
@@ -169,6 +170,17 @@ func (a *App) applyMeta(t *store.Token, p *args) error {
 	}
 	if err := a.applyGateway(t, p); err != nil {
 		return err
+	}
+	if p.has("locked-agents") || p.has("no-locked-agents") {
+		if p.has("locked-agents") && p.has("no-locked-agents") {
+			return usagef("choose --locked-agents or --no-locked-agents")
+		}
+		if p.has("no-locked-agents") && t.LockedOnly {
+			if err := a.refuseAgent("giving a key to agents that aren't locked down"); err != nil {
+				return err
+			}
+		}
+		t.LockedOnly = p.has("locked-agents")
 	}
 	if p.has("stand-in") || p.has("no-stand-in") {
 		if p.has("stand-in") && p.has("no-stand-in") {

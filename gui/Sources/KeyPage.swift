@@ -515,9 +515,31 @@ struct AgentAccess: View {
                     }
                 }
             }
+            lockedOnly
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .disabled(working || store.loadState == .cliMissing)
+    }
+
+    /// Only for locked agents (lock down): an agent that isn't locked and tested doesn't get it.
+    private var lockedOnly: some View {
+        HStack(alignment: .center, spacing: 10) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Only for locked agents").font(.ui(size: 13)).foregroundStyle(Theme.ink)
+                Text("An agent gets it only while it is locked down and tested. It stops the moment the agent\u{2019}s sandbox settings loosen.")
+                    .font(.ui(size: 11.5)).foregroundStyle(Theme.faint).fixedSize(horizontal: false, vertical: true)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            Toggle("Only for locked agents", isOn: Binding(get: { token.locked_only == true }, set: { on in Task { await setLocked(on) } }))
+                .labelsHidden().toggleStyle(.switch).tint(Palette.green).controlSize(.small)
+        }
+        .padding(.top, 4)
+    }
+
+    private func setLocked(_ on: Bool) async {
+        // Letting unlocked agents have it again takes the same proof as other ways of loosening a key.
+        if !on, !(await TokenStore.authenticate("let agents that aren\u{2019}t locked down use \(token.name)")) { return }
+        await set([on ? "--locked-agents" : "--no-locked-agents"])
     }
 
     private var summary: String {

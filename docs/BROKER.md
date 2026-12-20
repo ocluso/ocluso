@@ -4,8 +4,10 @@ Step 2 of the [threat model](THREAT_MODEL.md)'s "stronger setup": a process that
 credentials and *performs* privileged actions, so the value never enters any process the
 attacker controls.
 
-**This is a preview.** It is off until you write a policy and start it. Running it as its own user has not been tried on a
-real Mac yet, so `broker install` and `broker migrate` only print their scripts with `OCLUSO_BROKER_PREVIEW=1`.
+It is off until you install it and write a policy. Running it as its own user was checked on a
+real Mac on 20 Dec 2026 (see "Phase 2" for what was checked); `broker install`, `update`,
+`migrate` and `uninstall` print scripts for you to review and run, and `ocluso broker status`
+says what is installed.
 
 Phases 1 to 3 below are built (`ocluso broker`, `internal/broker`); the rest is design, and each
 section says which is which. It builds on `internal/standin` (a single-command, same-user,
@@ -101,11 +103,10 @@ is code-signed (see Phase 5).
 - **A broker that runs as another user is nearly blind here.** The system shows it another
   user's process name and nothing else: not the environment (`CLAUDECODE`, …) and not the command
   line (`node …/claude-code/…`), which is most of what detection goes by. So it does not call a
-  caller "human" because it saw no agent: such a caller is `unverified`, and gets only tokens
-  with `agent_allowed`. A token for people only is refused, with the reason. That is a real cost
-  of the UID split — until a presence gate (Touch ID, Phase 4) can vouch for a person, human-only
-  tokens can't be used through an installed broker — and the alternative was a gate that every
-  agent passes.
+  caller "human" because it saw no agent: such a caller is `unverified`. A token with
+  `agent_allowed` works as usual; a token for people only takes a person's Touch ID first (see
+  "Touch ID for the broker"), or, where the broker can't ask, is refused with the reason. The
+  alternative was a gate that every agent passes.
 
 ## Operation surface
 
@@ -175,8 +176,9 @@ Not built (refused if written):
 
 - `rate`, `max_ttl` — ceilings on how often and how long. (Built: at most 64 gateways open at
   once.)
-- `require_presence` — Touch ID or a 1Password approval before use; default on for `--no-agents`
-  and production tokens.
+
+Built: `require_presence: true` — a person's Touch ID before each use of the key, whoever asks
+(see "Touch ID for the broker").
 
 ### Shared hosting
 
@@ -228,7 +230,7 @@ In increasing order of value and effort:
    building.
 3. **git-over-proxy** (built) **and ssh-sign** into the daemon — see below.
 4. **Allowlist enforcement** (built: hosts, methods and paths on every request), **per-operation
-   audit** (built for refusals), **presence gates** (not built).
+   audit** (built for refusals), **presence gates** (built: "Touch ID for the broker").
 5. **Signed-app path.** Once the macOS app is code-signed, pin the Keychain item ACL to the
    signing identity, which allows a strong *same-user* mode and drops the separate-user install
    requirement.
@@ -246,7 +248,10 @@ that account can read. The pieces:
 - **Its own copy of ocluso**, at `/Library/PrivilegedHelperTools/com.ocluso.broker`, owned by
   root. The daemon must not run the copy in your folders (`~/.local/bin`, Homebrew): anything
   running as you can replace that file, and would then be running as `_ocluso` with the keychain
-  open. Run the install script again after you update ocluso.
+  open. So an update of ocluso doesn't reach the daemon: `ocluso broker update` prints a short
+script, run with `sudo`, that replaces the copy and restarts the daemon, keys and policy
+untouched. The broker reports its version, so `ocluso broker status` and `ocluso doctor` say
+when it is older than the ocluso you run, and the first command after an update reminds you.
 - **State in `/var/db/ocluso-broker`**, owned by root: the policy (`broker.json`, root's), the
   socket's folder (`run/`, the daemon's) and the daemon's audit log (`home/`, the daemon's, closed
   to you). `/var/run` would be emptied at every restart.
@@ -307,8 +312,13 @@ keychain and out of the login keychain; `ocluso list` showed it held by the brok
 helper and the daemon keychain, leaving the policy, the audit log and the account as it says.
 
 Two things it showed. On a Mac where sudo doesn't remember the password (`timestamp_timeout=0`,
-common under MDM), the scripts ask for it at every `sudo` line, about ten times for `uninstall`.
-And macOS starts a `distnoted` for `_ocluso` when the scripts run `security` as it; it stays until
+common under MDM), the scripts asked for it at every `sudo` line, about ten times for
+`uninstall`. Now each script runs the daemon's side as one `sudo sh -c` block, which reads the
+daemon's keychain password as root itself (it no longer passes through your shell): `migrate`
+asks once for every key, `uninstall` twice (to read the keys, then, only once all are back, to
+remove the daemon). It also showed that a script for more than one key broke (`NAMES='A' 'B'` is
+a command, not an assignment), now fixed and tested by running the scripts against stand-ins for
+`sudo` and `security`. And macOS starts a `distnoted` for `_ocluso` when the scripts run `security` as it; it stays until
 the account is deleted or the Mac restarts.
 
 What this buys, mapped to the walkthrough's attacks: **B** (`security …-w`, directly or via
@@ -351,7 +361,7 @@ replies with its path and a stand-in.
 Covered by a test that runs the real `gh api /user` through the gateway to a fake GitHub: gh
 only ever holds the stand-in, and the fake GitHub receives the key.
 
-## The client protocol (version 1)
+## The client protocol (version 2)
 
 What a caller (ocluso's shims, `ocluso run`, `ocluso broker http|git|gh`) speaks to a holder of
 keys. The broker speaks it; the app's holder (RULES.md layer 4, being built in `internal/holder`) speaks
@@ -373,8 +383,12 @@ peer must run as the daemon's account. The holder's check is its business: its c
 **Request**
 
 ```json
-{"v": 1, "op": "http" | "git" | "gh" | "list", "token": "NAME", "host": "api.github.com"}
+{"v": 2, "op": "http" | "git" | "gh" | "list", "token": "NAME", "host": "api.github.com",
+ "ask": true}
 ```
+
+`ask`: the caller can bring a person (it will start ocluso's Touch ID helper when asked). Without
+it, a key that needs Touch ID is refused.
 
 `token` and `host` are left out for `list`. `host` is a bare name with an optional `:port`;
 anything else is refused.
@@ -382,10 +396,10 @@ anything else is refused.
 **Reply**
 
 ```json
-{"v": 1, "base_url": "…", "socket": "…", "standin": "…", "header": "…", "scheme": "…",
+{"v": 2, "base_url": "…", "socket": "…", "standin": "…", "header": "…", "scheme": "…",
  "tokens": [{"name": "GH", "hosts": ["…"], "methods": ["GET"], "paths": ["/repos/o/*"],
-             "agent_allowed": true, "stored": true}],
- "error": "…"}
+             "agent_allowed": true, "require_presence": true, "stored": true}],
+ "version": "0.16.0", "presence": "…", "error": "…"}
 ```
 
 - `error` set: refused, and the connection closes. The text is for people.
@@ -399,8 +413,12 @@ anything else is refused.
   gh's token (`GH_TOKEN`). `broker.GHEnv` prepares the run.
 - On success the gateway stays open **until the caller closes the connection**; closing it ends
   the gateway and removes any socket it made.
+- `presence` set: the key needs a person's Touch ID. The connection stays open. The caller starts
+  ocluso's Touch ID helper with this id (`touchid.BrokerPresence`), then reads a second reply,
+  the real answer. See "Touch ID for the broker".
+- `version` (in the answer to `list`): the ocluso the source runs.
 - `v` is the version the source speaks. A source that leaves it out is version 0: the same
-  protocol without `list`.
+  protocol without `list`. Version 2 added `ask` and `presence`.
 
 **Serving it.** A source can run `broker.Daemon` itself, as the holder does, and get the same
 gateways, policy checks, agent gate and log. Hooks for a source that isn't the broker:
@@ -412,6 +430,41 @@ checks one policy when it is set. `TokenPolicy`'s JSON names are stable: the hol
 **What a source must never offer**: an operation that returns a value. Any program running as the
 user can start the holder or connect to the socket; the value is safe only because no answer
 carries it.
+
+## Touch ID for the broker
+
+A broker that runs as its own user can't tell a person from an agent (see "Channel and caller
+identity"), so a key for people only, or one with `require_presence`, needs a person to say so
+with Touch ID (or the login password, as macOS offers). Two things make that hard. The broker
+can't show a prompt: it has no window in the person's session. And it can't take the word of the
+program that asked: anything running as the person could start a prompt of its own, or just say
+"approved".
+
+So the program that asked only passes on an id; the yes comes to the broker another way:
+
+1. The caller asks for a gateway with `"ask": true`. The broker answers `{"presence": ID}` and
+   waits, at most 90 seconds, with at most 8 such requests at once.
+2. The caller starts ocluso's Touch ID helper (`ocluso-touch-id`, `{"do": "broker"}`) with the
+   socket and ID.
+3. The helper connects to the broker itself and sends `{"op": "presence", "id": ID}`. The broker
+   checks the program at the other end: your uid, and `codesign` on its pid must show
+   `dev.ocluso.touch-id`, signed by the team the broker's own copy of ocluso is signed by, with
+   the hardened runtime (so no other program can have loaded code into it). A program that
+   fails is refused and logged.
+4. The broker sends the words to show: "let PROGRAM (process PID) use KEY for HOST". The helper
+   shows them in macOS's Touch ID prompt and sends back whether the person approved. One answer
+   per request.
+5. The broker answers the caller on the first connection: the gateway, or the refusal. The log
+   says `approved with Touch ID`.
+
+The caller chooses neither the words nor the answer. A program running as you can start the
+helper for a request of its own, but then you see what it asks for, worded by the broker.
+
+It needs a broker and helper signed with ocluso's Developer ID: a build from source or an ad hoc
+signature has no team to compare, so the broker can't ask, and such keys are refused saying so.
+The real helper and broker are tested together with a test build of the helper
+(`internal/broker/presence_helper_test.go`); with the Developer ID build it is still to be checked
+on a real Mac.
 
 ## Key sources: where shims and `run` get a key
 

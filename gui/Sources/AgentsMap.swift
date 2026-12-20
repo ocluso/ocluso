@@ -70,6 +70,7 @@ struct AgentsMap: View {
                 if !cards.isEmpty {
                     NeedGrid(count: cards.count, cards: { ForEach(cards.prefix(3)) { $0.view } }, more: { nav.classic = true })
                 }
+                LockdownSection()
                 MonthlyReview()
                 if mode == .simple {
                     CardGrid { ForEach(list) { card($0, lanes[$0.id], talks: talks, now: now) } }

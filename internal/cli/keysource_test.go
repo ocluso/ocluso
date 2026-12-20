@@ -329,3 +329,43 @@ func TestHandoverAndRestore(t *testing.T) {
 		t.Error("restore of a key that never moved")
 	}
 }
+
+// status and doctor say when the installed broker runs another ocluso: an
+// update of ocluso doesn't reach the daemon's own copy.
+func TestBrokerStatusNamesAStaleBroker(t *testing.T) {
+	a, out, _ := testApp(t)
+	testBroker(t, map[string]broker.TokenPolicy{
+		"GH":    {Hosts: []string{"api.github.com"}, AgentAllowed: true},
+		"LATER": {Hosts: []string{"api.example.com"}},
+	}, map[string]string{"GH": "ghp_statusvalue0123456789abcdefghij"})
+	if err := a.brokerStatus(nil); err != nil {
+		t.Fatal(err)
+	}
+	s := out.String()
+	for _, want := range []string{"older than " + Version + ": ocluso broker update", "GH", "held", "ocluso broker migrate LATER"} {
+		if !strings.Contains(s, want) {
+			t.Errorf("status missing %q:\n%s", want, s)
+		}
+	}
+	if strings.Contains(s, "ghp_") {
+		t.Fatal("status printed a value")
+	}
+	d := &doctor{a: a}
+	d.broker()
+	if len(d.out) != 1 || d.out[0].Status != "warn" || !strings.Contains(d.out[0].Fix, "ocluso broker update") {
+		t.Errorf("doctor: %+v", d.out)
+	}
+	if staleBroker(Version) != "" {
+		t.Error("the same version is called stale")
+	}
+
+	installedBroker = func() *socketSource { return nil }
+	out.Reset()
+	if err := a.brokerStatus(nil); err != nil || !strings.Contains(out.String(), "No broker is installed") {
+		t.Errorf("no broker: %v %s", err, out)
+	}
+	d = &doctor{a: a}
+	if d.broker(); len(d.out) != 0 {
+		t.Errorf("doctor reports a broker that isn't there: %+v", d.out)
+	}
+}

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"os"
 	"os/signal"
 	"path/filepath"
@@ -16,9 +17,11 @@ import (
 	"github.com/DeeAjayi/ocluso/internal/audit"
 	"github.com/DeeAjayi/ocluso/internal/broker"
 	"github.com/DeeAjayi/ocluso/internal/config"
+	keyholder "github.com/DeeAjayi/ocluso/internal/holder"
 	"github.com/DeeAjayi/ocluso/internal/keyring"
 	"github.com/DeeAjayi/ocluso/internal/policy"
 	"github.com/DeeAjayi/ocluso/internal/store"
+	"github.com/DeeAjayi/ocluso/internal/touchid"
 )
 
 // cmdBroker is the credential broker (see docs/BROKER.md): a daemon that holds
@@ -38,7 +41,7 @@ func (a *App) cmdBroker(in []string) error {
 		return err
 	}
 	if len(in) == 0 {
-		return usagef("broker serve | check [FILE] | http TOKEN HOST | git TOKEN HOST | gh TOKEN [HOST] | raw NAME on|off | install | uninstall | migrate")
+		return usagef("broker status | serve | check [FILE] | http TOKEN HOST | git TOKEN HOST | gh TOKEN [HOST] | raw NAME on|off | install | update | uninstall | migrate")
 	}
 	sub, rest := in[0], in[1:]
 	switch sub {
@@ -50,14 +53,16 @@ func (a *App) cmdBroker(in []string) error {
 		return a.brokerRaw(rest)
 	case "http", "git", "gh":
 		return a.brokerOpen(sub, rest)
-	case "install", "uninstall", "migrate":
+	case "status":
+		return a.brokerStatus(rest)
+	case "install", "update", "uninstall", "migrate":
 		return a.brokerInstall(sub, rest)
 	case "handover":
 		return a.brokerHandover(rest)
 	case "restore":
 		return a.brokerRestore(rest)
 	default:
-		return usagef("broker: unknown subcommand %q (serve, check, http, git, gh, raw, install, uninstall, migrate)", sub)
+		return usagef("broker: unknown subcommand %q (status, serve, check, http, git, gh, raw, install, update, uninstall, migrate)", sub)
 	}
 }
 
@@ -151,6 +156,14 @@ func (a *App) brokerServe(in []string) error {
 	a.noWindows = true
 	d := broker.New(notedKeys{kr, a}, pol, owner)
 	d.PolicyFile = policyFile
+	d.Version = Version
+	// Touch ID for keys that need a person: only from ocluso's own helper,
+	// signed by this ocluso's team. Unsigned, there is nothing to compare.
+	if team := keyholder.OwnTeam(); team != "" {
+		d.Presence = func(_ *net.UnixConn, pid int) error { return keyholder.CheckTouchIDHelper(pid, team) }
+	} else {
+		d.NoPresence = "this ocluso is not signed with a Team ID (built from source, or signed ad hoc), so it can't tell ocluso's Touch ID helper from another program"
+	}
 	d.ReadPolicyNow()
 	d.Log(func(e audit.Entry) {
 		b := *a // sessions run at the same time
@@ -165,7 +178,11 @@ func (a *App) brokerServe(in []string) error {
 	go func() { <-ctx.Done(); d.Close() }()
 	a.eprintf("broker listening at %s (owner uid %d, %d token(s) in policy %s)\n", path, owner, len(pol.Tokens), policyFile)
 	if owner != os.Getuid() {
-		a.eprintf("running as another user than uid %d: callers can't be told apart from agents, so only tokens with agent_allowed can be used\n", owner)
+		if d.Presence != nil {
+			a.eprintf("running as another user than uid %d: callers can't be told apart from agents, so tokens without agent_allowed need a person's Touch ID\n", owner)
+		} else {
+			a.eprintf("running as another user than uid %d: callers can't be told apart from agents, so only tokens with agent_allowed can be used (%s)\n", owner, d.NoPresence)
+		}
 	}
 	return d.Serve(path)
 }
@@ -468,7 +485,8 @@ func (a *App) brokerOpen(op string, in []string) error {
 		return usagef("broker %s [--socket PATH] TOKEN HOST", op)
 	}
 	token, host := args[0], args[1]
-	rep, sess, err := broker.Open(socket, broker.Request{Op: op, Token: token, Host: host})
+	src := broker.Source{Name: "broker", Socket: socket, Ask: func(id string) error { return touchid.BrokerPresence(socket, id) }}
+	rep, sess, err := src.Open(broker.Request{Op: op, Token: token, Host: host})
 	if err != nil {
 		if rep.Error == "" { // the daemon never answered
 			return fmt.Errorf("ocluso: no broker answered at %s (%v). Start one with: ocluso broker serve", socket, err)
@@ -504,10 +522,59 @@ func (a *App) brokerOpen(op string, in []string) error {
 	return nil
 }
 
-func (a *App) brokerInstall(sub string, in []string) error {
-	if sub != "uninstall" && os.Getenv("OCLUSO_BROKER_PREVIEW") != "1" {
-		return errors.New("running the broker as its own user is a preview, and its scripts have not been tried on a real Mac yet. To see them anyway, on a Mac you can afford to repair: OCLUSO_BROKER_PREVIEW=1 ocluso broker " + sub)
+// brokerStatus says whether a broker is installed, which ocluso it runs and
+// which keys it holds. It reads nothing but the broker's answer to "list".
+func (a *App) brokerStatus(in []string) error {
+	if len(in) != 0 {
+		return usagef("broker status")
 	}
+	src := installedBroker()
+	if src == nil {
+		a.printf("No broker is installed on this Mac (no socket at %s). To install one: ocluso broker install\n", broker.SystemSocket)
+		return nil
+	}
+	rep, err := src.src.Status()
+	if err != nil {
+		return fmt.Errorf("a broker is installed (%s) but did not answer: %v", broker.SystemSocket, err)
+	}
+	a.printf("Broker: installed, running as %s, socket %s\n", brokerAccount, broker.SystemSocket)
+	if note := staleBroker(rep.Version); note != "" {
+		a.printf("ocluso: %s (%s)\n", rep.Version, note)
+	} else {
+		a.printf("ocluso: %s, the same as this one\n", rep.Version)
+	}
+	if len(rep.Tokens) == 0 {
+		a.printf("Keys: none in its policy (%s)\n", broker.SystemPolicy)
+		return nil
+	}
+	a.printf("Keys:\n")
+	for _, h := range rep.Tokens {
+		state := "held"
+		if h.Presence {
+			state += ", Touch ID before each use"
+		}
+		if !h.Stored {
+			state = "named in the policy, not moved: ocluso broker migrate " + h.Name
+		}
+		a.printf("  %-24s %s\n", h.Name, state)
+	}
+	return nil
+}
+
+// staleBroker is what to say when the installed broker runs another ocluso
+// than this one, or "" when it runs the same.
+func staleBroker(v string) string {
+	switch {
+	case v == Version:
+		return ""
+	case v == "":
+		return "older than " + Version + ": ocluso broker update"
+	default:
+		return "this ocluso is " + Version + ": ocluso broker update"
+	}
+}
+
+func (a *App) brokerInstall(sub string, in []string) error {
 	user := brokerAccount
 	var names []string
 	for i := 0; i < len(in); i++ {
@@ -572,6 +639,9 @@ func (a *App) brokerInstall(sub string, in []string) error {
 	case "install":
 		a.eprintf("# Review this, then run it with sudo. ocluso does not run it for you.\n# It creates the %s account, a root-owned copy of ocluso, a dedicated keychain, and a LaunchDaemon.\n", user)
 		a.printf("%s", plan.Script())
+	case "update":
+		a.eprintf("# Review this, then run it with sudo. It gives the broker this ocluso (%s) and restarts it; keys and policy stay.\n", Version)
+		a.printf("%s", plan.UpdateScript())
 	case "uninstall":
 		a.eprintf("# Review this, then run it as yourself (it asks for sudo). It brings back %d key(s) first, and removes nothing if one fails.\n", len(names))
 		a.printf("%s", plan.UninstallScript())
