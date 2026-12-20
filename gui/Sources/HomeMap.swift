@@ -35,7 +35,7 @@ struct HomeMap: View {
                         if lanes.isEmpty { quiet }
                         ForEach(Array(rows(lanes, hot: hot).enumerated()), id: \.element.id) { i, r in
                             if i > 0 { Divider() }
-                            SimpleRow(lane: r.lane, note: hot[r.id].map { "That\u{2019}s \(Int($0.times.rounded()))× its usual rate." }) {
+                            SimpleRow(lane: r.lane, note: hot[r.id].map { "That\u{2019}s \(Int($0.times.rounded()))× its usual rate." }, session: r.lane.actor == "human" ? nil : r.lane.session) {
                                 focus = nil
                                 focusLane = r.id
                                 mode = .detailed
@@ -164,7 +164,7 @@ struct HomeMap: View {
         var who = lane?.title ?? ""
         if let l = lane, let n = names.name(l.session) { who = "\(Agents.label(l.actor)) · \(Outside.name(n, max: 30))" }
         let title = "\(f.string(from: Lanes.time(of: p.slot, span: .hour, now: now))) · \(who) · \(Fmt.count(these.count, "call"))"
-        return MinutePopover(title: title, entries: these, hour: hour) { k in picked = nil; nav.open(.key(k)) }
+        return MinutePopover(title: title, entries: these, hour: hour, openKey: { k in picked = nil; nav.open(.key(k)) }, session: lane?.actor == "human" ? nil : lane?.session)
     }
 
     private func rows(_ lanes: [LaneData], hot: [String: (key: String, times: Double)], window: TimeWindow? = nil, now: Date = Date()) -> [MapRow] {

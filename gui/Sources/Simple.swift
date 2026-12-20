@@ -211,6 +211,7 @@ struct FlowRow: Layout {
 struct SimpleRow: View {
     let lane: LaneData
     var note: String?
+    var session: String? // an agent conversation's, for Pause
     let open: () -> Void
 
     var body: some View {
@@ -219,6 +220,7 @@ struct SimpleRow: View {
             HStack(alignment: .center, spacing: 20) {
                 name.frame(width: 240, alignment: .leading)
                 words.frame(maxWidth: .infinity, alignment: .leading)
+                if let s = session { PauseButton(session: s, compact: true) }
                 count
             }
             .padding(.vertical, 14)
