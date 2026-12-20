@@ -230,7 +230,56 @@ struct KeyWhen: View {
 
 // MARK: - Security level
 
-/// How careful ocluso is with the key: Standard, Ask, Never handed out or Vault (`ocluso level`).
+/// The five levels as option B of the canvas's Levels board draws them: one row each, a few words and
+/// what it costs, the chosen one in mint. A level that can't work here says why, in a few words.
+struct LevelPicker: View {
+    static let levels: [(id: String, title: String, help: String, cost: String)] = [
+        ("standard", "Standard", "Keychain. Output masked.", "nothing"),
+        ("ask", "Ask", "Touch ID to use it.", "a touch"),
+        ("never-handed-out", "Never handed out", "Stand-ins and one-hour keys.", "some tools"),
+        ("sealed", "Sealed", "Kept by the app. Commands never hold it.", "some tools refused"),
+        ("vault", "Vault", "Kept by its own macOS user. The strongest.", "admin password once"),
+    ]
+    static func title(_ id: String) -> String { levels.first { $0.id == id }?.title ?? id }
+
+    @Binding var value: String
+    var unavailable: [String: String] = [:] // level -> a few words on why it can't work here
+    var compact = false // in Settings: without the cost
+    var body: some View {
+        VStack(spacing: 6) {
+            ForEach(Self.levels, id: \.id) { l in
+                let on = value == l.id
+                Button { value = l.id } label: {
+                    HStack(spacing: 10) {
+                        Circle().strokeBorder(on ? Palette.mintFill : Palette.separator, lineWidth: on ? 4.5 : 1.5).frame(width: 15, height: 15)
+                        Text(l.title).font(.ui(size: 13, weight: .semibold)).foregroundStyle(Palette.ink).frame(width: 130, alignment: .leading)
+                        Text(unavailable[l.id] ?? l.help).font(.ui(size: 12.5)).foregroundStyle(unavailable[l.id] == nil ? Palette.soft : Palette.faint).lineLimit(1)
+                        Spacer(minLength: 8)
+                        if !compact { Text(l.cost).font(.ui(size: 11.5)).foregroundStyle(Palette.faint) }
+                    }
+                    .padding(.horizontal, 12).frame(height: 36)
+                    .background(on ? Palette.mintBg : .clear, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                    .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(on ? Palette.mintFill : Palette.separator))
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("\(l.title). \(l.help)").accessibilityAddTraits(on ? [.isButton, .isSelected] : .isButton)
+            }
+        }
+    }
+
+    /// The CLI's why-not, said in a few words.
+    static func short(_ level: String, _ why: String) -> String {
+        if level == "sealed", why.contains("holder isn't on") { return "Turn the key holder on in Settings › Access." }
+        if level == "sealed", why.contains("holder") { return "Not in the key holder yet." }
+        if level == "vault", why.contains("broker") { return "Not set up on this Mac." }
+        if level == "never-handed-out", why.contains("stand-in") || why.contains("short-lived") { return "Not for this kind of key." }
+        let w = why.split(separator: ";").first.map(String.init) ?? why
+        return KeyWords.sentence(w) + "."
+    }
+}
+
+/// How careful ocluso is with the key (`ocluso level NAME --json`), changed with `edit --level`.
 struct KeyLevelControl: View {
     let token: Token
     @EnvironmentObject var store: TokenStore
@@ -240,21 +289,18 @@ struct KeyLevelControl: View {
 
     struct Info: Decodable {
         struct Why: Decodable { var level: String; var why: String }
-        var level: String; var enforced: String?; var how: String?; var set_by: String?; var why_not: [Why]?
+        var level: String; var enforced: String?; var why_not: [Why]?
     }
-    struct Levels: Decodable { var keys: [Info]; var floor: String?; var broker_installed: Bool? }
+    struct Levels: Decodable { var keys: [Info] }
 
     var body: some View {
         panel("How careful ocluso is with it") {
-            VStack(alignment: .leading, spacing: 8) {
+            VStack(alignment: .leading, spacing: 10) {
                 if let i = info {
-                    SettingsChoice(options: [("standard", "Standard"), ("ask", "Ask"), ("never-handed-out", "Never handed out"), ("vault", "Vault")],
-                                   value: Binding(get: { i.level }, set: { l in Task { await set(l) } })).disabled(working)
-                    if let h = i.how { Text(KeyWords.sentence(h) + ".").font(.ui(size: 12.5)).foregroundStyle(Palette.soft).fixedSize(horizontal: false, vertical: true) }
-                    ForEach(i.why_not ?? [], id: \.level) { w in
-                        Text("\(w.level == "vault" ? "Vault" : w.level.capitalized): \(w.why == "the broker isn't installed on this Mac; it is a preview (docs/BROKER.md)" ? "not set up on this Mac" : w.why).")
-                            .font(.ui(size: 11.5)).foregroundStyle(Palette.faint).fixedSize(horizontal: false, vertical: true)
-                    }
+                    LevelPicker(value: Binding(get: { i.level }, set: { l in Task { await set(l) } }),
+                                unavailable: Dictionary((i.why_not ?? []).map { ($0.level, LevelPicker.short($0.level, $0.why)) }, uniquingKeysWith: { a, _ in a }))
+                        .disabled(working)
+                    Text(sentence(i)).font(.ui(size: 12.5)).foregroundStyle(fallsBack(i) ? Palette.amber : Palette.soft).fixedSize(horizontal: false, vertical: true)
                     if let e = error { InlineError(text: e) }
                 } else {
                     ProgressView().controlSize(.small)
@@ -263,6 +309,23 @@ struct KeyLevelControl: View {
             .padding(14).frame(maxWidth: .infinity, alignment: .leading)
         }
         .task(id: token.name) { await load() }
+    }
+
+    private func fallsBack(_ i: Info) -> Bool { i.enforced != nil && i.enforced != i.level }
+
+    private func sentence(_ i: Info) -> String {
+        if fallsBack(i), let e = i.enforced {
+            let why = (i.why_not ?? []).first { $0.level == i.level }.map { LevelPicker.short($0.level, $0.why) } ?? "\(LevelPicker.title(i.level)) can't work here yet."
+            let then = e == "refused" ? "commands are refused" : e == "ask" ? "it asks with Touch ID" : "it's at \(LevelPicker.title(e))"
+            return String(why.dropLast()) + ", so " + then + "."
+        }
+        switch i.level {
+        case "ask": return "Each use asks for Touch ID."
+        case "never-handed-out": return "Commands get a stand-in, never the key."
+        case "sealed": return "\(token.name) is sealed in the app. Requests go through it."
+        case "vault": return "\(token.name) is in the Vault, kept by its own macOS user."
+        default: return "Commands get the key from your keychain."
+        }
     }
 
     private func load() async {
