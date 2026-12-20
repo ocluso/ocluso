@@ -38,18 +38,22 @@ func (a *App) cmdBroker(in []string) error {
 		return err
 	}
 	if len(in) == 0 {
-		return usagef("broker serve | http TOKEN HOST | git TOKEN HOST | install | uninstall | migrate")
+		return usagef("broker serve | check [FILE] | http TOKEN HOST | git TOKEN HOST | gh TOKEN [HOST] | raw NAME on|off | install | uninstall | migrate")
 	}
 	sub, rest := in[0], in[1:]
 	switch sub {
 	case "serve":
 		return a.brokerServe(rest)
-	case "http", "git":
+	case "check":
+		return a.brokerCheck(rest)
+	case "raw":
+		return a.brokerRaw(rest)
+	case "http", "git", "gh":
 		return a.brokerOpen(sub, rest)
 	case "install", "uninstall", "migrate":
 		return a.brokerInstall(sub, rest)
 	default:
-		return usagef("broker: unknown subcommand %q (serve, http, git, install, uninstall, migrate)", sub)
+		return usagef("broker: unknown subcommand %q (serve, check, http, git, gh, raw, install, uninstall, migrate)", sub)
 	}
 }
 
@@ -130,6 +134,9 @@ func (a *App) brokerServe(in []string) error {
 	if err != nil {
 		return err
 	}
+	for _, w := range pol.Warnings() {
+		a.eprintf("broker policy: warning: %s\n", w)
+	}
 	// The daemon's own session is not its callers', and neither is its account.
 	os.Unsetenv("CLAUDE_CODE_SESSION_ID")
 	os.Unsetenv("CODEX_THREAD_ID")
@@ -155,6 +162,84 @@ func (a *App) brokerServe(in []string) error {
 		a.eprintf("running as another user than uid %d: callers can't be told apart from agents, so only tokens with agent_allowed can be used\n", owner)
 	}
 	return d.Serve(path)
+}
+
+// brokerCheck reads a policy as the broker would, and says what it would
+// refuse and what reaches shared hosting. With no file: the installed broker's
+// policy if there is one, else the one in your config folder. Exit 1 if the
+// broker would not start with it.
+func (a *App) brokerCheck(in []string) error {
+	file := brokerPolicyFile()
+	if _, err := os.Stat(broker.SystemPolicy); err == nil {
+		file = broker.SystemPolicy
+	}
+	switch {
+	case len(in) == 1 && !strings.HasPrefix(in[0], "-"):
+		file = in[0]
+	case len(in) > 0:
+		return usagef("broker check [FILE]")
+	}
+	if _, err := os.Stat(file); err != nil {
+		return fmt.Errorf("no broker policy at %s", file)
+	}
+	pol, err := broker.Load(file)
+	if err != nil {
+		return err
+	}
+	for _, w := range pol.Warnings() {
+		a.printf("warning: %s\n", w)
+	}
+	a.printf("%s: %d token(s), the broker would start with it\n", file, len(pol.Tokens))
+	return nil
+}
+
+// brokerRaw says whether tools that need the key itself may have NAME while
+// it is at Vault (SECURITY_LEVELS.md, decision 4): refused unless allowed per
+// key. Allowing it lowers what those tools get to Ask, so it takes Touch ID,
+// and the key page marks the key weaker. It works only while a copy of the
+// key is still here: one that moved to the broker is never handed out.
+func (a *App) brokerRaw(in []string) error {
+	if len(in) != 2 || (in[1] != "on" && in[1] != "off") {
+		return usagef("broker raw NAME on|off")
+	}
+	name, on := in[0], in[1] == "on"
+	f, err := a.load()
+	if err != nil {
+		return err
+	}
+	t := f.Get(name)
+	if t == nil {
+		return noToken(f, name)
+	}
+	if t.VaultRaw == on {
+		a.printf("%s: tools that need the key itself are %s at Vault already.\n", name, map[bool]string{true: "allowed", false: "refused"}[on])
+		return nil
+	}
+	if on {
+		if t.Store == brokerStore {
+			return fmt.Errorf("%s has moved to the broker, which never hands the key itself out. To give it to such tools, keep a copy here first: ocluso add %s", name, name)
+		}
+		if err := a.confirmLower(name+" for tools that need the key itself", store.LevelVault, store.LevelAsk); err != nil {
+			return err
+		}
+	}
+	if err := a.update(func(f *store.File) error {
+		x := f.Get(name)
+		if x == nil {
+			return noToken(f, name)
+		}
+		x.VaultRaw = on
+		return nil
+	}); err != nil {
+		return err
+	}
+	a.audit(audit.Entry{Event: "edit", Via: "cli", Tokens: []string{name}, Command: cmdline(), Result: fmt.Sprintf("raw key at vault: %v", on)})
+	if on {
+		a.printf("%s: at Vault, tools that need the key itself now get it from here, with Touch ID. That is weaker than Vault, and its page says so.\n", name)
+	} else {
+		a.printf("%s: at Vault, tools that need the key itself are refused again.\n", name)
+	}
+	return nil
 }
 
 // brokerMay applies the rules every other way to a key has: the broker's own
@@ -223,7 +308,13 @@ func (a *App) brokerOpen(op string, in []string) error {
 		}
 		args = append(args, in[i])
 	}
+	if op == "gh" && len(args) == 1 {
+		args = append(args, "api.github.com")
+	}
 	if len(args) != 2 || strings.HasPrefix(args[0], "-") || strings.HasPrefix(args[1], "-") {
+		if op == "gh" {
+			return usagef("broker gh [--socket PATH] TOKEN [HOST]")
+		}
 		return usagef("broker %s [--socket PATH] TOKEN HOST", op)
 	}
 	token, host := args[0], args[1]
@@ -235,11 +326,24 @@ func (a *App) brokerOpen(op string, in []string) error {
 		return err
 	}
 	defer sess.Close()
-	if op == "git" {
+	switch op {
+	case "gh":
+		dir, err := os.MkdirTemp("", "ocluso-gh-")
+		if err != nil {
+			return err
+		}
+		defer os.RemoveAll(dir)
+		env, err := broker.GHEnv(rep.Socket, rep.StandIn, broker.GHConfigDir(os.Getenv), dir)
+		if err != nil {
+			return err
+		}
+		// The stand-in is worth nothing without the socket, which answers only you.
+		a.printf("env -u GITHUB_TOKEN GH_CONFIG_DIR=%s GH_TOKEN=%s GH_TELEMETRY=0 gh <command>\n", shellQuote(env["GH_CONFIG_DIR"]), env["GH_TOKEN"])
+	case "git":
 		// Run git so the credential is attached by the broker, never seen by git.
 		// rep.Header is "insteadOf https://<host>/", with the host as the broker reads it.
 		a.printf("git -c url.%s.%s <command>\n", rep.BaseURL, strings.Replace(rep.Header, " ", "=", 1))
-	} else {
+	default:
 		// The stand-in is a random placeholder, not the key: safe to print.
 		a.printf("base_url  %s\nheader    %s\nscheme    %s\nstand-in  %s\n", rep.BaseURL, rep.Header, rep.Scheme, rep.StandIn)
 	}

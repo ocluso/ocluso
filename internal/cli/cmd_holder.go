@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"path/filepath"
 	"runtime"
 	"strings"
 
@@ -16,15 +17,29 @@ import (
 	"github.com/DeeAjayi/ocluso/internal/store"
 )
 
-// holderStore is the Store of a key that lives in the key holder inside the
-// signed app (internal/holder, docs/HOLDER.md).
-const holderStore = "holder"
-
 func holderSocket() string {
 	if s := testHolderSocket(); s != "" {
 		return s
 	}
 	return keyholder.SocketPath(config.Home())
+}
+
+// holderClient talks to the holder after checking that it is ocluso's holder
+// (keyholder.CheckServer): a value goes in only to the real one.
+func holderClient() keyholder.Client {
+	return keyholder.Client{Path: holderSocket(), Check: keyholder.CheckServer}
+}
+
+// The holder's gateway socket, next to holder.sock, as a KeySource: keys with
+// Store "holder" reach commands through it (keysource.go).
+func init() {
+	holderSource = func() KeySource {
+		p := filepath.Join(filepath.Dir(holderSocket()), "gateway.sock")
+		if fi, err := os.Lstat(p); err != nil || fi.Mode()&os.ModeSocket == 0 {
+			return nil
+		}
+		return &socketSource{src: broker.Source{Name: "holder", Socket: p, Check: keyholder.CheckServer}}
+	}
 }
 
 // holderBackend stands for the key holder in the keyring router. It never
@@ -42,7 +57,7 @@ func (holderBackend) Set(name, _ string) error {
 
 // Delete deletes it in the holder, which asks for Touch ID.
 func (holderBackend) Delete(name string) error {
-	_, err := keyholder.Call(holderSocket(), keyholder.Request{Op: "remove", Name: name})
+	_, err := holderClient().Call(keyholder.Request{Op: "remove", Name: name})
 	return err
 }
 
@@ -105,7 +120,7 @@ func (a *App) cmdHolder(in []string) error {
 }
 
 func (a *App) holderShow(what string, asJSON bool) error {
-	rep, err := keyholder.Call(holderSocket(), keyholder.Request{Op: what})
+	rep, err := holderClient().Call(keyholder.Request{Op: what})
 	if err != nil {
 		return err
 	}
@@ -216,11 +231,11 @@ func (a *App) holderMove(name string, p *args) error {
 			return err
 		}
 	}
-	if _, err := keyholder.Call(holderSocket(), req); err != nil {
+	if _, err := holderClient().Call(req); err != nil {
 		return err
 	}
 	req.Value = ""
-	if !keyholder.Has(holderSocket(), name) {
+	if !holderClient().Has(name) {
 		return fmt.Errorf("the key holder took %s but doesn't list it; it is still in %s", name, storeLabel(t.RealStore()))
 	}
 	// Out of the old place, or it was copied, not moved.
@@ -253,7 +268,7 @@ func (a *App) holderMove(name string, p *args) error {
 }
 
 func (a *App) holderPolicy(name string, p *args) error {
-	rep, err := keyholder.Call(holderSocket(), keyholder.Request{Op: "list"})
+	rep, err := holderClient().Call(keyholder.Request{Op: "list"})
 	if err != nil {
 		return err
 	}
@@ -262,7 +277,7 @@ func (a *App) holderPolicy(name string, p *args) error {
 			continue
 		}
 		tp, touch := policyFrom(k.Policy, p)
-		if _, err := keyholder.Call(holderSocket(), keyholder.Request{Op: "policy", Name: name, Policy: &tp, Touch: touch}); err != nil {
+		if _, err := holderClient().Call(keyholder.Request{Op: "policy", Name: name, Policy: &tp, Touch: touch}); err != nil {
 			return err
 		}
 		a.printf("Changed what %s may do in the key holder.\n", name)
@@ -293,7 +308,7 @@ func (a *App) holderBack(name string) error {
 	if keyring.PlatformDefault() != "macos-keychain" && testHolderSocket() == "" {
 		return errors.New("the key holder puts keys back in the macOS keychain; unset OCLUSO_KEYRING first")
 	}
-	if _, err := keyholder.Call(holderSocket(), keyholder.Request{Op: "back", Name: name}); err != nil {
+	if _, err := holderClient().Call(keyholder.Request{Op: "back", Name: name}); err != nil {
 		return err
 	}
 	if err := a.update(func(f *store.File) error {

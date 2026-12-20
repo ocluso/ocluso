@@ -147,7 +147,7 @@ func TestHolderMoveAndBack(t *testing.T) {
 
 	// Commands can't get it handed to them any more, and are told why.
 	out, code = b.do("", "run", "-t", "GITHUB_TOKEN", "--", "sh", "-c", "echo got:${#GITHUB_TOKEN}")
-	must(t, code != 0 && strings.Contains(out, "key holder") && !strings.Contains(out, "got:4"), "run with a held key: %s", out)
+	must(t, code != 0 && strings.Contains(out, "holder") && !strings.Contains(out, "got:"), "run with a held key: %s", out)
 
 	out, code = b.do("", "holder", "list", "--json")
 	var list struct{ Keys []holder.KeyInfo }

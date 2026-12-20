@@ -306,3 +306,36 @@ func TestManyStreamsAtOnce(t *testing.T) {
 	}
 	t.Error("the provider kept working for programs that left:", gone.Load())
 }
+
+func TestAllowIsAskedAboutEveryRequest(t *testing.T) {
+	var asked []string
+	with(t, Options{Allow: func(method, path string) string {
+		asked = append(asked, method+" "+path)
+		if method != "GET" {
+			return "only GET here"
+		}
+		return ""
+	}})
+	var seen []string
+	s, st := start(t, "openai", func(_ http.ResponseWriter, r *http.Request) { seen = append(seen, r.Method+" "+r.URL.EscapedPath()) })
+	if r, b := call(t, s, "GET", "/v1/models/a%2Fb", "", "Authorization", "Bearer "+st); r.StatusCode != 200 {
+		t.Fatal(r.StatusCode, b)
+	}
+	r, b := call(t, s, "DELETE", "/v1/models/x", "", "Authorization", "Bearer "+st)
+	if r.StatusCode != http.StatusForbidden || !strings.Contains(b, "only GET here") {
+		t.Errorf("DELETE: %d %s", r.StatusCode, b)
+	}
+	// Strangers are turned away before the policy is asked.
+	if r, _ := call(t, s, "GET", "/v1/models", "", "Authorization", "Bearer sk-not-it"); r.StatusCode != http.StatusForbidden {
+		t.Errorf("no stand-in: %d", r.StatusCode)
+	}
+	if strings.Join(asked, ",") != "GET /models/a%2Fb,DELETE /models/x" {
+		t.Errorf("asked %v; want the method and the escaped path below the address", asked)
+	}
+	if len(seen) != 1 || seen[0] != "GET /v1/models/a%2Fb" {
+		t.Errorf("upstream saw %v", seen)
+	}
+	if st := s.Stats(); st.Requests != 2 || st.Errors != 1 {
+		t.Errorf("stats %+v", st)
+	}
+}

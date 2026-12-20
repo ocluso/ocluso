@@ -42,6 +42,8 @@ var (
 // keyMech is the level t's own settings give, and how, in words.
 func keyMech(t *store.Token) (level, how string) {
 	switch {
+	case t.Store == brokerStore:
+		return store.LevelVault, "the broker holds it under its own macOS user; programs only get what it does with the key"
 	case t.SSH():
 		return store.LevelNever, "ocluso signs for ssh; the key never leaves it"
 	case t.StandIn:
@@ -234,13 +236,19 @@ type levelKey struct {
 	WhyNot   []levelGap `json:"why_not,omitempty"` // for each level above Reach
 	Lowering string     `json:"lowering"`          // what lowering it takes: touch-id | person | nothing (at Standard)
 	Raising  string     `json:"raising,omitempty"` // what raising it would change
+	Weaker   string     `json:"weaker,omitempty"`  // what makes it weaker than its level promises (ocluso broker raw)
 }
+
+// heldLevel is the level a key in the app's holder is at. Proposed: Vault
+// (without admin rights); the user may name it a level of its own, so it is
+// written in one place.
+const heldLevel = store.LevelVault
 
 func (a *App) describeLevel(f *store.File, t *store.Token, bs brokerState) levelKey {
 	if t.Store == holderStore {
-		return levelKey{Name: t.Name, Level: store.LevelVault, Title: store.LevelTitle(store.LevelVault), SetBy: "holder", Chosen: t.Level, Tools: t.Commands,
-			Enforced: store.LevelVault, How: "the key holder in Ocluso.app keeps it, where other programs can't read it; programs only get what it does with the key",
-			Reach: store.LevelVault, Lowering: "touch-id"}
+		return levelKey{Name: t.Name, Level: heldLevel, Title: store.LevelTitle(heldLevel), SetBy: "holder", Chosen: t.Level, Tools: t.Commands,
+			Enforced: heldLevel, How: "the key holder in Ocluso.app keeps it, where other programs can't read it; programs only get what it does with the key",
+			Reach: heldLevel, Lowering: "touch-id"}
 	}
 	level, by := keyLevel(f, t)
 	m, mhow := keyMech(t)
@@ -281,6 +289,12 @@ func (a *App) describeLevel(f *store.File, t *store.Token, bs brokerState) level
 		k.Reach, k.ReachHow = store.LevelNever, neverHow
 	} else {
 		k.WhyNot = append(k.WhyNot, levelGap{store.LevelNever, strings.TrimPrefix(neverHow, "no stand-in or 1-hour key: ")})
+	}
+	if rank(m) >= rankVault {
+		k.Reach, k.ReachHow = store.LevelVault, mhow
+	}
+	if t.VaultRaw && rank(level) >= rankVault && t.Store != brokerStore {
+		k.Weaker = "tools that need the key itself get it from this Mac's keychain, with Touch ID (ocluso broker raw " + t.Name + " off)"
 	}
 	k.WhyNot = append(k.WhyNot, levelGap{store.LevelVault, vaultWhy})
 	var above []levelGap // only what is above the reach matters
