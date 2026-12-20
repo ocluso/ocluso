@@ -243,3 +243,36 @@ func TestRawRefusedNamesTheSource(t *testing.T) {
 		t.Errorf("broker: %s", b)
 	}
 }
+
+// Sealed goes to the holder, Vault to the broker, and never the other way.
+func TestSealedToTheHolderVaultToTheBroker(t *testing.T) {
+	a, _, _ := testApp(t)
+	pol := map[string]broker.TokenPolicy{"GH": {Hosts: []string{"api.github.com"}, AgentAllowed: true}}
+	vals := map[string]string{"GH": "ghp_x0123456789abcdefghijklmnopqrstu"}
+	holderSock := testBroker(t, pol, vals) // a source on its own socket, as the holder
+	brokerSock := testBroker(t, pol, vals) // and the installed broker
+	holder := &socketSource{src: broker.Source{Name: "holder", Socket: holderSock}}
+	if holderSock == brokerSock {
+		t.Fatal("one socket for both")
+	}
+	old := holderSource
+	holderSource = func() KeySource { return holder }
+	t.Cleanup(func() { holderSource = old })
+	kr := memRouter(nil)
+
+	sealed := &store.Token{Name: "GH", Provider: "github", Level: levelSealed}
+	vault := &store.Token{Name: "GH", Provider: "github", Level: store.LevelVault}
+	f := &store.File{Tokens: []*store.Token{sealed}}
+	if got := a.sourceFor(f, sealed, kr).Name(); got != "holder" {
+		t.Errorf("a Sealed key goes to %s", got)
+	}
+	f = &store.File{Tokens: []*store.Token{vault}}
+	if got := a.sourceFor(f, vault, kr).Name(); got != "broker" {
+		t.Errorf("a Vault key goes to %s", got)
+	}
+	a.broker = nil
+	installedBroker = func() *socketSource { return nil }
+	if got := a.sourceFor(f, vault, kr).Name(); got == "holder" {
+		t.Error("a Vault key went to the holder when no broker is installed")
+	}
+}

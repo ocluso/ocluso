@@ -30,6 +30,12 @@ const (
 	holderStore = "holder"
 )
 
+// levelSealed is the holder's level (store.LevelSealed, which the holder's
+// branch adds): between Never handed out and Vault. Vault is the broker's
+// alone, so a key at Sealed never goes to the broker, and a key at Vault never
+// to the holder: a company floor of Vault is not met by the holder.
+const levelSealed = "sealed"
+
 // holderSource is the app's holder as a KeySource, set by the code that knows
 // where the holder is (internal/holder, through cmd_holder.go). nil: this
 // build has no holder. A socketSource on its gateway socket, with a Check that
@@ -125,8 +131,10 @@ var installedBroker = func() *socketSource {
 // brokerAccount is the daemon's account, as `broker install` makes it.
 const brokerAccount = "_ocluso"
 
-// sourceFor says where t's value comes from: the broker once it moved there,
-// or while t is at Vault and the installed broker holds it; else the keychain.
+// sourceFor says where t's value comes from: the holder or the broker once it
+// moved there; the holder while t is at Sealed and the holder has it; the
+// broker while t is at Vault and the installed broker has it; else the
+// keychain.
 func (a *App) sourceFor(f *store.File, t *store.Token, kr *keyring.Router) KeySource {
 	if t.Store == holderStore {
 		if holderSource != nil {
@@ -137,6 +145,13 @@ func (a *App) sourceFor(f *store.File, t *store.Token, kr *keyring.Router) KeySo
 		return noSource{"holder"}
 	}
 	level, _ := keyLevel(f, t)
+	if level == levelSealed && holderSource != nil { // while a copy is still here
+		if s := holderSource(); s != nil {
+			if _, ok := s.Holds(t); ok {
+				return s
+			}
+		}
+	}
 	if t.Store == brokerStore || rank(level) >= rankVault {
 		if a.broker == nil {
 			a.broker = installedBroker()
