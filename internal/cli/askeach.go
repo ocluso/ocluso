@@ -38,8 +38,12 @@ func scratchFolders() []string {
 }
 
 // agentScratch reports whether dir is in a scratch folder. Your home is
-// yours wherever it is, apart from agents' scratch space in it.
+// yours wherever it is, apart from agents' scratch space in it. A relative
+// dir is never scratch: it would depend on where ocluso happens to run.
 func agentScratch(dir string) bool {
+	if !filepath.IsAbs(dir) {
+		return false
+	}
 	home := ""
 	if h := config.Home(); h != "" {
 		home = physical(h)
@@ -47,9 +51,6 @@ func agentScratch(dir string) bool {
 	sep := string(filepath.Separator)
 	under := func(d, f string) bool { return d == f || strings.HasPrefix(d, f+sep) }
 	for _, d := range uniq([]string{filepath.Clean(dir), physical(dir)}) {
-		if !filepath.IsAbs(d) {
-			continue
-		}
 		for _, s := range scratchFolders() {
 			for _, f := range uniq([]string{s, physical(s)}) {
 				if under(d, f) && (home == "" || !under(d, home) || under(f, home)) {
