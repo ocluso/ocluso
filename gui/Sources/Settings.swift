@@ -10,6 +10,7 @@ struct SettingsView: View {
     private static let tabs: [(id: String, title: String, icon: String)] = [
         ("access", "Access", SVGShape.Canvas.shield),
         ("projects", "Projects", SVGShape.Canvas.folder),
+        ("rules", "Rules", SVGShape.Canvas.rules),
         ("alerts", "Alerts", SVGShape.Canvas.bell),
         ("look", "Appearance", SVGShape.Canvas.appearance),
         ("logs", "Logs", SVGShape.Canvas.logs),
@@ -43,6 +44,7 @@ struct SettingsView: View {
                 Group {
                     switch tab {
                     case "projects": ProjectsSettings()
+                    case "rules": RulesSettings()
                     case "alerts": AlertSettings()
                     case "look": AppearanceSettings()
                     case "logs": LogSettings()
@@ -55,7 +57,7 @@ struct SettingsView: View {
             }
             .background(Palette.window)
         }
-        .frame(width: 680, height: 560)
+        .frame(width: 720, height: 600)
         .navigationTitle(Self.tabs.first { $0.id == tab }?.title ?? "Settings")
         .tint(Palette.mint)
     }
