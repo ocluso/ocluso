@@ -128,6 +128,8 @@ func Sentence(key string, act Action, r Result) string {
 		b.WriteString(" to cloning")
 	case x.Action == "workflow":
 		b.WriteString(" to running workflows")
+	case x.Action == "read-secret":
+		b.WriteString(" to reading keys and secrets")
 	case len(x.Classes) > 0:
 		var cs []string
 		for _, c := range x.Classes {

@@ -58,12 +58,16 @@ func ParseRate(s string) (*Rate, error) {
 }
 
 // Actions a rule can name.
-var actionNames = []string{"clone", "workflow"}
+var actionNames = []string{"clone", "workflow", "read-secret"}
 
 // IsAction reports whether a is the named action:
 //
 //	clone     git clone, gh repo clone, git fetch, git pull, git ls-remote
 //	workflow  gh workflow run/enable, gh run rerun, and the same through gh api
+//	read-secret  reading a key or a secret's value: gh auth token, aws
+//	          secretsmanager get-secret-value, aws ssm get-parameter(s)
+//	          --with-decryption, kubectl get secret, op read, op item get
+//	          --reveal, vault read, vault kv get, security … -w
 func IsAction(name string, a Action) bool {
 	words := positional(a.Program, a.Args)
 	at := func(i int, w ...string) bool {
@@ -86,6 +90,8 @@ func IsAction(name string, a Action) bool {
 		case "gh":
 			return at(0, "repo") && at(1, "clone")
 		}
+	case "read-secret":
+		return readsSecret(a.Program, a.Args, words)
 	case "workflow":
 		if a.Program != "gh" {
 			return false
@@ -103,6 +109,103 @@ func IsAction(name string, a Action) bool {
 		}
 	}
 	return false
+}
+
+// readsSecret reports whether a command reads a key or a secret's value.
+func readsSecret(program string, args, words []string) bool {
+	at := func(i int, w ...string) bool {
+		if i >= len(words) {
+			return false
+		}
+		for _, x := range w {
+			if strings.EqualFold(words[i], x) {
+				return true
+			}
+		}
+		return false
+	}
+	has := func(flags ...string) bool {
+		for _, a := range args {
+			for _, f := range flags {
+				if a == f || strings.HasPrefix(a, f+"=") {
+					return true
+				}
+			}
+		}
+		return false
+	}
+	switch program {
+	case "gh":
+		return at(0, "auth") && (at(1, "token") || at(1, "status") && has("-t", "--show-token"))
+	case "aws":
+		w := awsWords(args)
+		in := func(i int, x ...string) bool {
+			if i >= len(w) {
+				return false
+			}
+			for _, y := range x {
+				if w[i] == y {
+					return true
+				}
+			}
+			return false
+		}
+		switch {
+		case in(0, "secretsmanager") && in(1, "get-secret-value", "batch-get-secret-value"):
+			return true
+		case in(0, "ssm") && in(1, "get-parameter", "get-parameters", "get-parameters-by-path") && has("--with-decryption"):
+			return true
+		}
+	case "kubectl", "oc":
+		w := kubeWords(args)
+		if len(w) >= 2 && (w[0] == "get" || w[0] == "edit") {
+			for _, x := range strings.Split(w[1], ",") {
+				x = strings.ToLower(x)
+				if x == "secret" || x == "secrets" || strings.HasPrefix(x, "secret/") || strings.HasPrefix(x, "secrets/") {
+					return true
+				}
+			}
+		}
+	case "op":
+		return at(0, "read") || at(0, "item") && at(1, "get") && has("--reveal") || at(0, "inject")
+	case "vault":
+		return at(0, "read") || at(0, "kv") && at(1, "get")
+	case "security":
+		return len(args) > 0 && strings.HasPrefix(args[0], "find-") && strings.HasSuffix(args[0], "-password") && (has("-w") || has("-g"))
+	}
+	return false
+}
+
+// awsWords are aws's words after its global options with values.
+func awsWords(args []string) []string {
+	var out []string
+	for i := 0; i < len(args); i++ {
+		a := args[i]
+		switch {
+		case a == "--profile" || a == "--region" || a == "--output" || a == "--endpoint-url" || a == "--query" || a == "--color" || a == "--cli-read-timeout" || a == "--cli-connect-timeout" || a == "--ca-bundle":
+			i++
+		case strings.HasPrefix(a, "-"):
+		default:
+			out = append(out, a)
+		}
+	}
+	return out
+}
+
+// kubeWords are kubectl's words after options with values.
+func kubeWords(args []string) []string {
+	var out []string
+	for i := 0; i < len(args); i++ {
+		a := args[i]
+		switch {
+		case a == "-n" || a == "--namespace" || a == "--context" || a == "--kubeconfig" || a == "-o" || a == "--output" || a == "-l" || a == "--selector" || a == "--cluster" || a == "--user" || a == "-s" || a == "--server" || a == "--field-selector" || a == "--template":
+			i++
+		case strings.HasPrefix(a, "-"):
+		default:
+			out = append(out, a)
+		}
+	}
+	return out
 }
 
 // gitWords are git's words after its own options (-C dir, -c x=y).
@@ -232,4 +335,4 @@ func (r *Rate) Reached(counts []Count, now time.Time, repo string) (bool, []Coun
 	return n > r.N, kept
 }
 
-var errNoAction = errors.New("action: say clone or workflow")
+var errNoAction = errors.New("action: say clone, workflow or read-secret")

@@ -459,3 +459,47 @@ func FuzzRate(f *testing.F) {
 	f.Add("5 repos / 10m")
 	f.Fuzz(func(t *testing.T, s string) { _, _ = ParseRate(s) })
 }
+
+func TestReadSecret(t *testing.T) {
+	for _, c := range [][]string{
+		{"gh", "auth", "token"}, {"gh", "auth", "status", "--show-token"},
+		{"aws", "secretsmanager", "get-secret-value", "--secret-id", "x"}, {"aws", "--profile", "p", "ssm", "get-parameter", "--name", "n", "--with-decryption"},
+		{"kubectl", "-n", "prod", "get", "secret", "db", "-o", "yaml"}, {"kubectl", "get", "secrets"}, {"kubectl", "get", "secret/db"},
+		{"op", "read", "op://v/i/f"}, {"op", "item", "get", "x", "--reveal"}, {"vault", "kv", "get", "secret/x"}, {"vault", "read", "secret/x"},
+		{"security", "find-generic-password", "-s", "x", "-w"},
+	} {
+		if !IsAction("read-secret", Classify(c[0], c[1:])) {
+			t.Errorf("%v reads a secret", c)
+		}
+	}
+	for _, c := range [][]string{
+		{"gh", "auth", "status"}, {"aws", "ssm", "get-parameter", "--name", "n"}, {"aws", "s3", "ls"},
+		{"kubectl", "get", "pods"}, {"op", "item", "list"}, {"op", "item", "get", "x"}, {"vault", "status"}, {"security", "find-generic-password", "-s", "x"},
+	} {
+		if IsAction("read-secret", Classify(c[0], c[1:])) {
+			t.Errorf("%v doesn't read a secret", c)
+		}
+	}
+}
+
+// What ocluso writes back reads the same, and says it in its own words.
+func TestRenderRule(t *testing.T) {
+	s := mustParse(t, "# a comment that must go\n[[rule]]\nkeys = ['GITHUB_TOKEN']\nclass = \"admin\"\nwho = \"agents\"\nfolder = \"~/infra\"\nwhen = [\"weekends\", \"2026-12-24\"]\ntz = \"Europe/London\"\ndecision = \"deny\"   # trailing\n")
+	r := s.Rules[0]
+	out := r.TOML("/Users/me")
+	if strings.Contains(out, "#") || !strings.Contains(out, `folder = "~/infra"`) || !strings.Contains(out, `when = ["weekends", "2026-12-24"]`) {
+		t.Fatalf("toml:\n%s", out)
+	}
+	again := mustParse(t, out)
+	if again.Rules[0].Summary() != r.Summary() || again.Rules[0].Do != r.Do || again.Rules[0].TZ.Name != "Europe/London" {
+		t.Fatalf("round trip: %+v", again.Rules[0])
+	}
+	if d := r.Describe(); d != "AI agents may not use GITHUB_TOKEN for admin actions in /Users/me/infra at weekends, 2026-12-24 (Europe/London time)." {
+		t.Errorf("describe: %s", d)
+	}
+	src := "watch = false\n[[rule]]\nkeys = [\"A\"]\nclass = \"admin\"\ndecision = \"deny\"\n\n[key.B]\nread = \"allow\"\n\n[[rule]]\nwho = \"agents\"\naction = \"clone\"\ndecision = \"deny\"\n"
+	sp := RuleSpans(src)
+	if len(sp) != 2 || sp[0].Start != 1 || sp[0].End != 6 || sp[1].Start != 9 || sp[1].Index != 2 {
+		t.Errorf("spans: %+v", sp)
+	}
+}

@@ -18,7 +18,7 @@ type rulesBox struct {
 
 func newRulesBox(t *testing.T) *rulesBox {
 	x, _, _ := newTimedBox(t)
-	for _, p := range []string{"gh", "git"} {
+	for _, p := range []string{"gh", "git", "aws"} {
 		os.WriteFile(filepath.Join(x.sandbox.fakebin, p), []byte("#!/bin/sh\n[ -n \"$API_KEY\" ] && echo \"GOT $*\"\nexit 0\n"), 0o755)
 	}
 	return &rulesBox{x}

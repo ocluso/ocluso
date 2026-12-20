@@ -406,3 +406,51 @@ func updateRates(fn func(map[string][]rules.Count)) error {
 	}
 	return os.Rename(tmp, ratesFile())
 }
+
+// --- the ready-made rule: an agent tries to read a key or a secret -------------
+
+// readGuards are the guard's rules about reading a key's value. The guard
+// always refuses these; the ready-made rule decides whether they alert.
+var readGuards = map[string]bool{"print-token": true, "env-dump": true, "keychain-cli": true, "keychain-dump": true, "keychain-file": true,
+	"keyring-file": true, "keyring-lib": true, "login-file": true, "1password-cli": true, "secret-store-cli": true, "secret-tool": true, "pass": true,
+	"proc-environ": true, "ps-env": true, "clipboard": true, "rc-token": true, "ocluso-reveal": true, "ocluso-nomask": true, "git-url-token": true,
+	"git-trace": true, "file-copy": true, "tool-login": true, "kube-login": true}
+
+// guardRule is the guard's rule in a refusal ("guard: print-token …"), "" if
+// it isn't the guard's.
+func guardRule(result string) string {
+	r, ok := strings.CutPrefix(result, "guard: ")
+	if !ok {
+		return ""
+	}
+	r, _, _ = strings.Cut(r, " ")
+	return r
+}
+
+// secretAlertsOff reports whether a refusal of the guard's, for an agent
+// reading a key, should go without an alert: the ready-made rule says Off
+// (`action = "read-secret"`, `decision = "allow"`). Turning alerts off is less
+// strict, so every set of rules in force must say so: an unsigned change
+// alone can't.
+func (a *App) secretAlertsOff(e *audit.Entry) bool {
+	if e.Actor == "human" || e.Actor == "" || !readGuards[guardRule(e.Result)] {
+		return false
+	}
+	sets, err := a.ruleSets()
+	if err != nil || len(sets) == 0 {
+		return false
+	}
+	for _, s := range sets {
+		off := false
+		for i := range s.Rules {
+			x := &s.Rules[i]
+			if x.Action == "read-secret" && x.Do.Kind == rules.Allow && x.Who != "people" {
+				off = true
+			}
+		}
+		if !off {
+			return false
+		}
+	}
+	return true
+}
