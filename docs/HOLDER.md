@@ -1,0 +1,94 @@
+# The key holder
+
+A process inside the signed Ocluso.app that keeps keys where other programs running as you can't read them, and
+uses them for you. It is the same idea as the [broker](BROKER.md), without a second macOS user or an
+administrator password. It backs the **Vault** level ([security levels](../README.md)) on a Mac where the person
+doesn't install the separate-user broker.
+
+**Status: preview.** The holder, its keychain, its caller checks, moving keys in and back, SSH signing and the
+gateway are built and tested with throwaway keychains. Shims don't use it yet: that waits for the broker's
+handoff, which picks holder or broker per key.
+
+## Why it works
+
+Today ocluso keeps keys in your login keychain, in items created by `/usr/bin/security`. Such an item trusts that
+tool, and any program running as you can run it: `security find-generic-password -s ocluso -a NAME -w`.
+
+The holder (`Ocluso.app/Contents/Resources/ocluso-holder`) creates its items itself, through the Security
+framework, in **a keychain file of its own** (`~/Library/Application Support/ocluso-holder/holder.keychain-db`).
+Each item's access list trusts the holder alone. Tried on macOS 26.2 (RULES.md, phase 0, section C, and the tests
+in `internal/holder/mac` and `cmd/ocluso-holder`):
+
+- The holder reads its items without a prompt.
+- Another program is refused. With prompts off it gets an error; with prompts on, **macOS asks you**. That
+  dialog is the protection, and it can be phished: **never allow an unknown program here.** Click Deny. The
+  holder never needs you to allow anything in a keychain dialog.
+- Another build of the holder is another program. With an ad hoc signature (built from source) the items are
+  tied to that one build; a rebuild can't read them. With ocluso's Developer ID signature they are tied to the
+  team and the bundle id (`dev.ocluso.holder`), so updates keep working.
+- The keychain file's password is 32 random bytes, kept in an item of your login keychain that only the holder
+  may read. With the password and a copy of the file, anyone could read every key offline; without it, the
+  file is useless.
+- The holder runs with hardened runtime and without `get-task-allow`: libraries can't be forced into it
+  (`DYLD_INSERT_LIBRARIES` is ignored) and debuggers can't attach.
+- It never keeps a key in its environment, which any program running as you can read (`ps -E`).
+
+## What it offers
+
+Two sockets in its folder, both mode 0600:
+
+- `holder.sock` (`internal/holder`): `status`, `list`, `put` (a value goes in), `policy`, `back`, `remove`,
+  `ssh-pub`, `ssh-sign`. **No operation gives a value out.** `back` writes the key into your login keychain from
+  inside the holder, exactly as ocluso stores keys, after Touch ID; the value never crosses the socket.
+- `gateway.sock` speaks the broker's protocol (`broker.Open`): `http` and `git` open a loopback gateway that
+  adds the key to requests for the key's allowed hosts only, the same rules as the broker's.
+
+Each key's value and its policy (allowed hosts, how the key is sent, whether agents may use it, Touch ID for each
+SSH signature) are one keychain item. A policy can't be changed by editing a file.
+
+## Who may ask
+
+Any program can start the holder binary, so the holder checks every caller:
+
+- The same user (`LOCAL_PEERCRED`).
+- When the holder is signed with a Team ID: the caller is ocluso's CLI (`dev.ocluso.cli`) or app
+  (`dev.ocluso.app`), Developer ID signed by the same team. The check goes by the connection's audit token, so a
+  process that exits and has its pid reused can't stand in for it. This is the Touch ID helper's rule since #54.
+  An ad hoc holder has no team to compare with and checks the user only, and `status` says so.
+- The gateway socket checks the user only until `internal/broker` has a hook for the signature check (asked for).
+
+Moving a key in, back, or out, and changing what it may do, are **for people only**: the holder refuses a caller
+that looks like an AI agent. That check can be fooled (an agent can unset its markers), so the real gate is
+**Touch ID** for every change that could widen or reveal: replacing a held key, changing its policy, moving it
+back, removing it. Moving a new key in asks nothing: it can only add.
+
+## What it does not stop
+
+- **Deleting.** The keychain lets another program of yours delete an item while the keychain is unlocked (tried:
+  even with delete in the item's access list), and the file itself is yours to delete. A key can be lost this
+  way, never read. A planted item carries only its planter's own value, because value and policy are one item.
+- **An allowed host is still a destination**, and the caller still chooses which allowed call to make: the same
+  limits as the broker's.
+- **The keychain dialog.** If you allow an unknown program when macOS asks, it reads the key.
+- **Root**, and anything that can sign code as ocluso's team.
+- **A fake holder.** A program of yours can stop the holder and listen in its place. It gets nothing it couldn't
+  read already: a key you move in is in your login keychain until the move finishes. It could see the requests a
+  command sends through the gateway.
+
+## Compared with the separate-user broker
+
+| | Holder (this) | Broker as `_ocluso` |
+|---|---|---|
+| Install | Turn it on in the app | Administrator password, again after updates |
+| Reading the key | Refused, unless you allow a program in macOS's dialog | Another user's keychain: no dialog to phish |
+| Debugger, injected library | Stopped by hardened runtime | Stopped by the user boundary |
+| Replacing the program | The signature changes, the keychain refuses it | Root-owned files |
+| Log | Written as you | Written as `_ocluso` |
+
+The broker as its own user is Vault's strongest form; the holder is Vault without admin rights.
+
+## Moving keys
+
+`ocluso holder move NAME --host api.github.com` moves a key from your login keychain into the holder, and
+`ocluso holder back NAME` returns it (Touch ID). Both refuse agents. Until shims use the holder, a key in the
+holder is reached through the gateway only (`broker.Open` on `gateway.sock`), not through `ocluso run`.
