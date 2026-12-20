@@ -57,16 +57,44 @@ func TestInstallPlan(t *testing.T) {
 		t.Error("install script does not embed the plist")
 	}
 
-	if un := p.UninstallScript(); !strings.Contains(un, "bootout") || !strings.Contains(un, "delete-keychain") {
-		t.Errorf("uninstall script incomplete:\n%s", un)
+	p.Names = []string{"BROKER_TEST", "OTHER.KEY"}
+	if err := p.Validate(); err != nil {
+		t.Fatal(err)
+	}
+	un := p.UninstallScript()
+	for _, want := range []string{"bootout", "delete-keychain", `"$OCLUSO" broker restore "$NAME"`, "NAMES='BROKER_TEST' 'OTHER.KEY'", "Nothing was removed"} {
+		if !strings.Contains(un, want) {
+			t.Errorf("uninstall script missing %q:\n%s", want, un)
+		}
+	}
+	// Keys come back before anything is deleted, and a failure stops it.
+	if strings.Index(un, "broker restore") > strings.Index(un, "delete-keychain") || !strings.Contains(un, `if [ "$FAILED" != 0 ]; then`) {
+		t.Error("the uninstall script deletes the daemon's keychain before every key is back")
 	}
 	m := p.MigrateScript()
-	if !strings.Contains(m, "ocluso list --quiet") || !strings.Contains(m, "sudo -u") {
-		t.Errorf("migrate script incomplete:\n%s", m)
+	for _, want := range []string{"NAMES='BROKER_TEST' 'OTHER.KEY'", "sudo -H -u", `"$OCLUSO" broker handover "$NAME"`, "OCLUSO='/usr/local/bin/ocluso'"} {
+		if !strings.Contains(m, want) {
+			t.Errorf("migrate script missing %q:\n%s", want, m)
+		}
 	}
-	// It copies; saying "moved" would tell people their login keychain is clean.
-	if strings.Contains(m, "moved") || !strings.Contains(m, "ocluso remove NAME") {
-		t.Error("the migrate script must say that the originals stay until removed")
+	// Every key, not only the ones named: what the old script did, and must not.
+	if strings.Contains(m, "list --quiet") {
+		t.Error("the migrate script goes through every key")
+	}
+	// The copy here goes only after the daemon's keychain is checked.
+	if strings.Index(m, "find-generic-password -s \"$SERVICE\" -a \"$NAME\" \"$KEYCHAIN\"") > strings.Index(m, `"$OCLUSO" broker handover`) {
+		t.Error("handover before the daemon's copy is checked")
+	}
+}
+
+// A script's names are key names, nothing a shell could take for more.
+func TestPlanNames(t *testing.T) {
+	for _, bad := range []string{"a b", "$(rm -rf ~)", "-rf", "a;b", ""} {
+		p := DefaultPlan("_ocluso", 501, "/x")
+		p.Names = []string{bad}
+		if p.Validate() == nil {
+			t.Errorf("Validate accepted the name %q", bad)
+		}
 	}
 }
 
@@ -97,6 +125,7 @@ func TestScriptsAreValidShell(t *testing.T) {
 	if err := p.Validate(); err != nil {
 		t.Fatal(err)
 	}
+	p.Names = []string{"A", "B_2"}
 	for name, s := range map[string]string{"install": p.Script(), "migrate": p.MigrateScript(), "uninstall": p.UninstallScript()} {
 		cmd := exec.Command(sh, "-n")
 		cmd.Stdin = strings.NewReader(s)

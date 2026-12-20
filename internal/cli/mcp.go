@@ -350,6 +350,32 @@ func mcpTools() []map[string]any {
 			"annotations":  annotations("Add or tighten a reminder", false, false, true, false),
 		},
 		{
+			"name":  "propose_rule",
+			"title": "Propose a rule for what keys may do",
+			"description": "When the user asks for a rule in words (\"no GITHUB_TOKEN for agents at weekends\"), draft it here; never edit rules.toml. " +
+				"The fields are those of a [[rule]] in ocluso's rules. A rule that holds only for AI agents (who = \"agents\") and names keys or a folder is added at once, and the user can undo it. " +
+				"Anything else (a rule that holds for the user too, over every key, or replacing or removing a rule by its number) waits for the user's Touch ID. At most 3 an hour.",
+			"inputSchema": schemaObj(map[string]any{
+				"keys":     jstrs("Key names, with * as wildcard"),
+				"provider": jstr("Instead of keys: every key of a provider, e.g. github"),
+				"class":    map[string]any{"type": "array", "items": map[string]any{"type": "string", "enum": []string{"read", "write", "admin", "unknown"}}},
+				"command":  jstr("Command words, * matching a word or (last) the rest: \"gh release *\""),
+				"action":   map[string]any{"type": "string", "enum": []string{"clone", "workflow", "read-secret"}},
+				"who":      map[string]any{"type": "string", "enum": []string{"agents", "people", "ssh"}},
+				"folder":   jstr("A folder (absolute or ~/…) and what is under it"),
+				"when":     jstrs("Times: weekends, weekdays, \"Mon-Fri 08:00-19:00\", \"outside …\", \"2026-12-22..2027-01-04\""),
+				"tz":       jstr("Optional zone for when, e.g. Europe/London (default: this Mac's)"),
+				"rate":     jstr("How often: \"5 repos / 10m\" or \"30 uses / 1h\""),
+				"decision": map[string]any{"type": "string", "enum": []string{"notify", "touch-id", "touch-id 15m", "touch-id 1h", "touch-id each", "deny"}},
+				"then":     map[string]any{"type": "string", "enum": []string{"pause", "notify"}},
+				"replaces": map[string]any{"type": "integer", "minimum": 1, "description": "Replace this [[rule]] (its number in `ocluso rules explain`)"},
+				"remove":   map[string]any{"type": "integer", "minimum": 1, "description": "Remove this [[rule]] instead of adding one"},
+				"why":      jstr("Your explanation for the user; shown apart, as your words"),
+			}),
+			"outputSchema": statusOut,
+			"annotations":  annotations("Propose a rule for what keys may do", false, false, false, false),
+		},
+		{
 			"name":         "project_init",
 			"title":        "Declare a repo's tokens",
 			"description":  "Write down which keys a project needs, so its commands get them by themselves: creates or extends .ocluso.toml with token NAMES (never values; safe to commit). Nothing happens until the user runs `ocluso trust` there, so tell them.",
@@ -414,6 +440,21 @@ func (s *mcpServer) call(ctx context.Context, name string, raw json.RawMessage, 
 		return s.setReminder(a, raw)
 	case "project_init":
 		return s.projectInit(a, raw)
+	case "propose_rule":
+		var args map[string]any
+		if err := json.Unmarshal(raw, &args); err != nil {
+			return requestStatus("error", "", "invalid arguments")
+		}
+		in, err := proposeFromMCP(args)
+		if err != nil {
+			return requestStatus("error", "", err.Error())
+		}
+		msg, p, err := a.propose(in)
+		if err != nil {
+			return requestStatus("error", "", err.Error())
+		}
+		status := map[string]string{"applied": "added", "waiting": "proposed"}[p.State]
+		return map[string]any{"status": status, "name": p.ID, "message": msg}, status + ": " + msg, false
 	}
 	return requestStatus("error", "", "unknown tool "+name)
 }

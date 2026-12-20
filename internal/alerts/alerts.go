@@ -50,6 +50,7 @@ type Item struct {
 	ID string `json:"id"`
 	// new | refused | host (a command that had the key connected to a new host) |
 	// touch-id (a program that isn't ocluso asked the Touch ID helper) |
+	// rule (a rule said to tell the user) | proposal (an AI agent proposed or added a rule) |
 	// protection (a guard hook, a shim or the shell lines went or changed) |
 	// decoy (something used one of ocluso's decoys; Decoy says how)
 	Kind    string    `json:"kind"`
@@ -67,9 +68,12 @@ type Item struct {
 	Path    string    `json:"path,omitempty"`    // where in it
 	Session string    `json:"session,omitempty"` // the agent's conversation
 	Use     string    `json:"use,omitempty"`     // its id in the log
-	Count   int       `json:"count"`             // how often a refusal was repeated
-	Last    time.Time `json:"last"`
-	Open    bool      `json:"open"` // the user has not answered
+	// Proposal: with kind proposal, the id of a rule an AI agent proposed or
+	// added (ocluso rules proposals, undo ID).
+	Proposal string    `json:"proposal,omitempty"`
+	Count    int       `json:"count"` // how often a refusal was repeated
+	Last     time.Time `json:"last"`
+	Open     bool      `json:"open"` // the user has not answered
 	// File: with kind protection, the file it was in.
 	File string `json:"file,omitempty"`
 	// Happened: when it happened, if that is known and earlier than At, when

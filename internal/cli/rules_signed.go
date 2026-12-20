@@ -147,6 +147,11 @@ func join(a, b string) string {
 
 // rulesApply signs the rules as they are now, after showing what changed.
 func (a *App) rulesApply() error {
+	return a.rulesApplyWith("apply new rules for what your keys may do")
+}
+
+// rulesApplyWith is rulesApply with what the Touch ID prompt says.
+func (a *App) rulesApplyWith(reason string) error {
 	if a.Agent {
 		return a.refuseAgent("ocluso rules apply")
 	}
@@ -186,7 +191,7 @@ func (a *App) rulesApply() error {
 		}
 	}
 	rec := &rulesRecord{Version: 1, At: a.Now().UTC(), Content: string(cur), Blob: blob, Pub: pub}
-	if rec.Signature, err = touchid.Sign(blob, rec.signedBytes(), "apply new rules for what your keys may do"); err != nil {
+	if rec.Signature, err = touchid.Sign(blob, rec.signedBytes(), reason); err != nil {
 		return fmt.Errorf("not applied: %w", err)
 	}
 	if !rec.valid(pinned) {

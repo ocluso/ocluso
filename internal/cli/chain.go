@@ -249,6 +249,9 @@ func (a *App) watch(e *audit.Entry, secrets []redact.Secret) {
 
 			return
 		}
+		if a.secretAlertsOff(e) { // the ready-made rule is Off: refused, logged, not told
+			return
+		}
 		it.Command = "" // the key was not read, so its value could not be hidden there
 		it.Kind, it.Tokens, it.Why = "refused", e.Tokens, audit.MaskCommand(e.Result, secrets)
 		_ = alerts.Update(alertsFile(), a.firstAlerts, func(s *alerts.State) bool { s.Tell(it); return true })

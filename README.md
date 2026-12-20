@@ -1143,7 +1143,21 @@ do      = "deny"
   `ocluso use`) ask for Touch ID there: once, or for that conversation for an hour. `project = "refuse"` refuses
   instead, `project = "off"` lets keys follow the folder. A conversation that started outside any project gets no
   project's keys. People at the keyboard are never held to a project. Honest limit: the conversation's id is what
-  the agent says.
+  the agent says. The log records, for every use by an agent, the project its conversation started in and, when it
+  differs, the project of the folder (`project`, `in_project` in `ocluso log --json`).
+- **Reading a key or a secret.** `action = "read-secret"` covers `gh auth token`, `aws secretsmanager
+  get-secret-value`, `aws ssm get-parameter --with-decryption`, `kubectl get secret`, `op read`, `vault read`,
+  `security … -w`. With `who = "agents"`: `decision = "deny"` blocks and tells you, `"notify"` only tells you. The
+  guard always refuses an agent's attempts to print a key (`echo $KEY`, `printenv`, `security -w`…) and alerts you;
+  `decision = "allow"` on this rule turns those alerts off, and counts only once it is signed.
+- **Rules an agent drafts.** Ask your agent in words ("no GITHUB_TOKEN for agents at weekends"); it proposes with
+  `ocluso rules propose` (a `[[rule]]` on standard input) or the MCP tool `propose_rule`, and never edits the file.
+  ocluso writes the rule again in its own form and words. A rule that holds only for AI agents and names keys or a
+  folder is added at once, tagged as added by an agent, with an alert and `ocluso rules undo ID` (no Touch ID: it
+  only goes back to what you signed). Anything else (a rule that would hold for you too, over every key, or changing
+  or removing a rule) waits: `ocluso rules proposals` shows what gets less strict first, what the rule would have
+  done in the last 7 days and the agent's own words apart; `ocluso rules accept ID` signs it with Touch ID. At most
+  3 proposals per conversation an hour, one waiting at a time, for 24 hours.
 - **Classes.** ocluso knows every gh command (from gh's own source) and git. `gh api` is sorted by its method and
   path, and a GraphQL query by every field of it, so `gh api -X PUT …/actions/secrets/X` is admin like
   `gh secret set`. Deletes that can't be undone, `pr merge --admin` and `repo sync --force` are admin too. Every

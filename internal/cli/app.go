@@ -131,6 +131,7 @@ func (a *App) audit(e audit.Entry, secrets ...redact.Secret) {
 		e.Command, e.Result = m.Mask(e.Command), m.Mask(e.Result)
 	}
 	a.addKeys(&e)
+	a.addProject(&e)
 	a.watch(&e, secrets)
 	audit.Log(e, secrets...)
 }
