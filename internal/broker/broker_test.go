@@ -206,6 +206,7 @@ func TestBlindDaemonDoesNotVouch(t *testing.T) {
 func startTest(t *testing.T, tokens map[string]TokenPolicy, stored map[string]string) (string, func() []audit.Entry) {
 	t.Helper()
 	d := testDaemon(tokens, stored)
+	d.Version = "9.9.9-test"
 	var mu sync.Mutex
 	var log []audit.Entry
 	d.audit = func(e audit.Entry) { mu.Lock(); log = append(log, e); mu.Unlock() }
@@ -549,6 +550,9 @@ func TestList(t *testing.T) {
 		"GH": {Hosts: []string{"api.github.com", "github.com"}, AgentAllowed: true, Paths: []string{"/repos/o/*"}},
 	}, map[string]string{"GH": "ghp_secretvalue123456"})
 	src := Source{Name: "broker", Socket: path}
+	if rep, err := src.Status(); err != nil || rep.Version != "9.9.9-test" {
+		t.Errorf("status: version %q, %v", rep.Version, err)
+	}
 	held, err := src.List()
 	if err != nil {
 		t.Fatal(err)

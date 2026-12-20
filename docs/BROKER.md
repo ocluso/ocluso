@@ -4,8 +4,10 @@ Step 2 of the [threat model](THREAT_MODEL.md)'s "stronger setup": a process that
 credentials and *performs* privileged actions, so the value never enters any process the
 attacker controls.
 
-**This is a preview.** It is off until you write a policy and start it. Running it as its own user has not been tried on a
-real Mac yet, so `broker install` and `broker migrate` only print their scripts with `OCLUSO_BROKER_PREVIEW=1`.
+It is off until you install it and write a policy. Running it as its own user was checked on a
+real Mac on 20 Dec 2026 (see "Phase 2" for what was checked); `broker install`, `update`,
+`migrate` and `uninstall` print scripts for you to review and run, and `ocluso broker status`
+says what is installed.
 
 Phases 1 to 3 below are built (`ocluso broker`, `internal/broker`); the rest is design, and each
 section says which is which. It builds on `internal/standin` (a single-command, same-user,
@@ -246,7 +248,10 @@ that account can read. The pieces:
 - **Its own copy of ocluso**, at `/Library/PrivilegedHelperTools/com.ocluso.broker`, owned by
   root. The daemon must not run the copy in your folders (`~/.local/bin`, Homebrew): anything
   running as you can replace that file, and would then be running as `_ocluso` with the keychain
-  open. Run the install script again after you update ocluso.
+  open. So an update of ocluso doesn't reach the daemon: `ocluso broker update` prints a short
+script, run with `sudo`, that replaces the copy and restarts the daemon, keys and policy
+untouched. The broker reports its version, so `ocluso broker status` and `ocluso doctor` say
+when it is older than the ocluso you run, and the first command after an update reminds you.
 - **State in `/var/db/ocluso-broker`**, owned by root: the policy (`broker.json`, root's), the
   socket's folder (`run/`, the daemon's) and the daemon's audit log (`home/`, the daemon's, closed
   to you). `/var/run` would be emptied at every restart.
@@ -307,8 +312,13 @@ keychain and out of the login keychain; `ocluso list` showed it held by the brok
 helper and the daemon keychain, leaving the policy, the audit log and the account as it says.
 
 Two things it showed. On a Mac where sudo doesn't remember the password (`timestamp_timeout=0`,
-common under MDM), the scripts ask for it at every `sudo` line, about ten times for `uninstall`.
-And macOS starts a `distnoted` for `_ocluso` when the scripts run `security` as it; it stays until
+common under MDM), the scripts asked for it at every `sudo` line, about ten times for
+`uninstall`. Now each script runs the daemon's side as one `sudo sh -c` block, which reads the
+daemon's keychain password as root itself (it no longer passes through your shell): `migrate`
+asks once for every key, `uninstall` twice (to read the keys, then, only once all are back, to
+remove the daemon). It also showed that a script for more than one key broke (`NAMES='A' 'B'` is
+a command, not an assignment), now fixed and tested by running the scripts against stand-ins for
+`sudo` and `security`. And macOS starts a `distnoted` for `_ocluso` when the scripts run `security` as it; it stays until
 the account is deleted or the Mac restarts.
 
 What this buys, mapped to the walkthrough's attacks: **B** (`security …-w`, directly or via

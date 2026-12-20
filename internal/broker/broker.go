@@ -78,6 +78,10 @@ type Reply struct {
 	Header  string `json:"header,omitempty"`
 	Scheme  string `json:"scheme,omitempty"`
 	Error   string `json:"error,omitempty"`
+	// Version is the daemon's own ocluso version, in the answer to "list":
+	// an installed broker runs a copy of ocluso that an update of ocluso
+	// doesn't replace, and the person needs to know when it is older.
+	Version string `json:"version,omitempty"`
 }
 
 // Held is one token a source holds, as "list" reports it: what its policy
@@ -132,6 +136,9 @@ type Daemon struct {
 	// policy as it was, and says so on stderr.
 	PolicyFile string
 	polStamp   string // size and time of the file last read
+
+	// Version is reported in the answer to "list".
+	Version string
 
 	// audit and now are injectable for tests, and Log sets the first.
 	audit func(audit.Entry)
@@ -295,7 +302,7 @@ func (d *Daemon) handle(c *net.UnixConn) {
 	c.SetReadDeadline(time.Time{})
 
 	if req.Op == "list" {
-		writeReply(c, Reply{V: ProtocolVersion, Tokens: d.list()})
+		writeReply(c, Reply{V: ProtocolVersion, Tokens: d.list(), Version: d.Version})
 		return
 	}
 	if req.Op != "http" && req.Op != "git" && req.Op != "gh" {

@@ -36,15 +36,22 @@ func (s Source) Open(req Request) (Reply, io.Closer, error) {
 
 // List asks which tokens the source holds, and what each may reach.
 func (s Source) List() ([]Held, error) {
+	rep, err := s.Status()
+	return rep.Tokens, err
+}
+
+// Status is the source's answer to "list": the tokens it holds and the
+// version of ocluso it runs.
+func (s Source) Status() (Reply, error) {
 	rep, c, err := open(s.Socket, Request{V: ProtocolVersion, Op: "list"}, s.Check)
 	if err != nil {
-		return nil, err
+		return Reply{}, err
 	}
 	c.Close()
 	if rep.V < 1 {
-		return nil, fmt.Errorf("the %s at %s is too old to say which keys it holds; update it", s.Name, s.Socket)
+		return Reply{}, fmt.Errorf("the %s at %s is too old to say which keys it holds; update it", s.Name, s.Socket)
 	}
-	return rep.Tokens, nil
+	return rep, nil
 }
 
 // Open connects to the broker at the unix socket path and asks it to open a
