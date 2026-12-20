@@ -145,7 +145,8 @@ func ruleOf(result string) (decision, class, label string, ok bool) {
 	return decision, class, label, true
 }
 
-var rulesSpecs = []spec{{"key", "t", kString}, {"agent", "", kString}, {"ssh", "", kBool}, {"days", "", kString}, {"json", "", kBool}, {"force", "", kBool}, {"off", "", kBool}}
+var rulesSpecs = []spec{{"key", "t", kString}, {"agent", "", kString}, {"ssh", "", kBool}, {"days", "", kString}, {"json", "", kBool}, {"force", "", kBool}, {"off", "", kBool},
+	{"why", "", kString}, {"replaces", "", kString}, {"remove", "", kString}}
 
 func (a *App) cmdRules(in []string) error {
 	sub := ""
@@ -171,8 +172,18 @@ func (a *App) cmdRules(in []string) error {
 		return a.rulesLock(p.has("off"))
 	case "suggest":
 		return a.rulesSuggest(p)
+	case "propose":
+		return a.rulesPropose(p)
+	case "proposals":
+		return a.rulesProposals(p)
+	case "accept":
+		return a.rulesAccept(p)
+	case "decline":
+		return a.rulesDecline(p)
+	case "undo":
+		return a.rulesUndo(p)
 	}
-	return usagef("unknown: ocluso rules %s. Try: ocluso rules explain | init | test -- COMMAND | report | suggest", sub)
+	return usagef("unknown: ocluso rules %s. Try: ocluso rules explain | init | test -- COMMAND | report | suggest | propose | proposals", sub)
 }
 
 // rulesInit writes the example file, if there is none.

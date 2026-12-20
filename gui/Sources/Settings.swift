@@ -186,9 +186,9 @@ struct AccessSettings: View {
                 }
             }
             SettingsGroup(title: "Every key") {
-                SettingsRow(label: "Every key is at least", help: floorHelp) {
-                    SettingsChoice(options: [("standard", "Standard"), ("ask", "Ask"), ("never-handed-out", "Never handed out")], value: $floor)
-                        .disabled(floorBusy)
+                VStack(alignment: .leading, spacing: 10) {
+                    SettingsRow(label: "Every key is at least", help: floorHelp)
+                    LevelPicker(value: $floor, compact: true).disabled(floorBusy).padding(.horizontal, 16).padding(.bottom, 12)
                 }
                 if let e = floorError { InlineError(text: e).padding(12) }
             }
@@ -232,13 +232,7 @@ struct AccessSettings: View {
         }
     }
 
-    private var floorHelp: String {
-        switch floor {
-        case "ask": return "Every key needs Touch ID before a command gets it. A key can still be set higher on its own page."
-        case "never-handed-out": return "Programs get a stand-in, never the key itself, where ocluso can do that."
-        default: return "Shims hand each key to the commands it is for and mask it in their output. Set a key higher on its own page."
-        }
-    }
+    private var floorHelp: String { "New keys start here. A key can go higher on its own page." }
 }
 
 // MARK: - Projects

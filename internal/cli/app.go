@@ -126,6 +126,7 @@ func (a *App) audit(e audit.Entry, secrets ...redact.Secret) {
 		e.Session = a.session
 	}
 	a.addKeys(&e)
+	a.addProject(&e)
 	a.watch(&e, secrets)
 	audit.Log(e, secrets...)
 }
