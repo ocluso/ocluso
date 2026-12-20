@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	keyholder "github.com/DeeAjayi/ocluso/internal/holder"
 	"io"
 	"net"
 	"os"
@@ -525,6 +526,9 @@ func (x *sshSession) sign(t *store.Token, data []byte, flags sshagent.SignatureF
 	}
 	var k fileBox
 	err := x.allow(a, t)
+	if err == nil && t.Store == holderStore {
+		return x.holderSign(t, data, flags)
+	}
 	if err == nil {
 		k, err = a.openBox(t, t.KeyFile.Box)
 	}
@@ -563,6 +567,22 @@ func (x *sshSession) sign(t *store.Token, data []byte, flags sshagent.SignatureF
 		return as.SignWithAlgorithm(rand.Reader, data, algo)
 	}
 	return signer.Sign(rand.Reader, data)
+}
+
+// holderSign has the key holder sign: the private key stays there.
+func (x *sshSession) holderSign(t *store.Token, data []byte, flags sshagent.SignatureFlags) (*ssh.Signature, error) {
+	rep, err := keyholder.Call(holderSocket(), keyholder.Request{Op: "ssh-sign", Name: t.Name, Data: data, Flags: uint32(flags)})
+	if err != nil {
+		x.s.a.audit(x.entry(audit.Entry{Event: "failed", Tokens: []string{t.Name}, Result: why(err), Extra: true}))
+		return nil, err
+	}
+	x.signed = true
+	ak := audit.Key{Name: t.Name, Provider: "ssh"}
+	if pub, _, _, _, err := ssh.ParseAuthorizedKey([]byte(t.KeyFile.Pub)); err == nil {
+		ak.ID = ssh.FingerprintSHA256(pub)
+	}
+	x.s.a.audit(x.entry(audit.Entry{Event: "access", Tokens: []string{t.Name}, Keys: []audit.Key{ak}, Result: "signed in the key holder"}))
+	return &ssh.Signature{Format: rep.Sig.Format, Blob: rep.Sig.Blob, Rest: rep.Sig.Rest}, nil
 }
 
 // Extension serves ocluso's own two messages and passes the rest on.
