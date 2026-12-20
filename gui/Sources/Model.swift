@@ -576,6 +576,7 @@ final class TokenStore: ObservableObject {
     /// A key pasted into the search field, on its way to the Add form. Never shown.
     var caught = ""
     var addInFull = false // the next Add form shows every option
+    var addOnlyHere: String? // the next Add form keeps the key to this project (a full path)
 
     @Published var backgroundChecks: Bool = UserDefaults.standard.object(forKey: "backgroundChecks") as? Bool ?? true {
         didSet { UserDefaults.standard.set(backgroundChecks, forKey: "backgroundChecks") }
