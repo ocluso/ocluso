@@ -41,6 +41,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
 
     nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse) async {
         let info = response.notification.request.content.userInfo
+        if await Moments.answer(info, action: response.actionIdentifier) { return }
         if let ask = info["ask"] as? String { return await MainActor.run { TokenStore.shared.show(.ask(ask)) } }
         if let page = info["page"] as? String {
             return await MainActor.run { TokenStore.shared.show(); Nav.shared.go(page == "projects" ? .projects : .vault) }

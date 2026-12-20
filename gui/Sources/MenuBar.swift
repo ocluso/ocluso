@@ -18,6 +18,7 @@ struct MenuBarLabel: View {
         }
         // This view lives as long as the app, so notifications and the shortcut can open the window through it.
         .onAppear { store.openMainWindow = { openWindow(id: "main") } }
+        .onChange(of: store.activityRevision) { Moments.shared.look(store) }
         .task { while !Task.isCancelled { await pause.refresh(force: true); try? await Task.sleep(for: .seconds(60)) } }
     }
 }

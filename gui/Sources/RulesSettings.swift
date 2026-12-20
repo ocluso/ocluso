@@ -350,8 +350,8 @@ struct RulesFile: Equatable {
         var head = "watch = false\n"
         if project != "ask" { head += "project = \"\(project)\"\n" }
         var block = ""
-        if clone != "off" { block += "[[rule]]\nwho = \"agents\"\naction = \"clone\"\nrate = \"\(cloneN) repos / 10m\"\ndecision = \"\(clone)\"\n" }
-        if workflow != "off" { block += "[[rule]]\nwho = \"agents\"\naction = \"workflow\"\ndecision = \"\(workflow)\"\n" }
+        if clone != "off" { block += "[[rule]]\nwho = \"agents\"\naction = \"clone\"\nrate = \"\(cloneN) repos / 10m\"\ndecision = \"\(clone)\"\n" + (clone == "deny" ? "then = \"pause\"\n" : "") }
+        if workflow != "off" { block += "[[rule]]\nwho = \"agents\"\naction = \"workflow\"\ndecision = \"\(workflow)\"\n" + (workflow == "deny" ? "then = \"notify\"\n" : "") }
         for m in mine { block += m.toml }
         for (k, t) in keys.sorted(by: { $0.key < $1.key }) where !t.isEmpty { block += t.toml(k) }
         var out = head + (rest.isEmpty ? "" : "\n" + rest + "\n")

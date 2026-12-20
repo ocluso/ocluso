@@ -153,11 +153,13 @@ struct AlertsResponse: Codable {
         if let newest = fresh.map(\.at).max() { told = newest }
         if r.alerts != items { items = r.alerts; TokenStore.shared.objectWillChange.send() }
         guard on else { return }
-        if fresh.count > 3 { // a burst is one notification, with the worst on top
-            let worst = fresh.first(where: \.serious) ?? fresh[0]
-            Notifier.post(id: "alerts", title: "\(fresh.count) new things happened with your keys", body: worst.title + ". " + worst.text, alert: worst.id)
+        let tell = fresh.filter { $0.kind != "rule" } // Moments tells these, one per conversation and rule
+        if tell.isEmpty { return }
+        if tell.count > 3 { // a burst is one notification, with the worst on top
+            let worst = tell.first(where: \.serious) ?? tell[0]
+            Notifier.post(id: "alerts", title: "\(tell.count) new things happened with your keys", body: worst.title + ". " + worst.text, alert: worst.id)
         } else {
-            for a in fresh { Notifier.post(id: "alert-\(a.id)", title: a.title, body: a.text, alert: a.id) }
+            for a in tell { Notifier.post(id: "alert-\(a.id)", title: a.title, body: a.text, alert: a.id) }
         }
     }
 
