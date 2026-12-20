@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"os"
 	"os/signal"
 	"path/filepath"
@@ -16,9 +17,11 @@ import (
 	"github.com/DeeAjayi/ocluso/internal/audit"
 	"github.com/DeeAjayi/ocluso/internal/broker"
 	"github.com/DeeAjayi/ocluso/internal/config"
+	keyholder "github.com/DeeAjayi/ocluso/internal/holder"
 	"github.com/DeeAjayi/ocluso/internal/keyring"
 	"github.com/DeeAjayi/ocluso/internal/policy"
 	"github.com/DeeAjayi/ocluso/internal/store"
+	"github.com/DeeAjayi/ocluso/internal/touchid"
 )
 
 // cmdBroker is the credential broker (see docs/BROKER.md): a daemon that holds
@@ -154,6 +157,13 @@ func (a *App) brokerServe(in []string) error {
 	d := broker.New(notedKeys{kr, a}, pol, owner)
 	d.PolicyFile = policyFile
 	d.Version = Version
+	// Touch ID for keys that need a person: only from ocluso's own helper,
+	// signed by this ocluso's team. Unsigned, there is nothing to compare.
+	if team := keyholder.OwnTeam(); team != "" {
+		d.Presence = func(_ *net.UnixConn, pid int) error { return keyholder.CheckTouchIDHelper(pid, team) }
+	} else {
+		d.NoPresence = "this ocluso is not signed with a Team ID (built from source, or signed ad hoc), so it can't tell ocluso's Touch ID helper from another program"
+	}
 	d.ReadPolicyNow()
 	d.Log(func(e audit.Entry) {
 		b := *a // sessions run at the same time
@@ -168,7 +178,11 @@ func (a *App) brokerServe(in []string) error {
 	go func() { <-ctx.Done(); d.Close() }()
 	a.eprintf("broker listening at %s (owner uid %d, %d token(s) in policy %s)\n", path, owner, len(pol.Tokens), policyFile)
 	if owner != os.Getuid() {
-		a.eprintf("running as another user than uid %d: callers can't be told apart from agents, so only tokens with agent_allowed can be used\n", owner)
+		if d.Presence != nil {
+			a.eprintf("running as another user than uid %d: callers can't be told apart from agents, so tokens without agent_allowed need a person's Touch ID\n", owner)
+		} else {
+			a.eprintf("running as another user than uid %d: callers can't be told apart from agents, so only tokens with agent_allowed can be used (%s)\n", owner, d.NoPresence)
+		}
 	}
 	return d.Serve(path)
 }
@@ -471,7 +485,8 @@ func (a *App) brokerOpen(op string, in []string) error {
 		return usagef("broker %s [--socket PATH] TOKEN HOST", op)
 	}
 	token, host := args[0], args[1]
-	rep, sess, err := broker.Open(socket, broker.Request{Op: op, Token: token, Host: host})
+	src := broker.Source{Name: "broker", Socket: socket, Ask: func(id string) error { return touchid.BrokerPresence(socket, id) }}
+	rep, sess, err := src.Open(broker.Request{Op: op, Token: token, Host: host})
 	if err != nil {
 		if rep.Error == "" { // the daemon never answered
 			return fmt.Errorf("ocluso: no broker answered at %s (%v). Start one with: ocluso broker serve", socket, err)
@@ -535,6 +550,9 @@ func (a *App) brokerStatus(in []string) error {
 	a.printf("Keys:\n")
 	for _, h := range rep.Tokens {
 		state := "held"
+		if h.Presence {
+			state += ", Touch ID before each use"
+		}
 		if !h.Stored {
 			state = "named in the policy, not moved: ocluso broker migrate " + h.Name
 		}

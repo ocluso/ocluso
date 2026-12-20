@@ -54,6 +54,9 @@ type TokenPolicy struct {
 	// one segment: "/repos/OWNER/*" allows /repos/OWNER/x and everything under
 	// it, not /repos/OWNER or /repos/OTHER/x. Case counts.
 	Paths []string `json:"paths,omitempty"`
+	// RequirePresence: a person's Touch ID before each use, whoever asks
+	// (see Daemon.askPerson). A daemon that can't ask refuses the key.
+	RequirePresence bool `json:"require_presence,omitempty"`
 }
 
 // methodsKnown are the methods a policy may name. TRACE, CONNECT and OPTIONS

@@ -99,7 +99,6 @@ func TestLoadRefusesWhatItWouldIgnore(t *testing.T) {
 	}
 	bad := map[string]string{
 		"a limit the broker does not enforce":  `{"tokens": {"GH": {"hosts": ["api.github.com"], "rate": "10/m"}}}`,
-		"presence it can't ask for yet":        `{"tokens": {"GH": {"hosts": ["api.github.com"], "require_presence": true}}}`,
 		"a method that is never forwarded":     `{"tokens": {"GH": {"hosts": ["a.com"], "methods": ["TRACE"]}}}`,
 		"no methods at all":                    `{"tokens": {"GH": {"hosts": ["a.com"], "methods": []}}}`,
 		"no paths at all":                      `{"tokens": {"GH": {"hosts": ["a.com"], "paths": []}}}`,
@@ -126,6 +125,10 @@ func TestLoadRefusesWhatItWouldIgnore(t *testing.T) {
 		if err := load(body); err == nil {
 			t.Errorf("Load accepted %s: %s", what, body)
 		}
+	}
+	// Built now: the daemon asks for Touch ID (presence_test.go).
+	if err := load(`{"tokens": {"GH": {"hosts": ["api.github.com"], "require_presence": true}}}`); err != nil {
+		t.Errorf("require_presence: %v", err)
 	}
 	if p, err := Load(filepath.Join(t.TempDir(), "none.json")); err != nil || len(p.Tokens) != 0 {
 		t.Errorf("a missing file should be an empty policy: %v, %v", p, err)
@@ -203,10 +206,13 @@ func TestBlindDaemonDoesNotVouch(t *testing.T) {
 // startTest runs a daemon on a temp socket and returns its path, with a
 // collector for audit events. AgentAllowed is set so the result does not
 // depend on whether the test runner's process tree looks like an agent.
-func startTest(t *testing.T, tokens map[string]TokenPolicy, stored map[string]string) (string, func() []audit.Entry) {
+func startTest(t *testing.T, tokens map[string]TokenPolicy, stored map[string]string, setup ...func(*Daemon)) (string, func() []audit.Entry) {
 	t.Helper()
 	d := testDaemon(tokens, stored)
 	d.Version = "9.9.9-test"
+	for _, f := range setup {
+		f(d)
+	}
 	var mu sync.Mutex
 	var log []audit.Entry
 	d.audit = func(e audit.Entry) { mu.Lock(); log = append(log, e); mu.Unlock() }
