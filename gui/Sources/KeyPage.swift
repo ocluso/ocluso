@@ -33,6 +33,7 @@ struct KeyPage: View {
                         KeyPanel(token: t).frame(width: wide ? S(300) : nil).frame(maxWidth: wide ? nil : .infinity)
                     }
                     if !wide { replace(t) }
+                    if t.hasValue || t.isElsewhere { KeyAccess(token: t) }
                 }
                 .page()
             }

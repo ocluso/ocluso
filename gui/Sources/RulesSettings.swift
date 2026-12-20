@@ -214,6 +214,7 @@ struct RulesFile: Equatable {
     var workflow = "off"
     var project = "ask"
     var mine: [Mine] = []
+    var keys: [String: KeyTable] = [:] // Who may use it, per key: set on the key's page
     var watch = true
     var others = 0 // tables written by hand
     private var rest = "" // the file without what this edits
@@ -239,6 +240,26 @@ struct RulesFile: Equatable {
             return s + "decision = \"\(then)\"\n"
         }
     }
+
+    /// A key's decisions by class: for everyone, stricter for AI agents, stricter over SSH.
+    struct KeyTable: Equatable {
+        var all: [String: String] = [:]    // read | write | admin -> decision
+        var agents: [String: String] = [:]
+        var ssh: [String: String] = [:]
+        var isEmpty: Bool { all.isEmpty && agents.isEmpty && ssh.isEmpty }
+        func toml(_ name: String) -> String {
+            var s = ""
+            let q = "\"\(name.replacingOccurrences(of: "\"", with: ""))\""
+            for (part, m) in [("", all), (".agents", agents), (".ssh", ssh)] where !m.isEmpty {
+                s += "[key.\(q)\(part)]\n"
+                for c in ["read", "write", "admin"] { if let d = m[c] { s += "\(c) = \"\(d)\"\n" } }
+            }
+            return s
+        }
+    }
+
+    /// Whether rules.toml has a table for this key written by hand, which the key page leaves alone.
+    func handWritten(_ name: String) -> Bool { rest.contains("[key.\(name)") || rest.contains("[key.\"\(name)\"") }
 
     struct Report: Decodable { var asks: Int; var refusals: Int; var days: Int }
 
@@ -294,11 +315,24 @@ struct RulesFile: Equatable {
                 f.mine.append(Mine(key: k, who: cur["who"] ?? "", cls: c, when: cur["when"] ?? "", then: d))
             }
         }
+        var table: (key: String, part: String)? // inside [key."X"] or [key."X".agents]
         for line in block {
             let l = line.trimmingCharacters(in: .whitespaces)
             if l.hasPrefix("# rule:") { sentence = l }
-            else if l == "[[rule]]" { flush() }
-            else if let (k, v) = Self.pair(l) { cur[k] = v }
+            else if l == "[[rule]]" { flush(); table = nil }
+            else if l.hasPrefix("[key.") {
+                flush()
+                var inner = String(l.dropFirst(5).dropLast()) // "X".agents
+                var part = ""
+                for p in [".agents", ".ssh"] where inner.hasSuffix(p) { part = String(p.dropFirst()); inner = String(inner.dropLast(p.count)) }
+                table = (inner.trimmingCharacters(in: CharacterSet(charactersIn: "\"")), part)
+            } else if let (k, v) = Self.pair(l) {
+                if let t = table {
+                    var kt = f.keys[t.key] ?? KeyTable()
+                    switch t.part { case "agents": kt.agents[k] = v; case "ssh": kt.ssh[k] = v; default: kt.all[k] = v }
+                    f.keys[t.key] = kt
+                } else { cur[k] = v }
+            }
         }
         flush()
         if text.isEmpty { f.watch = false } // a new file acts on its rules
@@ -319,6 +353,7 @@ struct RulesFile: Equatable {
         if clone != "off" { block += "[[rule]]\nwho = \"agents\"\naction = \"clone\"\nrate = \"\(cloneN) repos / 10m\"\ndecision = \"\(clone)\"\n" }
         if workflow != "off" { block += "[[rule]]\nwho = \"agents\"\naction = \"workflow\"\ndecision = \"\(workflow)\"\n" }
         for m in mine { block += m.toml }
+        for (k, t) in keys.sorted(by: { $0.key < $1.key }) where !t.isEmpty { block += t.toml(k) }
         var out = head + (rest.isEmpty ? "" : "\n" + rest + "\n")
         if !block.isEmpty { out += "\n\(Self.begin)\n\(block)\(Self.end)\n" }
         return out
