@@ -189,6 +189,7 @@ set -eu
 ` + vars + `
 if [ "$(id -u)" != 0 ]; then echo "run this with sudo" >&2; exit 1; fi
 
+echo "== user: the account $SVC"
 # 1. The account: hidden, no shell. Its home is closed to everyone else.
 if ! dscl . -read "/Users/$SVC" >/dev/null 2>&1; then
   sysadminctl -addUser "$SVC" -fullName "ocluso broker" -home "$HOMEDIR" -shell /usr/bin/false
@@ -201,6 +202,7 @@ dscl . -create "/Users/$SVC" Password '*'
 if dscl . -authonly "$SVC" '' 2>/dev/null; then echo "$SVC can sign in without a password: stopped" >&2; exit 1; fi
 install -d -o "$SVC" -g staff -m 700 "$HOMEDIR" "$HOMEDIR/Library" "$HOMEDIR/Library/Keychains"
 
+echo "== files: ocluso's own copy and the daemon's folders"
 # 2. A copy of ocluso that only root can replace. The daemon runs this one:
 #    the copy in your own folders could be swapped by anything running as you.
 #    Run this script again after you update ocluso.
@@ -216,6 +218,7 @@ if [ ! -f "$POLICY" ]; then printf '{"tokens": {}}\n' > "$POLICY"; fi
 chown root:wheel "$POLICY"
 chmod 644 "$POLICY"
 
+echo "== keychain: the daemon's keychain"
 # 4. A random keychain password in a file only the daemon user can read.
 if [ ! -f "$PWFILE" ]; then (umask 077; openssl rand -hex 32 > "$PWFILE"); fi
 chown "$SVC" "$PWFILE"
@@ -230,6 +233,7 @@ if [ ! -f "$KEYCHAIN" ]; then
 fi
 sudo -H -u "$SVC" "$SECURITY" set-keychain-settings "$KEYCHAIN"   # no auto-lock timeout
 
+echo "== daemon: the LaunchDaemon"
 # 6. The LaunchDaemon, owned by root.
 cat > "$PLIST" <<'OCLUSO_PLIST'
 {{.Plist}}OCLUSO_PLIST
@@ -288,16 +292,7 @@ if [ "$(id -u)" = 0 ]; then echo "run this as yourself, not with sudo" >&2; exit
 # The daemon's side, run as root. Reads "NAME HEX" lines, answers "ok NAME".
 DAEMON_SIDE=$(cat <<'OCLUSO_ROOT'
 ` + vars + `
-PW=$(cat "$PWFILE") || exit 1
-while read -r NAME HEX; do
-  printf 'unlock-keychain -p %s "%s"\nadd-generic-password -U -s %s -a %s -l "ocluso: %s" -X %s "%s"\n' \
-    "$PW" "$KEYCHAIN" "$SERVICE" "$NAME" "$NAME" "$HEX" "$KEYCHAIN" | sudo -H -u "$SVC" "$SECURITY" -i >/dev/null 2>&1 || true
-  # "security -i" reports success even when a command in it failed: look.
-  if sudo -H -u "$SVC" "$SECURITY" find-generic-password -s "$SERVICE" -a "$NAME" "$KEYCHAIN" >/dev/null 2>&1; then
-    echo "ok $NAME"
-  fi
-done
-OCLUSO_ROOT
+` + daemonSideBody + `OCLUSO_ROOT
 )
 
 RESULTS=$(
@@ -353,26 +348,13 @@ if [ "$(id -u)" = 0 ]; then echo "run this as yourself, not with sudo: the keys 
 # Run as root: prints "NAME HEX" for each key the daemon's keychain has.
 DAEMON_READ=$(cat <<'OCLUSO_ROOT'
 ` + vars + `
-PW=$(cat "$PWFILE") || exit 1
-printf 'unlock-keychain -p %s "%s"\n' "$PW" "$KEYCHAIN" | sudo -H -u "$SVC" "$SECURITY" -i >/dev/null 2>&1
-unset PW
-for NAME in $NAMES; do
-  if VALUE=$(sudo -H -u "$SVC" "$SECURITY" find-generic-password -w -s "$SERVICE" -a "$NAME" "$KEYCHAIN" 2>/dev/null); then
-    printf '%s %s\n' "$NAME" "$(printf %s "$VALUE" | xxd -p | tr -d '\n')"
-  fi
-  unset VALUE
-done
-OCLUSO_ROOT
+` + daemonReadBody + `OCLUSO_ROOT
 )
 
 # Run as root, and only once every key is back.
 DAEMON_REMOVE=$(cat <<'OCLUSO_ROOT'
 ` + vars + `
-launchctl bootout "system/$LABEL" 2>/dev/null || true
-rm -f "$PLIST" "$EXE" "$SOCKET" "$(dirname "$SOCKET")"/gh-*.sock
-sudo -H -u "$SVC" "$SECURITY" delete-keychain "$KEYCHAIN" 2>/dev/null || true
-rm -f "$KEYCHAIN" "$PWFILE"
-OCLUSO_ROOT
+` + daemonRemoveBody + `OCLUSO_ROOT
 )
 
 FAILED=0
@@ -404,3 +386,45 @@ echo "  sudo rm -r $STATE && sudo sysadminctl -deleteUser $SVC"
 
 // UninstallScript reverses Script. The user runs it with sudo.
 func (p InstallPlan) UninstallScript() string { return render(uninstallTmpl, p) }
+
+// The root parts of the migrate and uninstall scripts. Each runs as root,
+// after the shared names (vars). The app's install runs them too, through
+// Setup, ReadKeys and Remove: one copy of what root does.
+
+// daemonSideBody reads "NAME HEX" lines and answers "ok NAME" for each key
+// that is then in the daemon's keychain.
+const daemonSideBody = `PW=$(cat "$PWFILE") || exit 1
+while read -r NAME HEX; do
+  printf 'unlock-keychain -p %s "%s"\nadd-generic-password -U -s %s -a %s -l "ocluso: %s" -X %s "%s"\n' \
+    "$PW" "$KEYCHAIN" "$SERVICE" "$NAME" "$NAME" "$HEX" "$KEYCHAIN" | sudo -H -u "$SVC" "$SECURITY" -i >/dev/null 2>&1 || true
+  # "security -i" reports success even when a command in it failed: look.
+  if sudo -H -u "$SVC" "$SECURITY" find-generic-password -s "$SERVICE" -a "$NAME" "$KEYCHAIN" >/dev/null 2>&1; then
+    echo "ok $NAME"
+  fi
+done
+`
+
+// daemonReadBody prints "NAME HEX" for each of $NAMES the daemon's keychain has.
+const daemonReadBody = `PW=$(cat "$PWFILE") || exit 1
+printf 'unlock-keychain -p %s "%s"\n' "$PW" "$KEYCHAIN" | sudo -H -u "$SVC" "$SECURITY" -i >/dev/null 2>&1
+unset PW
+for NAME in $NAMES; do
+  if VALUE=$(sudo -H -u "$SVC" "$SECURITY" find-generic-password -w -s "$SERVICE" -a "$NAME" "$KEYCHAIN" 2>/dev/null); then
+    printf '%s %s\n' "$NAME" "$(printf %s "$VALUE" | xxd -p | tr -d '\n')"
+  fi
+  unset VALUE
+done
+`
+
+// daemonRemoveBody removes the daemon and its keychain.
+const daemonRemoveBody = `launchctl bootout "system/$LABEL" 2>/dev/null || true
+rm -f "$PLIST" "$EXE" "$SOCKET" "$(dirname "$SOCKET")"/gh-*.sock
+sudo -H -u "$SVC" "$SECURITY" delete-keychain "$KEYCHAIN" 2>/dev/null || true
+rm -f "$KEYCHAIN" "$PWFILE"
+`
+
+var (
+	daemonSideTmpl   = template.Must(template.New("side").Funcs(funcs).Parse("set -u\n" + vars + daemonSideBody))
+	daemonReadTmpl   = template.Must(template.New("read").Funcs(funcs).Parse("set -u\n" + vars + daemonReadBody))
+	daemonRemoveTmpl = template.Must(template.New("remove").Funcs(funcs).Parse("set -u\n" + vars + daemonRemoveBody))
+)

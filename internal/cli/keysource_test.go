@@ -1,6 +1,8 @@
 package cli
 
 import (
+	"encoding/hex"
+	"encoding/json"
 	"io"
 	"net"
 	"net/http"
@@ -367,5 +369,66 @@ func TestBrokerStatusNamesAStaleBroker(t *testing.T) {
 	d = &doctor{a: a}
 	if d.broker(); len(d.out) != 0 {
 		t.Errorf("doctor reports a broker that isn't there: %+v", d.out)
+	}
+}
+
+// The person's half of the app's install: export writes a SetupRequest with
+// the values, for a pipe to `broker setup`; the root halves refuse anyone
+// but root.
+func TestBrokerExportAndTheRootHalves(t *testing.T) {
+	a, out, _ := testApp(t)
+	os.MkdirAll(filepath.Dir(config.TokensFile()), 0o700)
+	os.WriteFile(config.TokensFile(), []byte(`{"version":1,"tokens":[
+		{"name":"GH","env":["GH"],"provider":"github"},
+		{"name":"OP","env":["OP"],"store":"1password"},
+		{"name":"NOPOL","env":["NOPOL"]}]}`), 0o600)
+	a.kr = memRouter(map[string]string{"GH": "ghp_export0123456789abcdefghijklmn", "NOPOL": "x-value"})
+	pol := filepath.Join(t.TempDir(), "pol.json")
+	os.WriteFile(pol, []byte(`{"GH": {"hosts": ["api.github.com"], "methods": ["GET"]}, "OP": {"hosts": ["a.example"]}}`), 0o600)
+
+	if err := a.brokerExport([]string{"--policy", pol, "GH"}); err != nil {
+		t.Fatal(err)
+	}
+	var req broker.SetupRequest
+	if err := json.Unmarshal(out.Bytes(), &req); err != nil {
+		t.Fatalf("%v: %s", err, out)
+	}
+	if req.V != 1 || req.OwnerUID != os.Getuid() || len(req.Keys) != 1 || req.Keys[0].Name != "GH" ||
+		req.Keys[0].ValueHex != hex.EncodeToString([]byte("ghp_export0123456789abcdefghijklmn")) || req.Keys[0].Policy.Methods[0] != "GET" {
+		t.Errorf("request: %+v", req)
+	}
+	if err := req.Validate(); err != nil {
+		t.Error(err)
+	}
+	for args, want := range map[string]string{
+		"OP":      "ocluso migrate --to keychain OP",
+		"NOPOL":   "names no policy for NOPOL",
+		"MISSING": "MISSING",
+	} {
+		out.Reset()
+		if err := a.brokerExport([]string{"--policy", pol, args}); err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("export %s: %v", args, err)
+		}
+	}
+	if err := a.brokerExport([]string{"GH"}); err == nil {
+		t.Error("export without a policy file")
+	}
+
+	if os.Geteuid() != 0 {
+		for _, args := range [][]string{{"setup"}, {"teardown", "--remove"}, {"teardown", "--read", "GH"}} {
+			var err error
+			if args[0] == "setup" {
+				err = a.brokerSetup(nil)
+			} else {
+				err = a.brokerTeardown(args[1:])
+			}
+			if err == nil || !(strings.Contains(err.Error(), "runs as root") || strings.Contains(err.Error(), "macOS only")) {
+				t.Errorf("%v as a person: %v", args, err)
+			}
+		}
+	}
+	plist := broker.DefaultPlan("_ocluso", 501, "/x").Plist()
+	if m := ownerRe.FindStringSubmatch(plist); m == nil || m[1] != "501" {
+		t.Errorf("the owner can't be read back from the LaunchDaemon: %v", m)
 	}
 }
