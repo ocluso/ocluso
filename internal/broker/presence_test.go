@@ -51,6 +51,9 @@ func TestTouchIDBeforeAKeyThatNeedsIt(t *testing.T) {
 	path, events := startTest(t, presenceTokens, presenceValues, acceptHelper)
 	var words string
 	src := Source{Name: "broker", Socket: path}
+	if rep, err := src.Status(); err != nil || !rep.TouchID || rep.NoTouchID != "" {
+		t.Errorf("status doesn't say it can ask: %+v %v", rep, err)
+	}
 	src.Ask = helper(path, true, &words)
 	rep, c, err := src.Open(Request{Op: "http", Token: "PROD", Host: "api.github.com"})
 	if err != nil || rep.BaseURL == "" {
@@ -151,6 +154,9 @@ func TestNoWayToAsk(t *testing.T) {
 	path, _ := startTest(t, presenceTokens, presenceValues, func(d *Daemon) { d.NoPresence = "this ocluso is not signed" })
 	var words string
 	src := Source{Name: "broker", Socket: path, Ask: helper(path, true, &words)}
+	if rep, err := src.Status(); err != nil || rep.TouchID || rep.NoTouchID != "this ocluso is not signed" {
+		t.Errorf("status: %+v %v", rep, err)
+	}
 	if _, _, err := src.Open(Request{Op: "http", Token: "PROD", Host: "api.github.com"}); err == nil || !strings.Contains(err.Error(), "this ocluso is not signed") {
 		t.Fatalf("got %v", err)
 	}

@@ -252,6 +252,20 @@ that account can read. The pieces:
 script, run with `sudo`, that replaces the copy and restarts the daemon, keys and policy
 untouched. The broker reports its version, so `ocluso broker status` and `ocluso doctor` say
 when it is older than the ocluso you run, and the first command after an update reminds you.
+
+`ocluso broker status --json` is what the app reads (field names are kept stable): `installed`,
+`answering` (with `error` when not), `account`, `socket`, `policy`, `version` (the broker's
+ocluso) and `ocluso_version` (yours), `up_to_date`, `touch_id` (it can ask for Touch ID; else
+`no_touch_id` says why), `warnings` (policy entries over shared hosting), `fix` (the one command
+that moves things on, when there is one) and `keys`: for each, `hosts`, `methods`, `paths`,
+`agent_allowed`, `require_presence`, `in_policy`, `stored` (the broker has a value) and `moved`
+(ocluso has it as moved to the broker). A key that moved but that the policy no longer names is
+listed with `in_policy: false`. Never a value.
+
+**In the app** (decided 20 Dec 2026): the app guides the install, and the admin password is
+typed in macOS's own window, not in Terminal. (The person's MDM may block `osascript`, so not
+through that.) Whatever runs as root runs reviewed, root-owned code only, never a script file
+that a program running as the person could swap between writing and running it.
 - **State in `/var/db/ocluso-broker`**, owned by root: the policy (`broker.json`, root's), the
   socket's folder (`run/`, the daemon's) and the daemon's audit log (`home/`, the daemon's, closed
   to you). `/var/run` would be emptied at every restart.
