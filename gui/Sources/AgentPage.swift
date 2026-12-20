@@ -8,6 +8,7 @@ struct AgentPage: View {
     @EnvironmentObject var store: TokenStore
     @ObservedObject private var nav = Nav.shared
     @ObservedObject private var names = SessionNames.shared
+    @ObservedObject private var lock = LockdownWatch.shared
     @AppStorage(ViewMode.key) private var mode = ViewMode.standard
     @State private var focus: String?
     @State private var focusLane: String?
@@ -17,11 +18,13 @@ struct AgentPage: View {
     @State private var askIT = false
 
     private var actor: String { Agents.actor(tool: tool.id) }
+    /// Its lock down state (`ocluso lockdown --json`, #99), nil until read.
+    private var locked: LockdownStatus? { lock.agents.first { $0.agent == actor } }
     private func part(_ n: String) -> Bool? { tool.parts?.first { $0.name == n }?.ok }
 
     var body: some View {
         TimelineView(.periodic(from: .now, by: 60)) { t in page(now: t.date) }
-            .task { await load() }
+            .task { await load(); await lock.refresh() }
     }
 
     @ViewBuilder private func page(now: Date) -> some View {
@@ -59,7 +62,7 @@ struct AgentPage: View {
                     if let g = part("guard") {
                         AgentChip(text: g ? "Guard on" : (tool.note ?? "").contains("company") ? "Guard off: your company's settings" : "Guard off", tone: g ? Palette.green : Palette.amber)
                     }
-                    AgentChip(text: "Not locked down", tone: Palette.faint)
+                    if let l = locked, l.state != "unsupported" { AgentChip(text: l.state == "off" ? "Not locked down" : l.title, tone: l.state == "off" ? Palette.faint : l.tone) }
                     AgentChip(text: allPaused ? "All conversations paused" : Fmt.count(talks.count, "conversation") + " today", tone: allPaused ? Palette.red : Palette.soft)
                 }
                 if let e = error { InlineError(text: e) }
@@ -153,7 +156,12 @@ struct AgentPage: View {
                 if let m = part("MCP server") {
                     ProtectRow(ok: m, text: m ? "It asks ocluso for keys it lacks (MCP)" : "It can't ask ocluso for keys it lacks", sub: m ? "request_token, run_command" : "Connect it to add the MCP server")
                 }
-                ProtectRow(ok: nil, text: "Not locked down", sub: "Its commands could read your keychain if they tried.")
+                if let l = locked {
+                    ProtectRow(ok: l.state == "locked" ? true : l.state == "off" || l.state == "unsupported" ? nil : false,
+                               text: l.state == "locked" ? "Locked down" : l.state == "off" ? "Not locked down" : l.title,
+                               sub: l.sub.isEmpty ? "Its commands could read your keychain if they tried." : l.sub,
+                               action: l.action.map { a in (a, { store.show(sheet: .lockdown(l.agent)) }) })
+                }
                 ProtectRow(ok: projectRule != "off", text: projectRule == "off" ? "Doesn't keep to its project" : "Keeps to its project",
                            sub: projectRule == "refuse" ? "Another project's keys are refused" : projectRule == "off" ? "Settings › Rules switches this off" : "Another project's keys ask with Touch ID")
             }
