@@ -23,6 +23,8 @@ do {
         case "sources": print("decoded sources:", try d.decode(SourcesResponse.self, from: data).sources.count)
         case "logins": print("decoded logins:", try d.decode(LoginsResponse.self, from: data).logins.count)
         case "alerts": print("decoded alerts:", try d.decode(AlertsResponse.self, from: data).alerts.count)
+        case "decoys": print("decoded decoy list:", try d.decode(DecoyList.self, from: data).planted, "planted")
+        case "decoy-plan": print("decoded decoy plan:", try d.decode(DecoyPlan.self, from: data).steps.count, "steps")
         case "protect": print("decoded protect:", try d.decode(ProtectResponse.self, from: data).keys.count)
         case "plain":
             let r = try d.decode(PlainResponse.self, from: data)

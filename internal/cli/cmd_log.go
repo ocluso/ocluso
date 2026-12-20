@@ -212,6 +212,10 @@ func (a *App) leakedKey(p *args) error {
 	if err != nil {
 		return err
 	}
+	if decoyLeaked(v) {
+		a.printf("That is one of ocluso's decoys, not a key of yours: it works nowhere. Where it turned up, something read it. See: ocluso decoy list, ocluso alerts\n")
+		return nil
+	}
 	f, err := a.load()
 	if err != nil {
 		return err

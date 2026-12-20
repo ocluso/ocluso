@@ -352,7 +352,9 @@ struct PlacePage: View {
     @AppStorage(ViewMode.key) private var mode = ViewMode.standard
 
     var body: some View {
-        if let a = watch.items.first(where: { $0.id == id }) {
+        if let a = watch.items.first(where: { $0.id == id }), a.isDecoy {
+            DecoyHitPage(alert: a) // canvas "Moment · decoy hit"
+        } else if let a = watch.items.first(where: { $0.id == id }) {
             TimelineView(.periodic(from: .now, by: 60)) { t in page(a, now: t.date) }
         } else {
             Blank(title: "Answered", text: "This alert has been answered or has gone.") { Button("Back") { nav.close() }.buttonStyle(MainButton(strong: false)) }

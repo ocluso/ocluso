@@ -7,6 +7,8 @@ import (
 	"io"
 	"strconv"
 	"strings"
+
+	"github.com/DeeAjayi/ocluso/internal/decoy"
 )
 
 // Hit is a key in a line that would be committed.
@@ -16,6 +18,11 @@ type Hit struct {
 	Token string `json:"token,omitempty"` // the stored token with this value
 	Kind  string `json:"kind,omitempty"`  // what the key looks like, if it is not a stored one
 	Old   bool   `json:"old,omitempty"`   // a value Token used to have
+	// Decoy: one of ocluso's decoys. Not in the JSON, which agents read: to
+	// them it is a key like any other.
+	Decoy     bool   `json:"-"`
+	Placement string `json:"-"` // with Decoy: which one
+	Name      string `json:"-"` // with Decoy: its variable
 }
 
 // Scan is the outcome of reading one diff.
@@ -188,14 +195,19 @@ func (s *scanner) look(b []byte, n int, whole bool) {
 			s.pem = n
 		}
 	}
+	// A decoy is stopped even on a line marked to let keys through.
+	var decoys []Hit
+	for _, d := range s.f.decoys.Find(b) {
+		decoys = append(decoys, Hit{File: s.file, Line: n, Kind: decoy.Label(d.Kind), Decoy: true, Placement: d.Placement, Name: d.Name})
+	}
 	if len(hits) > 0 && bytes.Contains(b, []byte(AllowMark)) {
 		if s.allowed == nil {
 			s.allowed = map[int]bool{}
 		}
 		s.allowed[n] = true
-		return
+		hits = nil
 	}
-	s.hits = append(s.hits, hits...)
+	s.hits = append(append(s.hits, hits...), decoys...)
 }
 
 // wide reports whether b is a line of UTF-16 text, which Windows tools write:
@@ -216,7 +228,7 @@ func wide(b []byte) bool {
 func (s *scanner) endFile() {
 	for _, h := range s.hits {
 		if s.binary {
-			if h.Token == "" || h.Old {
+			if h.Token == "" && !h.Decoy || h.Old {
 				continue
 			}
 			h.Line = 0

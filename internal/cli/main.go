@@ -123,6 +123,8 @@ func (a *App) Run(argv []string) int {
 		err = a.cmdLock(rest)
 	case "pause":
 		err = a.cmdPause(rest)
+	case "decoy":
+		err = a.cmdDecoy(rest)
 	case "resume":
 		err = a.cmdResume(rest)
 	case "lockdown":

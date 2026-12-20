@@ -84,6 +84,15 @@ func (a *App) cmdCommitCheck(in []string) error {
 			tokens[h.Token] = true
 		}
 	}
+	var decoys, decoyNames []string
+	for _, h := range scan.Hits {
+		if h.Decoy && !contains(decoys, h.Placement) {
+			decoys, decoyNames = append(decoys, h.Placement), append(decoyNames, h.Name)
+		}
+	}
+	if len(decoys) > 0 {
+		a.decoySignal(4, decoys, decoyNames, "commit-check", "git commit", "", false)
+	}
 	if len(scan.Hits) > 0 {
 		a.audit(audit.Entry{Event: "denied", Via: "commit-check", Tokens: keys(tokens), Command: "commit", Result: "key in a commit: " + shorten(at, 3)})
 	}

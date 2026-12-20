@@ -20,6 +20,7 @@ import (
 	"github.com/DeeAjayi/ocluso/internal/awsprofile"
 	"github.com/DeeAjayi/ocluso/internal/checks"
 	"github.com/DeeAjayi/ocluso/internal/config"
+	"github.com/DeeAjayi/ocluso/internal/decoy"
 	"github.com/DeeAjayi/ocluso/internal/dotenv"
 	"github.com/DeeAjayi/ocluso/internal/keyring"
 	"github.com/DeeAjayi/ocluso/internal/policy"
@@ -77,6 +78,7 @@ type App struct {
 	scopeOK                map[string]bool   // keys kept to other folders that the person let this command use
 	scopeTitle             map[string]string // Touch ID keys kept to other folders: what their prompt says
 	checking               bool              // reads are for checking keys with their providers, not for a command
+	decoySeen              map[string]bool   // decoy signals this process raised already (decoys.go)
 }
 
 // NewApp builds an App from the real environment.
@@ -124,6 +126,9 @@ func (a *App) audit(e audit.Entry, secrets ...redact.Secret) {
 	}
 	if e.Session == "" && e.Actor != "human" {
 		e.Session = a.session
+	}
+	if m := decoy.Known(); !m.Empty() { // a decoy in the log would tell which values are decoys
+		e.Command, e.Result = m.Mask(e.Command), m.Mask(e.Result)
 	}
 	a.addKeys(&e)
 	a.addProject(&e)

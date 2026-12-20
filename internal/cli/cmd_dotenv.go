@@ -14,6 +14,7 @@ import (
 
 	"github.com/DeeAjayi/ocluso/internal/checks"
 	"github.com/DeeAjayi/ocluso/internal/config"
+	"github.com/DeeAjayi/ocluso/internal/decoy"
 	"github.com/DeeAjayi/ocluso/internal/dotenv"
 	"github.com/DeeAjayi/ocluso/internal/project"
 	"github.com/DeeAjayi/ocluso/internal/redact"
@@ -188,7 +189,7 @@ func secretVar(v string) bool {
 }
 
 func (c *classifier) look(e dotenv.Entry) (keyKind, string) {
-	if e.Var == "" || e.BadRef || e.BadAddr || e.Token != "" {
+	if e.Var == "" || e.BadRef || e.BadAddr || e.Token != "" || decoy.Known().Is(e.Value) { // ocluso's own decoys
 		return notKey, ""
 	}
 	asked := contains(c.only, e.Var)

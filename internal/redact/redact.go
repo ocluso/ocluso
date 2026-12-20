@@ -205,6 +205,9 @@ type Writer struct {
 	closed  bool
 	counted bool          // carry holds a whole value that was counted
 	Hidden  *atomic.Int64 // if set, counts the values masked
+	// Tap, if set, sees the output as it came, before masking: ocluso's
+	// decoys are looked for there (signal 5).
+	Tap io.Writer
 }
 
 // NewWriter returns a masking writer. idle<=0 uses DefaultIdle.
@@ -224,6 +227,9 @@ func (w *Writer) Write(p []byte) (int, error) {
 	defer w.mu.Unlock()
 	if w.err != nil {
 		return 0, w.err
+	}
+	if w.Tap != nil {
+		w.Tap.Write(p)
 	}
 	if w.maxLen == 0 { // nothing to mask
 		w.emit(p)

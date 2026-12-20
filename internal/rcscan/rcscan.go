@@ -14,6 +14,7 @@ import (
 	"syscall"
 
 	"github.com/DeeAjayi/ocluso/internal/config"
+	"github.com/DeeAjayi/ocluso/internal/decoy"
 	"github.com/DeeAjayi/ocluso/internal/dotenv"
 )
 
@@ -188,7 +189,8 @@ func classify(name, raw string) (Finding, bool) {
 		return Finding{}, false
 	}
 	val := unquote(raw)
-	if val == "" || dotenv.IsRef(val) {
+	if val == "" || dotenv.IsRef(val) || decoy.Known().Is(val) { // ocluso's own decoys are not keys
+
 		return Finding{}, false
 	}
 	f := Finding{Name: name, Trailing: hasTrailing(raw)}

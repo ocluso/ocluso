@@ -4,7 +4,7 @@ import SwiftUI
 struct AlertsResponse: Codable {
     struct Item: Codable, Hashable, Identifiable {
         var id: String
-        var kind: String // new | refused | host (a command that had the key connected to a new host) | touch-id | protection
+        var kind: String // new | refused | host (a command that had the key connected to a new host) | touch-id | protection | decoy
         var host: String?
         /// Where a Kubernetes login went. The CLI compared it with the clusters the login was saved for.
         struct Cluster: Codable, Hashable {
@@ -64,6 +64,18 @@ struct AlertsResponse: Codable {
         var file: String? // for kind protection: the file it was in
         var happened: Date? // when it happened, when that is earlier than `at`, when ocluso noticed
         var open: Bool? // false once answered; with `alerts --all`
+        /// For kind decoy: which of ocluso's decoys was touched, and how.
+        struct Decoy: Codable, Hashable {
+            var signal: Int // 1 opened its file, then searched for keys; 2 command; 3 AI request; 4 commit; 5 output; 0 a test
+            var what: String
+            var place: String
+            var file: String
+            var names: [String]?
+            var paused: Bool?
+            var test: Bool?
+        }
+        var decoy: Decoy?
+        var isDecoy: Bool { kind == "decoy" }
 
         /// A program that isn't ocluso asked the Touch ID helper, or a guard went or changed. Never answered by "Was that you?" alone.
         var isTamper: Bool { kind == "touch-id" || kind == "protection" }
@@ -85,6 +97,10 @@ struct AlertsResponse: Codable {
             case "touch-id": return "A program that isn\u{2019}t ocluso tried to open a Touch ID key"
             case "protection": return Outside.text(why ?? "Ocluso\u{2019}s protection changed", max: 100).replacingOccurrences(of: "'", with: "\u{2019}")
             case "host": return "\(program) with \(keys) reached a new host"
+            case "decoy":
+                if decoy?.test == true { return "Test: this is what a decoy alert looks like" }
+                let who = isAgent ? name : (from?.isEmpty == false ? name : "A program")
+                return decoy?.signal == 1 ? "\(who) opened a decoy file, then searched for keys" : "\(who) used a decoy key"
             default: return "\(name) used \(keys) for the first time"
             }
         }
@@ -101,6 +117,11 @@ struct AlertsResponse: Codable {
             if kind == "protection" { return "In \(Outside.name(file ?? "", max: 120)), \(when). Ocluso didn\u{2019}t make this change. Was it you?" }
             if kind == "host" { return reached + (place.map { " \($0.says)." } ?? "") + (folder.map { " In \(Outside.name($0, max: 60))." } ?? "") }
             if kind == "refused" { return (tokens?.isEmpty == false ? "\(keys): " : "") + Outside.text(why ?? "", max: 120) }
+            if kind == "decoy", let d = decoy {
+                if d.test == true { return "Nothing was touched. A real one names who, which decoy, where, and what it tried." }
+                let file = d.file.isEmpty ? "" : " in \(Outside.name(d.file, max: 80))"
+                return Outside.text(d.what, max: 120).prefix(1).uppercased() + Outside.text(d.what, max: 120).dropFirst() + file + "." + (d.paused == true ? " Its conversation is paused." : "")
+            }
             if serious { return "Check this: \(Outside.text(why ?? "", max: 120))." }
             return (cluster?.name.map { "For the cluster \($0). " } ?? "") + (folder.map { "In \(Outside.name($0, max: 60)). " } ?? "")
         }
@@ -242,7 +263,10 @@ struct AlertsResponse: Codable {
     /// Home shows what was new until it is answered, one row for each group. What was refused is in Activity.
     var tips: [Tip] {
         var seen = Set<String>()
-        return items.filter { ($0.kind == "new" || $0.kind == "host" || $0.isTamper) && ($0.group.map { seen.insert($0).inserted } ?? true) }.prefix(3).map { a in
+        let decoys = items.filter(\.isDecoy).prefix(1).map { a in // first: nothing real uses a decoy
+            Tip(id: "alert-\(a.id)", symbol: "scope", title: a.title, short: "decoy", text: a.text, button: "Review", command: "ocluso alerts", hideable: false) { AlertWatch.shared.review(a.id) }
+        }
+        return decoys + items.filter { ($0.kind == "new" || $0.kind == "host" || $0.isTamper) && ($0.group.map { seen.insert($0).inserted } ?? true) }.prefix(3 - decoys.count).map { a in
             let n = members(a).count
             return a.isTamper
                 ? Tip(id: "alert-\(a.id)", symbol: a.kind == "touch-id" ? "touchid" : "shield.slash", title: a.title, short: a.kind == "touch-id" ? "Touch ID" : "protection",

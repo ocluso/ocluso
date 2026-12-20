@@ -8,6 +8,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/DeeAjayi/ocluso/internal/decoy"
 	"github.com/DeeAjayi/ocluso/internal/redact"
 )
 
@@ -23,11 +24,14 @@ type needle struct {
 type Finder struct {
 	byStart [1 << 16][]needle // by the first two bytes
 	longest int
+	// decoys are ocluso's own fake keys. They are never a key found in plain
+	// text; ReadDiff reports them on their own, as Hit.Decoy.
+	decoys *decoy.Matcher
 }
 
 // NewFinder looks for the given stored values and for provider key formats.
 func NewFinder(secrets []redact.Secret) *Finder {
-	f := &Finder{longest: maxShape}
+	f := &Finder{longest: maxShape, decoys: decoy.Known()}
 	add := func(n needle) {
 		k := int(n.b[0])<<8 | int(n.b[1])
 		f.byStart[k] = append(f.byStart[k], n)
@@ -73,7 +77,7 @@ func (f *Finder) find(line []byte) []span {
 	// A stored key also has its provider's format: its own name says more.
 	out := stored
 	for _, s := range shaped {
-		if !overlaps(stored, s) {
+		if !overlaps(stored, s) && !f.decoys.Contains(line[s.start:s.end]) {
 			out = append(out, s)
 		}
 	}

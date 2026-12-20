@@ -186,6 +186,7 @@ func (a *App) outgoingCheck(f *store.File, mode string, have []redact.Secret) (c
 		q.know(have)
 		c := outgoing.New(q.secrets)
 		c.Printed = printedIn(f)
+		c.OnDecoy = a.decoyOutgoing("stand-in", strings.Fields(a.askFor))
 		return c
 	})
 	if !block && pol.Outgoing == "" {

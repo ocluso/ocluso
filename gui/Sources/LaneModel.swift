@@ -64,7 +64,7 @@ extension Lanes {
     }
 
     /// Uses, stops and asks are drawn on a lane; changes and checks are not.
-    static func onLane(_ e: AuditEntry) -> Bool { ["access", "denied", "request"].contains(e.event) }
+    static func onLane(_ e: AuditEntry) -> Bool { ["access", "denied", "request", "decoy"].contains(e.event) }
 
     /// The mark an entry puts above the bars, if any. A use that went somewhere new is also a use.
     static func mark(_ e: AuditEntry, _ newHosts: Set<String>) -> MarkKind? {
@@ -72,6 +72,7 @@ extension Lanes {
         case "access": return (e.hosts ?? []).contains(where: newHosts.contains) || newHosts.contains(e.entryID ?? "\u{0}") ? .newPlace : nil
         case "denied": return .stopped
         case "request": return .asking
+        case "decoy": return e.result?.hasPrefix("test") == true ? nil : Decoys.quiet(e) ? .decoyQuiet : .decoy
         default: return nil
         }
     }
@@ -90,6 +91,7 @@ extension LaneData {
         case .stopped: reach[target, default: Reach()].stopped += 1
         case .asking: reach[target, default: Reach()].asking += 1
         case .newPlace: reach[target, default: Reach()].newPlace += 1
+        case .decoy, .decoyQuiet: break // a decoy is no key: no line
         }
         if !marks.contains(where: { $0.id == e.id }) {
             let key = (e.tokens ?? []).first ?? "a key"
@@ -98,6 +100,7 @@ extension LaneData {
             case .stopped: text = "Stopped: " + (e.command.map { Outside.name($0, max: 60) } ?? key)
             case .newPlace: text = "\(key) → \((e.hosts ?? []).first ?? "a new place") (new)"
             case .asking: text = "Asked for \(key)"
+            case .decoy, .decoyQuiet: text = Decoys.says(e)
             }
             marks.append(LaneMark(id: e.id, slot: slot, kind: kind, key: target, text: text))
         }

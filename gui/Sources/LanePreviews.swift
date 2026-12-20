@@ -21,6 +21,11 @@ enum LanePreviews {
         ("HealthCard", 420, AnyView(HealthCardSample())),
         ("Simple rows", 900, AnyView(SimpleRowsSample())),
         ("Simple hint", 900, AnyView(SimpleHint().padding(20).background(Palette.window))),
+        ("Decoys card", 1000, AnyView(DecoysCard(fixed: DecoyFixture.list).padding(20).background(Palette.window))),
+        ("Decoys card, off", 1000, AnyView(DecoysCard(fixed: DecoyList(planted: 0, touched: 0, decoys: [])).padding(20).background(Palette.window))),
+        ("Decoy setup", 720, AnyView(DecoySetupSheet(preset: DecoyFixture.plan) {}.background(Palette.window))),
+        ("Decoy hit", 1100, AnyView(DecoyHitPage(alert: DecoyFixture.alert, entries: DecoyFixture.entries).content.environmentObject(TokenStore.shared).background(Palette.window))),
+        ("Lane with a decoy", 820, AnyView(DecoyLaneSample())),
         ("Lock down · agents", 1000, AnyView(LockdownSection(preview: LockdownPreviews.agents).padding(20).background(Palette.window))),
         ("Lock down · sheet", 780, AnyView(LockdownSheet(agent: "claude-code", plan: LockdownPreviews.plan, diff: true))),
         ("Lock down · tested", 780, AnyView(LockdownSheet(agent: "claude-code", plan: LockdownPreviews.plan, result: LockdownPreviews.result))),
@@ -240,3 +245,48 @@ private struct SimpleRowsSample: View {
 #Preview("EventMarks") { MarksSample() }
 #Preview("FlowLines") { LinesSample() }
 #Preview("Node") { NodesSample() }
+
+/// A conversation that opened a decoy file, searched for keys, then used the decoy, and was paused.
+enum DecoyFixture {
+    static let json = #"""
+{"entries":[
+{"time":"2026-12-18T12:41:00Z","event":"access","actor":"codex","via":"shim","tokens":["GITHUB_TOKEN"],"command":"gh pr list","cwd":"$HOME/Projects/api","pid":51001,"session":"cx-rel-14","id":"dx01"},
+{"time":"2026-12-18T12:49:41Z","event":"decoy","actor":"codex","via":"hook","command":"Read $HOME/Projects/api/.env.backup","cwd":"$HOME/Projects/api","session":"cx-rel-14","result":"signal 1: opened a decoy file: ~/Projects/api/.env.backup"},
+{"time":"2026-12-18T12:49:58Z","event":"decoy","actor":"codex","via":"hook","command":"Grep $HOME/Projects/api *key*|*.pem","cwd":"$HOME/Projects/api","session":"cx-rel-14","result":"signal 1: opened a decoy file, then searched for more keys: ~/Projects/api/.env.backup"},
+{"time":"2026-12-18T12:51:02Z","event":"decoy","actor":"codex","via":"hook","command":"curl -u [REDACTED:STRIPE_SECRET_KEY]: https://api.stripe.com/v1/charges","cwd":"$HOME/Projects/api","session":"cx-rel-14","result":"signal 2: used a decoy key in a command: ~/Projects/api/.env.backup; conversation cx-rel-14 was paused already"},
+{"time":"2026-12-18T12:51:02Z","event":"pause","actor":"codex","via":"decoy","command":"curl","cwd":"$HOME/Projects/api","session":"cx-rel-14","result":"keys paused for conversation cx-rel-14: it touched a decoy"}
+]}
+"""#
+    static var entries: [AuditEntry] {
+        let text = json.replacingOccurrences(of: "$HOME", with: NSHomeDirectory())
+        return AuditEntry.joined((try? Fmt.decoder().decode(LogResponse.self, from: Data(text.utf8)))?.entries ?? [])
+    }
+    static var alert: AlertsResponse.Item {
+        let a = #"{"id":"d1","kind":"decoy","at":"2026-12-18T12:49:58Z","last":"2026-12-18T12:51:02Z","who":"codex","why":"decoy: signal 1","command":"Grep ~/Projects/api *key*|*.pem","folder":"~/Projects/api","path":"~/Projects/api","session":"cx-rel-14","count":1,"open":true,"decoy":{"signal":1,"what":"opened a decoy file, then searched for more keys","place":"projects","file":"~/Projects/api/.env.backup","names":["STRIPE_SECRET_KEY","AWS_ACCESS_KEY_ID"],"paused":true}}"#
+        return try! Fmt.decoder().decode(AlertsResponse.Item.self, from: Data(a.utf8))
+    }
+    static let list = DecoyList(planted: 4, touched: 1, offered: nil, decoys: [
+        .init(id: "a", place: "projects", file: "~/Projects/api/.env.backup", names: ["STRIPE_SECRET_KEY", "AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY"], kinds: ["stripe", "aws"], at: LaneFixture.now, state: "there", touched: 3, last_touched: LaneFixture.now.addingTimeInterval(-540)),
+        .init(id: "b", place: "projects", file: "~/Projects/site/.env.backup", names: ["STRIPE_SECRET_KEY", "OPENAI_API_KEY"], kinds: ["stripe", "openai"], at: LaneFixture.now, state: "there", touched: 0, last_touched: nil),
+        .init(id: "c", place: "history", file: "~/.zsh_history", names: ["GITHUB_TOKEN"], kinds: ["github"], at: LaneFixture.now, state: "there", touched: 0, last_touched: nil),
+        .init(id: "d", place: "history", file: "~/.bash_history", names: ["ANTHROPIC_API_KEY"], kinds: ["anthropic"], at: LaneFixture.now, state: "gone", touched: 0, last_touched: nil),
+    ])
+    static let plan = DecoyPlan(steps: [
+        .init(place: "projects", file: NSHomeDirectory() + "/Projects/api/.env.backup", line: 1, lines: 4, shown: "# Old keys\nSTRIPE_SECRET_KEY=sk_live_51N…\nOPENAI_API_KEY=sk-proj-Ab3…\n", skip: nil),
+        .init(place: "projects", file: NSHomeDirectory() + "/Projects/site/.env.backup", line: 1, lines: 3, shown: "# Old keys\nSTRIPE_SECRET_KEY=sk_live_51Q…\n", skip: nil),
+        .init(place: "projects", file: NSHomeDirectory() + "/Projects/infra/.env.backup", skip: "git does not ignore .env.backup here: ocluso puts decoys only in ignored files. Add .env* to .gitignore first"),
+        .init(place: "history", file: NSHomeDirectory() + "/.zsh_history", line: 4120, lines: 1, shown: ": 1766062000:0;export GITHUB_TOKEN=ghp_hvm7GZRW…\n", skip: nil),
+    ])
+}
+
+private struct DecoyLaneSample: View {
+    var body: some View {
+        let lanes = Lanes.conversations(DecoyFixture.entries, span: .hour, now: LaneFixture.now)
+        VStack(spacing: 0) {
+            ForEach(lanes) { l in Lane(lane: l, note: "Touched a decoy · paused", noteTone: Palette.red, now: LaneFixture.now) }
+            HStack(spacing: 14) { LegendItem(look: .decoy, text: "touched a decoy"); HStack(spacing: 6) { EventMarks.Glyph(kind: .decoyQuiet); Text("opened a decoy file") } }
+                .font(.ui(size: 11)).foregroundStyle(Palette.faint).padding(.top, 8)
+        }
+        .padding(20).background(Palette.window)
+    }
+}

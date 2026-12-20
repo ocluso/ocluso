@@ -49,6 +49,7 @@ type Options struct {
 	Idle           time.Duration // redactor idle flush (tests)
 	Pipes          []*Pipe       // needs Mask: this process has to stay to fill them
 	RawStdout      bool          // mask only stderr
+	Tap            io.Writer     // with Mask: sees the output before it is masked (decoys)
 }
 
 // ActiveEnv marks processes running under ocluso (used to avoid nested PTYs).
@@ -240,6 +241,7 @@ func runPipes(cmd *exec.Cmd, o Options) (int, error) {
 	mo.Hidden = &hidden
 	me := redact.NewWriter(o.Stderr, o.Secrets, o.Idle)
 	me.Hidden = o.Hidden
+	mo.Tap, me.Tap = o.Tap, o.Tap
 	var wg sync.WaitGroup
 	wg.Add(2)
 	go pump(mo, outR, &wg)
@@ -325,6 +327,7 @@ func runPTY(cmd *exec.Cmd, o Options) (int, error) {
 	go func() { _, _ = io.Copy(ptmx, o.Stdin) }()
 	mo := redact.NewWriter(o.Stdout, o.Secrets, o.Idle)
 	mo.Hidden = o.Hidden
+	mo.Tap = o.Tap
 	var wg sync.WaitGroup
 	wg.Add(1)
 	go pump(mo, ptmx, &wg)
