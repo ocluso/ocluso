@@ -1138,11 +1138,11 @@ enum Notifier {
 
     static func requestAuthorization() {
         guard available else { return }
-        UNUserNotificationCenter.current().setNotificationCategories([
+        UNUserNotificationCenter.current().setNotificationCategories(Set([
             UNNotificationCategory(identifier: "token", actions: [UNNotificationAction(identifier: "rotate", title: "Replace…", options: .foreground)], intentIdentifiers: []),
             UNNotificationCategory(identifier: "alert", actions: [UNNotificationAction(identifier: "fine", title: "That's Fine"), UNNotificationAction(identifier: "revoke", title: "Not Me\u{2026}", options: .foreground)], intentIdentifiers: []),
             UNNotificationCategory(identifier: "file", actions: [UNNotificationAction(identifier: "keep", title: "Store and Clean Up"), UNNotificationAction(identifier: "review", title: "Review…", options: .foreground)], intentIdentifiers: []),
-        ])
+        ] + Moments.categories))
         UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]) { _, _ in }
     }
 
