@@ -32,6 +32,7 @@ struct ConversationPage: View {
             Scroll {
                 VStack(alignment: .leading, spacing: 16) {
                     top(first: first, last: last, now: now)
+                    visited(all)
                     if mode == .detailed, var l = lane, let k = topKey {
                         MapBox {
                             KeyFlow(key: k, lanes: [{ l.title = title(first); return l }()],
@@ -99,6 +100,22 @@ struct ConversationPage: View {
                         .buttonStyle(MainButton(strong: false)).disabled(working)
                         .help(paused ? "It gets keys again" : "It gets no key until you resume it. Terminals keep working")
                 }
+            }
+        }
+    }
+
+    /// The projects its commands ran in, the one it started in first (#73: it keeps to that one).
+    @ViewBuilder private func visited(_ all: [AuditEntry]) -> some View {
+        let projects = all.compactMap { $0.cwd.map { Lanes.folder(of: Folder.short($0), roots: store.roots) } }
+        var seen: [String] = []
+        let _ = projects.forEach { if !seen.contains($0) { seen.append($0) } }
+        let refused = all.filter { ($0.result ?? "").contains("keeps to its project") }.count
+        if seen.count > 1 || refused > 0 {
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                Text("Projects visited:").font(.ui(size: 12.5)).foregroundStyle(Palette.faint)
+                Text(seen.enumerated().map { i, p in Folder.name(p) + (i == 0 ? " (where it started)" : "") }.joined(separator: ", "))
+                    .font(.ui(size: 12.5)).foregroundStyle(Palette.soft)
+                if refused > 0 { Text("· \(refused == 1 ? "once" : "\(refused) times") kept to its own").font(.ui(size: 12.5)).foregroundStyle(Palette.amber) }
             }
         }
     }

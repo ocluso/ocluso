@@ -24,9 +24,9 @@ enum Brand {
     /// The mark in the menu bar, its slats on whole points so their edges are sharp.
     /// One colour while all is quiet. The middle slat turns mint while an agent
     /// uses a key, and an amber dot says something needs you.
-    static func menuBar(live: Bool, dot: Bool) -> NSImage {
+    static func menuBar(live: Bool, dot: Bool, paused: Bool = false) -> NSImage {
         let image = NSImage(size: NSSize(width: 18, height: 18), flipped: false) { _ in
-            let plain = !live && !dot
+            let plain = !live && !dot && !paused
             // Drawn anew for each menu bar: macOS picks light or dark by the wallpaper behind it.
             let dark = NSAppearance.currentDrawing().bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
             let color: NSColor = plain ? .black : (dark ? .white : .black.withAlphaComponent(0.85))
@@ -37,6 +37,15 @@ enum Brand {
                 NSRect(x: 0, y: s.0, width: 18, height: s.1).fill()
             }
             NSGraphicsContext.restoreGraphicsState()
+            if paused { // all agents paused: a red bar across the mark, so it reads without colour too
+                let bar = NSBezierPath()
+                bar.move(to: NSPoint(x: 2, y: 3)); bar.line(to: NSPoint(x: 16, y: 15))
+                NSGraphicsContext.current?.compositingOperation = .clear
+                bar.lineWidth = 4.5; bar.stroke()
+                NSGraphicsContext.current?.compositingOperation = .sourceOver
+                NSColor(srgbRed: dark ? 1 : 0.77, green: dark ? 0.41 : 0.2, blue: dark ? 0.38 : 0.12, alpha: 1).setStroke()
+                bar.lineWidth = 2; bar.lineCapStyle = .round; bar.stroke()
+            }
             guard dot else { return true }
             let r = NSRect(x: 11, y: 11, width: 7, height: 7)
             NSGraphicsContext.current?.compositingOperation = .clear // a gap between dot and mark
@@ -47,7 +56,7 @@ enum Brand {
             return true
         }
         image.cacheMode = .never
-        image.isTemplate = !live && !dot
+        image.isTemplate = !live && !dot && !paused
         return image
     }
 }

@@ -2,6 +2,7 @@ import SwiftUI
 
 struct MenuBarLabel: View {
     @ObservedObject var store: TokenStore
+    @ObservedObject private var pause = PauseState.shared
     @Environment(\.openWindow) private var openWindow
 
     var body: some View {
@@ -9,7 +10,7 @@ struct MenuBarLabel: View {
         let live = store.agentLive
         let silenced = SafetySwitches.shared.warnings // a switched-off alert keeps the dot until it is on again
         HStack(spacing: 3) {
-            (store.clipboard != nil ? Image(systemName: "doc.on.clipboard.fill") : Image(nsImage: Brand.menuBar(live: live, dot: n > 0 || !silenced.isEmpty)))
+            (store.clipboard != nil ? Image(systemName: "doc.on.clipboard.fill") : Image(nsImage: Brand.menuBar(live: live, dot: n > 0 || !silenced.isEmpty, paused: pause.all != nil)))
                 .accessibilityLabel("Ocluso" + (n == 1 && store.asks.isEmpty ? ", 1 thing needs you" : "") + (silenced.isEmpty ? "" : ", \(silenced.map(\.title).joined(separator: " and ")) off") + (live ? ", an agent is using a key" : ""))
             // A waiting agent says so in words: it is the one thing that can't wait.
             if !store.asks.isEmpty { Text(store.asks.count == 1 ? "1 waiting" : "\(store.asks.count) waiting").accessibilityLabel(store.asks.count == 1 ? "An agent is waiting for you" : "\(store.asks.count) agents are waiting for you") }
@@ -17,6 +18,7 @@ struct MenuBarLabel: View {
         }
         // This view lives as long as the app, so notifications and the shortcut can open the window through it.
         .onAppear { store.openMainWindow = { openWindow(id: "main") } }
+        .task { while !Task.isCancelled { await pause.refresh(force: true); try? await Task.sleep(for: .seconds(60)) } }
     }
 }
 
@@ -133,6 +135,7 @@ struct MenuBarPanel: View {
         defer { acting = false }
         _ = await store.perform(args)
         await loadState()
+        await PauseState.shared.refresh(force: true)
     }
 
     /// Open Touch ID windows and a key on the clipboard: each with the one thing to do about it.
@@ -212,6 +215,7 @@ struct MenuBarPanel: View {
                         }
                         .frame(height: 18, alignment: .bottom).accessibilityHidden(true)
                         Text("\(n)").font(.ui(size: 12)).monospacedDigit().foregroundStyle(hot ? Palette.amber : Palette.soft).frame(minWidth: 22, alignment: .trailing)
+                        if l.actor != "human", let s = l.session, !allPaused { PauseButton(session: s, compact: true) }
                     }
                     .opacity(allPaused && l.actor != "human" ? 0.45 : 1)
                     .padding(.horizontal, 14).frame(minHeight: S(38)).contentShape(Rectangle())

@@ -114,6 +114,7 @@ struct MinutePopover: View {
     let entries: [AuditEntry] // this minute's
     let hour: [AuditEntry] // the lane's last hour, to tell a loop
     var openKey: ((String) -> Void)?
+    var session: String? // an agent conversation's, for Pause
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -129,9 +130,14 @@ struct MinutePopover: View {
             if let loop = Self.loop(groups.first?.command, in: hour) {
                 Text(loop).font(.ui(size: 12)).foregroundStyle(Palette.amber).fixedSize(horizontal: false, vertical: true).padding(.top, 10)
             }
-            if let k = keys.first, let openKey {
-                Button("Open \(k) →") { openKey(k) }.buttonStyle(.plain).font(.ui(size: 12, weight: .medium)).foregroundStyle(Palette.mint).padding(.top, 10)
+            HStack {
+                if let k = keys.first, let openKey {
+                    Button("Open \(k) →") { openKey(k) }.buttonStyle(.plain).font(.ui(size: 12, weight: .medium)).foregroundStyle(Palette.mint)
+                }
+                Spacer()
+                if let s = session { PauseButton(session: s, compact: true) }
             }
+            .padding(.top, 10)
         }
         .padding(16)
         .frame(width: 360, alignment: .leading)
