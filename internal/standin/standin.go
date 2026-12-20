@@ -511,3 +511,7 @@ func upstreamProxy(r *http.Request) (*url.URL, error) {
 	}
 	return http.ProxyFromEnvironment(r)
 }
+
+// HideKey masks the forms of a key (redact.Forms) in an answer, headers and
+// body, as the listener does: for another gateway that forwards with a key.
+func HideKey(r *http.Response, forms [][]byte) error { return hideKey(r, forms) }

@@ -18,11 +18,13 @@
 package broker
 
 import (
+	"crypto/rand"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"net"
+	"net/http"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -37,7 +39,7 @@ import (
 
 // Request is one JSON line a caller sends on the control socket.
 type Request struct {
-	Op    string `json:"op"`    // "http" or "git"
+	Op    string `json:"op"`    // "http", "git" or "gh"
 	Token string `json:"token"` // a stored token name
 	Host  string `json:"host"`  // the host it wants to reach, with an optional :port
 }
@@ -52,8 +54,14 @@ type Request struct {
 //
 // For "git" Scheme is "git" and BaseURL is what git's url.<base>.insteadOf
 // takes; Header names the address it stands in for.
+//
+// For "gh" Scheme is "gh", Socket is the unix socket gh's http_unix_socket
+// setting takes, and StandIn is the token gh is given (GH_TOKEN). Host is the
+// API host the session was opened for; the token's other allowed hosts work
+// through the same socket.
 type Reply struct {
 	BaseURL string `json:"base_url,omitempty"`
+	Socket  string `json:"socket,omitempty"`
 	StandIn string `json:"standin,omitempty"`
 	Header  string `json:"header,omitempty"`
 	Scheme  string `json:"scheme,omitempty"`
@@ -86,11 +94,15 @@ type Daemon struct {
 	// audit and now are injectable for tests, and Log sets the first.
 	audit func(audit.Entry)
 	now   func() time.Time
+	// ghUpstream and ghTransport point the gh gateway at a test server.
+	ghUpstream  func(host string) *url.URL
+	ghTransport *http.Transport
 
 	sessions chan struct{}
 
 	mu     sync.Mutex
 	ln     net.Listener
+	dir    string // where gh sockets go: the control socket's folder
 	closed bool
 }
 
@@ -139,6 +151,9 @@ func (d *Daemon) Serve(path string) error {
 	if err != nil {
 		return err
 	}
+	d.mu.Lock()
+	d.dir = filepath.Dir(path)
+	d.mu.Unlock()
 	mode := os.FileMode(0o600)
 	if d.blind {
 		mode = 0o666
@@ -229,7 +244,7 @@ func (d *Daemon) handle(c *net.UnixConn) {
 	}
 	c.SetReadDeadline(time.Time{})
 
-	if req.Op != "http" && req.Op != "git" {
+	if req.Op != "http" && req.Op != "git" && req.Op != "gh" {
 		writeReply(c, Reply{Error: fmt.Sprintf("unknown op %.20q", req.Op)})
 		return
 	}
@@ -305,7 +320,7 @@ func (d *Daemon) handle(c *net.UnixConn) {
 		e.Command = req.Op + " -> " + host + ": " + method + " " + path
 		d.audit(e)
 	}
-	sess, rep, err := openSession(req.Op, req.Token, host, tp, value, refused)
+	sess, rep, err := d.openSession(req.Op, req.Token, host, tp, value, refused)
 	if err != nil {
 		failed(err.Error())
 		return
@@ -345,7 +360,7 @@ func (s httpSession) stats() (int64, int64, int64) {
 // to point its tool at the loopback address. Every request through it is held
 // to tp's methods and paths; refused is told of each one that is not let
 // through.
-func openSession(op, name, host string, tp TokenPolicy, value string, refused func(method, path, why string)) (gatewaySession, Reply, error) {
+func (d *Daemon) openSession(op, name, host string, tp TokenPolicy, value string, refused func(method, path, why string)) (gatewaySession, Reply, error) {
 	allow := func(method, path string) string {
 		why := tp.allowRequest(method, path)
 		if why != "" && refused != nil {
@@ -371,6 +386,23 @@ func openSession(op, name, host string, tp TokenPolicy, value string, refused fu
 			return nil, Reply{}, errors.New("could not open git gateway: " + err.Error())
 		}
 		return gw, Reply{BaseURL: gw.baseURL(), Scheme: "git", Header: "insteadOf https://" + host + "/"}, nil
+	case "gh":
+		d.mu.Lock()
+		dir := d.dir
+		d.mu.Unlock()
+		if dir == "" {
+			return nil, Reply{}, errors.New("the broker has no folder for gh's socket")
+		}
+		mode := os.FileMode(0o600)
+		if d.blind { // the caller is another user; the peer check decides
+			mode = 0o666
+		}
+		standIn := "ocluso_gh_" + rand.Text() + rand.Text()
+		gw, err := startGHGateway(dir, tp, value, standIn, ghOptions{owner: d.owner, mode: mode, allow: allow, upstream: d.ghUpstream, tr: d.ghTransport})
+		if err != nil {
+			return nil, Reply{}, errors.New("could not open gh gateway: " + err.Error())
+		}
+		return gw, Reply{Socket: gw.path, StandIn: standIn, Scheme: "gh", Header: "Authorization"}, nil
 	}
 	return nil, Reply{}, fmt.Errorf("unknown op %q", op)
 }
