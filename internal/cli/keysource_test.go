@@ -1,0 +1,234 @@
+package cli
+
+import (
+	"io"
+	"net"
+	"net/http"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/DeeAjayi/ocluso/internal/audit"
+	"github.com/DeeAjayi/ocluso/internal/broker"
+	"github.com/DeeAjayi/ocluso/internal/keyring"
+	"github.com/DeeAjayi/ocluso/internal/store"
+)
+
+func TestGatewayPlan(t *testing.T) {
+	gh := &store.Token{Name: "GH", Provider: "github"}
+	all := broker.Held{Hosts: []string{"api.github.com", "uploads.github.com", "github.com", "*.ghe.example", "git.example:8443", "gitlab.example"}}
+	cases := []struct {
+		tok  *store.Token
+		cmd  string
+		h    broker.Held
+		want string
+	}{
+		{gh, "gh", all, "gh api.github.com, git github.com"},
+		{gh, "gh", broker.Held{Hosts: []string{"api.github.com"}}, "gh api.github.com"},
+		{gh, "gh", broker.Held{Hosts: []string{"github.com"}}, ""},
+		{gh, "git", all, "git github.com, git gitlab.example"},
+		{gh, "tofu", all, ""},
+		{gh, "curl", all, ""},
+		{&store.Token{Name: "AI", Provider: "openai"}, "python", broker.Held{Hosts: []string{"api.openai.com"}}, "http api.openai.com"},
+		{&store.Token{Name: "AI", Provider: "openai"}, "python", broker.Held{Hosts: []string{"api.example.com"}}, ""},
+		{&store.Token{Name: "AI", Provider: "openai", BaseURL: "https://gw.corp/v1"}, "python", broker.Held{Hosts: []string{"api.openai.com"}}, ""},
+	}
+	for _, c := range cases {
+		var got []string
+		for _, g := range gatewayPlan(c.tok, c.cmd, c.h) {
+			got = append(got, g.op+" "+g.host)
+		}
+		if strings.Join(got, ", ") != c.want {
+			t.Errorf("%s for %s with %v: %q, want %q", c.tok.Name, c.cmd, c.h.Hosts, strings.Join(got, ", "), c.want)
+		}
+	}
+}
+
+func TestGitInsteadOfAddsToTheEnvironment(t *testing.T) {
+	rep := broker.Reply{BaseURL: "http://127.0.0.1:1/x/", Header: "insteadOf https://github.com/"}
+	env := gitInsteadOf(rep, 1, func(k string) string { return map[string]string{"GIT_CONFIG_COUNT": "2"}[k] })
+	want := map[string]string{"GIT_CONFIG_COUNT": "4", "GIT_CONFIG_KEY_3": "url.http://127.0.0.1:1/x/.insteadOf", "GIT_CONFIG_VALUE_3": "https://github.com/"}
+	if len(env) != len(want) {
+		t.Fatalf("env %v", env)
+	}
+	for k, v := range want {
+		if env[k] != v {
+			t.Errorf("%s = %q, want %q", k, env[k], v)
+		}
+	}
+}
+
+// testBroker serves a broker of the test's own as "the installed broker".
+func testBroker(t *testing.T, tokens map[string]broker.TokenPolicy, values map[string]string) string {
+	t.Helper()
+	mem := keyring.NewMemory()
+	for n, v := range values {
+		mem.Set(n, v)
+	}
+	d := broker.New(mem, &broker.Policy{Tokens: tokens}, os.Getuid())
+	d.Log(func(audit.Entry) {})
+	dir, err := os.MkdirTemp("", "ks")
+	if err != nil {
+		t.Fatal(err)
+	}
+	sock := filepath.Join(dir, "b.sock")
+	done := make(chan error, 1)
+	go func() { done <- d.Serve(sock) }()
+	for i := 0; ; i++ {
+		if c, err := net.Dial("unix", sock); err == nil {
+			c.Close()
+			break
+		}
+		if i > 500 {
+			t.Fatal("the test broker did not start")
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	old := installedBroker
+	installedBroker = func() *socketSource { return &socketSource{src: broker.Source{Name: "broker", Socket: sock}} }
+	t.Cleanup(func() { installedBroker = old; d.Close(); <-done; os.RemoveAll(dir) })
+	return sock
+}
+
+func memRouter(values map[string]string) *keyring.Router {
+	mem := keyring.NewMemory()
+	for n, v := range values {
+		mem.Set(n, v)
+	}
+	return keyring.NewRouter("mem", "mem", map[string]string{}, func(string) (keyring.Backend, error) { return mem, nil })
+}
+
+// A key that moved to the broker reaches gh and git only through gateways the
+// broker opens; a tool that needs the key itself is refused.
+func TestVaultKeyThroughTheBroker(t *testing.T) {
+	a, _, _ := testApp(t)
+	const value = "ghp_vaultvalue0123456789abcdefghijk"
+	sock := testBroker(t, map[string]broker.TokenPolicy{"GH": {Hosts: []string{"api.github.com", "github.com"}, AgentAllowed: true}}, map[string]string{"GH": value})
+	f := &store.File{Tokens: []*store.Token{{Name: "GH", Env: []string{"GITHUB_TOKEN"}, CommandEnv: map[string][]string{"gh": {"GH_TOKEN"}}, Provider: "github", Store: brokerStore, Level: store.LevelVault}}}
+	tok := f.Get("GH")
+	kr := memRouter(nil) // nothing here: the value is the broker's
+	r := &resolved{env: map[string]string{}}
+	defer r.keys.close()
+
+	done, err := a.throughGateway(f, tok, "gh", nil, kr, r)
+	if err != nil || !done {
+		t.Fatalf("gh: done=%v err=%v", done, err)
+	}
+	for k, v := range r.env {
+		if strings.Contains(v, value) {
+			t.Fatalf("%s carries the key", k)
+		}
+	}
+	cfg, err := os.ReadFile(filepath.Join(r.env["GH_CONFIG_DIR"], "config.yml"))
+	if err != nil || !strings.Contains(string(cfg), filepath.Dir(sock)) {
+		t.Errorf("gh's config: %s %v", cfg, err)
+	}
+	if st := r.env["GH_TOKEN"]; st == "" || r.env["GITHUB_TOKEN"] != st {
+		t.Errorf("stand-in: GH_TOKEN=%q GITHUB_TOKEN=%q", st, r.env["GITHUB_TOKEN"])
+	}
+	if r.env["GIT_CONFIG_VALUE_0"] != "https://github.com/" || !strings.HasPrefix(r.env["GIT_CONFIG_KEY_0"], "url.http://127.0.0.1:") {
+		t.Errorf("git for gh: %v", r.env)
+	}
+	if len(r.gated) != 1 || r.used()[0] != "GH" {
+		t.Errorf("gated %v, used %v", r.gated, r.used())
+	}
+
+	// The gh gateway answers, with the stand-in: plain HTTP down its socket.
+	socket := strings.TrimSuffix(strings.TrimPrefix(strings.Split(string(cfg), "http_unix_socket: ")[1], `"`), "\"\n")
+	c := &http.Client{Transport: &http.Transport{Dial: func(string, string) (net.Conn, error) { return net.Dial("unix", socket) }}}
+	req, _ := http.NewRequest("GET", "http://evil.example/user", nil)
+	req.Header.Set("Authorization", "token "+r.env["GH_TOKEN"])
+	resp, err := c.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	io.Copy(io.Discard, resp.Body)
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusForbidden {
+		t.Errorf("a host the policy lacks: %d", resp.StatusCode)
+	}
+
+	r2 := &resolved{env: map[string]string{}}
+	defer r2.keys.close()
+	if done, err := a.throughGateway(f, tok, "tofu", nil, kr, r2); !done || err == nil || !strings.Contains(err.Error(), "never hands the key itself out") {
+		t.Errorf("tofu: done=%v err=%v", done, err)
+	}
+	if len(r2.env) != 0 {
+		t.Errorf("a refused tool got %v", r2.env)
+	}
+
+	r.keys.close()
+	if _, err := os.Stat(r.env["GH_CONFIG_DIR"]); !os.IsNotExist(err) {
+		t.Errorf("gh's folder outlived the command: %v", err)
+	}
+	if _, err := os.Stat(socket); !os.IsNotExist(err) {
+		for i := 0; i < 200; i++ { // the broker notices the caller left a moment later
+			if _, err = os.Stat(socket); os.IsNotExist(err) {
+				break
+			}
+			time.Sleep(10 * time.Millisecond)
+		}
+		if !os.IsNotExist(err) {
+			t.Errorf("gh's socket outlived the command: %v", err)
+		}
+	}
+}
+
+// At Vault with a copy still here: raw-key tools are refused unless allowed,
+// and then read here (with Touch ID, as at Ask).
+func TestVaultRawIsPerKey(t *testing.T) {
+	a, _, _ := testApp(t)
+	testBroker(t, map[string]broker.TokenPolicy{"GH": {Hosts: []string{"api.github.com"}, AgentAllowed: true}}, map[string]string{"GH": "ghp_x0123456789abcdefghijklmnopqrstu"})
+	f := &store.File{Tokens: []*store.Token{{Name: "GH", Env: []string{"GITHUB_TOKEN"}, Provider: "github", Level: store.LevelVault}}}
+	tok := f.Get("GH")
+	r := &resolved{env: map[string]string{}}
+	defer r.keys.close()
+	if done, err := a.throughGateway(f, tok, "tofu", nil, memRouter(nil), r); !done || err == nil || !strings.Contains(err.Error(), "ocluso broker raw GH on") {
+		t.Errorf("refused by default: done=%v err=%v", done, err)
+	}
+	tok.VaultRaw = true
+	if done, err := a.throughGateway(f, tok, "tofu", nil, memRouter(nil), r); done || err != nil {
+		t.Errorf("allowed: should be read here, done=%v err=%v", done, err)
+	}
+	if k := a.describeLevel(f, tok, brokerState{}); k.Weaker == "" {
+		t.Error("the key page should say it is weaker")
+	}
+}
+
+// Never handed out, with no stand-in for GitHub: gh gets a gateway in this
+// process instead of the key, and a raw-key tool is left to the Ask fallback.
+func TestNeverHandedOutGetsAGatewayHere(t *testing.T) {
+	a, _, _ := testApp(t)
+	old := installedBroker
+	installedBroker = func() *socketSource { return nil }
+	t.Cleanup(func() { installedBroker = old })
+	const value = "ghp_nevervalue0123456789abcdefghijk"
+	f := &store.File{Tokens: []*store.Token{{Name: "GH", Env: []string{"GITHUB_TOKEN"}, Provider: "github", Level: store.LevelNever}}}
+	tok := f.Get("GH")
+	kr := memRouter(map[string]string{"GH": value})
+	r := &resolved{env: map[string]string{}}
+	defer r.keys.close()
+	done, err := a.throughGateway(f, tok, "gh", nil, kr, r)
+	if err != nil || !done {
+		t.Fatalf("gh: done=%v err=%v", done, err)
+	}
+	if r.env["GH_TOKEN"] == "" || strings.Contains(strings.Join(mapValues(r.env), " "), value) {
+		t.Errorf("env %v", r.env)
+	}
+	if done, err := a.throughGateway(f, tok, "tofu", nil, kr, &resolved{env: map[string]string{}}); done || err != nil {
+		t.Errorf("tofu: done=%v err=%v; want the usual path", done, err)
+	}
+	f.Tokens[0].Level = ""
+	if done, _ := a.throughGateway(f, tok, "gh", nil, kr, &resolved{env: map[string]string{}}); done {
+		t.Error("a Standard key got a gateway")
+	}
+}
+
+func mapValues(m map[string]string) (out []string) {
+	for _, v := range m {
+		out = append(out, v)
+	}
+	return out
+}

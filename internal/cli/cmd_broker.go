@@ -38,7 +38,7 @@ func (a *App) cmdBroker(in []string) error {
 		return err
 	}
 	if len(in) == 0 {
-		return usagef("broker serve | check [FILE] | http TOKEN HOST | git TOKEN HOST | gh TOKEN [HOST] | install | uninstall | migrate")
+		return usagef("broker serve | check [FILE] | http TOKEN HOST | git TOKEN HOST | gh TOKEN [HOST] | raw NAME on|off | install | uninstall | migrate")
 	}
 	sub, rest := in[0], in[1:]
 	switch sub {
@@ -46,12 +46,14 @@ func (a *App) cmdBroker(in []string) error {
 		return a.brokerServe(rest)
 	case "check":
 		return a.brokerCheck(rest)
+	case "raw":
+		return a.brokerRaw(rest)
 	case "http", "git", "gh":
 		return a.brokerOpen(sub, rest)
 	case "install", "uninstall", "migrate":
 		return a.brokerInstall(sub, rest)
 	default:
-		return usagef("broker: unknown subcommand %q (serve, check, http, git, gh, install, uninstall, migrate)", sub)
+		return usagef("broker: unknown subcommand %q (serve, check, http, git, gh, raw, install, uninstall, migrate)", sub)
 	}
 }
 
@@ -188,6 +190,55 @@ func (a *App) brokerCheck(in []string) error {
 		a.printf("warning: %s\n", w)
 	}
 	a.printf("%s: %d token(s), the broker would start with it\n", file, len(pol.Tokens))
+	return nil
+}
+
+// brokerRaw says whether tools that need the key itself may have NAME while
+// it is at Vault (SECURITY_LEVELS.md, decision 4): refused unless allowed per
+// key. Allowing it lowers what those tools get to Ask, so it takes Touch ID,
+// and the key page marks the key weaker. It works only while a copy of the
+// key is still here: one that moved to the broker is never handed out.
+func (a *App) brokerRaw(in []string) error {
+	if len(in) != 2 || (in[1] != "on" && in[1] != "off") {
+		return usagef("broker raw NAME on|off")
+	}
+	name, on := in[0], in[1] == "on"
+	f, err := a.load()
+	if err != nil {
+		return err
+	}
+	t := f.Get(name)
+	if t == nil {
+		return noToken(f, name)
+	}
+	if t.VaultRaw == on {
+		a.printf("%s: tools that need the key itself are %s at Vault already.\n", name, map[bool]string{true: "allowed", false: "refused"}[on])
+		return nil
+	}
+	if on {
+		if t.Store == brokerStore {
+			return fmt.Errorf("%s has moved to the broker, which never hands the key itself out. To give it to such tools, keep a copy here first: ocluso add %s", name, name)
+		}
+		if err := a.confirmLower(name+" for tools that need the key itself", store.LevelVault, store.LevelAsk); err != nil {
+			return err
+		}
+	}
+	if err := a.update(func(f *store.File) error {
+		x := f.Get(name)
+		if x == nil {
+			return noToken(f, name)
+		}
+		x.VaultRaw = on
+		return nil
+	}); err != nil {
+		return err
+	}
+	a.audit(audit.Entry{Event: "edit", Via: "cli", Tokens: []string{name}, Command: cmdline(), Result: fmt.Sprintf("raw key at vault: %v", on)})
+	if on {
+		a.printf("%s: at Vault, tools that need the key itself now get it from here, with Touch ID. That is weaker than Vault, and its page says so.\n", name)
+	} else {
+		a.printf("%s: at Vault, tools that need the key itself are refused again.\n", name)
+	}
 	return nil
 }
 

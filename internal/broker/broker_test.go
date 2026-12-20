@@ -1,6 +1,7 @@
 package broker
 
 import (
+	"encoding/json"
 	"errors"
 	"io"
 	"net"
@@ -537,5 +538,139 @@ func TestHTTPGatewayKeepsToThePolicy(t *testing.T) {
 	want := "http -> api.github.com: POST /repos/o/r/issues|http -> api.github.com: GET /user|http -> api.github.com: DELETE /repos/o/r"
 	if strings.Join(denied, "|") != want {
 		t.Errorf("denied entries %q", denied)
+	}
+}
+
+// "list" names what the source holds and whether it has a value, never the
+// value, and speaks the protocol version.
+func TestList(t *testing.T) {
+	path, _ := startTest(t, map[string]TokenPolicy{
+		"B":  {Hosts: []string{"api.b.example"}, Methods: []string{"GET"}},
+		"GH": {Hosts: []string{"api.github.com", "github.com"}, AgentAllowed: true, Paths: []string{"/repos/o/*"}},
+	}, map[string]string{"GH": "ghp_secretvalue123456"})
+	src := Source{Name: "broker", Socket: path}
+	held, err := src.List()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(held) != 2 || held[0].Name != "B" || held[0].Stored || held[1].Name != "GH" || !held[1].Stored ||
+		!held[1].AgentAllowed || held[1].Paths[0] != "/repos/o/*" || held[0].Methods[0] != "GET" {
+		t.Errorf("list: %+v", held)
+	}
+	b, _ := json.Marshal(held)
+	if strings.Contains(string(b), "ghp_") {
+		t.Fatal("list carried a value")
+	}
+	rep, c, err := src.Open(Request{Op: "http", Token: "GH", Host: "api.github.com"})
+	if err != nil || rep.V != ProtocolVersion {
+		t.Fatalf("open: %+v %v", rep, err)
+	}
+	c.Close()
+	refuse := Source{Name: "broker", Socket: path, Check: func(*net.UnixConn) error { return errors.New("not the broker") }}
+	if _, err := refuse.List(); err == nil || err.Error() != "not the broker" {
+		t.Errorf("Check was not asked: %v", err)
+	}
+}
+
+// Local opens the same gateways in this process, held to the same policy.
+func TestLocal(t *testing.T) {
+	tp := TokenPolicy{Hosts: []string{"api.github.com"}, Methods: []string{"GET"}}
+	if _, _, err := Local("gh", "GH", "evil.example", tp, "ghp_x"); err == nil {
+		t.Error("a host the policy lacks")
+	}
+	rep, c, err := Local("gh", "GH", "api.github.com", tp, "ghp_x")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if fi, err := os.Stat(rep.Socket); err != nil || fi.Mode().Perm() != 0o600 || len(rep.Socket) > 103 {
+		t.Errorf("socket %s: %v %v", rep.Socket, fi, err)
+	}
+	dir := filepath.Dir(rep.Socket)
+	if fi, _ := os.Stat(dir); fi.Mode().Perm() != 0o700 {
+		t.Errorf("folder mode %v", fi.Mode().Perm())
+	}
+	c.Close()
+	if _, err := os.Stat(dir); !os.IsNotExist(err) {
+		t.Errorf("the folder outlived the gateway: %v", err)
+	}
+	rep, c, err = Local("http", "GH", "api.github.com", tp, "ghp_x")
+	if err != nil || rep.StandIn == "" || !strings.HasPrefix(rep.BaseURL, "http://127.0.0.1:") {
+		t.Fatalf("http: %+v %v", rep, err)
+	}
+	req, _ := http.NewRequest("DELETE", rep.BaseURL+"/x", nil)
+	req.Header.Set("Authorization", "Bearer "+rep.StandIn)
+	resp, err := http.DefaultTransport.RoundTrip(req)
+	if err != nil || resp.StatusCode != http.StatusForbidden {
+		t.Errorf("the policy was not kept: %v %v", resp, err)
+	}
+	c.Close()
+}
+
+// The holder's hooks: a check on every caller, and policies looked up per
+// request instead of read from a file.
+func TestHolderHooks(t *testing.T) {
+	d := testDaemon(nil, map[string]string{"GH": "ghp_secretvalue123456"})
+	var logged []audit.Entry
+	d.audit = func(e audit.Entry) { logged = append(logged, e) }
+	policies := map[string]TokenPolicy{"GH": {Hosts: []string{"api.github.com"}, AgentAllowed: true, Methods: []string{"get"}}}
+	d.Lookup = func(n string) (TokenPolicy, bool) { tp, ok := policies[n]; return tp, ok }
+	d.Names = func() []string { return []string{"GH", "GONE"} }
+	refuse := false
+	d.Check = func(_ *net.UnixConn, pid int) error {
+		if pid <= 0 {
+			t.Errorf("Check got pid %d", pid)
+		}
+		if refuse {
+			return errors.New("not signed by ocluso's team")
+		}
+		return nil
+	}
+	dir, _ := os.MkdirTemp("", "hk")
+	t.Cleanup(func() { os.RemoveAll(dir) })
+	path := filepath.Join(dir, "h.sock")
+	done := make(chan error, 1)
+	go func() { done <- d.Serve(path) }()
+	t.Cleanup(func() { d.Close(); <-done })
+	src := Source{Name: "holder", Socket: path}
+	var held []Held
+	var err error
+	for i := 0; i < 500; i++ {
+		if held, err = src.List(); err == nil {
+			break
+		}
+		waitABit()
+	}
+	if err != nil || len(held) != 1 || held[0].Name != "GH" || !held[0].Stored {
+		t.Fatalf("list through Names and Lookup: %+v %v", held, err)
+	}
+	_, c, err := src.Open(Request{Op: "http", Token: "GH", Host: "api.github.com"})
+	if err != nil {
+		t.Fatalf("a policy from Lookup: %v", err)
+	}
+	c.Close()
+	policies["GH"] = TokenPolicy{Hosts: []string{"*"}} // a bad one is not used
+	if _, _, err := src.Open(Request{Op: "http", Token: "GH", Host: "api.github.com"}); err == nil {
+		t.Error("an invalid policy from Lookup was used")
+	}
+	refuse = true
+	if _, _, err := src.Open(Request{Op: "http", Token: "GH", Host: "api.github.com"}); err == nil || err.Error() != "not allowed" {
+		t.Errorf("Check refused, yet: %v", err)
+	}
+	if e := logged[len(logged)-1]; e.Event != "denied" || e.Result != "not signed by ocluso's team" {
+		t.Errorf("the refusal was not logged: %+v", e)
+	}
+}
+
+func TestValidateToken(t *testing.T) {
+	if err := ValidateToken("GH", TokenPolicy{Hosts: []string{"api.github.com"}, Methods: []string{"GET"}}); err != nil {
+		t.Error(err)
+	}
+	for _, tp := range []TokenPolicy{{Hosts: []string{"*"}}, {Hosts: []string{"a.com"}, Methods: []string{"TRACE"}}, {Hosts: []string{"a.com"}, Paths: []string{"x"}}} {
+		if ValidateToken("GH", tp) == nil {
+			t.Errorf("accepted %+v", tp)
+		}
+	}
+	if ValidateToken("bad name", TokenPolicy{}) == nil {
+		t.Error("a bad name")
 	}
 }

@@ -218,57 +218,68 @@ var headerNameRe = regexp.MustCompile(`^[A-Za-z0-9!#$%&'*+.^_|~-]+$`)
 // validate refuses a policy that would not do what it says.
 func (p *Policy) validate() error {
 	for name, tp := range p.Tokens {
-		if err := keyring.ValidateName(name); err != nil {
-			return fmt.Errorf("token %q: %w", name, err)
+		if err := ValidateToken(name, tp); err != nil {
+			return err
 		}
-		for _, h := range tp.Hosts {
-			if !validPattern(h) {
-				return fmt.Errorf("token %q: host %q must be a hostname like api.github.com or *.example.com, with an optional :port", name, h)
-			}
+	}
+	return nil
+}
+
+// ValidateToken refuses one token's policy that would not do what it says,
+// as Load does for a file: for a source that keeps policies elsewhere (the
+// app's holder keeps each next to its key) and checks one when it is set.
+// It spells the methods in capitals in place.
+func ValidateToken(name string, tp TokenPolicy) error {
+	if err := keyring.ValidateName(name); err != nil {
+		return fmt.Errorf("token %q: %w", name, err)
+	}
+	for _, h := range tp.Hosts {
+		if !validPattern(h) {
+			return fmt.Errorf("token %q: host %q must be a hostname like api.github.com or *.example.com, with an optional :port", name, h)
 		}
-		switch tp.Scheme {
-		case "", Bearer:
-			if tp.Header != "" {
-				return fmt.Errorf(`token %q: "header" needs "scheme": "header"`, name)
-			}
-		case HeaderScheme:
-			h := textproto.CanonicalMIMEHeaderKey(tp.Header)
-			switch {
-			case !headerNameRe.MatchString(tp.Header):
-				return fmt.Errorf(`token %q: "scheme": "header" needs a header name in "header"`, name)
-			case h == "Authorization":
-				return fmt.Errorf(`token %q: Authorization is sent as "Bearer <value>"; use "scheme": "bearer"`, name)
-			case notForKeys[h]:
-				return fmt.Errorf("token %q: a key can't be sent in the %s header", name, h)
-			}
-		default:
-			return fmt.Errorf(`token %q: unknown scheme %q (bearer or header)`, name, tp.Scheme)
+	}
+	switch tp.Scheme {
+	case "", Bearer:
+		if tp.Header != "" {
+			return fmt.Errorf(`token %q: "header" needs "scheme": "header"`, name)
 		}
-		for i, m := range tp.Methods {
-			if !methodsKnown[strings.ToUpper(m)] {
-				return fmt.Errorf("token %q: method %q: choose from GET, HEAD, POST, PUT, PATCH, DELETE", name, m)
-			}
-			tp.Methods[i] = strings.ToUpper(m)
+	case HeaderScheme:
+		h := textproto.CanonicalMIMEHeaderKey(tp.Header)
+		switch {
+		case !headerNameRe.MatchString(tp.Header):
+			return fmt.Errorf(`token %q: "scheme": "header" needs a header name in "header"`, name)
+		case h == "Authorization":
+			return fmt.Errorf(`token %q: Authorization is sent as "Bearer <value>"; use "scheme": "bearer"`, name)
+		case notForKeys[h]:
+			return fmt.Errorf("token %q: a key can't be sent in the %s header", name, h)
 		}
-		if tp.Methods != nil && len(tp.Methods) == 0 {
-			return fmt.Errorf(`token %q: "methods": [] would allow nothing; leave it out to allow every method`, name)
+	default:
+		return fmt.Errorf(`token %q: unknown scheme %q (bearer or header)`, name, tp.Scheme)
+	}
+	for i, m := range tp.Methods {
+		if !methodsKnown[strings.ToUpper(m)] {
+			return fmt.Errorf("token %q: method %q: choose from GET, HEAD, POST, PUT, PATCH, DELETE", name, m)
 		}
-		for _, pat := range tp.Paths {
-			if _, ok := patternSegments(pat); !ok {
-				return fmt.Errorf(`token %q: path %q must look like /repos/OWNER/* (a prefix of whole parts, * for any one part, no ?, # or %%)`, name, pat)
-			}
+		tp.Methods[i] = strings.ToUpper(m)
+	}
+	if tp.Methods != nil && len(tp.Methods) == 0 {
+		return fmt.Errorf(`token %q: "methods": [] would allow nothing; leave it out to allow every method`, name)
+	}
+	for _, pat := range tp.Paths {
+		if _, ok := patternSegments(pat); !ok {
+			return fmt.Errorf(`token %q: path %q must look like /repos/OWNER/* (a prefix of whole parts, * for any one part, no ?, # or %%)`, name, pat)
 		}
-		if tp.Paths != nil && len(tp.Paths) == 0 {
-			return fmt.Errorf(`token %q: "paths": [] would allow nothing; leave it out to allow every path`, name)
+	}
+	if tp.Paths != nil && len(tp.Paths) == 0 {
+		return fmt.Errorf(`token %q: "paths": [] would allow nothing; leave it out to allow every path`, name)
+	}
+	for _, h := range tp.Hosts {
+		if n, _, wild, _ := splitPattern(h); wild && !strings.Contains(n, ".") {
+			return fmt.Errorf("token %q: host %q allows every name under .%s; name the service's own domain", name, h, n)
 		}
-		for _, h := range tp.Hosts {
-			if n, _, wild, _ := splitPattern(h); wild && !strings.Contains(n, ".") {
-				return fmt.Errorf("token %q: host %q allows every name under .%s; name the service's own domain", name, h, n)
-			}
-		}
-		if strings.ContainsFunc(tp.GitUser, func(r rune) bool { return r <= ' ' || r > '~' || r == ':' }) {
-			return fmt.Errorf("token %q: git_user can't contain spaces or a colon", name)
-		}
+	}
+	if strings.ContainsFunc(tp.GitUser, func(r rune) bool { return r <= ' ' || r > '~' || r == ':' }) {
+		return fmt.Errorf("token %q: git_user can't contain spaces or a colon", name)
 	}
 	return nil
 }

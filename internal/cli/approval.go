@@ -406,7 +406,7 @@ func (r *resolved) keep(t *store.Token, value string, vars []string) {
 
 // used names all keys the command has.
 func (r *resolved) used() (out []string) {
-	for _, n := range append(append(out, r.names...), r.held...) {
+	for _, n := range append(append(append(out, r.names...), r.held...), r.gated...) {
 		if !contains(out, n) {
 			out = append(out, n)
 		}

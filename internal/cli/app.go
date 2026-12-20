@@ -49,18 +49,19 @@ type App struct {
 	Client                 string        // what an MCP client calls itself, for the audit log
 	plain                  bool          // --no-color
 	kr                     *keyring.Router
-	removedNow, removedAll int      // keys this command took out of plain-text files, and the total
-	askFor, askDir         string   // the command a key is for and its folder, shown in a Touch ID prompt
-	use                    keyUse   // what a key is for, if a person has to approve it
-	lendFiles              bool     // resolveTokens may lend key files; the caller takes them back
-	toolDirs               []string // where to look for secret managers' tools besides PATH
-	wanted                 []string // keys asked for and in no log entry yet, see trail.go
-	useID                  string   // the log's id for the command that is running
-	session                string   // the conversation's id, if a hook told it
-	offers                 bool     // plain `ocluso` asks about this project next, so `start` needn't ask for a first key
-	more                   bool     // plain `ocluso` goes on with the project after `start`
-	end                    string   // what `start` would have said last
-	ready                  bool     // the user was told how to go on in this terminal
+	broker                 *socketSource // the installed broker, once asked (keysource.go)
+	removedNow, removedAll int           // keys this command took out of plain-text files, and the total
+	askFor, askDir         string        // the command a key is for and its folder, shown in a Touch ID prompt
+	use                    keyUse        // what a key is for, if a person has to approve it
+	lendFiles              bool          // resolveTokens may lend key files; the caller takes them back
+	toolDirs               []string      // where to look for secret managers' tools besides PATH
+	wanted                 []string      // keys asked for and in no log entry yet, see trail.go
+	useID                  string        // the log's id for the command that is running
+	session                string        // the conversation's id, if a hook told it
+	offers                 bool          // plain `ocluso` asks about this project next, so `start` needn't ask for a first key
+	more                   bool          // plain `ocluso` goes on with the project after `start`
+	end                    string        // what `start` would have said last
+	ready                  bool          // the user was told how to go on in this terminal
 	timed                  *timedState
 	asker                  func() (id, label string) // whom this process acts for, if not itself (the SSH agent)
 	noWindows              bool                      // callers can't be told apart, so no approval may last (the broker)
@@ -181,6 +182,9 @@ func (a *App) keyring() (*keyring.Router, error) {
 		}
 		if name == touchid.StoreName {
 			return a.touchBackend()
+		}
+		if name == brokerStore {
+			return heldByBroker{}, nil
 		}
 		return keyring.OpenNamed(name, config.KeychainService(), vault)
 	})
@@ -496,6 +500,7 @@ type resolved struct {
 	names   []string
 	held    []string // keys the command around this one was given already (see approvedEnv)
 	standIn bool     // some keys are stand-ins
+	gated   []string // keys served through a gateway; the command has no value for them (keysource.go)
 	files   []string // paths of key files, lent until keys.close
 	keys    keyDir
 }
@@ -645,6 +650,15 @@ func (a *App) resolveTokens(f *store.File, names []string, aliases map[string]st
 		}
 		if t.Login == loginGH && cmd == "gh" && ghSignedIn() { // gh would prefer ours to it
 			a.eprintf("ocluso: you signed in to gh again, so %s was not used. To keep the new login in ocluso: %s\n", t.Name, ghAgain)
+			continue
+		}
+		if done, err := a.throughGateway(f, t, cmd, aliases, kr, r); err != nil {
+			if explicit {
+				return nil, err
+			}
+			a.eprintf("ocluso: %v (not injected)\n", err)
+			continue
+		} else if done {
 			continue
 		}
 		v, err := kr.Fetch(t.Name)

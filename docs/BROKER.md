@@ -326,6 +326,107 @@ replies with its path and a stand-in.
 Covered by a test that runs the real `gh api /user` through the gateway to a fake GitHub: gh
 only ever holds the stand-in, and the fake GitHub receives the key.
 
+## The client protocol (version 1)
+
+What a caller (ocluso's shims, `ocluso run`, `ocluso broker http|git|gh`) speaks to a holder of
+keys. The broker speaks it; the app's holder (RULES.md layer 4, being built in `internal/holder`) speaks
+the same, on its own socket, so a second source is one more socket and nothing else. The client
+is `internal/broker/client.go` (`broker.Source`).
+
+**Transport.** A unix socket. One connection per request. The caller writes one JSON object and a
+newline; the source answers with one JSON object and a newline.
+
+**Who is calling.** The source checks the peer (`LOCAL_PEERCRED`/`SO_PEERCRED`) on every
+connection and answers only its owner's uid: `{"error":"not allowed"}` to anyone else. It may
+also look at the caller's process to tell agents from people; that only ever narrows what a
+caller gets.
+
+**Who is answering.** The caller may check the source before it sends anything
+(`Source.Check`). For the installed broker that is `broker.RunsAs("_ocluso")`: the socket's
+peer must run as the daemon's account. The holder's check is its business: its code signature.
+
+**Request**
+
+```json
+{"v": 1, "op": "http" | "git" | "gh" | "list", "token": "NAME", "host": "api.github.com"}
+```
+
+`token` and `host` are left out for `list`. `host` is a bare name with an optional `:port`;
+anything else is refused.
+
+**Reply**
+
+```json
+{"v": 1, "base_url": "…", "socket": "…", "standin": "…", "header": "…", "scheme": "…",
+ "tokens": [{"name": "GH", "hosts": ["…"], "methods": ["GET"], "paths": ["/repos/o/*"],
+             "agent_allowed": true, "stored": true}],
+ "error": "…"}
+```
+
+- `error` set: refused, and the connection closes. The text is for people.
+- `list`: `tokens` holds every key the source's policy names, with what it may reach and whether
+  a value is stored. **Never a value.** The connection closes after the reply.
+- `http`: a loopback gateway pinned to `host`. Point the tool at `base_url` and send `standin` in
+  the header `header` (as `Bearer <standin>` when `scheme` is `bearer`, alone when `header`).
+- `git`: a git gateway. `scheme` is `git`, `base_url` is what `url.<base_url>.insteadOf` takes,
+  `header` is `insteadOf https://<host>/`.
+- `gh`: `scheme` is `gh`, `socket` is the unix socket for gh's `http_unix_socket`, `standin` is
+  gh's token (`GH_TOKEN`). `broker.GHEnv` prepares the run.
+- On success the gateway stays open **until the caller closes the connection**; closing it ends
+  the gateway and removes any socket it made.
+- `v` is the version the source speaks. A source that leaves it out is version 0: the same
+  protocol without `list`.
+
+**Serving it.** A source can run `broker.Daemon` itself, as the holder does, and get the same
+gateways, policy checks, agent gate and log. Hooks for a source that isn't the broker:
+`Daemon.Check(conn, pid)` is asked about every caller after the uid check (the holder requires a
+caller signed by ocluso's team); `Daemon.Lookup(token)` and `Daemon.Names()` find policies per
+request instead of in a file (the holder keeps each next to its key); `broker.ValidateToken`
+checks one policy when it is set. `TokenPolicy`'s JSON names are stable: the holder stores them.
+
+**What a source must never offer**: an operation that returns a value. Any program running as the
+user can start the holder or connect to the socket; the value is safe only because no answer
+carries it.
+
+## Key sources: where shims and `run` get a key
+
+`internal/cli/keysource.go` has one interface, `KeySource`, for where a key comes from when a
+command needs it: `Raw` (the value itself), `Holds` (what it lets the key reach) and `Gateway`
+(open one). Three sources:
+
+| Source | Raw | Gateways |
+|---|---|---|
+| **keychain** (the user's stores, as always) | yes | in this process, held to the user's `broker.json` entry for the key, or GitHub's hosts for a key for github.com |
+| **broker** (installed, its own user) | never | the daemon's, over the protocol above |
+| **holder** (the signed app) | never | the holder's, over the same protocol |
+
+Which one, per key:
+
+- a key whose value moved to the broker (`store: "broker"` after `broker migrate`), or at Vault
+  while the installed broker holds it: **broker**;
+- a key whose value moved to the holder (`store: "holder"`): **holder**, through the
+  `holderSource` hook that the holder's code sets (any type with `KeySource`'s methods; a
+  `socketSource` on the holder's gateway socket with a signature `Check` is enough). Without a
+  running holder its keys are refused with the reason, never read from elsewhere;
+- anything else: **keychain**.
+
+What the command gets, per tool:
+
+- `gh`: a gh gateway (and a git gateway for github.com, for the git gh starts);
+- `git`: a git gateway for each exact host the key may reach (`GIT_CONFIG_COUNT`, added after any
+  the environment has);
+- a tool of an AI provider with a stand-in (OpenAI, Anthropic, Gemini, Groq): an HTTP gateway, its
+  base URL variable and the stand-in;
+- any other tool needs the key itself. From the broker: **refused** (SECURITY_LEVELS decision 4).
+  At Vault with a copy still here, it can be allowed per key, `ocluso broker raw NAME on`, which
+  takes Touch ID: the tool then gets the key from here, with Touch ID as at Ask, and
+  `ocluso level` marks the key weaker. A key that moved to the broker is never handed out.
+
+At **Never handed out**, a key with no stand-in or 1-hour key of its own gets the keychain
+source's in-process gateway where one serves the tool (gh and git for GitHub keys), instead of
+falling back to Ask. ocluso still reads the value to start it, so the Ask fallback's Touch ID is
+asked for as before.
+
 ## Phase 3: git and ssh
 
 **git-over-proxy** (built). A second gateway type serves git's smart-HTTP protocol. git is pointed
