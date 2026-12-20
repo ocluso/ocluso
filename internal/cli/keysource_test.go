@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"encoding/json"
 	"io"
 	"net"
 	"net/http"
@@ -367,5 +368,67 @@ func TestBrokerStatusNamesAStaleBroker(t *testing.T) {
 	d = &doctor{a: a}
 	if d.broker(); len(d.out) != 0 {
 		t.Errorf("doctor reports a broker that isn't there: %+v", d.out)
+	}
+}
+
+// broker status --json is what the app reads: stable names, every state it
+// shows, never a value.
+func TestBrokerStatusJSON(t *testing.T) {
+	a, out, _ := testApp(t)
+	os.MkdirAll(filepath.Dir(config.TokensFile()), 0o700)
+	os.WriteFile(config.TokensFile(), []byte(`{"version":1,"tokens":[
+		{"name":"GH","env":["GH"],"store":"broker","level":"vault"},
+		{"name":"GONE","env":["GONE"],"store":"broker","level":"vault"},
+		{"name":"HERE","env":["HERE"]}]}`), 0o600)
+	testBroker(t, map[string]broker.TokenPolicy{
+		"GH":    {Hosts: []string{"api.github.com"}, Methods: []string{"GET"}, AgentAllowed: true},
+		"LATER": {Hosts: []string{"api.example.com"}, RequirePresence: true},
+	}, map[string]string{"GH": "ghp_jsonvalue0123456789abcdefghijk"})
+
+	if err := a.brokerStatus([]string{"--json"}); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(out.String(), "ghp_") {
+		t.Fatal("status printed a value")
+	}
+	var st map[string]any
+	if err := json.Unmarshal(out.Bytes(), &st); err != nil {
+		t.Fatalf("%v: %s", err, out)
+	}
+	for k, want := range map[string]any{"installed": true, "answering": true, "up_to_date": false, "fix": "ocluso broker update",
+		"account": "_ocluso", "socket": broker.SystemSocket, "policy": broker.SystemPolicy, "ocluso_version": Version, "touch_id": false} {
+		if st[k] != want {
+			t.Errorf("%s = %v, want %v", k, st[k], want)
+		}
+	}
+	keys := map[string]map[string]any{}
+	for _, k := range st["keys"].([]any) {
+		m := k.(map[string]any)
+		keys[m["name"].(string)] = m
+	}
+	for name, want := range map[string]map[string]any{
+		"GH":    {"stored": true, "moved": true, "in_policy": true, "agent_allowed": true, "require_presence": false},
+		"LATER": {"stored": false, "moved": false, "in_policy": true, "require_presence": true},
+		"GONE":  {"stored": false, "moved": true, "in_policy": false},
+	} {
+		for k, v := range want {
+			if keys[name][k] != v {
+				t.Errorf("%s.%s = %v, want %v", name, k, keys[name][k], v)
+			}
+		}
+	}
+	if _, ok := keys["HERE"]; ok || len(keys) != 3 {
+		t.Errorf("keys: %v", keys)
+	}
+
+	installedBroker = func() *socketSource { return nil }
+	out.Reset()
+	if err := a.brokerStatus([]string{"--json"}); err != nil {
+		t.Fatal(err)
+	}
+	st = map[string]any{}
+	json.Unmarshal(out.Bytes(), &st)
+	if st["installed"] != false || st["answering"] != false || st["fix"] != "ocluso broker install" {
+		t.Errorf("not installed: %s", out)
 	}
 }
