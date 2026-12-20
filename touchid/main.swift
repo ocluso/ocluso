@@ -83,7 +83,8 @@ func ownTeam() -> String? {
 }
 
 /// Whether the program that started this one is ocluso, signed by `team`.
-/// The CLI runs the helper itself, so that is the parent. If the parent ends
+/// The CLI runs the helper itself, so that is the parent; so does the key
+/// holder in the app (dev.ocluso.holder), to ask before a held key moves. If the parent ends
 /// while this looks, the helper is handed to launchd and getppid changes, so a
 /// new program that got the same number can't pass for it.
 func callerIsOcluso(team: String) -> Bool {
@@ -91,7 +92,7 @@ func callerIsOcluso(team: String) -> Bool {
     guard parent > 1 else { return false }
     var code: SecCode?
     var req: SecRequirement?
-    let rule = "anchor apple generic and certificate leaf[subject.OU] = \"\(team)\" and identifier \"dev.ocluso.cli\""
+    let rule = "anchor apple generic and certificate leaf[subject.OU] = \"\(team)\" and (identifier \"dev.ocluso.cli\" or identifier \"dev.ocluso.holder\")"
     guard SecCodeCopyGuestWithAttributes(nil, [kSecGuestAttributePid: parent] as CFDictionary, [], &code) == errSecSuccess, let code,
           SecRequirementCreateWithString(rule as CFString, [], &req) == errSecSuccess, let req,
           SecCodeCheckValidity(code, [], req) == errSecSuccess else { return false }
