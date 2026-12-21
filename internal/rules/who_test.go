@@ -130,3 +130,40 @@ func TestWhoRefuses(t *testing.T) {
 	}
 	mustParse(t, "[[rule]]\nwho = \"codex\"\naction = \"clone\"\nrate = \"5 repos / 10m\"\ndecision = \"deny\"\nthen = \"pause\"\n")
 }
+
+// A table of decisions is said in words, for whom and how, like a rule.
+func TestTableSentence(t *testing.T) {
+	s, err := Parse(`
+[key.A.agents.codex]
+write = "deny"
+admin = "deny"
+[key.A.nobody]
+read = "deny"
+[key.B]
+unknown = "deny"
+[key.C.ssh]
+read = "notify"
+write = "touch-id 2h"
+admin = "touch-id each"
+[provider.github]
+admin = "approve"
+[key.D]
+enabled = false
+`, "", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]string{
+		"key.A.agents.codex": "Codex may not use A for write or admin actions.",
+		"key.A.nobody":       "Commands with nobody at the Mac may not use A for read actions.",
+		"key.B":              "Everyone, you included, may not use B for unknown actions.",
+		"key.C.ssh":          "Anyone over SSH may, with an alert, use C for read actions. Anyone over SSH need Touch ID (2h at a time) to use C for write actions. Anyone over SSH need Touch ID every time to use C for admin actions.",
+		"provider.github":    "Everyone, you included, need the company's approval to use any github key for admin actions.",
+		"key.D":              "No decisions about D.",
+	}
+	for _, e := range s.Entries {
+		if got := e.Sentence(); got != want[e.Name] {
+			t.Errorf("%s: %q, want %q", e.Name, got, want[e.Name])
+		}
+	}
+}

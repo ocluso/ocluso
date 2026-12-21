@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"sort"
@@ -331,7 +332,7 @@ func (a *App) cmdUse(in []string) error {
 				inherited = inherited || o.vars[v]
 			}
 		}
-		if usual == t && !inherited {
+		if usual == t && !inherited && !a.getsAnother(f, root, t.Name, c.vars) {
 			return fmt.Errorf("%s already is %s here", from, to)
 		}
 		for _, o := range f.Tokens {
@@ -375,6 +376,23 @@ func (a *App) cmdUse(in []string) error {
 		return err
 	}
 	return a.printUses(f, root, false, p.has("json"))
+}
+
+// getsAnother reports whether something in dir gives a key other than name in
+// one of vars: its .ocluso.toml, its .env, or a key kept to it. Then the usual
+// key has to be chosen there to be used there.
+func (a *App) getsAnother(f *store.File, dir, name string, vars map[string]bool) bool {
+	stderr := a.Stderr
+	a.Stderr = io.Discard // the files' own problems are for the commands that need them
+	defer func() { a.Stderr = stderr }()
+	for v := range vars {
+		for _, g := range a.whichFolder(f, dir, v, false).Gets {
+			if g.Key != name {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // useView is one folder's choices, for `ocluso use --json`.

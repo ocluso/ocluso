@@ -15,6 +15,40 @@ do {
             let new = all.filter { $0.time >= since.addingTimeInterval(-30) }
             guard AuditEntry.joined(LogDay.join(Array(all[...i]), new, at: since)) == whole else { print("LOG JOIN FAILED at \(i)"); exit(1) }
         }
+    } else if args.count > 1 && args[1] == "rules" {
+        // Saving keeps every rule in the file: what the app doesn't know stays as written, and a switch stays off.
+        // stdin: `ocluso rules --json` of the file the script wrote.
+        func check(_ ok: Bool, _ what: String) { guard ok else { print("RULES FAILED: \(what)\n\(RulesFile.read().text())"); exit(1) } }
+        let said = try JSONDecoder().decode(RulesSettings.Listing.self, from: data).rules
+        for want in ["Codex may not use A for write actions.", "Commands with nobody at the Mac may not use A for read actions.", "Everyone, you included, may, with an alert, use C for read actions.",
+                     "Everyone, you included, need Touch ID (2h at a time) to use C for write actions.", "may not use B for unknown actions.", "any github key", "need the company's approval to"] {
+            check(said.contains { $0.says.contains(want) }, "nothing says: \(want) in \(said.map(\.says))")
+        }
+        let f = RulesFile.read()
+        let text = f.text()
+        for line in ["[key.\"A\"]", "[key.\"A\".agents]", "[key.\"A\".agents.codex]", "[key.\"A\".nobody]", "unknown = \"deny\"", "write = \"touch-id 2h\"", "who = \"codex\"", "decision = \"deny\" # why"] {
+            check(text.components(separatedBy: "\n").filter { $0 == line }.count == 1, "not once in the file: \(line)")
+        }
+        check(f.keys["A"]?.off == [""] && f.keys["A"]?.agents == ["write": "deny"], "a table that only turns off: \(f.keys)")
+        check(f.mine.count == 1 && f.clone == "deny" && f.keys["D"]?.all == ["admin": "touch-id each"], "what the app wrote is still its own: \(f.mine) \(f.clone)")
+        let head = text.components(separatedBy: "\n").firstIndex(of: "[key.E]")!, n = head + 1
+        try f.write()
+        let again = RulesFile.read()
+        check(again == f && again.text() == text, "saving twice changes it")
+        check(again.isOn(line: n), "enabled = true # was false, reads as off")
+        print("rules: saving keeps what the app doesn't know")
+    } else if args.count > 1 && args[1] == "uses" {
+        // Changing a project's key changes the choice that holds there. stdin: `ocluso use --json` in that folder.
+        let c = try Fmt.decoder().decode(UsesResponse.self, from: data).folders[0].choices
+        let v = "GITHUB_TOKEN"
+        func say(_ a: [String]?) -> String { a?.joined(separator: " ") ?? "nothing" }
+        let b = UseChange.back(for: v, choices: c)
+        print([say(UseChange.pick("third", for: v, usual: "personal", choices: c)), say(UseChange.pick("personal", for: v, usual: "personal", choices: c)),
+               say(b?.args) + (b?.in == nil ? "" : " above")].joined(separator: " | "))
+    } else if args.count > 1 && args[1] == "holder" {
+        // The key holder is in this copy or not by what is in the bundle.
+        let app = URL(fileURLWithPath: args[2])
+        guard KeyHolder.has(app) == (args[3] == "yes") else { print("HOLDER FAILED: \(args[2])"); exit(1) }
     } else if args.count > 1 {
         let d = Fmt.decoder()
         switch args[1] {
