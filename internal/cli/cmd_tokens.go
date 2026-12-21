@@ -935,13 +935,13 @@ func (a *App) cmdRemove(in []string) (err error) {
 		if !a.stdinTTY() {
 			return errors.New("refusing to delete without --yes when not interactive")
 		}
-		q := fmt.Sprintf("Delete %s from the keychain? This cannot be undone.", name)
+		q := fmt.Sprintf("Delete %s from %s? This cannot be undone.", name, keptIn(f.Get(name)))
 		if t := f.Get(name); t.From != "" {
 			q = fmt.Sprintf("Remove %s from ocluso? The value stays in %s.", name, storeLabel(t.Store))
 		} else if t.KeyFile != nil {
 			q = fmt.Sprintf("Delete %s? ocluso may have the only copy of this key. To keep the file: ocluso keep --back %s.", name, name)
 		} else if t.KeptIn != "" {
-			q = fmt.Sprintf("Delete %s from the keychain? The spare copy in 1Password stays.", name)
+			q = fmt.Sprintf("Delete %s from %s? The spare copy in 1Password stays.", name, keptIn(f.Get(name)))
 		}
 		if !a.confirm(q) {
 			return errors.New("aborted")
@@ -984,8 +984,18 @@ func (a *App) cmdRemove(in []string) (err error) {
 		a.printf("Removed %s from ocluso. The value is still in %s.\n", name, storeLabel(t.Store))
 		return nil
 	}
+	if t := f.Get(name); t.AWSProfile == "" && t.KeyFile == nil {
+		a.printf("Deleted %s from %s.\n", name, keptIn(t))
+		return nil
+	}
 	a.printf("Deleted %s.\n", name)
 	return nil
+}
+
+// keptIn is where t's value is, for people: the store it names, else where
+// keys go on this machine. "1Password", "macOS Keychain".
+func keptIn(t *store.Token) string {
+	return storeLabel(firstNonEmpty(t.RealStore(), keyring.PlatformDefault()))
 }
 
 // tokenView is the JSON shape of `list --json` (consumed by the GUI).
