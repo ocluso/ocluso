@@ -8,6 +8,9 @@ enum KeyHolder {
     static let service = SMAppService.agent(plistName: "dev.ocluso.holder.plist")
 
     static var on: Bool { service.status == .enabled }
+    /// This copy of the app has it: one built from source or run by Xcode may not.
+    static var available: Bool { inPreview || service.status != .notFound }
+    nonisolated(unsafe) static var inPreview = false // renders show its states without the signed app
 
     static func set(_ on: Bool) throws {
         if on { try service.register() } else { try service.unregister() }

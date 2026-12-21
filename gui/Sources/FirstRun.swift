@@ -190,6 +190,10 @@ struct Welcome: View {
                   "Any program on this Mac can read \(run.exposed == 1 ? "it" : "them"). Move \(run.exposed == 1 ? "it" : "them") into \(Token.storeLabel(store.defaultStore)), and each goes only to the commands that need it.")
             SetupRows(wide: wide)
             VStack(alignment: .leading, spacing: 12) {
+                if run.phase == .plan, KeyHolder.available {
+                    let n = Set(run.chosen.filter(\.sealed).map(\.name)).count
+                    Text(n == 0 ? "None sealed. You can seal a key later on its page." : "\(n) sealed: commands use \(n == 1 ? "it" : "them") through the app, never the key.").font(.ui(size: 12.5)).foregroundStyle(Palette.soft)
+                }
                 if let p = run.plan, p.staying > 0 { Staying(plan: p) }
                 ForEach(run.warnings, id: \.self) { InlineError(text: $0) }
                 if let e = run.error { InlineError(text: e) }
