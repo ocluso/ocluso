@@ -17,6 +17,8 @@ struct RulesSettings: View {
     @State private var acting: String? // the proposal being answered
     // The rule being written
     @State private var what = ""
+    @State private var listing: Listing?
+    var previewListing: Listing?
     @State private var who = "agents"
     @State private var cls = "write"
     @State private var when = ""
@@ -41,7 +43,7 @@ struct RulesSettings: View {
                     HStack(alignment: .top, spacing: 16) {
                         VStack(alignment: .leading, spacing: 2) {
                             HStack(spacing: 8) {
-                                Text("An agent tries to read a key or a secret").font(.system(size: 13.5)).foregroundStyle(Palette.ink)
+                                Text("An agent tries to read a key or a secret").font(.system(size: 13.5)).foregroundStyle(Palette.ink).fixedSize(horizontal: false, vertical: true)
                                 InfoDot("echo $KEY, printenv, gh auth token, secret reads. The guard refuses these anyway; this decides whether you hear about it.")
                             }
                         }
@@ -56,7 +58,7 @@ struct RulesSettings: View {
                     HStack(alignment: .top, spacing: 16) {
                         VStack(alignment: .leading, spacing: 2) {
                             HStack(spacing: 8) {
-                                Text("An agent reaches another project's keys").font(.system(size: 13.5)).foregroundStyle(Palette.ink)
+                                Text("An agent reaches another project's keys").font(.system(size: 13.5)).foregroundStyle(Palette.ink).fixedSize(horizontal: false, vertical: true)
                                 InfoDot("A conversation keeps to the project it started in; worktrees count as that project. Keys for every project aren't affected.")
                             }
                         }
@@ -78,15 +80,23 @@ struct RulesSettings: View {
                 }
             }
             SettingsGroup(title: "Your rules") {
-                if file.mine.isEmpty {
+                if file.mine.isEmpty, byHand.isEmpty {
                     SettingsRow(label: "None yet", help: file.others > 0 ? report.map { "The rules in your file would have asked \(Fmt.count($0.asks, "time")) and refused \(Fmt.count($0.refusals, "use")) in the last \($0.days) days." } ?? "" : "Add one below.")
                 }
                 ForEach(Array(file.mine.enumerated()), id: \.offset) { i, r in
-                    SettingsRow(label: r.sentence, help: "Your rule") {
-                        Button { file.mine.remove(at: i) } label: { Image(systemName: "xmark") }.buttonStyle(IconButton()).help("Remove this rule").accessibilityLabel("Remove")
+                    SettingsRow(label: r.sentence, help: r.on ? "" : "Off") {
+                        HStack(spacing: 10) {
+                            Button { file.mine.remove(at: i) } label: { Image(systemName: "xmark") }.buttonStyle(IconButton()).help("Remove this rule").accessibilityLabel("Remove")
+                            if listing != nil { SettingsSwitch(label: r.sentence, on: $file.mine[i].on) }
+                        }
                     }
                 }
-                if file.others > 0 {
+                ForEach(byHand) { r in
+                    SettingsRow(label: r.says, help: r.off_by.map { "Off with [\($0)]" } ?? "Written by hand, line \(r.line ?? 0)") {
+                        if let n = r.line, r.off_by == nil { SettingsSwitch(label: r.says, on: Binding(get: { file.isOn(line: n) }, set: { file.set(line: n, on: $0) })) }
+                    }
+                }
+                if file.others > 0, byHand.isEmpty {
                     SettingsRow(label: "\(Fmt.count(file.others, "more section")) in rules.toml", help: "Written by hand. They count too, and stay as they are.") {
                         Button("Show the File") { NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: RulesFile.path)]) }.buttonStyle(PillButton())
                     }
@@ -103,6 +113,9 @@ struct RulesSettings: View {
         .task { await load() }
     }
 
+    /// Rules in the file that this editor didn't write and no agent added, from the CLI's own reading of it.
+    private var byHand: [Listing.Rule] { (listing?.rules ?? []).filter { r in r.line.map(file.isByHand) == true } }
+
     // MARK: Ready-made
 
     private func preset(lead: String, help: String, seen: (String, Bool), value: Binding<String>, count: Bool) -> some View {
@@ -110,7 +123,7 @@ struct RulesSettings: View {
             HStack(alignment: .top, spacing: 16) {
                 VStack(alignment: .leading, spacing: 2) {
                     HStack(spacing: 8) {
-                        Text(lead).font(.system(size: 13.5)).foregroundStyle(Palette.ink)
+                        Text(lead).font(.system(size: 13.5)).foregroundStyle(Palette.ink).fixedSize(horizontal: false, vertical: true)
                         InfoDot(help)
                         if count {
                             HStack(spacing: 0) {
@@ -196,6 +209,7 @@ struct RulesSettings: View {
         error = r.ok ? nil : r.message
         await loadProposals()
         file = RulesFile.read(); saved = RulesFile.read()
+        await loadListing()
     }
 
     private func loadProposals() async {
@@ -259,7 +273,29 @@ struct RulesSettings: View {
         }
     }
 
+    /// `ocluso rules --json`. An older command has none, and doesn't know a rule can be off: then there are no switches.
+    struct Listing: Decodable {
+        struct Rule: Decodable, Identifiable {
+            var kind: String; var table: String; var line: Int?; var enabled: Bool; var off_by: String?
+            var keys: [String]?; var who: String?; var decisions: [String: String]?; var sentence: String?
+            var id: String { "\(table)|\(line ?? 0)" }
+            @MainActor var says: String {
+                if let s = sentence { return s }
+                let who = ["agents": " by AI agents", "ssh": " over SSH"][who ?? ""] ?? ""
+                let what = ["read", "write", "admin"].compactMap { c in decisions?[c].map { "\(["read": "reading", "write": "changes", "admin": "admin actions"][c]!) \(["deny": "never", "allow": "allowed", "touch-id each": "with Touch ID every time"][$0] ?? "after Touch ID")" } }
+                return "\((keys ?? []).joined(separator: ", "))\(who): \(what.joined(separator: ", "))."
+            }
+        }
+        var state: String; var note: String?; var error: String?; var rules: [Rule]
+    }
+
+    private func loadListing() async {
+        if let p = previewListing { listing = p; return }
+        listing = await CLI.run(["rules", "--json"], timeout: 15).json()
+    }
+
     private func load() async {
+        await loadListing()
         await loadProposals()
         week = await store.log(["--since", "7d", "-n", "0"]) ?? []
         report = await CLI.run(["rules", "report", "--json"], timeout: 20).json()
@@ -276,6 +312,7 @@ struct RulesSettings: View {
         if r.ok {
             saved = RulesFile.read()
             file = saved
+            await loadListing()
             done = "Signed and on."
             report = await CLI.run(["rules", "report", "--json"], timeout: 20).json()
         } else {
@@ -298,7 +335,10 @@ struct RulesFile: Equatable {
     var keys: [String: KeyTable] = [:] // Who may use it, per key: set on the key's page
     var watch = true
     var others = 0 // tables written by hand
-    private var rest = "" // the file without what this edits
+    /// The lines this doesn't edit, each with its number in the file it was read from.
+    private var rest: [Line] = []
+    private struct Line: Equatable { var n: Int; var text: String }
+    private var agentLines: ClosedRange<Int>? // the block of rules AI agents added
 
     struct Mine: Equatable {
         var key: String
@@ -306,6 +346,7 @@ struct RulesFile: Equatable {
         var cls: String // read | write | admin
         var when: String // "" | weekends | 19:00-08:00
         var then: String // allow | touch-id each | deny
+        var on = true
 
         var sentence: String {
             let act = ["read": "Reading with", "write": "Changes with", "admin": "Admin actions with"][cls] ?? "Using"
@@ -315,7 +356,7 @@ struct RulesFile: Equatable {
             return "\(act) \(key)\(by)\(at) \(dec)."
         }
         var toml: String {
-            var s = "# rule: \(sentence)\n[[rule]]\nkeys = [\"\(key)\"]\nclass = \"\(cls)\"\n"
+            var s = "# rule: \(sentence)\n[[rule]]\n\(on ? "" : "enabled = false\n")keys = [\"\(key)\"]\nclass = \"\(cls)\"\n"
             if !who.isEmpty { s += "who = \"\(who)\"\n" }
             if !when.isEmpty { s += "when = \"\(when)\"\n" }
             return s + "decision = \"\(then)\"\n"
@@ -327,12 +368,14 @@ struct RulesFile: Equatable {
         var all: [String: String] = [:]    // read | write | admin -> decision
         var agents: [String: String] = [:]
         var ssh: [String: String] = [:]
+        /// Tables that are off ("", "agents", "ssh"): as good as deleted, but kept.
+        var off: Set<String> = []
         var isEmpty: Bool { all.isEmpty && agents.isEmpty && ssh.isEmpty }
         func toml(_ name: String) -> String {
             var s = ""
             let q = "\"\(name.replacingOccurrences(of: "\"", with: ""))\""
             for (part, m) in [("", all), (".agents", agents), (".ssh", ssh)] where !m.isEmpty {
-                s += "[key.\(q)\(part)]\n"
+                s += "[key.\(q)\(part)]\n" + (off.contains(String(part.dropFirst())) ? "enabled = false\n" : "")
                 for c in ["read", "write", "admin"] { if let d = m[c] { s += "\(c) = \"\(d)\"\n" } }
             }
             return s
@@ -340,7 +383,28 @@ struct RulesFile: Equatable {
     }
 
     /// Whether rules.toml has a table for this key written by hand, which the key page leaves alone.
-    func handWritten(_ name: String) -> Bool { rest.contains("[key.\(name)") || rest.contains("[key.\"\(name)\"") }
+    func handWritten(_ name: String) -> Bool { rest.contains { $0.text.contains("[key.\(name)") || $0.text.contains("[key.\"\(name)\"") } }
+
+    // MARK: Switching a rule written by hand
+
+    /// Where the table whose header is line `n` starts in `rest`, and its `enabled` line, if it has one.
+    private func table(_ n: Int) -> (at: Int, enabled: Int?)? {
+        guard let at = rest.firstIndex(where: { $0.n == n }) else { return nil }
+        for i in rest.indices.dropFirst(at + 1) {
+            let l = rest[i].text.trimmingCharacters(in: .whitespaces)
+            if l.hasPrefix("[") { break }
+            if let (k, _) = Self.pair(l), k == "enabled" { return (at, i) }
+        }
+        return (at, nil)
+    }
+    func isByHand(_ n: Int) -> Bool { rest.contains { $0.n == n } && agentLines?.contains(n) != true }
+    func isOn(line n: Int) -> Bool { table(n)?.enabled.map { !rest[$0].text.contains("false") } ?? true }
+    /// Changes that table's `enabled` line and nothing else: on takes it out, off puts one in under the header.
+    mutating func set(line n: Int, on: Bool) {
+        guard let t = table(n) else { return }
+        if let e = t.enabled { rest.remove(at: e) }
+        if !on { rest.insert(Line(n: 0, text: "enabled = false"), at: t.at + 1) }
+    }
 
     struct Report: Decodable { var asks: Int; var refusals: Int; var days: Int }
 
@@ -365,29 +429,36 @@ struct RulesFile: Equatable {
     static func read() -> RulesFile {
         var f = RulesFile()
         let text = (try? String(contentsOfFile: path, encoding: .utf8)) ?? ""
-        var rest: [String] = [], inside = false, block: [String] = []
-        for line in text.components(separatedBy: "\n") {
+        var rest: [Line] = [], inside = false, block: [String] = []
+        for (i, line) in text.components(separatedBy: "\n").enumerated() {
             if line == begin { inside = true; continue }
             if line == end { inside = false; continue }
-            if inside { block.append(line) } else { rest.append(line) }
+            if inside { block.append(line) } else { rest.append(Line(n: i + 1, text: line)) }
         }
         // Top-level watch and project, before the first table. Rules agents added sit in a block of their own (#96).
-        var top = true, agentBlock = false
+        var top = true, agentBlock = false, agentFrom = 0, gone = Set<Int>()
         for (i, line) in rest.enumerated() {
-            let l = line.trimmingCharacters(in: .whitespaces)
-            if l.hasPrefix("# >>> Added by AI agents") { agentBlock = true; top = false; continue }
-            if l.hasPrefix("# <<< Added by AI agents") { agentBlock = false; continue }
+            let l = line.text.trimmingCharacters(in: .whitespaces)
+            if l.hasPrefix("# >>> Added by AI agents") { agentBlock = true; agentFrom = line.n; top = false; continue }
+            if l.hasPrefix("# <<< Added by AI agents") { agentBlock = false; f.agentLines = agentFrom...max(agentFrom, line.n); continue }
             if l.hasPrefix("["), !agentBlock { top = false; f.others += 1 }
             guard top, let (k, v) = Self.pair(l) else { continue }
-            if k == "watch" { f.watch = v == "true"; rest[i] = "\u{0}" }
-            if k == "project" { f.project = v; rest[i] = "\u{0}" }
+            if k == "watch" { f.watch = v == "true"; gone.insert(i) }
+            if k == "project" { f.project = v; gone.insert(i) }
         }
-        f.rest = rest.filter { $0 != "\u{0}" }.joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines)
+        func blank(_ l: Line) -> Bool { l.text.trimmingCharacters(in: .whitespaces).isEmpty }
+        rest = rest.enumerated().filter { !gone.contains($0.offset) }.map(\.element)
+        while rest.first.map(blank) == true { rest.removeFirst() }
+        while rest.last.map(blank) == true { rest.removeLast() }
+        f.rest = rest
         // The block: rules, each after its comment.
-        var cur: [String: String] = [:], sentence = ""
+        var cur: [String: String] = [:]
         func flush() {
-            defer { cur = [:]; sentence = "" }
+            defer { cur = [:] }
             guard let d = cur["decision"] else { return }
+            // A ready-made rule that is off is as good as not there: its choice says Off.
+            let on = cur["enabled"] != "false"
+            if !on, ["clone", "workflow", "read-secret"].contains(cur["action"] ?? "") { return }
             switch cur["action"] {
             case "clone":
                 f.clone = d
@@ -396,14 +467,13 @@ struct RulesFile: Equatable {
             case "read-secret": f.readSecret = d
             default:
                 guard let k = cur["keys"]?.trimmingCharacters(in: CharacterSet(charactersIn: "[]\" ")), let c = cur["class"] else { return }
-                f.mine.append(Mine(key: k, who: cur["who"] ?? "", cls: c, when: cur["when"] ?? "", then: d))
+                f.mine.append(Mine(key: k, who: cur["who"] ?? "", cls: c, when: cur["when"] ?? "", then: d, on: on))
             }
         }
         var table: (key: String, part: String)? // inside [key."X"] or [key."X".agents]
         for line in block {
             let l = line.trimmingCharacters(in: .whitespaces)
-            if l.hasPrefix("# rule:") { sentence = l }
-            else if l == "[[rule]]" { flush(); table = nil }
+            if l == "[[rule]]" { flush(); table = nil }
             else if l.hasPrefix("[key.") {
                 flush()
                 var inner = String(l.dropFirst(5).dropLast()) // "X".agents
@@ -413,6 +483,7 @@ struct RulesFile: Equatable {
             } else if let (k, v) = Self.pair(l) {
                 if let t = table {
                     var kt = f.keys[t.key] ?? KeyTable()
+                    if k == "enabled" { if v == "false" { kt.off.insert(t.part) }; f.keys[t.key] = kt; continue }
                     switch t.part { case "agents": kt.agents[k] = v; case "ssh": kt.ssh[k] = v; default: kt.all[k] = v }
                     f.keys[t.key] = kt
                 } else { cur[k] = v }
@@ -439,7 +510,7 @@ struct RulesFile: Equatable {
         if workflow != "off" { block += "[[rule]]\nwho = \"agents\"\naction = \"workflow\"\ndecision = \"\(workflow)\"\n" + (workflow == "deny" ? "then = \"notify\"\n" : "") }
         for m in mine { block += m.toml }
         for (k, t) in keys.sorted(by: { $0.key < $1.key }) where !t.isEmpty { block += t.toml(k) }
-        var out = head + (rest.isEmpty ? "" : "\n" + rest + "\n")
+        var out = head + (rest.isEmpty ? "" : "\n" + rest.map(\.text).joined(separator: "\n") + "\n")
         if !block.isEmpty { out += "\n\(Self.begin)\n\(block)\(Self.end)\n" }
         return out
     }
