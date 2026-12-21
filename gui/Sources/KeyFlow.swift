@@ -68,7 +68,8 @@ struct KeyFlow: View {
         }
     }
 
-    private let label: CGFloat = 196, rowH: CGFloat = 60, gap: CGFloat = 10, top: CGFloat = 28
+    private var rowH: CGFloat { S(55) } // three lines of text, at any text size
+    private let label: CGFloat = 196, gap: CGFloat = 10, top: CGFloat = 28
     private let box = CGSize(width: 200, height: 96), hostW: CGFloat = 210
     /// From here the places it went are drawn; under it, chips below the picture say them.
     static let wideFrom: CGFloat = 860
@@ -94,8 +95,8 @@ struct KeyFlow: View {
                 }
                 ForEach(Array(lanes.enumerated()), id: \.element.id) { i, l in
                     HStack(spacing: 0) {
-                        Button { focusLane = focusLane == l.id ? nil : l.id } label: { small(l) }.buttonStyle(.plain).frame(width: label, alignment: .leading)
-                        LaneTrack(lane: l, focus: nil, now: now).frame(width: track, height: rowH, alignment: .bottom)
+                        Button { focusLane = focusLane == l.id ? nil : l.id } label: { small(l) }.buttonStyle(.plain).modifier(SpeaksLane()).environment(\.mapLane, l).frame(width: label, alignment: .leading)
+                        LaneTrack(lane: l, focus: nil, now: now).accessibilityHidden(true).frame(width: track, height: rowH, alignment: .bottom)
                     }
                     .opacity(active.map { $0 == l.id ? 1 : 0.35 } ?? 1)
                     .offset(y: laneY(i))
@@ -136,7 +137,8 @@ struct KeyFlow: View {
         HStack(spacing: 0) {
             Text(title.uppercased()).font(.mono(size: 10, weight: .medium)).tracking(0.8).foregroundStyle(Palette.dim).frame(width: label, alignment: .leading)
             HStack(spacing: 0) {
-                let axis = axisLabels(lanes.first?.span ?? .day, now: now)
+                let all = axisLabels(lanes.first?.span ?? .day, now: now)
+                let axis = track < 220 ? [all.first, all.last].compactMap { $0 } : all
                 ForEach(Array(axis.enumerated()), id: \.offset) { i, t in
                     Text(t).foregroundStyle(i == axis.count - 1 ? Palette.ink : Palette.dim)
                     if i < axis.count - 1 { Spacer(minLength: 4) }

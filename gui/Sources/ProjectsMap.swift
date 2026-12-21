@@ -38,11 +38,12 @@ struct ProjectsMap: View {
                 } else {
                 MapBox {
                     if folders.isEmpty {
-                        Text("No folder used a key today, and none asks for one.").font(.ui(size: 12)).foregroundStyle(Palette.faint)
-                            .frame(maxWidth: .infinity).padding(.vertical, 40)
+                        Blank(title: "No folder uses a key yet") {
+                            Button("Set Up a Project") { if let url = AppCommands.chooseProject() { store.show(sheet: .setUpProject(url)) } }.buttonStyle(MintButton())
+                        }
                     } else {
                         LaneMap(rows: rows(folders, lanes: lanes, talks: talks, now: now), nodes: keys(folders, lanes: lanes),
-                                axis: axisLabels(.day, now: now), nodesTitle: "Keys it uses or asks for", labelWidth: 272, now: now,
+                                axis: axisLabels(.day, now: now), nodesTitle: "Keys", labelWidth: 272, now: now,
                                 focus: $focus, focusLane: $focusLane) { n in nav.open(.key(n.id)) }
                     }
                 } foot: {

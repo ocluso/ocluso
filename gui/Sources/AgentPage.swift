@@ -102,7 +102,7 @@ struct AgentPage: View {
                     tone: r.uses == 0 ? .bad : .plain, openTitle: store.tokens.contains { $0.name == k } ? "Open \(k)" : nil)
         }
         let rows = shown.map { l in MapRow(lane: l, height: 46, label: AnyView(
-            Button { focus = nil; focusLane = focusLane == l.id ? nil : l.id } label: { LaneLabel(lane: l) }.buttonStyle(.plain)
+            Button { focus = nil; focusLane = focusLane == l.id ? nil : l.id } label: { LaneLabel(lane: l) }.buttonStyle(.plain).modifier(SpeaksLane())
         )) }
         return MapBox {
             VStack(alignment: .leading, spacing: 8) {

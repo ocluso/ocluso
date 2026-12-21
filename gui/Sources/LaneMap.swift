@@ -79,6 +79,7 @@ struct LaneMap: View {
                 }
                 ForEach(Array(rows.enumerated()), id: \.element.id) { i, r in
                     row(r, track: track, wide: wide).offset(y: rowY[i])
+                        .accessibilitySortPriority(1) // the lanes first, then what they reached
                 }
                 if wide {
                     ForEach(Array(nodes.enumerated()), id: \.element.id) { j, n in
@@ -171,9 +172,11 @@ struct LaneMap: View {
         let dim = (focusLane.map { $0 != r.id && !r.sub } ?? false) || (focus.map { r.lane.reach[$0] == nil && r.listed[$0] == nil } ?? false) || quietThen
         let pickedHere = picked?.wrappedValue.flatMap { $0.row == r.id ? $0.slot : nil }
         return HStack(spacing: 0) {
-            r.label.frame(width: labelWidth, height: r.height, alignment: .leading)
+            r.label.environment(\.mapLane, r.lane).frame(width: labelWidth, height: r.height, alignment: .leading)
+                .modifier(BusiestMinute(lane: r.lane) { s in picked?.wrappedValue = PickedSlot(row: r.id, slot: s) }.on(picked != nil && !r.sub))
             LaneTrack(lane: r.lane, focus: focus, picked: pickedHere, now: now, maxHeight: r.sub ? 16 : 28, window: window,
                       onPick: picked == nil || r.sub ? nil : { s in picked?.wrappedValue = pickedHere == s ? nil : PickedSlot(row: r.id, slot: s) })
+                .accessibilityHidden(true) // the label speaks for the lane
                 .frame(width: track, height: r.height, alignment: .bottom)
                 .overlay(alignment: .bottomLeading) { anchor(r, slot: pickedHere, track: track) }
             if !wide { chips(r).frame(width: 150, alignment: .leading).padding(.leading, 10) }
@@ -223,6 +226,19 @@ struct LaneMap: View {
     }
 }
 
+/// VoiceOver's way to the minute popover a click on a bar opens.
+private struct BusiestMinute: ViewModifier {
+    let lane: LaneData
+    let pick: (Int) -> Void
+    var enabled = false
+    func on(_ e: Bool) -> Self { var c = self; c.enabled = e; return c }
+    func body(content: Content) -> some View {
+        if enabled, let s = lane.slots.indices.max(by: { lane.slots[$0].uses < lane.slots[$1].uses }), lane.slots[s].uses > 0 {
+            content.accessibilityAction(named: "Show its busiest minute") { pick(s) }
+        } else { content }
+    }
+}
+
 /// The grouped box the picture sits in, with the legend along its foot.
 struct MapBox<Content: View, Foot: View>: View {
     @ViewBuilder var content: Content
@@ -231,7 +247,8 @@ struct MapBox<Content: View, Foot: View>: View {
         VStack(spacing: 0) {
             content.padding(.horizontal, 20).padding(.top, 8)
             Divider()
-            HStack(spacing: 18) { foot }
+            // One line, or wrapped where the window is too narrow for it.
+            ViewThatFits(in: .horizontal) { HStack(spacing: 18) { foot }; FlowRow(spacing: 12) { foot } }
                 .font(.ui(size: 11)).foregroundStyle(Palette.faint)
                 .padding(.horizontal, 20).padding(.vertical, 12)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -294,7 +311,7 @@ struct NeedCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             Text(title).font(.ui(size: 12.5, weight: .semibold)).foregroundStyle(Palette.ink).lineLimit(2).fixedSize(horizontal: false, vertical: true)
-            Text(detail).font(.mono(size: 11)).foregroundStyle(Palette.soft).lineLimit(1).truncationMode(.middle)
+            Text(detail).font(.mono(size: 11)).foregroundStyle(Palette.soft).lineLimit(1).truncationMode(.tail).help(detail)
             HStack(spacing: 8) {
                 Button(button, action: act).buttonStyle(MintButton())
                 if let show { Button("Show me", action: show).buttonStyle(PillButton()) }
