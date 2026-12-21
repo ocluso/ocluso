@@ -136,6 +136,8 @@ struct MainLayout: View {
             MCPPage()
         } else if nav.page == .sealed {
             SealedVaultPage()
+        } else if nav.page == .report {
+            ReportPage()
         } else if !nav.q.isEmpty {
             SideList().padding(.horizontal, 18).frame(maxWidth: S(1120)).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         } else if nav.page == .access {
