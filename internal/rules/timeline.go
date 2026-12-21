@@ -5,6 +5,8 @@ import (
 	"sort"
 	"strings"
 	"time"
+
+	"github.com/DeeAjayi/ocluso/internal/agent"
 )
 
 // changes lists the times after now at which a rule with when that is about u
@@ -157,8 +159,10 @@ func toWhom(who string) string {
 		return "to AI agents"
 	case "ssh":
 		return "over SSH"
+	case "nobody":
+		return "with nobody at the Mac"
 	}
-	return "to " + who
+	return "to " + agent.Label(who)
 }
 
 func whenWords(s string) string {

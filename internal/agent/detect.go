@@ -5,7 +5,11 @@
 // agent with a shell running as the user can unset them; see THREAT_MODEL.md.
 package agent
 
-import "os"
+import (
+	"os"
+	"regexp"
+	"strings"
+)
 
 // Markers are environment variables that indicate an agent context, mapped
 // to the agent's name. OCLUSO_AGENT is set by `ocluso setup`.
@@ -72,4 +76,30 @@ func Known(name string) bool {
 		}
 	}
 	return false
+}
+
+var clientName = regexp.MustCompile(`^mcp:[a-z0-9][a-z0-9-]{0,39}$`)
+
+// Canonical turns what a person calls an agent ("claude", "Claude Code") into
+// the name ocluso gives it. ok is false for a name ocluso never gives: a rule
+// about it would hold for nobody. A program that only says its own name over
+// MCP is mcp:NAME.
+func Canonical(name string) (string, bool) {
+	n := strings.ReplaceAll(strings.ToLower(strings.TrimSpace(name)), " ", "-")
+	if a := cliAgents[n]; a != "" {
+		return a, true
+	}
+	return n, Known(n) || clientName.MatchString(n)
+}
+
+// Labels are the names people know the agents by.
+var Labels = map[string]string{"claude-code": "Claude Code", "codex": "Codex", "cursor": "Cursor", "claude-desktop": "Claude Desktop", "gemini-cli": "Gemini CLI",
+	"windsurf": "Windsurf", "devin": "Devin", "vscode": "VS Code", "copilot": "Copilot", "opencode": "opencode", "junie": "Junie", "zed": "Zed", "cline": "Cline", "amp": "Amp", "goose": "goose"}
+
+// Label is an agent's name for people, or the name itself.
+func Label(name string) string {
+	if l := Labels[name]; l != "" {
+		return l
+	}
+	return name
 }

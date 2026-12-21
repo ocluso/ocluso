@@ -116,3 +116,10 @@ They are the [broker](BROKER.md)'s `methods` and `paths`, checked the same way o
 key, at every host it is allowed: a key for `api.github.com` and for git at `github.com` needs a path for each, such as
 `--path '/repos/OWNER/*' --path '/OWNER/*'`. Each option replaces the list it names and leaves the rest of the policy.
 `ocluso holder list --json` shows them as `policy.methods` and `policy.paths`; without a limit they are left out.
+
+**A test first.** `ocluso holder move NAME --host api.github.com --test https://api.github.com/user` has the holder
+send one GET with the key before it keeps it, through the same kind of gateway commands get, under the policy the key
+is about to have. Only a 2xx answer counts. Otherwise (the host refuses the key, redirects, doesn't answer, or the
+policy doesn't allow the request) the holder keeps nothing and the key stays in your login keychain. Test an address
+that needs the key: a public page answers 200 to anyone. With `--json`, `test` says what was sent and the HTTP status.
+The log has the host, path and status, never the query.
