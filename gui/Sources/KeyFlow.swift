@@ -223,6 +223,7 @@ struct KeyTop: View {
     @ObservedObject private var nav = Nav.shared
     @ObservedObject private var alerts = AlertWatch.shared
     @ObservedObject private var usual = Usual.shared
+    @ObservedObject private var sealed = SealedState.shared
     @ObservedObject private var names = SessionNames.shared
     @AppStorage(ViewMode.key) private var mode = ViewMode.standard
 
@@ -306,6 +307,8 @@ struct KeyTop: View {
         if let p = KeyWords.providerName(t) { out.append((p, .plain)) }
         out.append(("in " + t.storeLabel, .plain))
         if t.asksTouchID { out.append(("Touch ID every time", .plain)) }
+        let raw = sealed.raw(t.name)
+        if !raw.isEmpty { out.append(("Weaker for \(AgentPage.names(raw, max: 2))", .warn)) } // they get the key itself
         if t.agent_denied == true { out.append(((t.agents_allowed ?? []).isEmpty ? "No agents" : "Only " + (t.agents_allowed ?? []).map(Agents.label).joined(separator: ", "), .plain)) }
         if t.ends == nil, t.hasValue { out.append(("Never ends", .plain)) } else if let e = t.ends, !t.needsAttention { out.append(("Ends \(Fmt.short(e))", .plain)) }
         let hour = store.activity.filter { $0.event == "access" && $0.time > now.addingTimeInterval(-3600) && ($0.tokens ?? []).contains(t.name) }.count

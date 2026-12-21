@@ -75,6 +75,7 @@ struct HistoryPage: View {
 
     static func kind(_ e: AuditEntry, newHosts: Set<String>) -> Kind {
         if e.via == "touch-id", e.event == "unlock" || e.event == "denied" { return .touch }
+        if e.via == "holder", e.event == "unlock" { return .touch }
         switch e.event {
         case "access": return (e.hosts ?? []).contains(where: newHosts.contains) || newHosts.contains(e.entryID ?? "\u{0}") ? .newPlace : .use
         case "denied": return .stopped
@@ -176,6 +177,7 @@ struct HistoryPage: View {
     }
 
     private func command(_ e: AuditEntry) -> String {
+        if e.via == "holder", ["gateway", "sign"].contains(e.event) { return TraceLine.holder(e) } // its command is only what the holder was asked
         if let c = e.command, !c.isEmpty { return Outside.text(c, max: 160) }
         switch e.event {
         case "request": return "asked for \((e.tokens ?? []).first ?? "a key")"
@@ -186,6 +188,7 @@ struct HistoryPage: View {
     static func result(_ e: AuditEntry, kind: Kind) -> (String, Color) {
         switch kind {
         case .touch:
+            if e.via == "holder" { return ("Got the key itself", Palette.amber) }
             if e.event == "unlock" {
                 let r = e.result ?? ""
                 return (r.contains("only") ? "Allowed in the pop-up · once" : "Allowed in the pop-up" + (r.isEmpty ? "" : " · " + Outside.text(r, max: 30)), Palette.mint)
@@ -200,8 +203,10 @@ struct HistoryPage: View {
         case .newPlace: return ("New place", Palette.blue)
         case .asked: return ("Asked", Palette.amber)
         case .use:
+            if e.gotKeyItself { return ("got the key itself", Palette.amber) }
             if let x = e.exit, x != "exit 0" { return (Outside.text(x, max: 20), Palette.faint) }
             return ("✓" + (e.took.map { " " + String(format: "%.1f s", Double($0) / 1000) } ?? ""), Palette.faint)
+        case .change where e.via == "holder" && ["gateway", "sign"].contains(e.event): return ("No command seen", Palette.amber)
         case .change: return (Outside.text(e.result ?? e.event, max: 30), Palette.faint)
         }
     }
@@ -274,6 +279,11 @@ struct InlineTrace: View {
 
 /// One step of a trace in words.
 enum TraceLine {
+    /// The key holder's own lines, in words.
+    static func holder(_ e: AuditEntry) -> String {
+        let key = (e.tokens ?? []).first ?? "a key"
+        return e.event == "sign" ? "The key holder signed with \(key)" : "The key holder sent requests with \(key)"
+    }
     static func say(_ e: AuditEntry) -> String {
         let who = e.actor == "human" ? "You" : Agents.label(e.client?.lowercased() ?? e.actor)
         let key = (e.tokens ?? []).first ?? "a key"
@@ -283,6 +293,7 @@ enum TraceLine {
         case "denied": return "\(who) was stopped: \(e.result.map { Outside.text($0, max: 80) } ?? key)"
         case "unlock": return "\(key) approved in the Touch ID pop-up" + (e.result.map { ": \(Outside.text($0, max: 60))" } ?? "")
         case "request": return "\(who) asked for \(key)"
+        case "gateway", "sign": return holder(e)
         default: return "\(who): \(e.event)" + (e.result.map { ", \(Outside.text($0, max: 60))" } ?? "")
         }
     }

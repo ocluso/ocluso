@@ -272,6 +272,29 @@ struct AuditEntry: Codable, Identifiable, Hashable {
     }
 
     var isAgent: Bool { actor != "human" }
+    /// The command got the key itself from the key holder: a tool named for it, with Touch ID.
+    var gotKeyItself: Bool { event == "access" && (result ?? "").contains("the key itself, from the key holder") }
+
+    /// The key holder logs its side of a use too: the approval, the gateway it opened, the signature it made. Those are
+    /// part of the command's own line. One without such a line within half a minute stays: somebody asked the holder
+    /// and not through ocluso. Newest first, as `joined` gives them.
+    static func foldHolder(_ log: [AuditEntry]) -> [AuditEntry] {
+        guard log.contains(where: { $0.via == "holder" }) else { return log }
+        var uses: [String: [Date]] = [:], refusals: [String: [Date]] = [:]
+        for e in log where e.via != "holder" {
+            for k in e.tokens ?? [] { if e.event == "access" { uses[k, default: []].append(e.time) } else if e.event == "denied" { refusals[k, default: []].append(e.time) } }
+        }
+        func near(_ e: AuditEntry, _ times: [String: [Date]]) -> Bool { (e.tokens ?? []).contains { k in (times[k] ?? []).contains { abs($0.timeIntervalSince(e.time)) <= 30 } } }
+        return log.filter { e in
+            guard e.via == "holder" else { return true }
+            switch e.event {
+            case "unlock", "gateway", "sign": return !near(e, uses)
+            case "denied": return !near(e, refusals)
+            default: return true
+            }
+        }
+    }
+
     /// An agent ran an ocluso command that is for people only ("alerts is not available to agents"). Nothing was at
     /// risk, so it isn't counted as refused or stopped.
     var peopleOnly: Bool { event == "denied" && (result ?? "").hasSuffix(" is not available to agents") }
@@ -295,7 +318,7 @@ struct AuditEntry: Codable, Identifiable, Hashable {
             }
             return e
         }
-        return Lanes.joinTalks(folded.reversed())
+        return Lanes.joinTalks(foldHolder(folded.reversed()))
     }
 }
 
