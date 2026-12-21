@@ -38,6 +38,7 @@ struct AlertsResponse: Codable {
         var place: Place?
         /// For kind host: alerts of one program with one key at one company share it, and one answer takes them all.
         var group: String?
+        var proposal: String? // kind proposal: a rule an agent wrote (#96)
         /// For kind host: who runs the host.
         struct Owner: Codable, Hashable {
             var label: String // "AWS", or "tailscale.com"
@@ -97,11 +98,22 @@ struct AlertsResponse: Codable {
             case "touch-id": return "A program that isn\u{2019}t ocluso tried to open a Touch ID key"
             case "protection": return Outside.text(why ?? "Ocluso\u{2019}s protection changed", max: 100).replacingOccurrences(of: "'", with: "\u{2019}")
             case "host": return "\(program) with \(keys) reached a new host"
+            case "proposal": return "\(name) wrote a rule for you"
             case "decoy":
                 if decoy?.test == true { return "Test: this is what a decoy alert looks like" }
                 let who = isAgent ? name : (from?.isEmpty == false ? name : "A program")
                 return decoy?.signal == 1 ? "\(who) opened a decoy file, then searched for keys" : "\(who) used a decoy key"
             default: return "\(name) used \(keys) for the first time"
+            }
+        }
+        /// The title of its notification: at most six words; the text names who and where.
+        var notice: String {
+            switch kind {
+            case "touch-id": return "Something tried a Touch ID key"
+            case "host": return "\(keys) reached a new host"
+            case "new": return "\(keys): first use by \(name)"
+            case "decoy" where decoy?.test != true: return "\(name) used a decoy key"
+            default: return title
             }
         }
         /// For kind host: the command's program.
@@ -174,13 +186,14 @@ struct AlertsResponse: Codable {
         if let newest = fresh.map(\.at).max() { told = newest }
         if r.alerts != items { items = r.alerts; TokenStore.shared.objectWillChange.send() }
         guard on else { return }
-        let tell = fresh.filter { $0.kind != "rule" } // Moments tells these, one per conversation and rule
+        for p in fresh where p.kind == "proposal" { Task { await Moments.shared.proposal(p) } }
+        let tell = fresh.filter { $0.kind != "rule" && $0.kind != "proposal" } // Moments tells these
         if tell.isEmpty { return }
         if tell.count > 3 { // a burst is one notification, with the worst on top
             let worst = tell.first(where: \.serious) ?? tell[0]
-            Notifier.post(id: "alerts", title: "\(tell.count) new things happened with your keys", body: worst.title + ". " + worst.text, alert: worst.id)
+            Notifier.post(id: "alerts", title: "\(tell.count) new alerts", body: worst.title, alert: worst.id)
         } else {
-            for a in tell { Notifier.post(id: "alert-\(a.id)", title: a.title, body: a.text, alert: a.id) }
+            for a in tell { Notifier.post(id: "alert-\(a.id)", title: a.notice, body: a.text, alert: a.id) }
         }
     }
 
@@ -327,6 +340,7 @@ struct AlertsResponse: Codable {
 /// An alert opened in its row: what happened, then That's Fine or Not Me.
 struct AlertDetail: View {
     let item: AlertsResponse.Item
+    @State private var tracing = false
     @ObservedObject private var watch = AlertWatch.shared
     @ObservedObject private var names = SessionNames.shared // a conversation's title comes a moment later
     /// Not while it thinks or once it has answered; again after a failure.
@@ -359,11 +373,12 @@ struct AlertDetail: View {
                 }
                 Spacer(minLength: 8)
                 if let u = item.use, !u.isEmpty {
-                    Button("Trace") { Nav.shared.open(.trace(u)) }.buttonStyle(LinkButton())
+                    Button(tracing ? "Hide Trace" : "Trace") { tracing.toggle() }.buttonStyle(LinkButton())
                         .help("What happened around it: the rest of the conversation, and why Ocluso let it through")
                 }
                 Button("Decide Later") { watch.opened = nil; if case .alert = Nav.shared.opened { Nav.shared.close() } }.buttonStyle(LinkButton()).keyboardShortcut(.cancelAction)
             }
+            if tracing, let u = item.use { InlineTrace(ref: u) }
         }
         .padding(.leading, 40).padding(.trailing, 14).padding(.top, 2).padding(.bottom, 12)
     }
@@ -428,6 +443,7 @@ struct ClaudeSays: View {
 /// one answer for all of them, or tick some. Claude can tick the ones it expects; the user still answers.
 struct AlertGroupDetail: View {
     let items: [AlertsResponse.Item] // newest first
+    @State private var tracing = false
     @ObservedObject private var watch = AlertWatch.shared
     @ObservedObject private var names = SessionNames.shared
     @State private var picked: Set<String> = []
@@ -497,11 +513,12 @@ struct AlertGroupDetail: View {
                 }
                 Spacer(minLength: 8)
                 if let u = lead.use, !u.isEmpty {
-                    Button("Trace") { Nav.shared.open(.trace(u)) }.buttonStyle(LinkButton())
+                    Button(tracing ? "Hide Trace" : "Trace") { tracing.toggle() }.buttonStyle(LinkButton())
                         .help("What happened around the newest one: the rest of the conversation, and why Ocluso let it through")
                 }
                 Button("Decide Later") { watch.opened = nil; if case .alert = Nav.shared.opened { Nav.shared.close() } }.buttonStyle(LinkButton()).keyboardShortcut(.cancelAction)
             }
+            if tracing, let u = lead.use { InlineTrace(ref: u) }
         }
         .padding(.leading, 40).padding(.trailing, 14).padding(.top, 2).padding(.bottom, 12)
     }

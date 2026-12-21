@@ -1,3 +1,4 @@
+import ServiceManagement
 import SwiftUI
 
 /// What the key holder and the broker say, for the Sealed and Vault screens (canvas boards "Sealed and Vault",
@@ -34,6 +35,11 @@ import SwiftUI
 
     func held(_ name: String) -> Held? { held.first { $0.name == name } }
     func level(_ name: String) -> Level? { levels.first { $0.name == name } }
+    /// "sealed" or "vault" for a key that is out of the keychain, so nothing can copy it.
+    func outLevel(_ name: String) -> String? {
+        let l = level(name).map { $0.enforced ?? $0.level }
+        return l == "vault" ? l : held(name) != nil || l == "sealed" ? "sealed" : nil
+    }
 }
 
 // MARK: - Keys → out of your keychain
@@ -41,6 +47,7 @@ import SwiftUI
 /// "4 keys out of your keychain. Commands never hold them." A card for Sealed and one for Vault, a warning for a
 /// wildcard host, and the keys with their level, allowed hosts, uses today and refusals.
 struct SealedVaultPage: View {
+    @State private var confirmOff = false
     @EnvironmentObject var store: TokenStore
     @ObservedObject private var state = SealedState.shared
     @ObservedObject private var nav = Nav.shared
@@ -108,15 +115,28 @@ struct SealedVaultPage: View {
         return card("Sealed", state: on ? (running ? "On · \(Fmt.count(state.held.count, "key"))" : "On · not answering") : "Off",
                     tone: on ? (running ? Palette.green : Palette.amber) : Palette.faint, what: "Kept by Ocluso.app. No admin password.",
                     facts: on && running ? [(signed ? "✓" : "·", signed ? Palette.green : Palette.faint, signed ? "Signed by ocluso's team" : "Built from source: checks the user only")]
-                                         : [("·", Palette.faint, "Turn it on, then seal a key from its page")]) {
-            if !on {
-                Button("Turn On") {
-                    do { try KeyHolder.set(true); error = nil } catch { self.error = error.localizedDescription }
-                    Task { try? await Task.sleep(for: .seconds(2)); await state.refresh() }
+                                         : [("·", Palette.faint, KeyHolder.service.status == .notFound ? "Not in this copy of the app" : "Turn it on, then seal a key from its page")]) {
+            HStack(spacing: 8) {
+                if KeyHolder.service.status == .requiresApproval {
+                    Button("Allow in Login Items") { SMAppService.openSystemSettingsLoginItems() }.buttonStyle(MintButton())
+                } else if on {
+                    Button("Turn Off") { if state.held.isEmpty { turn(false) } else { confirmOff = true } }.buttonStyle(PillButton())
+                } else {
+                    Button("Turn On") { turn(true) }.buttonStyle(MintButton()).disabled(KeyHolder.service.status == .notFound)
                 }
-                .buttonStyle(MintButton())
+                InfoDot(KeyHolder.statusLine + " If macOS ever asks whether another program may use \u{201C}ocluso holder\u{201D} items, click Deny: it never needs you to allow anything.")
+            }
+            .confirmationDialog("Turn Sealed off?", isPresented: $confirmOff) {
+                Button("Turn Off") { turn(false) }
+            } message: {
+                Text("Commands can\u{2019}t use \(state.held.count == 1 ? state.held[0].name : "its \(state.held.count) keys") until you turn it on again.")
             }
         }
+    }
+
+    private func turn(_ on: Bool) {
+        do { try KeyHolder.set(on); error = nil } catch { self.error = error.localizedDescription }
+        Task { try? await Task.sleep(for: .seconds(2)); await state.refresh() }
     }
 
     private var vaultCard: some View {

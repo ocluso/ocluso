@@ -13,6 +13,9 @@ import (
 func (x *Rule) TOML(home string) string {
 	var b strings.Builder
 	b.WriteString("[[rule]]\n")
+	if x.Off {
+		b.WriteString("enabled = false\n")
+	}
 	list := func(name string, v []string) {
 		if len(v) == 0 {
 			return
@@ -63,6 +66,9 @@ func (x *Rule) TOML(home string) string {
 // use GITHUB_TOKEN for admin actions at weekends."
 func (x *Rule) Describe() string {
 	var b strings.Builder
+	if x.Off {
+		b.WriteString("Off, so it holds for nothing: ")
+	}
 	switch x.Who {
 	case "agents":
 		b.WriteString("AI agents")

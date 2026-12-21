@@ -68,18 +68,20 @@ import SwiftUI
     private func tell(_ e: AuditEntry) {
         guard e.via != "gui", !TokenStore.shared.isOwn(e.time) else { return }
         let folder = e.cwd.map { Folder.name(Folder.short($0)) } ?? "a folder"
-        let keys = (e.tokens ?? []).formatted(.list(type: .and))
         let who = e.isAgent ? Agents.label(e.actor) : "You"
         switch e.event {
         case "trust" where projects:
             let made = e.result?.contains("project init") == true || e.result?.contains("written by") == true
-            Notifier.post(id: "project-\(e.cwd ?? e.id)", title: made ? "New project: \(folder)" : "Project approved: \(folder)",
-                          body: keys.isEmpty ? "Commands there can now get the keys it names." : "Commands there can now get \(keys).", page: "projects")
+            let n = e.tokens?.count ?? 0
+            Notifier.tell(.init(id: "project-\(e.cwd ?? e.id)", title: made ? "New project: \(folder)" : "Project approved: \(folder)",
+                                body: n == 0 ? "Commands there get the keys it names." : "Commands there get \(Fmt.count(n, "key")).", info: place(e.cwd)))
         case "untrust" where projects:
-            Notifier.post(id: "project-\(e.cwd ?? e.id)", title: "Approval withdrawn: \(folder)", body: "Commands there get no keys from it until it's approved again.", page: "projects")
+            Notifier.tell(.init(id: "project-\(e.cwd ?? e.id)", title: "Approval withdrawn: \(folder)", body: "Commands there get no keys.", info: place(e.cwd)))
         case "add" where keyChanges, "rotate" where keyChanges, "remove" where keyChanges:
             let verb = ["add": "added", "rotate": "replaced", "remove": "deleted"][e.event] ?? e.event
-            Notifier.post(id: "key-\(e.id)", title: "\(keys.isEmpty ? "A key" : keys) \(verb)", body: "\(who) did it \(e.isAgent ? "" : "in a terminal")".trimmingCharacters(in: .whitespaces) + ".", page: "keys")
+            let name = e.tokens?.first ?? "", more = (e.tokens?.count ?? 0) - 1
+            Notifier.tell(.init(id: "key-\(e.id)", title: name.isEmpty ? "A key was \(verb)" : more > 0 ? "\(more + 1) keys \(verb)" : "\(name) \(verb)", body: e.isAgent ? "\(who) did it." : "You did it in a terminal.",
+                                info: e.event == "remove" || name.isEmpty || more > 0 ? ["page": "keys"] : ["token": name]))
         default: break
         }
     }
@@ -90,8 +92,9 @@ import SwiftUI
         for r in new where r.state == "changed" {
             guard old.first(where: { $0.path == r.path })?.state == "trusted" else { continue }
             let dir = r.path.hasSuffix("/.ocluso.toml") ? (r.path as NSString).deletingLastPathComponent : r.path
-            Notifier.post(id: "project-changed-\(r.path)", title: "\(Folder.name(Folder.short(dir))) changed",
-                          body: "Its \((r.path as NSString).lastPathComponent) changed since you approved it. Commands there get no keys from it until you approve it again.", page: "projects")
+            Notifier.tell(.init(id: "project-changed-\(r.path)", title: "\(Folder.name(Folder.short(dir))) changed", body: "Approve it again to give keys there.", act: "project", info: place(dir)))
         }
     }
+
+    private func place(_ dir: String?) -> [String: String] { dir.map { ["folder": Folder.short($0)] } ?? ["page": "projects"] }
 }

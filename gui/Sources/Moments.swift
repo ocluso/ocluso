@@ -11,7 +11,7 @@ import UserNotifications
     private let started = Date()
 
     /// What would be told: id, title, body. Separate from posting, so it can be looked at without a notification.
-    struct Note { var id: String; var title: String; var body: String; var lane: LaneData?; var pause = false; var resume = false; var session: String? }
+    struct Note { var id: String; var title: String; var body: String; var lane: LaneData?; var pause = false; var resume = false; var session: String?; var rules = false }
 
     func look(_ store: TokenStore) {
         guard Notifier.available, UserDefaults.standard.object(forKey: "alerts") as? Bool ?? true else { return }
@@ -31,9 +31,9 @@ import UserNotifications
                 .sorted { $0.times > $1.times }
             guard let top = hot.first else { continue }
             let who = Self.who(l)
-            let title = "\(top.key): \(Int(top.times.rounded()))× more than usual" + (hot.count > 1 ? ", and \(hot.dropFirst().map { "\($0.key) \(Int($0.times.rounded()))×" }.joined(separator: ", "))" : "")
-            let usual = Int((Usual.shared.usual(top.key, at: now) ?? 0).rounded())
-            let body = "\(who) used it \(top.uses) times in the last hour\(l.folder.isEmpty ? "" : ", in \(l.folder)"). Usual for this hour: \(usual)."
+            let title = "\(top.key): \(Int(top.times.rounded()))× usual"
+            let usual = Usual.said(Usual.shared.usual(top.key, at: now) ?? 0)
+            let body = "\(who): \(top.uses) this hour, usually \(usual)." + (hot.count > 1 ? " \(Fmt.count(hot.count - 1, "other key")) too." : "")
             out.append(Note(id: "usual-\(l.id)", title: title, body: body, lane: l, pause: true))
         }
         return out
@@ -57,8 +57,13 @@ import UserNotifications
             let paused = list.contains { $0.event == "pause" }
             let acts = list.filter { $0.event != "pause" }
             let what = (acts.last ?? last).command.map { ConversationPage.short($0, max: 50) } ?? "a command"
-            let title = (blocked ? "Blocked: " : "Noted: ") + "\(who) ran \(what)" + (acts.count > 1 ? " (\(acts.count) times)" : "")
-            let body = (paused ? "Its keys are paused. " : "") + "Your rule: \(Self.rule(acts.last ?? last))."
+            let opens = (last.result ?? "").range(of: "It opens again").map { String((last.result ?? "")[$0.lowerBound...]) }
+            if blocked, let opens {
+                out.append(Note(id: "rule-\(Self.stable(key))", title: "\((last.tokens ?? ["A key"]).joined(separator: ", ")) is closed by your rule", body: opens.trimmingCharacters(in: .whitespaces), lane: lane, session: last.session, rules: true))
+                continue
+            }
+            let title = paused ? "\(who): keys paused" : blocked ? "\(who) was blocked" : "\(who) hit your rule"
+            let body = "\(what)\(acts.count > 1 ? " (\(acts.count) times)" : ""): \(Self.rule(acts.last ?? last))"
             out.append(Note(id: "rule-\(Self.stable(key))", title: title, body: body, lane: lane, pause: !paused, resume: paused, session: last.session))
         }
         return out
@@ -93,17 +98,44 @@ import UserNotifications
         var info: [String: String] = [:]
         if let lane { info["conversation"] = lane.id }
         if let s = session ?? lane?.session { info["session"] = s; c.categoryIdentifier = resumeAction ? "moment-resume" : pauseAction ? "moment-pause" : "" }
+        if n.rules { info["settings"] = "rules"; c.categoryIdentifier = "moment-rule" }
         c.userInfo = info
         UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: id, content: c, trigger: nil))
     }
 
+    /// "Claude Code added a rule for you" (applied, Undo) or "Claude Code suggests a rule" (waiting, Review).
+    func proposal(_ a: AlertsResponse.Item) async {
+        guard Notifier.available, let id = a.proposal else { return }
+        struct List: Decodable { struct P: Decodable { var id: String; var sentence: String; var state: String; var agent: String?; var less: Bool? }; var proposals: [P] }
+        guard let p = (await CLI.run(["rules", "proposals", "--json"], timeout: 15).json(List.self))?.proposals.first(where: { $0.id == id }) else { return }
+        let who = Agents.label(p.agent ?? "An agent")
+        let c = UNMutableNotificationContent()
+        c.title = p.state == "applied" ? "\(who) added a rule for you" : p.less == true ? "\(who) asks to loosen a rule" : "\(who) suggests a rule"
+        c.body = p.sentence
+        c.categoryIdentifier = p.state == "applied" ? "proposal-applied" : "proposal-waiting"
+        c.userInfo = ["proposal": id]
+        try? await UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: "proposal-\(id)", content: c, trigger: nil))
+    }
+
     nonisolated static var categories: [UNNotificationCategory] {
-        [UNNotificationCategory(identifier: "moment-pause", actions: [UNNotificationAction(identifier: "pause", title: "Pause Its Keys")], intentIdentifiers: []),
+        [UNNotificationCategory(identifier: "proposal-applied", actions: [UNNotificationAction(identifier: "undo", title: "Undo"), UNNotificationAction(identifier: "show", title: "Show in Rules", options: .foreground)], intentIdentifiers: []),
+         UNNotificationCategory(identifier: "proposal-waiting", actions: [UNNotificationAction(identifier: "show", title: "Review", options: .foreground)], intentIdentifiers: []),
+         UNNotificationCategory(identifier: "moment-rule", actions: [UNNotificationAction(identifier: "rule", title: "Change the Rule…", options: .foreground)], intentIdentifiers: []),
+         UNNotificationCategory(identifier: "moment-pause", actions: [UNNotificationAction(identifier: "pause", title: "Pause Its Keys")], intentIdentifiers: []),
          UNNotificationCategory(identifier: "moment-resume", actions: [UNNotificationAction(identifier: "resume", title: "Resume Its Keys")], intentIdentifiers: [])]
     }
 
     /// A click: Pause or Resume does that; otherwise the conversation opens.
     nonisolated static func answer(_ info: [AnyHashable: Any], action: String) async -> Bool {
+        if let id = info["proposal"] as? String {
+            if action == "undo" { _ = await CLI.run(["rules", "undo", id]); return true }
+            await MainActor.run { SettingsOpener.open("rules") }
+            return true
+        }
+        if action == "rule" || info["settings"] as? String == "rules" && action != "pause" && action != "resume" {
+            await MainActor.run { SettingsOpener.open("rules") }
+            return true
+        }
         guard let conv = info["conversation"] as? String else { return false }
         let session = info["session"] as? String
         await MainActor.run {

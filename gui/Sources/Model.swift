@@ -142,7 +142,6 @@ struct Token: Codable, Identifiable, Hashable {
     var needsAttention: Bool { (health.level == 1 && health.status != "old_copy") || health.level == 2 || !alerts(seen: []).isEmpty }
     /// Nothing is known to be wrong, but the last check did not confirm it works.
     var isUnverified: Bool { !needsAttention && last_check?.status != "valid" }
-    var isHealthy: Bool { !needsAttention && !isUnverified }
     /// List order: doesn't work, runs out soon, not confirmed, works.
     var rank: Int { needsAttention ? (health.level == 2 ? 0 : 1) : (isUnverified ? 2 : 3) }
 
@@ -251,6 +250,8 @@ struct AuditEntry: Codable, Identifiable, Hashable {
     var pid: Int?
     var parent: String?
     var session: String? // the agent's own id for its conversation, if it gave one
+    var project: String? // where the conversation started (#96): a folder, or "none"
+    var in_project: String? // the folder's own project, when it isn't that one
     var result: String?
     var duration_ms: Int?
     var hidden: Int? // how often a value was masked in the output
@@ -401,7 +402,7 @@ struct ImportResponse: Codable {
 struct BackendResponse: Codable { var `default`: String }
 
 enum SheetKind: Identifiable {
-    case add, addNamed(String), setUpProject(URL), edit(Token), rotate(Token), agents, connect(IntegrationsResponse.Tool), importRC, awsProfile, importFile(URL), start, moveMCP(IntegrationsResponse.Server), convert(URL), addFor(name: String, file: URL), keep(path: String, replacing: Token?), cleanUp(trash: Bool), newSSH(old: String?, name: String?, resume: String?), sendKube(Token), file(path: String, server: String?), sendLog, seal(Token), lockdown(String)
+    case add, addNamed(String), setUpProject(URL), edit(Token), rotate(Token), agents, connect(IntegrationsResponse.Tool), disconnect(IntegrationsResponse.Tool), importRC, awsProfile, importFile(URL), start, moveMCP(IntegrationsResponse.Server), convert(URL), addFor(name: String, file: URL), keep(path: String, replacing: Token?), cleanUp(trash: Bool), newSSH(old: String?, name: String?, resume: String?), sendKube(Token), file(path: String, server: String?), sendLog, seal(Token), lockdown(String)
     var id: String {
         switch self {
         case .add: return "add"
@@ -411,6 +412,7 @@ enum SheetKind: Identifiable {
         case .rotate(let t): return "rotate-\(t.name)"
         case .agents: return "agents"
         case .connect(let t): return "connect-\(t.id)"
+        case .disconnect(let t): return "disconnect-\(t.id)"
         case .importRC: return "import"
         case .awsProfile: return "aws-profile"
         case .importFile(let u): return "import-\(u.path)"
@@ -467,11 +469,6 @@ enum Fmt {
     }()
     static let rel: RelativeDateTimeFormatter = { let f = RelativeDateTimeFormatter(); f.unitsStyle = .abbreviated; return f }()
     static func count(_ n: Int, _ word: String) -> String { "\(n) \(word)\(n == 1 ? "" : "s")" }
-    /// Where a command sent its key: "→ api.stripe.com, github.com and 2 more".
-    static func wentTo(_ hosts: [String]) -> String {
-        let h = hosts.map { Outside.name($0, max: 60) }
-        return "\u{2192} " + h.prefix(3).joined(separator: ", ") + (h.count > 3 ? " and \(h.count - 3) more" : "")
-    }
     /// "16 Dec", with the year only if it is a year or more away.
     static func short(_ d: Date) -> String {
         abs(d.timeIntervalSinceNow) < 330 * 86400 ? d.formatted(.dateTime.day().month(.abbreviated)) : d.formatted(.dateTime.day().month(.abbreviated).year())
@@ -656,16 +653,6 @@ final class TokenStore: ObservableObject {
     @Published private(set) var replacing = UserDefaults.standard.dictionary(forKey: "replacing") as? [String: Date] ?? [:] {
         didSet { UserDefaults.standard.set(replacing, forKey: "replacing") }
     }
-    /// Blocked attempts up to here have been seen in Activity.
-    @Published private var blockedSeen = min(UserDefaults.standard.object(forKey: "blockedSeen") as? Date ?? .distantPast, Date()) {
-        didSet { UserDefaults.standard.set(blockedSeen, forKey: "blockedSeen") }
-    }
-
-    var newBlockedCount: Int { activity.filter { $0.event == "denied" && $0.time > blockedSeen }.count }
-    func markBlockedSeen() {
-        if let latest = activity.first(where: { $0.event == "denied" })?.time, latest > blockedSeen { blockedSeen = latest }
-    }
-
     // MARK: Replacing
 
     /// Keys whose unfinished replacement stored more than one new value.
@@ -704,12 +691,6 @@ final class TokenStore: ObservableObject {
             .map { ($0.folder, $0.keys) }
     }
 
-    /// "1Password", "macOS Keychain" or both, for the tokens there are.
-    var storesInUse: String {
-        let used = Set(tokens.filter(\.hasValue).map(\.storeLabel))
-        return used.isEmpty ? Token.storeLabel(defaultStore) : used.sorted().reversed().formatted(.list(type: .and))
-    }
-
     /// Opens the main window at `item`, optionally with a sheet. An open sheet
     /// is left alone, so nothing typed into it is lost.
     func show(_ item: Nav.Item? = nil, sheet: SheetKind? = nil) {
@@ -738,17 +719,6 @@ final class TokenStore: ObservableObject {
     func isSnoozed(_ t: Token) -> Bool { t.rank != 0 && (snoozed[t.name].map { $0 > Date() && $0.timeIntervalSinceNow <= Self.snoozeCap } ?? false) }
     func snooze(_ t: Token, until: Date) { snoozed[t.name] = min(until, Date().addingTimeInterval(Self.snoozeCap)); objectWillChange.send() }
     func unsnooze(_ name: String) { snoozed[name] = nil }
-
-    /// One line on all keys. Only keys a check has confirmed count as working.
-    var healthSummary: String {
-        let total = tokens.count, attention = tokens.filter(\.needsAttention).count
-        let unverified = tokens.filter(\.isUnverified).count
-        if !asks.isEmpty { return asks.count == 1 ? "An agent is waiting for you" : "\(asks.count) agents are waiting for you" }
-        if attention > 0 { return "\(attention == 1 ? "1 key needs" : "\(attention) keys need") you" }
-        if unverified == 0 { return total == 1 ? "Your key works" : "All \(total) keys work" }
-        if unverified == total { return total == 1 ? "Your key isn't checked yet" : "\(total) keys, none confirmed yet" }
-        return "\(total - unverified) work, \(unverified) not confirmed"
-    }
 
     private var refreshTimer: Timer?
     private var asked = 0, answered = 0 // `list` calls started, and the newest one shown
@@ -979,10 +949,8 @@ final class TokenStore: ObservableObject {
             if now.contains(where: { !before.contains($0) }) { changed.append(t) }
             seen[t.name] = now.joined(separator: "+")
         }
-        if changed.count == 1, let t = changed.first {
-            Notifier.post(id: "health-\(t.name)", title: "\(t.name): \(KeyWords.short(t))", body: KeyWords.advice(t), token: t.name)
-        } else if changed.count > 1 {
-            Notifier.post(id: "health-summary", title: "\(changed.count) keys need you", body: changed.map(\.name).joined(separator: ", "))
+        for t in changed {
+            Notifier.tell(.init(id: "health-\(t.name)", title: t.isInvalid ? "\(t.name) stopped working" : "\(t.name): \(KeyWords.short(t).lowercased())", body: KeyWords.advice(t), act: t.canReplace ? "token" : "", info: ["token": t.name]))
         }
         for name in seen.keys where !tokens.contains(where: { $0.name == name }) { seen.removeValue(forKey: name) }
         notified = seen
@@ -1017,6 +985,20 @@ final class TokenStore: ObservableObject {
 
     // MARK: Actions
 
+    /// How far a check of the setup is.
+    struct CheckProgress: Decodable, Equatable { var done: Int; var of: Int; var title: String }
+
+    /// Your setup looked at again, telling how far it is. An older command has no progress to tell.
+    func recheck(_ progress: @escaping @MainActor (CheckProgress) -> Void) async {
+        running += 1
+        defer { running -= 1 }
+        var last: DoctorResponse?
+        await CLI.stream(["doctor", "--json", "--progress"]) { line in
+            if let p = CLI.decode(CheckProgress.self, line) { progress(p) } else if let d = CLI.decode(DoctorResponse.self, line) { last = d }
+        }
+        if let d = last { doctor = d } else { await refreshReports() }
+    }
+
     func retry() async {
         running += 1
         defer { running -= 1 }
@@ -1031,7 +1013,7 @@ final class TokenStore: ObservableObject {
     private(set) var ownWrites: [ClosedRange<Date>] = []
     func isOwn(_ at: Date) -> Bool { writing > 0 || ownWrites.contains { $0.lowerBound.addingTimeInterval(-1) <= at && at <= $0.upperBound.addingTimeInterval(2) } }
 
-    func perform(_ args: [String], stdin: String? = nil, cwd: String? = nil) async -> CLI.Result {
+    func perform(_ args: [String], stdin: String? = nil, cwd: String? = nil, shell: String? = nil) async -> CLI.Result {
         running += 1
         let writes = !["check", "login"].contains(args.first ?? "") && !args.contains("--dry-run")
         if writes { writing += 1 }
@@ -1039,7 +1021,7 @@ final class TokenStore: ObservableObject {
         defer { running -= 1; if writes { writing -= 1; ownWrites = (ownWrites + [began...Date()]).suffix(20) } }
         await CLI.loadPath()
         notice = nil
-        let r = await CLI.run(args, stdin: stdin, cwd: cwd)
+        let r = await CLI.run(args, stdin: stdin, cwd: cwd, shell: shell)
         await refresh()
         return r
     }
@@ -1144,14 +1126,50 @@ enum Notifier {
         guard available else { return }
         UNUserNotificationCenter.current().setNotificationCategories(Set([
             UNNotificationCategory(identifier: "token", actions: [UNNotificationAction(identifier: "rotate", title: "Replace…", options: .foreground)], intentIdentifiers: []),
+            UNNotificationCategory(identifier: "project", actions: [UNNotificationAction(identifier: "review", title: "Review…", options: .foreground)], intentIdentifiers: []),
+            UNNotificationCategory(identifier: "plain", actions: [UNNotificationAction(identifier: "move", title: "Move in…", options: .foreground)], intentIdentifiers: []),
             UNNotificationCategory(identifier: "alert", actions: [UNNotificationAction(identifier: "fine", title: "That's Fine"), UNNotificationAction(identifier: "revoke", title: "Not Me\u{2026}", options: .foreground)], intentIdentifiers: []),
             UNNotificationCategory(identifier: "file", actions: [UNNotificationAction(identifier: "keep", title: "Store and Clean Up"), UNNotificationAction(identifier: "review", title: "Review…", options: .foreground)], intentIdentifiers: []),
         ] + Moments.categories))
         UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]) { _, _ in }
     }
 
+    /// A notice about keys and projects: a title of at most six words, one line, at most one button.
+    struct Notice {
+        let id, title, body: String
+        var act = "" // the category with its button: token, project or plain
+        var info: [String: String] = [:] // what a click opens
+    }
+    @MainActor private static var waiting: [Notice] = []
+
+    /// Told a moment later with whatever else happened: more than three at once become one.
+    @MainActor static func tell(_ n: Notice) {
+        if waiting.isEmpty {
+            Task { @MainActor in
+                try? await Task.sleep(for: .seconds(2))
+                let now = waiting
+                waiting = []
+                for m in merged(now) { send(m) }
+            }
+        }
+        waiting.removeAll { $0.id == n.id }
+        waiting.append(n)
+    }
+
+    static func merged(_ all: [Notice]) -> [Notice] {
+        guard all.count > 3 else { return all }
+        return [Notice(id: "several", title: "\(all.count) new things with your keys", body: all.prefix(3).map(\.title).joined(separator: ", ") + " and \(all.count - 3) more.", info: ["page": "home"])]
+    }
+
+    private static func send(_ n: Notice) {
+        guard available else { return }
+        let c = UNMutableNotificationContent()
+        (c.title, c.body, c.categoryIdentifier, c.userInfo) = (n.title, n.body, n.act, n.info)
+        UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: n.id, content: c, trigger: nil))
+    }
+
     /// The same `id` replaces an earlier notification. `token` is a name, never a value.
-    static func post(id: String, title: String, body: String, token: String? = nil, ask: String? = nil, file: String? = nil, alert: String? = nil, page: String? = nil, plain: String? = nil) {
+    static func post(id: String, title: String, body: String, token: String? = nil, ask: String? = nil, file: String? = nil, alert: String? = nil) {
         guard available else { return }
         let c = UNMutableNotificationContent()
         c.title = title
@@ -1161,8 +1179,6 @@ enum Notifier {
             c.userInfo = ["token": token]
         }
         if let ask { c.userInfo = ["ask": ask] }
-        if let page { c.userInfo = ["page": page] }
-        if let plain { c.userInfo = ["plain": plain] }
         if let alert {
             c.categoryIdentifier = id.hasPrefix("alert-") ? "alert" : ""
             c.userInfo = ["alert": alert]

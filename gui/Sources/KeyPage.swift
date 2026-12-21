@@ -1,11 +1,11 @@
 import SwiftUI
 
-/// Everything about one key, on one page: where it was used on the left, what it is and its settings on the right.
+/// Everything about one key (canvas "ComboKey"): its picture, who may use it, where and when, how careful
+/// ocluso is with it, then where it was used and what it is.
 struct KeyPage: View {
     let token: Token
     @EnvironmentObject var store: TokenStore
     @ObservedObject private var nav = Nav.shared
-    @State private var earlier: [ActivityTask] = []
     @State private var allFolders = false
     @State private var impact: ImpactResponse?
 
@@ -13,38 +13,31 @@ struct KeyPage: View {
         let t = token
         GeometryReader { g in
             let wide = min(g.size.width, S(1120)) - 56 > S(660)
+            ScrollViewReader { proxy in
             Scroll {
-                VStack(alignment: .leading, spacing: 18) {
+                VStack(alignment: .leading, spacing: 22) {
                     KeyTop(token: t)
                     unfinished(t)
                     SSHUnfinished(token: t)
                     if t.isElsewhere, t.needsAttention {
                         Text("Change this key in \(t.storeLabel). Then press “I've changed it”, and Ocluso checks the new one.").font(.ui(size: 13)).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
                     }
-                    KeyTiles(token: t, width: min(g.size.width, S(1120)) - 56, blockedToday: today(t).flatMap { KeyLine.lines($0) }.filter(\.blocked).count)
-                    let columns = wide ? AnyLayout(HStackLayout(alignment: .top, spacing: 28)) : AnyLayout(VStackLayout(alignment: .leading, spacing: 22))
-                    // Wide, what replacing it touches goes under the uses, beside the tall panel, so no gap opens between them.
-                    columns {
-                        VStack(alignment: .leading, spacing: 22) {
-                            used(t)
-                            if wide { replace(t) }
-                        }
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        KeyPanel(token: t).frame(width: wide ? S(300) : nil).frame(maxWidth: wide ? nil : .infinity)
-                    }
-                    if !wide { replace(t) }
                     if t.hasValue || t.isElsewhere { KeyAccess(token: t) }
+                    let columns = wide ? AnyLayout(HStackLayout(alignment: .top, spacing: 22)) : AnyLayout(VStackLayout(alignment: .leading, spacing: 22))
+                    columns {
+                        used(t).frame(maxWidth: .infinity, alignment: .topLeading)
+                        KeyPanel(token: t).frame(maxWidth: .infinity, alignment: .topLeading)
+                    }
+                    replace(t)
                 }
                 .page()
+            }
+            .onChange(of: nav.showLevel) { proxy.scrollTo("level", anchor: .top) }
             }
         }
         .task(id: "\(t.name) \(t.version ?? 0) \(store.activityRevision)") {
             let r = await CLI.run(["impact", t.name, "--json"], timeout: 20)
             if !Task.isCancelled { impact = r.json(ImpactResponse.self) }
-        }
-        .task(id: store.activityRevision) {
-            guard today(t).isEmpty else { return }
-            if let log = await store.log([t.name, "-n", "30"]), !Task.isCancelled { earlier = Array(ActivityTask.group(log, roots: store.roots).prefix(8)) }
         }
     }
 
@@ -68,98 +61,52 @@ struct KeyPage: View {
         }
     }
 
-    // MARK: Where it was used
-
-    /// The last 24 hours, including blocked commands that named this key.
+    /// What replacing it touches, folded to one line.
     @ViewBuilder private func replace(_ t: Token) -> some View {
         if let i = impact, t.canReplace || t.key_file != nil, !i.places.isEmpty || !i.copies.isEmpty || !i.steps.isEmpty {
             ReplaceImpact(impact: i, provider: store.providers.first { $0.name == t.provider }, wide: false)
         }
     }
 
-    private func today(_ t: Token) -> [ActivityTask] {
-        let names = Set([t.name] + (t.env ?? []) + (t.command_env ?? [:]).values.flatMap { $0 })
-        return ActivityTask.group(store.activity.filter { e in
-            e.tokens?.contains(t.name) == true || (e.event == "denied" && names.contains { (e.command ?? "").contains($0) })
-        }, roots: store.roots)
-    }
-
-    /// One list of folders, each once, with who used the key there; blocked attempts above it, changes below.
-    @ViewBuilder private func used(_ t: Token) -> some View {
-        let now = today(t)
-        let tasks = now.isEmpty ? earlier : now
+    /// The folders it was used in, each once, then the hosts it reached.
+    private func used(_ t: Token) -> some View {
         let places = store.folders(of: t.name)
-        let blocked = now.flatMap { KeyLine.lines($0) }.filter(\.blocked)
-        let uses = tasks.filter(\.isUse).flatMap { KeyLine.lines($0) }.filter { !$0.blocked }
         let shown = 5
-        VStack(alignment: .leading, spacing: 20) {
-            if !blocked.isEmpty {
-                VStack(alignment: .leading, spacing: 0) {
-                    Heading(text: "Blocked today", detail: blocked.count > 3 ? "\(blocked.count)" : "").padding(.bottom, 4)
-                    ForEach(blocked.prefix(3)) { l in line(l, open: true) }
-                }
+        return VStack(alignment: .leading, spacing: 8) {
+            HStack(alignment: .firstTextBaseline) {
+                Text("Where it was used").font(.ui(size: 13, weight: .semibold)).foregroundStyle(Palette.ink).accessibilityAddTraits(.isHeader)
+                Spacer()
+                MapLink(title: "History") { nav.showHistory(search: t.name) }
             }
             VStack(alignment: .leading, spacing: 0) {
-                Heading(text: "Where it was used").padding(.bottom, 4)
-                if !places.isEmpty {
-                    ForEach(Array((allFolders ? places : Array(places.prefix(shown))).enumerated()), id: \.element.id) { i, p in
-                        if i > 0 { Hairline() }
-                        FolderRow(place: p)
-                    }
-                    if places.count > shown, !allFolders { Button("\(places.count - shown) more") { allFolders = true }.buttonStyle(LinkButton()).padding(.top, 6) }
-                } else if !uses.isEmpty { // the folders aren't known yet
-                    ForEach(uses.prefix(shown)) { l in line(l, open: !now.isEmpty) }
-                } else {
-                    Text(blocked.isEmpty ? "Not used yet. Every use through Ocluso and every blocked attempt shows up here." : "Not used yet.").font(.ui(size: 13)).foregroundStyle(Theme.soft).fixedSize(horizontal: false, vertical: true).padding(.top, 2)
+                if places.isEmpty { Text("Not used yet.").font(.ui(size: 12.5)).foregroundStyle(Palette.faint).padding(.vertical, 7) }
+                ForEach(Array((allFolders ? places : Array(places.prefix(shown))).enumerated()), id: \.element.id) { i, p in
+                    if i > 0 { Hairline() }
+                    FolderRow(place: p)
                 }
+                if places.count > shown, !allFolders { Button("\(places.count - shown) more") { allFolders = true }.buttonStyle(LinkButton()).padding(.vertical, 6) }
+                ConnectedTo(token: t).padding(.top, 14)
             }
-            ConnectedTo(token: t)
-            changes(t, tasks, today: !now.isEmpty)
-        }
-    }
-
-    private func line(_ l: KeyLine, open: Bool) -> some View {
-        Button { nav.open(.task(l.task)) } label: {
-            HStack(alignment: .firstTextBaseline, spacing: 10) {
-                Text(l.text).foregroundStyle(l.blocked ? Theme.warn : Theme.ink).lineLimit(2).truncationMode(.middle).fixedSize(horizontal: false, vertical: true)
-                Spacer(minLength: 8)
-                Text(Fmt.ago(l.time)).font(.ui(size: 12)).foregroundStyle(Theme.soft).fixedSize()
-            }
-            .font(.ui(size: 13)).padding(.vertical, 5).contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .disabled(!open)
-    }
-
-    /// "You replaced it 2 hr ago · checked 3 times today, all fine", then a way to everything.
-    @ViewBuilder private func changes(_ t: Token, _ tasks: [ActivityTask], today: Bool) -> some View {
-        let other = tasks.filter { !$0.isUse }
-        let checks = other.filter { $0.entries[0].event == "check" }.flatMap(\.entries)
-        let failed = checks.filter { !($0.result ?? "").hasPrefix("valid") }.count
-        let change = other.first { $0.entries[0].event != "check" }
-        let when = today ? " today" : ""
-        let parts = [
-            change.map { $0.title.replacingOccurrences(of: t.name, with: "it") + " " + Fmt.ago($0.last) },
-            checks.isEmpty ? nil : (failed > 0 ? "\(failed) of \(Fmt.count(checks.count, "check"))\(when) didn't pass"
-                : (checks.count == 1 ? "checked once\(when), fine" : "checked \(checks.count) times\(when), all fine")),
-        ].compactMap { $0 }
-        if !tasks.isEmpty {
-            HStack(alignment: .firstTextBaseline, spacing: 10) {
-                if !parts.isEmpty { Text(KeyWords.sentence(parts.joined(separator: " · "))).font(.ui(size: 12.5)).foregroundStyle(failed > 0 ? Theme.warn : Theme.soft).fixedSize(horizontal: false, vertical: true) }
-                Spacer(minLength: 8)
-                Button("All activity") { nav.go(.activity); nav.query = t.name }.buttonStyle(LinkButton())
-            }
+            .padding(.horizontal, 14).padding(.vertical, 8).frame(maxWidth: .infinity, alignment: .leading)
+            .background(Palette.card.fill(Palette.box)).overlay(Palette.card.strokeBorder(Palette.separator))
         }
     }
 }
 
-/// The side of a key's page: how long it lasts, how to use it, what it is, and its settings.
+/// About the key: how long it lasts, how to use it, what it is, and the agents and hosts it is kept to.
 struct KeyPanel: View {
     let token: Token
     @EnvironmentObject var store: TokenStore
 
     var body: some View {
         let t = token
+        VStack(alignment: .leading, spacing: 8) {
+            Text("About it").font(.ui(size: 13, weight: .semibold)).foregroundStyle(Palette.ink).accessibilityAddTraits(.isHeader)
+            details(t).background(Palette.card.fill(Palette.box)).overlay(Palette.card.strokeBorder(Palette.separator))
+        }
+    }
+
+    private func details(_ t: Token) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             LifeSummary(token: t).padding(14)
             section(t.commands?.isEmpty == false ? "Given to" : "To use it") { use(t) }
@@ -182,7 +129,6 @@ struct KeyPanel: View {
         }
         .font(.ui(size: 13)).foregroundStyle(Theme.ink)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .card()
     }
 
     private func section(_ label: String, @ViewBuilder content: () -> some View) -> some View {
@@ -241,36 +187,6 @@ struct KeyPanel: View {
     }
 }
 
-/// "Claude Code ran 3 commands in ~/api" or "Claude Code was blocked: …"
-struct KeyLine: Identifiable {
-    let id: String
-    let task: String
-    let text: AttributedString
-    let time: Date
-    var blocked = false
-
-    static func lines(_ t: ActivityTask) -> [KeyLine] {
-        guard t.isUse else { return [KeyLine(id: t.id, task: t.id, text: AttributedString(t.title + (t.summary.isEmpty ? "" : ": \(t.summary)")), time: t.last)] }
-        var out: [KeyLine] = []
-        let place = t.place.map { " in \($0)" } ?? ""
-        if let b = t.blocked.first {
-            let what = t.blocked.count == 1 ? "was blocked" : "was blocked \(t.blocked.count) times"
-            out.append(KeyLine(id: t.id + "-blocked", task: t.id, text: AttributedString("\(t.who) \(t.isAgent ? what : what.replacingOccurrences(of: "was", with: "were"))\(place): \(b.reason)"), time: b.time, blocked: true))
-        }
-        if let u = t.used.first {
-            var s = AttributedString("\(t.who) ran ")
-            if t.used.count == 1, let c = u.command, !c.isEmpty {
-                var code = AttributedString(c)
-                code.font = .ui(size: 12, design: .monospaced)
-                s += code
-            } else {
-                s += AttributedString(Fmt.count(t.used.count, "command"))
-            }
-            out.append(KeyLine(id: t.id, task: t.id, text: s + AttributedString(place), time: u.time))
-        }
-        return out.sorted { $0.time > $1.time }
-    }
-}
 
 /// One folder where a key was used: its name, then who ran what and how often.
 struct FolderRow: View {
@@ -525,9 +441,10 @@ struct AgentAccess: View {
     private var lockedOnly: some View {
         HStack(alignment: .center, spacing: 10) {
             VStack(alignment: .leading, spacing: 2) {
-                Text("Only for locked agents").font(.ui(size: 13)).foregroundStyle(Theme.ink)
-                Text("An agent gets it only while it is locked down and tested. It stops the moment the agent\u{2019}s sandbox settings loosen.")
-                    .font(.ui(size: 11.5)).foregroundStyle(Theme.faint).fixedSize(horizontal: false, vertical: true)
+                HStack(spacing: 6) {
+                    Text("Only for locked agents").font(.ui(size: 13)).foregroundStyle(Theme.ink)
+                    InfoDot("An agent gets it only while it is locked down and tested. It stops the moment the agent\u{2019}s sandbox settings loosen.")
+                }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             Toggle("Only for locked agents", isOn: Binding(get: { token.locked_only == true }, set: { on in Task { await setLocked(on) } }))
@@ -707,7 +624,7 @@ struct ConnectedTo: View {
                 Heading(text: "Connected to", detail: hosts.count > 1 ? Fmt.count(hosts.count, "host") : "").padding(.bottom, 4)
                     .help("The hosts commands connected to while they had this key. Ocluso only sees the name; nothing is decrypted")
                 if hosts.isEmpty {
-                    Text("Nothing yet. The hosts show up after its next use.").font(.ui(size: 13)).foregroundStyle(Theme.soft).padding(.top, 2)
+                    Text("Nothing yet.").font(.ui(size: 13)).foregroundStyle(Theme.soft).padding(.top, 2)
                 }
                 ForEach(Array((all ? hosts : Array(hosts.prefix(5))).enumerated()), id: \.element.id) { i, h in
                     if i > 0 { Hairline() }

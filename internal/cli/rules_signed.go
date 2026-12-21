@@ -89,15 +89,26 @@ func failClosed(why string) *rules.Set {
 	return s
 }
 
-// loadRules works out which rules count. note says something the user should
-// know; alarm says the rules couldn't be checked and every action asks.
-func loadRules() (sets []*rules.Set, note string, alarm bool, err error) {
+// How the rules in rules.toml stand, for `ocluso rules --json`.
+const (
+	rulesNone      = "none"      // no file, and none was ever applied
+	rulesUnsigned  = "unsigned"  // never applied: the file counts as written
+	rulesSigned    = "signed"    // the file is what was applied
+	rulesChanged   = "changed"   // it differs: the changes count only where stricter
+	rulesMissing   = "missing"   // it is gone: the applied copy counts
+	rulesBroken    = "broken"    // it can't be read
+	rulesUnchecked = "unchecked" // the applied copy can't be checked: every action asks
+)
+
+// loadRules works out which rules count, and how the file stands. note says
+// something the user should know.
+func loadRules() (sets []*rules.Set, state, note string, err error) {
 	home := config.Home()
 	var pinned []byte
 	lock, _, lockWhy, lockErr := policy.ReadRulesLock(os.Getuid())
 	switch {
 	case lockErr != nil:
-		return []*rules.Set{failClosed("the rules lock can't be read")}, lockErr.Error() + ": every action asks", true, nil
+		return []*rules.Set{failClosed("the rules lock can't be read")}, rulesUnchecked, lockErr.Error() + ": every action asks", nil
 	case lockWhy != "":
 		note = "the rules lock doesn't count (" + lockWhy + ")"
 	case lock != nil:
@@ -105,37 +116,40 @@ func loadRules() (sets []*rules.Set, note string, alarm bool, err error) {
 	}
 	cur, curErr := os.ReadFile(rulesPath())
 	if curErr != nil && !errors.Is(curErr, os.ErrNotExist) {
-		return nil, note, false, curErr
+		return nil, rulesBroken, note, curErr
 	}
 	rec, recErr := readRecord()
 	if rec == nil && recErr == nil { // never applied
 		if pinned != nil {
-			return []*rules.Set{failClosed("the applied rules are missing")}, appliedPath() + " is missing, but the rules are locked: every action asks until ocluso rules apply", true, nil
+			return []*rules.Set{failClosed("the applied rules are missing")}, rulesUnchecked, appliedPath() + " is missing, but the rules are locked: every action asks until ocluso rules apply", nil
 		}
 		if curErr != nil {
-			return nil, note, false, nil
+			return nil, rulesNone, note, nil
 		}
 		s, err := rules.Parse(string(cur), rules.FileName, home)
-		return []*rules.Set{s}, join(note, "not applied yet (ocluso rules apply), so anything running as you could change it"), false, err
+		if err != nil {
+			return []*rules.Set{s}, rulesBroken, note, err
+		}
+		return []*rules.Set{s}, rulesUnsigned, join(note, "not applied yet (ocluso rules apply), so anything running as you could change it"), nil
 	}
 	if recErr != nil || !rec.valid(pinned) {
-		return []*rules.Set{failClosed("the applied rules can't be checked")}, appliedPath() + " doesn't match its signature: every action asks until ocluso rules apply", true, nil
+		return []*rules.Set{failClosed("the applied rules can't be checked")}, rulesUnchecked, appliedPath() + " doesn't match its signature: every action asks until ocluso rules apply", nil
 	}
 	applied, err := rules.Parse(rec.Content, rules.FileName+" as applied "+rec.At.Local().Format("2 Jan 15:04"), home)
 	if err != nil {
-		return []*rules.Set{failClosed("the applied rules can't be read")}, err.Error(), true, nil
+		return []*rules.Set{failClosed("the applied rules can't be read")}, rulesUnchecked, err.Error(), nil
 	}
 	switch {
 	case errors.Is(curErr, os.ErrNotExist):
-		return []*rules.Set{applied}, join(note, rules.FileName+" is gone; the applied rules still count"), false, nil
+		return []*rules.Set{applied}, rulesMissing, join(note, rules.FileName+" is gone; the applied rules still count"), nil
 	case string(cur) == rec.Content:
-		return []*rules.Set{applied}, note, false, nil
+		return []*rules.Set{applied}, rulesSigned, note, nil
 	}
 	s, err := rules.Parse(string(cur), rules.FileName, home)
 	if err != nil {
-		return []*rules.Set{applied}, join(note, err.Error()+"; the applied rules count"), false, nil
+		return []*rules.Set{applied}, rulesBroken, join(note, err.Error()+"; the applied rules count"), nil
 	}
-	return []*rules.Set{applied, s}, join(note, rules.FileName+" changed since it was applied: the changes count only where they are stricter, until ocluso rules apply"), false, nil
+	return []*rules.Set{applied, s}, rulesChanged, join(note, rules.FileName+" changed since it was applied: the changes count only where they are stricter, until ocluso rules apply"), nil
 }
 
 func join(a, b string) string {
@@ -162,7 +176,8 @@ func (a *App) rulesApplyWith(reason string) error {
 	if err != nil {
 		return err
 	}
-	if _, err := rules.Parse(string(cur), rules.FileName, config.Home()); err != nil {
+	now, err := rules.Parse(string(cur), rules.FileName, config.Home())
+	if err != nil {
 		return fmt.Errorf("not applied: %w", err)
 	}
 	var pinned []byte
@@ -179,6 +194,12 @@ func (a *App) rulesApplyWith(reason string) error {
 		before = old.Content
 	}
 	a.printf("Changes to apply:\n%s\n", lineDiff(before, string(cur)))
+	// "+ enabled = false" alone doesn't say what it turns off.
+	if was, err := rules.Parse(before, rules.FileName, config.Home()); err == nil {
+		if off := rules.TurnedOff(was, now); len(off) > 0 {
+			a.printf("Turned off, so no longer in force:\n  %s\n", strings.Join(off, "\n  "))
+		}
+	}
 	blob, pub := []byte(nil), []byte(nil)
 	switch {
 	case old != nil && old.valid(pinned):

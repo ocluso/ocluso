@@ -17,11 +17,11 @@ import SwiftUI
         return n == 0 ? "\(ahead) today" : (n == 1 ? "\(ahead) tomorrow" : "\(ahead) in \(n) days")
     }
 
-    /// What to do about it, for a notification.
+    /// What to do about it, for a notification: one short line.
     static func advice(_ t: Token) -> String {
-        if let k = t.key_file { return k.isSSH ? "Make a new SSH key, put it on your servers and store it here. Then delete this one." : "Get a new file, then choose Replace." }
-        if t.isInvalid { return t.canReplace ? "\(provider(t)) no longer accepts it. Replace it to keep your commands working." : "\(provider(t)) no longer accepts it." }
-        return t.canReplace ? "Make a new one at \(provider(t)) and paste it into Ocluso." : (t.isElsewhere ? "Change it in \(t.storeLabel), then check it in Ocluso." : "Sign in again.")
+        if t.isInvalid { return "\(KeyWords.sentence(provider(t))) refuses it." }
+        if let k = t.key_file { return k.isSSH ? "Make a new SSH key." : "Get a new file, then replace it." }
+        return t.canReplace ? "Replace it before commands fail." : t.isElsewhere ? "Change it in \(t.storeLabel)." : "Sign in again."
     }
 
     private static func provider(_ t: Token) -> String { providerName(t) ?? "its provider" }
@@ -284,25 +284,6 @@ struct CommandSnippet: View {
     }
 }
 
-/// A `fix` from the CLI, only ever shown: a command gets a copy button, with any
-/// remark after three spaces below it. Anything else is a sentence.
-struct FixText: View {
-    let fix: String
-    var body: some View {
-        let parts = fix.components(separatedBy: "   ")
-        let first = parts[0].trimmingCharacters(in: .whitespaces)
-        let remark = parts.dropFirst().joined(separator: " ").trimmingCharacters(in: CharacterSet(charactersIn: " ()"))
-        let known = ["ocluso", "sudo", "chmod", "rm", "security", "export", "brew", "cd", "tokenward", "claude", "codex", "gemini", "code"]
-        let isCommand = known.contains(first.prefix { $0 != " " }.description) && !first.contains(", ")
-        VStack(alignment: .leading, spacing: 6) {
-            if isCommand { CommandSnippet(command: first.replacingOccurrences(of: " \(NSHomeDirectory())/", with: " ~/")) } else { sentence(first) }
-            if !remark.isEmpty { sentence(remark) }
-        }
-    }
-    private func sentence(_ s: String) -> some View {
-        Text(KeyWords.sentence(s)).font(.ui(size: 13)).foregroundStyle(Theme.soft).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
-    }
-}
 
 /// "GITHUB_TOKEN is on the clipboard. Clears in 0:23"
 struct ClipboardCountdown: View {

@@ -23,36 +23,13 @@ enum KeyHolder {
     }
 }
 
-/// Settings → Access → Key holder.
+/// Settings → Access: one line; Sealed is turned on and off in Keys › Sealed and Vault.
 struct KeyHolderSettings: View {
-    @State private var on = KeyHolder.on
-    @State private var saved = KeyHolder.on
-    @State private var error: String?
-    @State private var line = KeyHolder.statusLine
-
     var body: some View {
-        SettingsGroup(title: "Key holder (preview)") {
-            SettingsRow(label: "Keep chosen keys out of other programs\u{2019} reach", help: error ?? line) {
-                SettingsSwitch(label: "Key holder", on: $on)
+        SettingsGroup(title: "Sealed and Vault") {
+            SettingsRow(label: "Keys other programs can\u{2019}t read") {
+                Button("Open") { TokenStore.shared.show(); Nav.shared.go(.sealed) }.buttonStyle(PillButton())
             }
-            if KeyHolder.service.status == .requiresApproval {
-                SettingsRow(label: "Allow it in Login Items") {
-                    Button("Open System Settings") { SMAppService.openSystemSettingsLoginItems() }.buttonStyle(PillButton())
-                }
-            }
-            SettingsRow(label: "Move a key in", help: "In Terminal: ocluso holder move NAME --host HOST. If macOS ever asks whether another program may use \u{201C}ocluso holder\u{201D} items, click Deny: the holder never needs you to allow anything.")
-        }
-        .onChange(of: on) { _, v in
-            guard v != saved else { return }
-            do {
-                try KeyHolder.set(v)
-                saved = v
-                error = nil
-            } catch {
-                self.error = error.localizedDescription
-                on = saved
-            }
-            line = KeyHolder.statusLine
         }
     }
 }

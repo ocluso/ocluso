@@ -48,6 +48,9 @@ read = "touch-id each"
 # when     = "2026-12-22..2027-01-04"
 # decision = "deny"
 
+# A rule or a table with enabled = false is off: it stays here and counts for
+# nothing.
+
 # [[rule]]                     # an agent that clones many repos at once
 # who      = "agents"
 # action   = "clone"
@@ -60,8 +63,9 @@ read = "touch-id each"
 // line: a limit someone wrote down and ocluso skipped would be a limit that
 // isn't there.
 func Parse(src, source, home string) (*Set, error) {
-	p := &parser{set: &Set{Source: source, Watch: true}, home: home, byLabel: map[string]*KeyRules{}, seen: map[string]bool{}}
+	p := &parser{set: &Set{Source: source, Watch: true}, home: home, seen: map[string]bool{}}
 	for i, raw := range strings.Split(strings.ReplaceAll(src, "\r\n", "\n"), "\n") {
+		p.at = i + 1
 		if err := p.line(raw); err != nil {
 			return nil, fmt.Errorf("%s, line %d: %w", source, i+1, err)
 		}
@@ -88,15 +92,15 @@ func Load(path, home string) (*Set, error) {
 }
 
 type parser struct {
-	set     *Set
-	home    string
-	table   []string  // the current [table]
-	key     *KeyRules // its key
-	part    string    // "", "agents", "ssh" or "rule"
-	rule    *Rule
-	ruleAt  string
-	byLabel map[string]*KeyRules
-	seen    map[string]bool // keys set in the current table
+	set    *Set
+	home   string
+	at     int       // the line being read
+	key    *KeyRules // the current table's key, nil at the top and in a [[rule]] there
+	table  *Table    // the current table of decisions, or
+	rule   *Rule     // the current rule
+	ruleAt string
+	entry  *Entry          // the current table's place in the file
+	seen   map[string]bool // keys set in the current table
 }
 
 func (p *parser) line(raw string) error {
@@ -119,6 +123,9 @@ func (p *parser) line(raw string) error {
 		return fmt.Errorf("%s is set twice", name)
 	}
 	p.seen[name] = true
+	if p.entry != nil {
+		p.entry.End = p.at
+	}
 	return p.assign(name, strings.TrimSpace(v))
 }
 
@@ -145,63 +152,73 @@ func (p *parser) header(s string) error {
 		return err
 	}
 	p.seen = map[string]bool{}
+	p.key, p.table, p.rule = nil, nil, nil
+	p.entry = &Entry{Name: strings.Join(quoteAll(parts), "."), Line: p.at, End: p.at}
 	if len(parts) == 1 && parts[0] == "rule" {
 		if !list {
 			return fmt.Errorf("rules are [[rule]], with two brackets: there can be several")
 		}
-		p.key, p.table = nil, parts
-		p.part, p.rule, p.ruleAt = "rule", &Rule{Top: true, Index: len(p.set.Rules) + 1}, "[[rule]] number "+fmt.Sprint(len(p.set.Rules)+1)
+		p.rule, p.ruleAt = &Rule{Top: true, Index: len(p.set.Rules) + 1}, "[[rule]] number "+fmt.Sprint(len(p.set.Rules)+1)
+		p.set.Entries = append(p.set.Entries, p.entry)
 		return nil
 	}
 	if len(parts) < 2 || parts[0] != "key" && parts[0] != "provider" {
 		return fmt.Errorf("unknown table [%s]: tables are [[rule]], [key.NAME] or [provider.NAME], with .agents, .ssh or [[….rule]]", inner)
 	}
 	kr := p.keyRules(parts[0] == "provider", parts[1])
-	p.key, p.table, p.part = kr, parts, ""
+	p.key, p.entry.Key = kr, kr
+	who, decisions := "", len(parts) == 2 && !list
+	if len(parts) == 3 && !list && (parts[2] == "agents" || parts[2] == "ssh") {
+		who, decisions = parts[2], true
+	}
 	switch {
-	case len(parts) == 2 && !list:
-		if kr.Class != nil && p.byLabel[kr.Label()+"#own"] != nil {
+	case decisions:
+		if kr.Table(who) != nil {
 			return fmt.Errorf("[%s] appears twice", inner)
 		}
-		p.byLabel[kr.Label()+"#own"] = kr
-		if kr.Class == nil {
-			kr.Class = map[Class]Decision{}
-		}
-	case len(parts) == 3 && !list && (parts[2] == "agents" || parts[2] == "ssh"):
-		p.part = parts[2]
-		if p.part == "agents" && kr.Agents != nil || p.part == "ssh" && kr.Remote != nil {
-			return fmt.Errorf("[%s] appears twice", inner)
-		}
-		if p.part == "agents" {
-			kr.Agents = map[Class]Decision{}
-		} else {
-			kr.Remote = map[Class]Decision{}
-		}
+		p.table = &Table{Who: who, Class: map[Class]Decision{}}
+		p.entry.Table = p.table
+		kr.Tables = append(kr.Tables, p.table)
 	case len(parts) == 3 && list && parts[2] == "rule":
-		p.part, p.rule, p.ruleAt = "rule", &Rule{Index: len(kr.Rules) + 1}, "[["+inner+"]]"
+		p.rule, p.ruleAt = &Rule{Index: len(kr.Rules) + 1}, "[["+inner+"]]"
 	case len(parts) == 3 && parts[2] == "rule":
 		return fmt.Errorf("rules are [[%s]], with two brackets: there can be several", inner)
 	default:
 		return fmt.Errorf("unknown table [%s]: under a key there are .agents, .ssh and [[….rule]]", inner)
 	}
+	p.set.Entries = append(p.set.Entries, p.entry)
 	return nil
 }
 
 func (p *parser) keyRules(provider bool, name string) *KeyRules {
 	k := &KeyRules{Pattern: name, IsProvider: provider}
-	if old := p.byLabel[k.Label()]; old != nil {
-		return old
+	for _, old := range p.set.Keys {
+		if old.Label() == k.Label() {
+			return old
+		}
 	}
-	p.byLabel[k.Label()] = k
 	p.set.Keys = append(p.set.Keys, k)
 	return k
 }
 
 func (p *parser) assign(name, v string) error {
-	if p.part == "rule" {
+	if p.entry != nil && name == "enabled" {
+		on, err := parseBool(v)
+		if err != nil {
+			return fmt.Errorf("enabled: %w", err)
+		}
+		p.entry.Switch = p.at
+		if p.rule != nil {
+			p.rule.Off = !on
+		} else {
+			p.table.Off = !on
+		}
+		return nil
+	}
+	if p.rule != nil {
 		return p.ruleSetting(name, v)
 	}
-	if p.key == nil { // top level
+	if p.table == nil { // top level
 		switch name {
 		case "watch":
 			b, err := parseBool(v)
@@ -231,20 +248,13 @@ func (p *parser) assign(name, v string) error {
 	}
 	c, ok := ParseClass(name)
 	if !ok {
-		return fmt.Errorf("unknown setting %q: read, write, admin and unknown are known", name)
+		return fmt.Errorf("unknown setting %q: read, write, admin, unknown and enabled are known", name)
 	}
 	d, err := ParseDecision(s)
 	if err != nil {
 		return fmt.Errorf("%s: %w", name, err)
 	}
-	switch p.part {
-	case "agents":
-		p.key.Agents[c] = d
-	case "ssh":
-		p.key.Remote[c] = d
-	default:
-		p.key.Class[c] = d
-	}
+	p.table.Class[c] = d
 	return nil
 }
 
@@ -345,7 +355,7 @@ func (p *parser) ruleSetting(name, v string) error {
 	case "request":
 		return fmt.Errorf("request rules are checked by ocluso's gateway, which this version doesn't have yet. Use command for now")
 	default:
-		known := "command, class, action, who, folder, when, tz, rate, decision and then are known"
+		known := "command, class, action, who, folder, when, tz, rate, decision, then and enabled are known"
 		if r.Top {
 			known = "keys, provider, " + known
 		}
@@ -374,6 +384,7 @@ func (p *parser) endRule() error {
 	case r.Rate != nil && r.Rate.Repos && r.Action != "clone":
 		return fmt.Errorf("%s: a rate of repos counts clones and fetches, so it needs action = \"clone\"", p.ruleAt)
 	}
+	p.entry.Rule = r
 	if r.Top {
 		p.set.Rules = append(p.set.Rules, *r)
 	} else {
@@ -438,6 +449,14 @@ func splitKey(s string) ([]string, error) {
 		}
 	}
 	return parts, nil
+}
+
+func quoteAll(parts []string) []string {
+	out := make([]string, len(parts))
+	for i, s := range parts {
+		out[i] = quoteKey(s)
+	}
+	return out
 }
 
 func bare(s string) bool {

@@ -11,7 +11,7 @@ struct KeyAccess: View {
                 KeyWhere(token: token).frame(maxWidth: .infinity, alignment: .topLeading)
                 KeyWhen(token: token).frame(maxWidth: .infinity, alignment: .topLeading)
             }
-            KeyLevelControl(token: token)
+            KeyLevelControl(token: token).id("level")
             SealedOnKey(token: token)
         }
         .task { await SealedState.shared.refresh() }
@@ -50,7 +50,7 @@ struct KeyWho: View {
 
     var body: some View {
         let hand = file.handWritten(token.name)
-        panel("Who may use it", note: hand ? "Set by hand in rules.toml" : "Click a cell to change it · applies with Touch ID") {
+        panel("Who may use it", note: hand ? "Set by hand in rules.toml" : "Click a cell to change it") {
             Text(sentence).font(.ui(size: 12.5)).foregroundStyle(Palette.soft).fixedSize(horizontal: false, vertical: true)
                 .padding(.horizontal, 14).padding(.vertical, 10)
             Palette.separator.frame(height: 1)
@@ -89,8 +89,10 @@ struct KeyWho: View {
                 .padding(.horizontal, 14).padding(.vertical, 10)
             }
         }
-        Text("Agents say who they are themselves, so this keeps well-behaved agents apart; it isn't a wall. The strictest setting wins: an agent is held to the You row too. Over SSH, Touch ID can't be asked, so it counts as Never.")
-            .font(.ui(size: 11.5)).foregroundStyle(Palette.faint).fixedSize(horizontal: false, vertical: true)
+        HStack(spacing: 6) {
+            Text("Agents name themselves, so this isn't a wall.").font(.ui(size: 11.5)).foregroundStyle(Palette.faint)
+            InfoDot("The strictest setting wins: an agent is held to the You row too. Over SSH, Touch ID can't be asked, so it counts as Never.")
+        }
     }
 
     private func value(_ row: String, _ cls: String) -> String {
@@ -125,6 +127,7 @@ struct KeyWho: View {
 
     private var sentence: String {
         func how(_ v: String) -> String { ["allow": "freely", "deny": "never", "touch-id each": "with Touch ID every time"][v] ?? "after Touch ID, an hour at a time" }
+        if Self.classes.allSatisfy({ value("", $0.0) == "allow" && value("agents", $0.0) == "allow" && value("ssh", $0.0) == "allow" }) { return "No limits." }
         var parts: [String] = []
         for (cls, name, _) in Self.classes {
             let you = value("", cls), ag = value("agents", cls)
@@ -179,7 +182,7 @@ struct KeyWhere: View {
                     .toggleStyle(.checkbox)
                 }
                 HStack {
-                    Text("Any other folder").font(.ui(size: 12.5)).foregroundStyle(Palette.ink)
+                    Text(folders.isEmpty ? "Any folder" : "Any other folder").font(.ui(size: 12.5)).foregroundStyle(Palette.ink)
                     Spacer()
                     SettingsChoice(options: [("allow", "Allow"), ("touch-id", "Ask"), ("never", "Never")], value: $other)
                 }
@@ -254,7 +257,7 @@ struct LevelPicker: View {
                 Button { value = l.id } label: {
                     HStack(spacing: 10) {
                         Circle().strokeBorder(on ? Palette.mintFill : Palette.separator, lineWidth: on ? 4.5 : 1.5).frame(width: 15, height: 15)
-                        Text(l.title).font(.ui(size: 13, weight: .semibold)).foregroundStyle(Palette.ink).frame(width: 130, alignment: .leading)
+                        Text(l.title).font(.ui(size: 13, weight: .semibold)).foregroundStyle(Palette.ink).lineLimit(1).frame(width: S(122), alignment: .leading)
                         Text(unavailable[l.id] ?? l.help).font(.ui(size: 12.5)).foregroundStyle(unavailable[l.id] == nil ? Palette.soft : Palette.faint).lineLimit(1)
                         Spacer(minLength: 8)
                         if !compact { Text(l.cost).font(.ui(size: 11.5)).foregroundStyle(Palette.faint) }
@@ -272,7 +275,7 @@ struct LevelPicker: View {
 
     /// The CLI's why-not, said in a few words.
     static func short(_ level: String, _ why: String) -> String {
-        if level == "sealed", why.contains("holder isn't on") { return "Turn the key holder on in Settings › Access." }
+        if level == "sealed", why.contains("holder isn't on") { return "Turn it on in Keys › Sealed and Vault." }
         if level == "sealed", why.contains("holder") { return "Not in the key holder yet." }
         if level == "vault", why.contains("broker") { return "Not set up on this Mac." }
         if level == "never-handed-out", why.contains("stand-in") || why.contains("short-lived") { return "Not for this kind of key." }
@@ -302,7 +305,7 @@ struct KeyLevelControl: View {
                     LevelPicker(value: Binding(get: { i.level }, set: { l in Task { await set(l) } }),
                                 unavailable: Dictionary((i.why_not ?? []).map { ($0.level, LevelPicker.short($0.level, $0.why)) }, uniquingKeysWith: { a, _ in a }))
                         .disabled(working)
-                    Text(sentence(i)).font(.ui(size: 12.5)).foregroundStyle(fallsBack(i) ? Palette.amber : Palette.soft).fixedSize(horizontal: false, vertical: true)
+                    if fallsBack(i) { Text(sentence(i)).font(.ui(size: 12.5)).foregroundStyle(Palette.amber).fixedSize(horizontal: false, vertical: true) }
                     if let e = error { InlineError(text: e) }
                 } else {
                     ProgressView().controlSize(.small)
@@ -321,13 +324,7 @@ struct KeyLevelControl: View {
             let then = e == "refused" ? "commands are refused" : e == "ask" ? "it asks with Touch ID" : "it's at \(LevelPicker.title(e))"
             return String(why.dropLast()) + ", so " + then + "."
         }
-        switch i.level {
-        case "ask": return "Each use asks for Touch ID."
-        case "never-handed-out": return "Commands get a stand-in, never the key."
-        case "sealed": return "\(token.name) is sealed in the app. Requests go through it."
-        case "vault": return "\(token.name) is in the Vault, kept by its own macOS user."
-        default: return "Commands get the key from your keychain."
-        }
+        return ""
     }
 
     private func load() async {

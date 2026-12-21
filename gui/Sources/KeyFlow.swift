@@ -68,15 +68,20 @@ struct KeyFlow: View {
         }
     }
 
-    private let label: CGFloat = 196, rowH: CGFloat = 60, gap: CGFloat = 10, top: CGFloat = 28
-    private let box = CGSize(width: 200, height: 96), hostW: CGFloat = 210, lines: CGFloat = 110
+    private var rowH: CGFloat { S(55) } // three lines of text, at any text size
+    private let label: CGFloat = 196, gap: CGFloat = 10, top: CGFloat = 28
+    private let box = CGSize(width: 200, height: 96), hostW: CGFloat = 210
+    /// From here the places it went are drawn; under it, chips below the picture say them.
+    static let wideFrom: CGFloat = 860
 
     var body: some View {
         GeometryReader { g in
-            let wide = g.size.width >= 900
+            let wide = g.size.width >= Self.wideFrom
+            // The lines give way first, so the last column never runs past the box.
+            let lines = min(110, max(40, (g.size.width - label - 160 - box.width - hostW) / 2))
             let track = max(160, g.size.width - label - (wide ? lines * 2 + box.width + hostW : 0))
             ZStack(alignment: .topLeading) {
-                header(track: track, wide: wide)
+                header(track: track, lines: lines, wide: wide)
                 if wide {
                     let boxX = label + track + lines
                     FlowLines(links: inLinks, focusLane: active).frame(width: lines, height: height).offset(x: label + track).allowsHitTesting(false)
@@ -90,8 +95,8 @@ struct KeyFlow: View {
                 }
                 ForEach(Array(lanes.enumerated()), id: \.element.id) { i, l in
                     HStack(spacing: 0) {
-                        Button { focusLane = focusLane == l.id ? nil : l.id } label: { small(l) }.buttonStyle(.plain).frame(width: label, alignment: .leading)
-                        LaneTrack(lane: l, focus: nil, now: now).frame(width: track, height: rowH, alignment: .bottom)
+                        Button { focusLane = focusLane == l.id ? nil : l.id } label: { small(l) }.buttonStyle(.plain).modifier(SpeaksLane()).environment(\.mapLane, l).frame(width: label, alignment: .leading)
+                        LaneTrack(lane: l, focus: nil, now: now).accessibilityHidden(true).frame(width: track, height: rowH, alignment: .bottom)
                     }
                     .opacity(active.map { $0 == l.id ? 1 : 0.35 } ?? 1)
                     .offset(y: laneY(i))
@@ -128,11 +133,12 @@ struct KeyFlow: View {
 
     // MARK: Parts
 
-    private func header(track: CGFloat, wide: Bool) -> some View {
+    private func header(track: CGFloat, lines: CGFloat, wide: Bool) -> some View {
         HStack(spacing: 0) {
             Text(title.uppercased()).font(.mono(size: 10, weight: .medium)).tracking(0.8).foregroundStyle(Palette.dim).frame(width: label, alignment: .leading)
             HStack(spacing: 0) {
-                let axis = axisLabels(lanes.first?.span ?? .day, now: now)
+                let all = axisLabels(lanes.first?.span ?? .day, now: now)
+                let axis = track < 220 ? [all.first, all.last].compactMap { $0 } : all
                 ForEach(Array(axis.enumerated()), id: \.offset) { i, t in
                     Text(t).foregroundStyle(i == axis.count - 1 ? Palette.ink : Palette.dim)
                     if i < axis.count - 1 { Spacer(minLength: 4) }
@@ -210,6 +216,9 @@ struct HostChips: View {
 /// conversations as cards (Simple). The page's details follow underneath.
 struct KeyTop: View {
     let token: Token
+    /// The latest conversations; the rest behind "N more", so what the key may do stays in reach.
+    private static let shown = 8
+    @State private var allLanes = false
     @EnvironmentObject var store: TokenStore
     @ObservedObject private var nav = Nav.shared
     @ObservedObject private var alerts = AlertWatch.shared
@@ -237,21 +246,22 @@ struct KeyTop: View {
                 HostChips(hosts: hosts) { if let a = $0.alert { nav.open(.alert(a)) } }
             } else {
                 MapBox {
-                    KeyFlow(key: t.name, lanes: lanes, hosts: hosts, title: "Conversations · 24 h", keyLine: "\(Fmt.count(total, "use")) today" + stops(lanes),
+                    KeyFlow(key: t.name, lanes: allLanes ? lanes : Array(lanes.prefix(Self.shown)), hosts: hosts, title: "Conversations · 24 h", keyLine: "\(Fmt.count(total, "use")) today" + stops(lanes),
                             now: now, openHost: { if let a = $0.alert { nav.open(.alert(a)) } })
                 } foot: {
                     LegendItem(look: .used, text: "used · number = uses")
                     LegendItem(look: .refused, text: "stopped or refused")
                     LegendItem(look: .newPlace, text: "new place")
                     Spacer(minLength: 8)
+                    if lanes.count > Self.shown { MapLink(title: allLanes ? "Show fewer" : "\(lanes.count - Self.shown) more") { allLanes.toggle() } }
                 }
                 if narrow { HostChips(hosts: hosts) { if let a = $0.alert { nav.open(.alert(a)) } } }
             }
         }
     }
 
-    /// Under 900 points the picture leaves out where it went; the chips say it.
-    private var narrow: Bool { nav.width < 900 + 56 }
+    /// The page and the box take up to 112 points of the window.
+    private var narrow: Bool { nav.width < KeyFlow.wideFrom + 112 }
 
     private func titled(_ lanes: [LaneData]) -> [LaneData] {
         lanes.map { l in
@@ -281,7 +291,9 @@ struct KeyTop: View {
                 if t.canReplace, main.title != "Replace" {
                     Button("Replace") { store.show(.key(t.name), sheet: .rotate(t)) }.buttonStyle(PillButton()).controlSize(.large)
                 }
-                Button(main.title) { main.run() }.buttonStyle(MintButton()).disabled(!main.enabled || store.loadState == .cliMissing)
+                if main.title != "Open" { // it is open
+                    Button(main.title) { main.run() }.buttonStyle(MintButton()).disabled(!main.enabled || store.loadState == .cliMissing)
+                }
             }
         }
     }

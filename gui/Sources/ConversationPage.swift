@@ -34,19 +34,24 @@ struct ConversationPage: View {
                     top(first: first, last: last, now: now)
                     visited(all)
                     if mode == .detailed, var l = lane, let k = topKey {
+                        // Only where this one went.
+                        let hosts = KeyFacts.hosts(k, entries: all, since: now.addingTimeInterval(-span.length), alerts: watch.items).filter { $0.uses > 0 }
                         MapBox {
                             KeyFlow(key: k, lanes: [{ l.title = title(first); return l }()],
-                                    hosts: KeyFacts.hosts(k, entries: all, since: now.addingTimeInterval(-span.length), alerts: watch.items).filter { $0.uses > 0 }, // only where this one went
+                                    hosts: hosts,
                                     title: "\(k) · \(span == .hour ? "this hour" : "24 h")", keyLine: "Open the key →", now: now,
                                     openKey: { nav.open(.key(k)) })
                         } foot: {
-                            LegendItem(look: .bar, text: "uses in that minute")
+                            LegendItem(look: .bar, text: span == .hour ? "uses in that minute" : "uses in that hour")
                             LegendItem(look: .stopped, text: "stopped or refused")
                             LegendItem(look: .newPlace, text: "new place")
                         }
+                        if nav.width < KeyFlow.wideFrom + 112 { HostChips(hosts: hosts) { if let a = $0.alert { nav.open(.alert(a)) } } }
                     }
-                    Text(summary(all, uses: uses, top: topKey, loops: loops, newHosts: newHosts, now: now))
-                        .font(.ui(size: 14)).foregroundStyle(Palette.soft).fixedSize(horizontal: false, vertical: true).frame(maxWidth: 760, alignment: .leading)
+                    if mode == .simple {
+                        Text(summary(all, uses: uses, top: topKey, loops: loops, newHosts: newHosts, now: now))
+                            .font(.ui(size: 14)).foregroundStyle(Palette.soft).fixedSize(horizontal: false, vertical: true).frame(maxWidth: 760, alignment: .leading)
+                    }
                     commands(all, loops: loops, newHosts: newHosts)
                     story(all, loops: loops, newHosts: newHosts)
                 }
@@ -54,7 +59,7 @@ struct ConversationPage: View {
                 .frame(maxWidth: S(1120), alignment: .leading).frame(maxWidth: .infinity)
             }
         } else {
-            Blank(title: "Nothing in the last day", text: "This conversation used no key in the last 24 hours.") {
+            Blank(title: "No key used in the last 24 hours") {
                 Button("Back") { nav.close() }.buttonStyle(MainButton(strong: false))
             }
         }
@@ -88,14 +93,14 @@ struct ConversationPage: View {
             Spacer(minLength: 10)
             HStack(spacing: 8) {
                 if working { ProgressView().controlSize(.small) }
-                Button("Open in History") { nav.go(.activity) }.buttonStyle(MainButton(strong: false))
+                Button("History") { nav.showHistory(search: first.session ?? title(first)) }.buttonStyle(MainButton(strong: false))
                 if let s = first.session, first.isAgent {
                     if window != nil {
-                        Button("Close its window") { Task { await act(["lock", "--session", s]) } }.buttonStyle(MainButton(strong: false)).disabled(working)
+                        Button("Close window") { Task { await act(["lock", "--session", s]) } }.buttonStyle(MainButton(strong: false)).disabled(working)
                             .help("Its keys ask for Touch ID again")
                     }
                     Button { Task { await act([paused ? "resume" : "pause", "--session", s]) } } label: {
-                        Text(paused ? "Resume keys" : "Pause keys").foregroundStyle(paused ? Palette.ink : Palette.red)
+                        Text(paused ? "Resume" : "Pause").foregroundStyle(paused ? Palette.ink : Palette.red)
                     }
                         .buttonStyle(MainButton(strong: false)).disabled(working)
                         .help(paused ? "It gets keys again" : "It gets no key until you resume it. Terminals keep working")
@@ -106,7 +111,12 @@ struct ConversationPage: View {
 
     /// The projects its commands ran in, the one it started in first (#73: it keeps to that one).
     @ViewBuilder private func visited(_ all: [AuditEntry]) -> some View {
-        let projects = all.compactMap { $0.cwd.map { Lanes.folder(of: Folder.short($0), roots: store.roots) } }
+        // The log says where the conversation started and the project of each folder it reached (#96); older lines go by folder.
+        let projects = all.compactMap { e -> String? in
+            if let p = e.in_project, !p.isEmpty, p != "none" { return Folder.short(p) }
+            if let p = e.project, !p.isEmpty, p != "none" { return Folder.short(p) }
+            return e.cwd.map { Lanes.folder(of: Folder.short($0), roots: store.roots) }
+        }
         var seen: [String] = []
         let _ = projects.forEach { if !seen.contains($0) { seen.append($0) } }
         let refused = all.filter { ($0.result ?? "").contains("keeps to its project") }.count
@@ -166,7 +176,7 @@ struct ConversationPage: View {
         let rows = Dictionary(grouping: used, by: { $0.command! }).map { (cmd: $0.key, list: $0.value) }
             .sorted { ($0.list.count, $1.cmd) > ($1.list.count, $0.cmd) }.prefix(8)
         return VStack(alignment: .leading, spacing: 0) {
-            Text("Commands that used a key").font(.ui(size: 13, weight: .semibold)).foregroundStyle(Palette.ink).padding(.bottom, 8)
+            Text("Commands that used a key").font(.ui(size: 13, weight: .semibold)).foregroundStyle(Palette.ink).padding(.horizontal, 14).padding(.top, 12).padding(.bottom, 4)
             ForEach(Array(rows.enumerated()), id: \.offset) { i, r in
                 let note: (String, Color) = r.list.contains { $0.event == "denied" } ? ("stopped", Palette.red)
                     : r.list.contains { Lanes.mark($0, newHosts) == .newPlace } ? ("new place", Palette.blue)

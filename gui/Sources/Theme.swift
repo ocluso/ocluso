@@ -228,12 +228,6 @@ struct FieldLook: ViewModifier {
     }
 }
 
-/// "⌘F" in the search field.
-struct KeyCap: View {
-    let text: String
-    var body: some View { Text(text).font(.ui(size: 11, weight: .medium)).foregroundStyle(Theme.faint).lineLimit(1).fixedSize().accessibilityHidden(true) }
-}
-
 /// A vertically scrolling page.
 struct Scroll<Content: View>: View {
     @ViewBuilder var content: Content

@@ -4,7 +4,6 @@ import SwiftUI
 /// protected, its conversations over a day flowing into the keys they used, and the keys it may use.
 struct AgentPage: View {
     let tool: IntegrationsResponse.Tool
-    var older: () -> Void // the page it replaces
     @EnvironmentObject var store: TokenStore
     @ObservedObject private var nav = Nav.shared
     @ObservedObject private var names = SessionNames.shared
@@ -36,11 +35,9 @@ struct AgentPage: View {
             VStack(alignment: .leading, spacing: 18) {
                 top(talks, keys: keys)
                 if mode == .detailed, !talks.isEmpty { map(talks, now: now) }
-                Text(summary(talks)).font(.ui(size: 14)).foregroundStyle(Palette.soft).fixedSize(horizontal: false, vertical: true).frame(maxWidth: 760, alignment: .leading)
+                if mode == .simple, !talks.isEmpty { Text(summary(talks)).font(.ui(size: 14)).foregroundStyle(Palette.soft).fixedSize(horizontal: false, vertical: true).frame(maxWidth: 760, alignment: .leading) }
                 protection
                 mayUse(keys)
-                Text("Agents use keys without being shown them. What each key may do, and where, is set on the key's page and in Settings › Rules.")
-                    .font(.ui(size: 12)).foregroundStyle(Palette.faint).fixedSize(horizontal: false, vertical: true)
             }
             .padding(.horizontal, 28).padding(.vertical, 20)
             .frame(maxWidth: S(1120), alignment: .leading).frame(maxWidth: .infinity)
@@ -72,7 +69,7 @@ struct AgentPage: View {
                 if working { ProgressView().controlSize(.small) }
                 if !sessions.isEmpty {
                     Button { Task { await pause(sessions, resume: allPaused) } } label: {
-                        Text(allPaused ? "Resume all" : "Pause all its conversations").foregroundStyle(allPaused ? Palette.ink : Palette.red)
+                        Text(allPaused ? "Resume all" : "Pause all").foregroundStyle(allPaused ? Palette.ink : Palette.red)
                     }
                     .buttonStyle(MainButton(strong: false)).disabled(working)
                     .help(allPaused ? "They get keys again" : "Each of today's conversations gets no key until you resume it")
@@ -80,9 +77,7 @@ struct AgentPage: View {
                 Menu {
                     if let a = nav.toolAction(tool) { Button(a.title) { a.run() } }
                     Button("Connect or Disconnect…") { store.sheet = .connect(tool) }
-                    Button("Show in History") { nav.clearFilters(); nav.who = actor; nav.go(.activity) }
-                    Divider()
-                    Button("Older page") { older() }
+                    Button("Show in History") { nav.showHistory(actor: actor) }
                 } label: { Image(systemName: "ellipsis") }
                 .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().buttonStyle(IconButton()).help("More")
             }
@@ -104,28 +99,26 @@ struct AgentPage: View {
                     tone: r.uses == 0 ? .bad : .plain, openTitle: store.tokens.contains { $0.name == k } ? "Open \(k)" : nil)
         }
         let rows = shown.map { l in MapRow(lane: l, height: 46, label: AnyView(
-            Button { focus = nil; focusLane = focusLane == l.id ? nil : l.id } label: { LaneLabel(lane: l) }.buttonStyle(.plain)
+            Button { focus = nil; focusLane = focusLane == l.id ? nil : l.id } label: { LaneLabel(lane: l) }.buttonStyle(.plain).modifier(SpeaksLane())
         )) }
         return MapBox {
             VStack(alignment: .leading, spacing: 8) {
                 HStack {
-                    Text("Its conversations, last 24 hours").font(.ui(size: 12, weight: .semibold)).foregroundStyle(Palette.faint)
+                    Text("Last 24 hours").font(.ui(size: 12, weight: .semibold)).foregroundStyle(Palette.faint)
                     Spacer()
-                    MapLink(title: "History") { nav.clearFilters(); nav.who = actor; nav.go(.activity) }
+                    MapLink(title: "History") { nav.showHistory(actor: actor) }
                 }
-                LaneMap(rows: rows, nodes: nodes, axis: axisLabels(.day, now: now), nodesTitle: "KEYS THEY USED", now: now,
+                LaneMap(rows: rows, nodes: nodes, axis: axisLabels(.day, now: now), nodesTitle: "Keys", now: now,
                         focus: $focus, focusLane: $focusLane, open: { n in nav.open(.key(n.id)) }, openLane: { nav.open(.conversation($0)) })
             }
         } foot: {
             if stopped > 0 { Text("\(stopped) stopped").font(.ui(size: 12)).foregroundStyle(Palette.red) }
             if quieter > 0 { Text("+ \(Fmt.count(quieter, "quieter conversation"))").font(.ui(size: 12)).foregroundStyle(Palette.faint) }
             Spacer()
-            Text("Pick a lane to open its conversation").font(.ui(size: 12)).foregroundStyle(Palette.faint)
         }
     }
 
     private func summary(_ talks: [LaneData]) -> String {
-        guard !talks.isEmpty else { return "No conversation of \(tool.name) used a key in the last 24 hours." }
         var byKey: [String: Int] = [:]
         for l in talks { for (k, r) in l.reach { byKey[k, default: 0] += r.uses } }
         let total = byKey.values.reduce(0, +)
@@ -146,15 +139,15 @@ struct AgentPage: View {
             Text("Protection").font(.ui(size: 13, weight: .semibold)).foregroundStyle(Palette.ink)
             VStack(spacing: 0) {
                 if let c = part("commands") {
-                    ProtectRow(ok: c, text: c ? "Commands get their keys from ocluso" : "Commands don't get their keys from ocluso yet", sub: c ? "Output that shows a key is masked" : "Connect it to fix this")
+                    ProtectRow(ok: c, text: c ? "Commands get keys from ocluso" : "Commands don't get keys from ocluso", sub: c ? "" : "Connect it to fix this")
                 }
                 if let g = part("guard") {
                     ProtectRow(ok: g, text: g ? "The guard is running" : "The guard isn't running",
-                               sub: g ? "Commands that would print a key are stopped" : (tool.note.map(KeyWords.sentence) ?? "Commands that would print a key aren't stopped."),
+                               sub: g ? "It stops commands that would print a key" : (tool.note.map(KeyWords.sentence) ?? "Commands that would print a key aren't stopped."),
                                action: !g && (tool.note ?? "").contains("company") ? ("What to ask IT", { askIT = true }) : nil)
                 }
                 if let m = part("MCP server") {
-                    ProtectRow(ok: m, text: m ? "It asks ocluso for keys it lacks (MCP)" : "It can't ask ocluso for keys it lacks", sub: m ? "request_token, run_command" : "Connect it to add the MCP server")
+                    ProtectRow(ok: m, text: m ? "It asks ocluso for keys it lacks" : "It can't ask ocluso for keys it lacks", sub: m ? "" : "Connect it to add the MCP server")
                 }
                 if let l = locked {
                     ProtectRow(ok: l.state == "locked" ? true : l.state == "off" || l.state == "unsupported" ? nil : false,
@@ -285,7 +278,7 @@ private struct ProtectRow: View {
             Text(ok == true ? "✓" : ok == false ? "!" : "○").font(.ui(size: 13, weight: .bold)).foregroundStyle(ok == true ? Palette.green : ok == false ? Palette.amber : Palette.faint).frame(width: 14)
             VStack(alignment: .leading, spacing: 2) {
                 Text(text).font(.ui(size: 13, weight: .semibold)).foregroundStyle(Palette.ink)
-                Text(sub).font(.ui(size: 12)).foregroundStyle(ok == false ? Palette.soft : Palette.faint).fixedSize(horizontal: false, vertical: true)
+                if !sub.isEmpty { Text(sub).font(.ui(size: 12)).foregroundStyle(ok == false ? Palette.soft : Palette.faint).fixedSize(horizontal: false, vertical: true) }
             }
             Spacer(minLength: 8)
             if let a = action { Button(a.0, action: a.1).buttonStyle(PillButton()) }

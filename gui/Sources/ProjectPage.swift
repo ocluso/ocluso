@@ -101,7 +101,7 @@ struct ProjectTop: View {
     }
 
     private func row(_ l: LaneData) -> MapRow {
-        let label = Button { focus = nil; focusLane = focusLane == l.id ? nil : l.id } label: { LaneLabel(lane: l) }.buttonStyle(.plain)
+        let label = Button { focus = nil; focusLane = focusLane == l.id ? nil : l.id } label: { LaneLabel(lane: l) }.buttonStyle(.plain).modifier(SpeaksLane())
         var listed: [String: FlowStyle] = [:]
         for k in project?.tokens ?? [] { listed[k] = .unused }
         for k in project?.notStored ?? [] { listed[k] = .refused }
