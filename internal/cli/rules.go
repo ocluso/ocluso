@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/DeeAjayi/ocluso/internal/agent"
 	"github.com/DeeAjayi/ocluso/internal/audit"
 	"github.com/DeeAjayi/ocluso/internal/config"
 	"github.com/DeeAjayi/ocluso/internal/rules"
@@ -38,11 +39,15 @@ func (a *App) ruleSets() ([]*rules.Set, error) {
 	return a.rulesSets, a.rulesErr
 }
 
-// ruleWho says who is asking: a person or which agent, and whether over SSH.
+// ruleWho says who is asking: a person or which agent, whether over SSH, and
+// whether a person started it at all.
 func (a *App) ruleWho() rules.Who {
-	w := rules.Who{Remote: overSSH()}
+	w := rules.Who{Remote: overSSH(), Nobody: !agent.Attended()}
 	if a.Agent {
 		w.Agent = a.AgentName
+	}
+	if a.parent != nil {
+		w.Tree = a.parent.Agent
 	}
 	return w
 }
@@ -145,7 +150,7 @@ func ruleOf(result string) (decision, class, label string, ok bool) {
 	return decision, class, label, true
 }
 
-var rulesSpecs = []spec{{"key", "t", kString}, {"agent", "", kString}, {"ssh", "", kBool}, {"days", "", kString}, {"json", "", kBool}, {"force", "", kBool}, {"off", "", kBool},
+var rulesSpecs = []spec{{"key", "t", kString}, {"agent", "", kString}, {"ssh", "", kBool}, {"nobody", "", kBool}, {"days", "", kString}, {"json", "", kBool}, {"force", "", kBool}, {"off", "", kBool},
 	{"why", "", kString}, {"replaces", "", kString}, {"remove", "", kString}}
 
 func (a *App) cmdRules(in []string) error {
@@ -284,14 +289,14 @@ func (a *App) ruledKeys(f *store.File, sets []*rules.Set) (out []ruledKey) {
 func (a *App) rulesTest(p *args) error {
 	cmd := p.after
 	if len(cmd) == 0 {
-		return usagef("usage: ocluso rules test [-t NAME] [--agent NAME] [--ssh] -- COMMAND [ARGS...]")
+		return usagef("usage: ocluso rules test [-t NAME] [--agent NAME] [--ssh] [--nobody] -- COMMAND [ARGS...]")
 	}
 	sets, err := a.ruleSets()
 	if err != nil {
 		return err
 	}
 	act := rules.Classify(cmd[0], cmd[1:])
-	who := rules.Who{Agent: p.str("agent"), Remote: p.has("ssh")}
+	who := rules.Who{Agent: p.str("agent"), Remote: p.has("ssh"), Nobody: p.has("nobody")}
 	if who.Agent == "" && a.Agent {
 		who.Agent = a.AgentName
 	}

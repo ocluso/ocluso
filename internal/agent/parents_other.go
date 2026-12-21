@@ -28,6 +28,7 @@ func inspect(pid int) (process, bool) {
 	}
 	p := process{exe: stat[open+1 : end], argv: list(read("cmdline")), env: list(read("environ"))}
 	p.parent, _ = strconv.Atoi(f[1])
+	p.tty = len(f) > 4 && f[4] != "0"
 	if e, err := os.Readlink(fmt.Sprintf("/proc/%d/exe", pid)); err == nil {
 		p.exe = strings.TrimSuffix(e, " (deleted)")
 	}

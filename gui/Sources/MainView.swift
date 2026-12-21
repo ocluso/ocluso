@@ -69,7 +69,7 @@ struct MainLayout: View {
                     Welcome()
                 } else {
                     VStack(spacing: 0) {
-                        if nav.isSubpage, nav.opened == nil, nav.q.isEmpty {
+                        if nav.isSubpage, nav.opened == nil {
                             SectionBackBar(nav: nav, title: nav.section.rawValue) { nav.go(section: nav.section) }
                         }
                         content.frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -77,6 +77,15 @@ struct MainLayout: View {
                 }
             }
             .overlay(alignment: .bottom) { VStack(spacing: 8) { Banners(); Toast() }.padding(.bottom, 14) }
+            .overlay(alignment: .topTrailing) {
+                if nav.searching, !firstRun {
+                    ZStack(alignment: .topTrailing) {
+                        // A click beside the panel closes it.
+                        Color.black.opacity(0.001).onTapGesture { nav.searching = false }.accessibilityHidden(true)
+                        SearchPopover().padding(.top, 4).padding(.trailing, g.size.width < 500 ? 20 : 96)
+                    }
+                }
+            }
             .onAppear { nav.width = g.size.width }
             .onChange(of: g.size.width) { _, w in if abs(nav.width - w) > 1 { nav.width = w } }
         }
@@ -115,13 +124,11 @@ struct MainLayout: View {
     @ViewBuilder private var content: some View {
         if store.tokens.isEmpty, store.loadState != .loaded {
             LoadStateView()
-        } else if let item = nav.opened, nav.q.isEmpty {
+        } else if let item = nav.opened {
             VStack(spacing: 0) {
                 BackBar()
                 opened(item).frame(maxWidth: .infinity, maxHeight: .infinity)
             }
-        } else if !nav.q.isEmpty {
-            SideList().padding(.horizontal, 18).frame(maxWidth: S(1120)).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         } else if nav.mapShown {
             switch nav.page {
             case .vault: KeysMap()
@@ -301,6 +308,7 @@ struct SearchField: NSViewRepresentable {
         f.cell?.isScrollable = true
         f.delegate = context.coordinator
         f.identifier = NSUserInterfaceItemIdentifier("search")
+        context.coordinator.watch(f)
         f.setContentHuggingPriority(.defaultLow, for: .horizontal)
         f.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         DispatchQueue.main.async { f.window?.makeFirstResponder(f) }
@@ -322,12 +330,23 @@ struct SearchField: NSViewRepresentable {
         }
     }
 
+    static func dismantleNSView(_ f: NSTextField, coordinator: Coordinator) { coordinator.stop() }
     func makeCoordinator() -> Coordinator { Coordinator(self) }
 
     @MainActor final class Coordinator: NSObject, NSTextFieldDelegate {
         var parent: SearchField
         var focus = 0
+        private var clicks: Any?
         init(_ p: SearchField) { parent = p; focus = p.focus }
+        /// A click in the toolbar's field opens the panel. The field usually has the keyboard already, so nothing else says it.
+        func watch(_ f: NSTextField) {
+            guard parent.pasted == nil else { return }
+            clicks = NSEvent.addLocalMonitorForEvents(matching: .leftMouseDown) { [weak f] e in
+                if let f, e.window === f.window, f.bounds.contains(f.convert(e.locationInWindow, from: nil)) { Nav.shared.searching = true }
+                return e
+            }
+        }
+        func stop() { clicks.map(NSEvent.removeMonitor); clicks = nil }
         func controlTextDidChange(_ n: Notification) {
             guard let f = n.object as? NSTextField else { return }
             guard KeyShape.matches(f.stringValue) else { parent.text = f.stringValue; return }
@@ -339,8 +358,7 @@ struct SearchField: NSViewRepresentable {
             let store = TokenStore.shared
             if let pasted = parent.pasted, store.loadState != .cliMissing { store.caught = key; return pasted() }
             guard !store.presenting, store.loadState != .cliMissing else { return }
-            store.caught = key
-            store.sheet = .add
+            Nav.shared.catchKey(key)
         }
         func control(_ c: NSControl, textView: NSTextView, doCommandBy s: Selector) -> Bool {
             guard !textView.hasMarkedText() else { return false }
@@ -398,219 +416,6 @@ struct WindowSetup: NSViewRepresentable {
 
 // MARK: - List
 
-struct SideList: View {
-    /// One flat list, so a row that changes groups stays the same row and never shows an old selection.
-    private enum Line: Hashable { case title(String), item(Nav.Item) }
-    @EnvironmentObject var store: TokenStore
-    @ObservedObject private var nav = Nav.shared
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
-    var body: some View {
-        let selected = nav.selected
-        let groups = nav.groups
-        ScrollViewReader { proxy in
-            Scroll {
-                LazyVStack(alignment: .leading, spacing: 1) {
-                    ForEach(groups.flatMap { [.title($0.title)] + $0.items.map { .item($0) } } as [Line], id: \.self) { line in
-                        switch line {
-                        case .title(""): EmptyView()
-                        case .title(let t):
-                            Text(t).font(.ui(size: 12, weight: .semibold))
-                                .foregroundStyle(t.hasPrefix("All ") ? Theme.good : Theme.soft)
-                                .padding(.horizontal, 10).padding(.top, 14).padding(.bottom, 5)
-                                .accessibilityAddTraits(.isHeader)
-                        case .item(let i): ListRow(item: i, selected: i == selected)
-                        }
-                    }
-                    if groups.isEmpty {
-                        Text("Nothing found").font(.ui(size: 13)).foregroundStyle(Theme.soft).padding(.horizontal, 10).padding(.top, 16)
-                    }
-                }
-                .padding(.horizontal, 10).padding(.bottom, 12)
-            }
-            .onChange(of: selected) { _, s in
-                guard let s else { return }
-                // The first row brings its heading along.
-                let to: Line = groups.first?.items.first == s ? .title(groups[0].title) : .item(s)
-                if reduceMotion { proxy.scrollTo(to) } else { withAnimation(.easeOut(duration: 0.12)) { proxy.scrollTo(to) } }
-            }
-        }
-        .accessibilityLabel(nav.page.rawValue)
-    }
-}
-
-struct ListRow: View {
-    let item: Nav.Item
-    let selected: Bool
-    @EnvironmentObject var store: TokenStore
-    @ObservedObject private var nav = Nav.shared
-    @State private var over = false
-
-    var body: some View {
-        Button { nav.select(item); nav.focusSearch += 1; go() } label: {
-            content
-                .padding(.horizontal, 10)
-                .frame(maxWidth: .infinity, minHeight: S(38), alignment: .leading)
-                .background(selected ? Theme.selection : (over ? Theme.hover : .clear), in: Theme.shape)
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .contextMenu { context }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(spoken)
-        .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
-        .accessibilityAction { nav.select(item) }
-        .accessibilityAction(named: "Do the main action") { nav.select(item); nav.runMain() }
-        // On top of the row, because a button inside a button gets no clicks.
-        .overlay(alignment: .trailing) { pill.padding(.trailing, 10).accessibilityHidden(true) }
-        .onHover { over = $0 }
-    }
-
-    /// A found row opens what it stands for; a command runs.
-    private func go() {
-        switch item {
-        case .key, .folder, .tool, .server, .health, .task: nav.open(item)
-        case .command: nav.runMain()
-        default: break
-        }
-    }
-
-    /// The fix, for rows that have one.
-    private var fix: MenuEntry? {
-        switch item {
-        case .key(let n): return store.tokens.first { $0.name == n && $0.needsAttention }.map { nav.mainAction($0) }
-        case .tip(let id): return nav.tips.first { $0.id == id }.map { MenuEntry(title: $0.button, run: $0.run) }
-        case .ask: return MenuEntry(title: "Answer") {}
-        case .tool(let id): return store.tools.first { $0.id == id && $0.automatic != false && ["partial", "missing"].contains($0.status) }.flatMap { nav.toolAction($0) }
-        case .server(let id):
-            guard let s = store.integrations?.mcp_servers?.first(where: { $0.id == id }), s.move != nil, let a = nav.serverAction(s) else { return nil }
-            return MenuEntry(title: "Move", run: a.run)
-        default: return nil
-        }
-    }
-    @ViewBuilder private var pill: some View {
-        if let a = fix { Button(a.title) { nav.select(item); a.run() }.buttonStyle(PillButton(strong: selected)).disabled(!a.enabled) }
-    }
-    @ViewBuilder private var context: some View {
-        switch item {
-        case .key(let n): if let t = store.tokens.first(where: { $0.name == n }) { MenuItems(entries: nav.actions(t)) }
-        case .tip(let id): if let t = nav.tips.first(where: { $0.id == id }), t.hideable { Button("Don't Suggest This Again") { store.hiddenTips.insert(t.id) } }
-        default: EmptyView()
-        }
-    }
-
-    @ViewBuilder private var content: some View {
-        switch item {
-        case .ask(let id):
-            if let a = store.asks.first(where: { $0.id == id }) {
-                Row2(title: a.title, detail: a.short, tint: Theme.accent, truncation: .tail) { ActorMark(actor: a.agent) } action: { pill }.help(a.title)
-            }
-        case .key(let n):
-            if let t = store.tokens.first(where: { $0.name == n }) {
-                if t.needsAttention {
-                    Row2(title: t.name, detail: KeyWords.short(t), tint: t.rank == 0 ? Theme.bad : Theme.warn) { ProviderMark(provider: t.provider, name: t.name) } action: { pill }.help(t.name)
-                } else {
-                    Row1(title: t.name, trailing: KeyWords.trailing(t), barred: t.agents != nil) { ProviderMark(provider: t.provider, name: t.name) }.help(t.name)
-                }
-            }
-        case .tip(let id):
-            if let t = nav.tips.first(where: { $0.id == id }) {
-                Row2(title: t.title, detail: t.short, tint: Theme.soft, truncation: .tail) { SymbolMark(symbol: t.symbol) } action: { pill }.help(t.title)
-            }
-        case .folder(let f):
-            Row1(title: Folder.short(f), trailing: store.knownFolders.first { $0.folder == f }.map { Fmt.count($0.keys.count, "key") } ?? "", truncation: .head) { SymbolMark(symbol: "folder") }.help(f)
-        case .task(let id):
-            if let t = store.tasks.first(where: { $0.id == id }) {
-                Row2(title: t.title, detail: [t.summary, Fmt.ago(t.last)].filter { !$0.isEmpty }.joined(separator: ", "), tint: t.blocked.isEmpty ? Theme.soft : Theme.warn) { ActorMark(actor: t.mark) } action: { EmptyView() }
-            }
-        case .command(let c): Row1(title: c, trailing: shortcut(c)) { SymbolMark(symbol: "return") }
-        case .tool(let id):
-            if let t = store.tools.first(where: { $0.id == id }) {
-                if t.status == "partial" || t.status == "missing" {
-                    Row2(title: t.name, detail: t.status == "partial" ? "Partly connected" : "Not connected", tint: t.status == "partial" ? Theme.warn : Theme.soft) { ToolMark(id: t.id) } action: { pill }
-                } else {
-                    Row1(title: t.name, check: t.status == "connected") { ToolMark(id: t.id) }.opacity(t.status == "not_installed" ? 0.6 : 1)
-                }
-            }
-        case .server(let id):
-            if let s = store.integrations?.mcp_servers?.first(where: { $0.id == id }) {
-                if s.status == "exposed" || s.status == "check" {
-                    Row2(title: s.title, detail: s.isWholeFile ? "Couldn't be read" : (s.status == "exposed" ? "Plain key in \(s.appName ?? "a settings file")" : "Needs a look, \(s.appName ?? "a settings file")"), tint: s.status == "exposed" ? Theme.warn : Theme.soft) { SymbolMark(symbol: "server.rack") } action: { pill }
-                } else {
-                    Row1(title: s.title, trailing: s.appName ?? "", check: s.status == "protected") { SymbolMark(symbol: "server.rack") }
-                }
-            }
-        case .health:
-            let p = store.problems
-            Row2(title: "Your setup", detail: p.count == 1 ? p[0].title : "\(p.count) things to fix", tint: Theme.warn) { SymbolMark(symbol: "stethoscope", tint: Theme.warn) } action: { EmptyView() }
-        case .plain: Row1(title: "Keys in plain text") { SymbolMark(symbol: "eye", tint: Theme.warn) }
-        case .alert: Row1(title: "A key went somewhere new") { SymbolMark(symbol: "diamond.fill", tint: Palette.blue) }
-        case .conversation: Row1(title: "A conversation") { SymbolMark(symbol: "bubble.left.and.bubble.right.fill") }
-        }
-    }
-
-    private func shortcut(_ c: String) -> String { c.hasPrefix("Add Key") ? "⌘N" : (c.hasPrefix("Check All") ? "⇧⌘K" : "") }
-
-    private var spoken: String {
-        switch item {
-        case .ask(let id): return store.asks.first { $0.id == id }.map { "\($0.title), \($0.short)" } ?? ""
-        case .key(let n): return store.tokens.first { $0.name == n }.map(KeyWords.spoken) ?? n
-        case .tip(let id): return nav.tips.first { $0.id == id }.map { "\($0.title), \($0.short)" } ?? ""
-        case .folder(let f): return "Folder \(f)"
-        case .task(let id): return store.tasks.first { $0.id == id }.map { "\($0.title), \($0.summary)" } ?? ""
-        case .command(let c): return c
-        case .tool(let id): return store.tools.first { $0.id == id }.map { "\($0.name), \(IntegrationWords.tool($0.status))" } ?? ""
-        case .server(let id): return store.integrations?.mcp_servers?.first { $0.id == id }.map { "\($0.title), MCP server, \(IntegrationWords.server($0.status))" } ?? ""
-        case .health: return "Your setup, \(Fmt.count(store.problems.count, "thing")) to fix"
-        case .plain: return "Keys in plain text"
-        case .alert: return "A key went somewhere new"
-        case .conversation: return "A conversation"
-        }
-    }
-}
-
-/// One line: mark, name, quiet detail.
-private struct Row1<Mark: View>: View {
-    let title: String
-    var trailing = ""
-    var truncation = Text.TruncationMode.middle
-    var check = false
-    var barred = false // not for every agent
-    @ViewBuilder var mark: Mark
-    var body: some View {
-        HStack(spacing: 6) {
-            mark.padding(.trailing, 4)
-            Text(title).font(.ui(size: 13, weight: .medium)).foregroundStyle(Theme.ink).lineLimit(1).truncationMode(truncation)
-            if barred { Image(systemName: "hand.raised").font(.ui(size: 9)).foregroundStyle(Theme.soft).help("Not for every AI agent") }
-            Spacer(minLength: 0)
-            Text(trailing).font(.ui(size: 12)).monospacedDigit().foregroundStyle(Theme.soft).lineLimit(1).fixedSize()
-            if check { Image(systemName: "checkmark").font(.ui(size: 11, weight: .bold)).foregroundStyle(Theme.good) }
-        }
-    }
-}
-
-/// Two lines: what it is, what is wrong, and the fix.
-private struct Row2<Mark: View, Action: View>: View {
-    let title: String
-    let detail: String
-    let tint: Color
-    var truncation = Text.TruncationMode.middle
-    @ViewBuilder var mark: Mark
-    @ViewBuilder var action: Action // only keeps the room for it
-    var body: some View {
-        HStack(spacing: 10) {
-            mark
-            VStack(alignment: .leading, spacing: 1) {
-                Text(title).font(.ui(size: 13, weight: .medium)).foregroundStyle(Theme.ink).truncationMode(truncation)
-                Text(detail).font(.ui(size: 12)).foregroundStyle(tint).truncationMode(.tail)
-            }
-            .lineLimit(1)
-            Spacer(minLength: 0)
-            action.hidden()
-        }
-        .padding(.vertical, 7)
-    }
-}
 
 /// Failures stay readable above the bar until dismissed.
 struct Banners: View {

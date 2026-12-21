@@ -662,7 +662,6 @@ final class TokenStore: ObservableObject {
 
     func startReplacing(_ t: Token) {
         if replacing[t.name] == nil { replacing[t.name] = Date() }
-        Nav.shared.select(.key(t.name)) // it may move to another group once it works
     }
     func finishReplacing(_ name: String) { replacing[name] = nil; storedTwice.remove(name) }
     enum ReplaceStage { case none, started, stored }

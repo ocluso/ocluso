@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/DeeAjayi/ocluso/internal/agent"
 	"github.com/DeeAjayi/ocluso/internal/audit"
 	"github.com/DeeAjayi/ocluso/internal/checks"
 	"github.com/DeeAjayi/ocluso/internal/config"
@@ -153,8 +154,7 @@ func startedBy(cmd string) string {
 	return p
 }
 
-var agentNames = map[string]string{"claude-code": "Claude Code", "codex": "Codex", "cursor": "Cursor", "claude-desktop": "Claude Desktop", "gemini-cli": "Gemini CLI",
-	"windsurf": "Windsurf", "devin": "Devin", "vscode": "VS Code", "copilot": "Copilot", "opencode": "opencode", "junie": "Junie", "zed": "Zed", "cline": "Cline", "amp": "Amp", "goose": "goose"}
+var agentNames = agent.Labels
 
 // askerName is who wants the key, at the start of a sentence. A name that a
 // program gave itself is shown as such.

@@ -187,7 +187,7 @@ func (a *App) propose(in proposeInput) (msg string, p *proposal, _ error) {
 		p.Replay = a.replayRule(r, 7)
 	}
 	now := a.Now()
-	at := p.Kind == "add" && r.Who == "agents" && (len(r.Keys) > 0 || r.Folder != "")
+	at := p.Kind == "add" && r.AgentsOnly() && (len(r.Keys) > 0 || r.Folder != "")
 	err := updateProposals(func(ps *[]proposal) error {
 		recent, waiting := 0, ""
 		for _, o := range *ps {
@@ -235,7 +235,9 @@ func (a *App) propose(in proposeInput) (msg string, p *proposal, _ error) {
 	switch {
 	case p.Kind == "replace":
 		why = "it changes a rule that is there"
-	case p.Kind == "add" && r.Who != "agents":
+	case p.Kind == "add" && r.Who == "nobody":
+		why = "it would hold for the user's own background jobs too"
+	case p.Kind == "add" && !r.AgentsOnly():
 		why = "it would hold for the user too"
 	case p.Kind == "add":
 		why = "it covers every key"
@@ -244,10 +246,15 @@ func (a *App) propose(in proposeInput) (msg string, p *proposal, _ error) {
 }
 
 // startLower lowers a sentence's first letter for the middle of another, but
-// keeps names: "AI agents …" stays.
+// keeps names: "AI agents …" and "Codex …" stay.
 func startLower(s string) string {
 	if s == "" || strings.HasPrefix(s, "AI ") {
 		return s
+	}
+	for _, n := range agentNames {
+		if strings.HasPrefix(s, n+" ") {
+			return s
+		}
 	}
 	return strings.ToLower(s[:1]) + s[1:]
 }
@@ -336,7 +343,10 @@ func (a *App) proposalWarnings(r *rules.Rule) []string {
 			out = append(out, fmt.Sprintf("Its times are in %s, not this Mac's zone (%s).", r.TZ.Name, z.Name))
 		}
 	}
-	if r.Who != "agents" {
+	switch {
+	case r.Who == "nobody":
+		out = append(out, "It would also hold for your own background jobs.")
+	case !r.AgentsOnly():
 		out = append(out, "It would also hold for you.")
 	}
 	return out
@@ -345,6 +355,9 @@ func (a *App) proposalWarnings(r *rules.Rule) []string {
 // replayRule says what r alone would have done with the uses in the log of
 // the last days. Rates aren't counted again.
 func (a *App) replayRule(r *rules.Rule, days int) string {
+	if r.Who == "nobody" {
+		return "The log doesn't say which uses had nobody at the Mac, so what it would have done can't be told."
+	}
 	es, err := audit.Read(audit.Filter{Since: a.Now().Add(-time.Duration(days) * 24 * time.Hour), Event: "access", Old: days > 7})
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
 		return ""

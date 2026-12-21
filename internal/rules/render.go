@@ -5,6 +5,8 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+
+	"github.com/DeeAjayi/ocluso/internal/agent"
 )
 
 // TOML writes a [[rule]] the way ocluso writes it: every field it has, in a
@@ -76,8 +78,12 @@ func (x *Rule) Describe() string {
 		b.WriteString("People")
 	case "ssh":
 		b.WriteString("Anyone over SSH")
-	default:
+	case "nobody":
+		b.WriteString("Commands with nobody at the Mac")
+	case "":
 		b.WriteString("Everyone, you included,")
+	default:
+		b.WriteString(agent.Label(x.Who))
 	}
 	verb := map[Kind]string{Allow: "may", Notify: "may, with an alert,", TouchID: "need Touch ID (" + shortDur(x.Do.Window) + " at a time) to", TouchIDEach: "need Touch ID every time to", Approve: "need the company's approval to", Deny: "may not"}[x.Do.Kind]
 	fmt.Fprintf(&b, " %s ", verb)
