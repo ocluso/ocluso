@@ -11,6 +11,8 @@ struct TraceResponse: Decodable {
     var session: String?
     var folder: String?
     var flags: [Flag]?
+    var started_by: [String]? // the programs behind the command, nearest first
+    var unknown: String?      // one of them that may be an AI tool ocluso took for you
     var entries: [AuditEntry] // oldest first, with "end" entries
 
     /// Something in the session worth a look: what happened and why it stands out. Not a verdict.

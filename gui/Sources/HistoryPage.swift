@@ -122,10 +122,18 @@ struct HistoryPage: View {
 
     // MARK: Parts
 
+    /// The AI tools to filter by: the four with the most commands, the one that is chosen, and the rest for the menu.
+    static func tools(_ all: [AuditEntry], chosen: String) -> (shown: [String], more: [(String, Int)]) {
+        var n: [String: Int] = [:]
+        for e in all where e.actor != "human" { n[Agents.label(e.client?.lowercased() ?? e.actor), default: 0] += 1 }
+        let list = n.sorted { $0.value != $1.value ? $0.value > $1.value : $0.key.localizedStandardCompare($1.key) == .orderedAscending }
+        var shown = list.prefix(4).map(\.key)
+        if chosen != "All", chosen != "You", !shown.contains(chosen) { shown.append(chosen) }
+        return (shown, list.filter { !shown.contains($0.key) }.map { ($0.key, $0.value) })
+    }
+
     private func controls(_ all: [AuditEntry]) -> some View {
-        let agents = Array(Set(all.filter { $0.actor != "human" }.map { Agents.label($0.client?.lowercased() ?? $0.actor) })).sorted()
-        // The first four, and the one a link chose.
-        let shownAgents = Array(agents.prefix(4)) + (who == "All" || who == "You" || agents.prefix(4).contains(who) ? [] : [who])
+        let (agents, more) = Self.tools(all, chosen: who)
         return FlowRow(spacing: 12) {
             HStack(spacing: 6) {
                 Image(systemName: "magnifyingglass").font(.system(size: 11, weight: .semibold)).foregroundStyle(Palette.faint)
@@ -133,7 +141,13 @@ struct HistoryPage: View {
             }
             .padding(.horizontal, 8).frame(width: 280, height: 28)
             .background(Palette.field, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
-            SettingsChoice(options: (["All"] + shownAgents + ["You"]).map { ($0, $0) }, value: $nav.history.who)
+            SettingsChoice(options: (["All"] + agents + ["You"]).map { ($0, $0) }, value: $nav.history.who)
+            if !more.isEmpty {
+                Menu {
+                    ForEach(more, id: \.0) { t in Button("\(t.0) · \(Fmt.count(t.1, "command"))") { nav.history.who = t.0 } }
+                } label: { Text("\(more.count) more").font(.ui(size: 12)).foregroundColor(Palette.soft) }
+                    .menuStyle(.borderlessButton).fixedSize().frame(height: 28).help("Other AI tools in this time")
+            }
             SettingsChoice(options: ["All", "Used", "Touch ID", "Stopped", "New place", "Asked"].map { ($0, $0) }, value: $nav.history.event)
             SettingsChoice(options: ["1h", "24h", "7d", "30d"].map { ($0, $0) }, value: $nav.history.range)
             if let l = store.logTo, l.on {
@@ -260,6 +274,7 @@ struct InlineTrace: View {
                     Spacer(minLength: 12)
                     Text("ocluso log --trace \(ref)").font(.mono(size: 11)).foregroundStyle(Palette.faint).textSelection(.enabled)
                 }
+                if let s = t.started_by, !s.isEmpty { StartedBy(programs: s, unknown: t.unknown) }
                 if let then = t.then { Text(then).font(.ui(size: 12)).foregroundStyle(Palette.soft).fixedSize(horizontal: false, vertical: true) }
             } else if let failed {
                 Text(failed).font(.ui(size: 12)).foregroundStyle(Palette.red)

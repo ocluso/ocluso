@@ -488,7 +488,8 @@ enum SheetKind: Identifiable {
 
 enum Agents {
     /// The agents `ocluso setup` connects.
-    static let known = ["claude-code", "codex", "cursor", "claude-desktop", "gemini-cli", "windsurf", "vscode", "opencode", "junie", "zed", "cline", "amp", "goose"]
+    static let known = ["claude-code", "codex", "cursor", "claude-desktop", "gemini-cli", "windsurf", "vscode", "opencode", "junie", "zed", "cline", "amp", "goose",
+                        "copilot", "grok", "antigravity", "kiro", "augment"]
     static func label(_ name: String) -> String {
         switch name {
         case "claude-code": return "Claude Code"
@@ -506,6 +507,14 @@ enum Agents {
         case "cline": return "Cline"
         case "amp": return "Amp"
         case "goose": return "goose"
+        case "grok": return "Grok"
+        case "antigravity": return "Antigravity"
+        case "kiro": return "Kiro"
+        case "augment": return "Augment"
+        case "qwen-code": return "Qwen Code"
+        case "crush": return "Crush"
+        case "aider": return "Aider"
+        case "ai-agent": return "An AI tool"
         case "mcp-client": return "Unknown MCP app"
         default: return name.hasPrefix("mcp:") ? "\(name.dropFirst(4)) (MCP)" : name
         }

@@ -160,6 +160,7 @@ secret managers, SSH keys, version managers, scripts and cron, and log tools:
 | `cleanup [FILE:LINE…] [--dry-run] [--yes] [--json]` | Remove shell-file lines, history entries and commands saved by Claude Code whose key ocluso already stores. Asks first. Humans only |
 | `unset NAME…` | Unset a key's variable in every open zsh and bash terminal, at its next prompt. For a key you exported by hand. Humans only |
 | `integrations [--json]` | Which tools and MCP servers are connected, and which are missing |
+| `agents [add PROGRAM\|remove PROGRAM]` | The AI tools that use your keys. `add` names one ocluso doesn't know, which counts as you until then |
 | `where [NAME…] [--json]` | Which folders use each token |
 | `impact NAME [--json]` | What replacing a key touches, and the steps |
 | `guard -- 'CMD'` | Would the agent guard block this? |

@@ -88,6 +88,11 @@ type App struct {
 func NewApp() *App {
 	a := &App{Stdin: os.Stdin, Stdout: os.Stdout, Stderr: os.Stderr, Now: time.Now,
 		HTTP: &http.Client{Timeout: 20 * time.Second, Transport: quietTransport()}}
+	if s, err := readAgents(); err != nil {
+		a.eprintf("ocluso: warning: %v\n", err)
+	} else {
+		agent.Added = s.Programs
+	}
 	marked, _ := agent.Detect()
 	a.Agent, a.AgentName, a.parent = agent.DetectAll()
 	a.byParent = a.Agent && !marked

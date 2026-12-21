@@ -171,6 +171,8 @@ func (a *App) Run(argv []string) int {
 		err = a.cmdPrograms(rest)
 	case "which":
 		err = a.cmdWhich(rest)
+	case "agents":
+		err = a.cmdAgents(rest)
 	case "impact":
 		err = a.cmdImpact(rest)
 	case "review":

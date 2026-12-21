@@ -55,6 +55,10 @@ the agent as you. Some ways it could do it:
 - Have a child process dump its own environment in a transformed form: `rev`, `cut -c` in
   pieces, character-by-character with sleeps, encryption. Masking only recognises the forms
   listed above.
+- Be an AI tool ocluso doesn't know. It recognises agents by the variables they set (their own, or the
+  shared `AI_AGENT` and `AGENT`) and by their program among the parents of a command. One that sets nothing
+  counts as you: what is off-limits to agents is open to it. The log keeps the programs behind each use
+  ("started by" in a trace), and `ocluso agents add PROGRAM` names it from then on.
 - Unset `CLAUDECODE`/`OCLUSO_AGENT` **and** detach from the agent (a background process whose
   parent has exited, a new tmux session), so ocluso thinks a human is calling. Unsetting them
   alone isn't enough for a terminal agent (Claude Code, Codex, Gemini CLI…): ocluso also looks

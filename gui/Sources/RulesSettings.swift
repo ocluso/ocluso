@@ -368,7 +368,7 @@ struct RulesFile: Equatable {
             return "\(act) \(key)\(by)\(at) \(dec)."
         }
         /// The agents a rule can name here; any other is written by hand.
-        static let agents = ["claude-code", "codex", "cursor", "gemini-cli", "copilot"]
+        static let agents = ["claude-code", "codex", "cursor", "gemini-cli", "copilot", "grok"]
         static let whos = ["", "agents", "ssh", "nobody"] + agents
         var toml: String {
             var s = "# rule: \(sentence)\n[[rule]]\n\(on ? "" : "enabled = false\n")keys = [\"\(key)\"]\nclass = \"\(cls)\"\n"

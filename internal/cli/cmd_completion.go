@@ -359,7 +359,7 @@ func (a *App) values(kind, cur string) []tabChoice {
 		}
 		add(keys(set)...)
 	case "agents":
-		add("claude-code", "codex", "cursor", "gemini-cli", "opencode", "aider", "amp", "junie", "zed", "cline", "goose")
+		add("claude-code", "codex", "cursor", "gemini-cli", "copilot", "grok", "antigravity", "kiro", "augment", "opencode", "aider", "amp", "junie", "zed", "cline", "goose")
 	case "levels":
 		add(store.Levels...)
 	case "tools":
