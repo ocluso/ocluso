@@ -1,7 +1,8 @@
 import AppKit
 
 /// The ocluso mark: an "o" with blinds closing over it. Drawn in code so the
-/// menu bar, the app and the icon generator (gui/make-icon.sh) share one shape.
+/// menu bar, the app, the icon generator (gui/make-icon.sh) and the approval
+/// window (touchid/window.swift) share one shape.
 enum Brand {
     static let ink = NSColor(srgbRed: 0x0B / 255, green: 0x10 / 255, blue: 0x12 / 255, alpha: 1)
     static let paper = NSColor(srgbRed: 0xF2 / 255, green: 0xF6 / 255, blue: 0xF6 / 255, alpha: 1)

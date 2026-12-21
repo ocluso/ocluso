@@ -53,6 +53,8 @@ type App struct {
 	broker                 *socketSource // the installed broker, once asked (keysource.go)
 	removedNow, removedAll int           // keys this command took out of plain-text files, and the total
 	askFor, askDir         string        // the command a key is for and its folder, shown in a Touch ID prompt
+	starts                 string        // the full path of the program askFor starts (programAt), "" if none is
+	pin                    string        // the same, once the person allowed it a held key itself: it and no other is started
 	use                    keyUse        // what a key is for, if a person has to approve it
 	lendFiles              bool          // resolveTokens may lend key files; the caller takes them back
 	toolDirs               []string      // where to look for secret managers' tools besides PATH
