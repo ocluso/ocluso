@@ -586,6 +586,7 @@ ocluso logins                  # what is there
 ocluso logins move --dry-run   # what would change
 ocluso logins move             # asks first
 ocluso logins move aws:dev     # only one profile, registry or host
+ocluso logins check aws        # which AWS keys still work (asks AWS)
 ocluso logins restore gh       # undo
 ```
 
