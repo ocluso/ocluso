@@ -400,9 +400,10 @@ struct SealedOnKey: View {
     @FocusState private var typing: Bool
 
     enum Way { case app, itself, refused }
-    /// Every command of the key, and tools named for it that aren't among them.
+    /// Every command of the key, and tools named for it that aren't among them. A tool named for it gets the key
+    /// itself, also one that could go through the app, such as curl.
     static func ways(commands: [String], raw: [String]) -> [(String, Way)] {
-        (commands + raw.filter { !commands.contains($0) }).map { c in (c, SealSheet.throughApp.contains(c) ? .app : raw.contains(c) ? .itself : .refused) }
+        (commands + raw.filter { !commands.contains($0) }).map { c in (c, raw.contains(c) ? .itself : SealSheet.throughApp.contains(c) ? .app : .refused) }
     }
     /// What sets the tools that get the key itself: `--raw` takes the whole list.
     static func policy(_ name: String, raw: [String]) -> [String] { ["holder", "policy", name] + (raw.isEmpty ? ["--no-raw"] : ["--raw", raw.joined(separator: ",")]) }

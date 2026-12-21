@@ -275,21 +275,45 @@ struct AuditEntry: Codable, Identifiable, Hashable {
     /// The command got the key itself from the key holder: a tool named for it, with Touch ID.
     var gotKeyItself: Bool { event == "access" && (result ?? "").contains("the key itself, from the key holder") }
 
-    /// The key holder logs its side of a use too: the approval, the gateway it opened, the signature it made. Those are
-    /// part of the command's own line. One without such a line within half a minute stays: somebody asked the holder
-    /// and not through ocluso. Newest first, as `joined` gives them.
+    /// The key holder logs its side of a use too: the key it gave out, the gateway it opened, the signature it made.
+    /// Those fold into the command's own line, and only into the one they belong to: the holder logs the process that
+    /// asked, which is the ocluso that logs the use. What has no such line stays, as somebody asked the holder and not
+    /// through ocluso. A key given out folds only into a use that says it got the key itself, one for one.
     static func foldHolder(_ log: [AuditEntry]) -> [AuditEntry] {
         guard log.contains(where: { $0.via == "holder" }) else { return log }
-        var uses: [String: [Date]] = [:], refusals: [String: [Date]] = [:]
+        struct Line: Hashable { var key: String, pid: Int? }
+        var uses: [Line: [Date]] = [:], given = uses, refusals = uses, signed = uses
         for e in log where e.via != "holder" {
-            for k in e.tokens ?? [] { if e.event == "access" { uses[k, default: []].append(e.time) } else if e.event == "denied" { refusals[k, default: []].append(e.time) } }
+            for k in e.tokens ?? [] {
+                let l = Line(key: k, pid: e.pid)
+                switch e.event {
+                case "access":
+                    uses[l, default: []].append(e.time)
+                    if e.gotKeyItself { given[l, default: []].append(e.time) }
+                    // ocluso's SSH agent logs the ssh that asked it, not itself: by time, one for one.
+                    if e.result == "signed in the key holder" { signed[Line(key: k, pid: nil), default: []].append(e.time) }
+                case "denied": refusals[l, default: []].append(e.time)
+                default: break
+                }
+            }
         }
-        func near(_ e: AuditEntry, _ times: [String: [Date]]) -> Bool { (e.tokens ?? []).contains { k in (times[k] ?? []).contains { abs($0.timeIntervalSince(e.time)) <= 30 } } }
+        /// The closest of `times` for e's key and process, within so many seconds. `once` uses it up.
+        func take(_ e: AuditEntry, _ times: inout [Line: [Date]], within: TimeInterval, once: Bool, anyProcess: Bool = false) -> Bool {
+            guard let k = e.tokens?.first, anyProcess || e.pid != nil else { return false }
+            let l = Line(key: k, pid: anyProcess ? nil : e.pid)
+            guard let i = times[l]?.indices.min(by: { abs(times[l]![$0].timeIntervalSince(e.time)) < abs(times[l]![$1].timeIntervalSince(e.time)) }),
+                  abs(times[l]![i].timeIntervalSince(e.time)) <= within else { return false }
+            if once { times[l]!.remove(at: i) }
+            return true
+        }
+        // Ten minutes: a command may wait for Touch ID on its other keys before it starts.
         return log.filter { e in
             guard e.via == "holder" else { return true }
             switch e.event {
-            case "unlock", "gateway", "sign": return !near(e, uses)
-            case "denied": return !near(e, refusals)
+            case "unlock": return !take(e, &given, within: 600, once: true)
+            case "gateway": return !take(e, &uses, within: 600, once: false) // a command may open several
+            case "sign": return !take(e, &signed, within: 30, once: true, anyProcess: true)
+            case "denied": return !take(e, &refusals, within: 600, once: false)
             default: return true
             }
         }
