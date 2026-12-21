@@ -50,6 +50,11 @@ who = "codex"
 decision = "deny"
 [[rule]]
 keys = ["D"]
+class = "admin"
+who = "zed"
+decision = "deny"
+[[rule]]
+keys = ["D"]
 class = "read"
 decision = "deny" # why
 [key."A"]
