@@ -7,7 +7,7 @@ administrator password. It backs the **Sealed** level, one below Vault (the sepa
 **Status: preview.** The holder, its keychain, its caller checks, moving keys in and back, SSH signing and the
 gateway are built and tested with throwaway keychains. Shims and `ocluso run` reach a held key through the
 holder's gateway ([key sources](BROKER.md)): gh, git and AI SDKs get gateways; a tool that needs the key itself
-is refused.
+is refused, unless you [name it for that key](#tools-that-need-the-key-itself).
 
 ## Why it works
 
@@ -38,7 +38,8 @@ in `internal/holder/mac` and `cmd/ocluso-holder`):
 Two sockets in its folder, both mode 0600:
 
 - `holder.sock` (`internal/holder`): `status`, `list`, `put` (a value goes in), `policy`, `back`, `remove`,
-  `ssh-pub`, `ssh-sign`. **No operation gives a value out.** `back` writes the key into your login keychain from
+  `ssh-pub`, `ssh-sign`, `raw`. **Only `raw` gives a value out**, and only for a tool you named for that key, after
+  Touch ID each time. No key allows it until you say so. `back` writes the key into your login keychain from
   inside the holder, exactly as ocluso stores keys, after Touch ID; the value never crosses the socket.
 - `gateway.sock` speaks the broker's protocol (`broker.Open`): `http` and `git` open a loopback gateway that
   adds the key to requests for the key's allowed hosts only, the same rules as the broker's.
@@ -64,7 +65,7 @@ Any program can start the holder binary, so the holder checks every caller:
 Moving a key in, back, or out, and changing what it may do, are **for people only**: the holder refuses a caller
 that looks like an AI agent. That check can be fooled (an agent can unset its markers), so the real gate is
 **Touch ID** for every change that could widen or reveal: replacing a held key, changing its policy, moving it
-back, removing it. Moving a new key in asks nothing: it can only add.
+back, removing it, giving it to a tool. Moving a new key in asks nothing: it can only add.
 
 ## Which keys can start Sealed
 
@@ -89,6 +90,48 @@ no reason against: the app can turn it on.
   Developer ID signed ocluso refuses it; one built from source can't tell. Even then it gets nothing it couldn't
   read already (a key you move in is in your login keychain until the move finishes), but it could see the
   requests a command sends through the gateway.
+
+- **A tool you let have the key itself.** See below.
+
+## Tools that need the key itself
+
+terraform and tofu providers read a key from the environment and make their own requests, so no gateway can serve
+them. By default a held key is refused to them. `ocluso holder policy NAME --raw terraform,tofu` (Touch ID) allows it
+for that key and those tools, `--no-raw` ends it, and `ocluso holder move NAME --raw …` sets it from the start.
+
+- The holder asks for Touch ID **each time**; no approval lasts. The window says that the tool gets the key itself, and
+  shows the AI agent, if one asks, the full path of the program, the command and the folder. A command too long to
+  show is marked as cut; a path too long to show is refused.
+- ocluso starts exactly the program whose path was shown, also if another one comes first in `PATH` by then.
+- After a "no", the holder refuses agents for two minutes, for any key. It keeps that in its own memory, so deleting
+  ocluso's note of it changes nothing. Only one such request can wait for your answer at a time.
+- A tool the gateway can serve (gh, git, an AI SDK) keeps going through it, whatever `--raw` says. gh and git can't be
+  named.
+- Known programs that run whatever they are given can't be named either: shells, `env`, `sudo`, interpreters (python,
+  node, osascript), package and test runners (npx, uvx, npm, pip, pytest), ansible, make, docker, debuggers, wrappers
+  such as `time`, `op` and `aws-vault`, and `printenv` and `cat`, which print what they get. **That list can't be
+  complete**, and a tool you do name may start others: a terraform provider or `local-exec` does. The prompt shows the
+  command, so read that, not only the tool's name.
+- An agent gets it only if the key allows agents, and an SSH key is never handed out. An agent that is
+  [locked down](LOCKDOWN.md) can't reach `holder.sock`, so it can't get the key itself at all.
+
+This is **weaker than Sealed** for those tools: the key is in the tool's environment while it runs, where the tool,
+what it starts, and any program running as you can read it. Allowed hosts, methods and paths don't bind it there. The
+holder knows the tool by the name and path ocluso gives and can't verify them, so it can't tell your terraform from
+another program of that name: read the path, the command and the folder before you approve. A holder without a
+Developer ID signature can't check that ocluso is asking, only that you approve. `ocluso level` says "weaker" for such
+a key, and `ocluso holder list --json` lists its tools as `raw`.
+
+An older holder can't read a key that has `raw` set, and says so. Update the app, or use a new enough one, before you
+set it.
+
+## The log
+
+The holder writes to ocluso's log (`ocluso log`), with `holder` as the way it came: keys moved and policies changed,
+refusals, callers it turned away, SSH signatures (`sign`), its gateway's sessions (`gateway`, `end`), and each time a
+tool got a key itself (`unlock`: which key, which tool, at which path). None of these is an `access`: that is ocluso's
+own entry for the command, so one use counts once. The holder's entries are not sent to a log receiver; the command's
+own entry is, and says that the key itself came from the holder. Programs running as you can write to the log file.
 
 ## Compared with the separate-user broker
 

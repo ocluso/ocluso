@@ -43,6 +43,7 @@ type Options struct {
 	PTY     string            // "auto" (default), "always", "never"
 	// ExcludePathDir is removed from PATH when resolving argv[0] (shim dir).
 	ExcludePathDir string
+	Path           string // if set, the program to start; argv[0] is then only its name
 	Stdin          *os.File
 	Stdout, Stderr io.Writer
 	Dir            string
@@ -154,7 +155,10 @@ func Run(argv []string, o Options) (int, error) {
 	if o.Stderr == nil {
 		o.Stderr = os.Stderr
 	}
-	path, err := LookPath(argv[0], o.ExcludePathDir)
+	path, err := o.Path, error(nil)
+	if path == "" {
+		path, err = LookPath(argv[0], o.ExcludePathDir)
+	}
 	if err != nil {
 		return 127, err
 	}

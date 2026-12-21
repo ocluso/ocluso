@@ -10,9 +10,13 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"reflect"
+	"slices"
 	"strings"
 	"sync"
 	"time"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/DeeAjayi/ocluso/internal/audit"
 	"github.com/DeeAjayi/ocluso/internal/broker"
@@ -50,7 +54,7 @@ type Server struct {
 	Actor func(pid int) string
 
 	// Confirm asks the person at the Mac (Touch ID), naming what for.
-	Confirm func(pid int, what string) error
+	Confirm func(pid int, q Question) error
 
 	// Export writes a value into the login keychain where ocluso's CLI keeps
 	// keys: how "back" returns a key without the value crossing the socket.
@@ -72,7 +76,19 @@ type Server struct {
 
 	mu sync.Mutex // one change at a time
 	ln net.Listener
+
+	// raw is held while a person is asked about a key itself, so that requests
+	// can't stack up windows. It guards declined: when the person last said no
+	// to an agent.
+	raw      sync.Mutex
+	declined time.Time
+	now      func() time.Time // for tests
 }
+
+// agentPause is how long agents get no key itself after a "no", so that they
+// can't ask until the person gives in. As ocluso's own for Touch ID keys, but
+// kept here, where no other program can reach it.
+const agentPause = 2 * time.Minute
 
 // Listen makes the socket at path, mode 0600 in a 0700 folder, replacing a
 // stale one but never a live holder or a file that is not a socket.
@@ -178,6 +194,61 @@ func (s *Server) handle(c *net.UnixConn) {
 	write(c, rep)
 }
 
+// tools is a list of tools as it is stored: sorted, each once, nil when empty.
+func tools(in []string) []string {
+	out := slices.Clone(in)
+	slices.Sort(out)
+	if out = slices.Compact(out); len(out) == 0 {
+		return nil
+	}
+	return out
+}
+
+// shown is a caller's text for a prompt: on one line, without characters that
+// don't print or that would end quotes around it, and cut, which it tells.
+func shown(text string, most int) (_ string, cut bool) {
+	text = strings.Map(func(r rune) rune {
+		switch {
+		case r == '“' || r == '”':
+			return '"'
+		case unicode.IsSpace(r):
+			return ' '
+		case !unicode.IsPrint(r):
+			return -1
+		}
+		return r
+	}, text)
+	r := []rune(strings.Join(strings.Fields(text), " "))
+	if len(r) > most {
+		r, cut = append(r[:most], '…'), true
+	}
+	return string(r), cut
+}
+
+// The longest command and path a prompt shows.
+const mostCommand, mostPath = 400, 300
+
+// shownPath is a caller's full path for a prompt. It is never cut or cleaned
+// silently, or another path could look like the usual one: what doesn't print
+// is spelled out, and a longer path is refused.
+func shownPath(what, path string) (string, error) {
+	if !filepath.IsAbs(path) {
+		return "", fmt.Errorf("the request doesn't say the full path of the %s", what)
+	}
+	var b strings.Builder
+	for _, r := range path {
+		if unicode.IsPrint(r) {
+			b.WriteRune(r)
+		} else {
+			fmt.Fprintf(&b, "\\u{%x}", r)
+		}
+	}
+	if utf8.RuneCountInString(b.String()) > mostPath {
+		return "", fmt.Errorf("the path of the %s is too long to show, so nobody could check it", what)
+	}
+	return b.String(), nil
+}
+
 func who(actor string) string {
 	if actor == "" {
 		return "human"
@@ -190,6 +261,14 @@ func (s *Server) do(pid int, actor string, req Request) Reply {
 		e := audit.Entry{Event: event, Actor: who(actor), PID: pid, Command: "holder " + req.Op, Result: result}
 		if req.Name != "" {
 			e.Tokens = []string{req.Name}
+		}
+		if req.Op == "raw" {
+			if c, _ := shown(req.Command, mostCommand); c != "" {
+				e.Command = c
+			}
+			if f, err := shownPath("folder", req.Folder); err == nil {
+				e.Cwd = f
+			}
 		}
 		return e
 	}
@@ -211,7 +290,7 @@ func (s *Server) do(pid int, actor string, req Request) Reply {
 			r := refuse("Touch ID isn't available to the key holder")
 			return &r
 		}
-		if err := s.Confirm(pid, what); err != nil {
+		if err := s.Confirm(pid, Question{What: what, Actor: actor}); err != nil {
 			r := refuse(err.Error())
 			return &r
 		}
@@ -237,7 +316,7 @@ func (s *Server) do(pid int, actor string, req Request) Reply {
 			if err != nil {
 				ki.Error = err.Error()
 			} else {
-				ki.Kind, ki.Policy, ki.Touch, ki.Added = it.Kind, it.Policy, it.Touch, it.Added
+				ki.Kind, ki.Policy, ki.Touch, ki.Raw, ki.Added = it.Kind, it.Policy, it.Touch, it.Raw, it.Added
 				if it.Kind == KindSSH {
 					ki.Pub, _ = publicLine(it.Value, n)
 				}
@@ -256,6 +335,9 @@ func (s *Server) do(pid int, actor string, req Request) Reply {
 		}
 		if req.Touch != nil {
 			it.Touch = *req.Touch
+		}
+		if req.Raw != nil {
+			it.Raw = tools(*req.Raw)
 		}
 		if err := it.Check(req.Name); err != nil {
 			return Reply{Error: fmt.Sprintf("%s: %v", req.Name, err)}
@@ -294,7 +376,7 @@ func (s *Server) do(pid int, actor string, req Request) Reply {
 		if err != nil {
 			return Reply{Error: err.Error(), Test: tested}
 		}
-		s.log(entry("add", into))
+		s.log(entry("edit", into)) // not "add": ocluso had it already
 		s.changed()
 		return Reply{Test: tested}
 
@@ -308,16 +390,29 @@ func (s *Server) do(pid int, actor string, req Request) Reply {
 		if err != nil {
 			return Reply{Error: err.Error()}
 		}
+		other := req.Touch != nil && *req.Touch != it.Touch
 		if req.Policy != nil {
+			other = other || !reflect.DeepEqual(it.Policy, *req.Policy)
 			it.Policy = *req.Policy
 		}
 		if req.Touch != nil {
 			it.Touch = *req.Touch
 		}
+		had := it.Raw
+		if req.Raw != nil {
+			it.Raw = tools(*req.Raw)
+		}
 		if err := it.Check(req.Name); err != nil {
 			return Reply{Error: fmt.Sprintf("%s: %v", req.Name, err)}
 		}
-		if r := confirm(fmt.Sprintf("change what %s may do in the key holder", req.Name)); r != nil {
+		what := fmt.Sprintf("change what %s may do in the key holder", req.Name)
+		if more := slices.DeleteFunc(slices.Clone(it.Raw), func(t string) bool { return slices.Contains(had, t) }); len(more) > 0 {
+			what = fmt.Sprintf("let %s have %s itself, not only its use. You are asked each time", strings.Join(more, " and "), req.Name)
+			if other {
+				what += ". Also change what else it may do in the key holder"
+			}
+		}
+		if r := confirm(what); r != nil {
 			return *r
 		}
 		if err := s.Store.Update(req.Name, it); err != nil {
@@ -363,9 +458,67 @@ func (s *Server) do(pid int, actor string, req Request) Reply {
 		if req.Op == "back" {
 			res = "moved back to the login keychain"
 		}
-		s.log(entry("remove", res))
+		event := "remove"
+		if req.Op == "back" {
+			event = "edit"
+		}
+		s.log(entry(event, res))
 		s.changed()
 		return Reply{}
+
+	case "raw":
+		it, err := s.Store.Get(req.Name)
+		if err != nil {
+			return Reply{Error: err.Error()}
+		}
+		if it.Kind != KindToken {
+			return refuse("an SSH key is never handed out, to any tool")
+		}
+		if !slices.Contains(it.Raw, req.Tool) {
+			return refuse(fmt.Sprintf("%s may not be given to %.40q itself: the person has not allowed that tool", req.Name, req.Tool))
+		}
+		if actor != "" && !it.Policy.AgentAllowed {
+			return refuse(fmt.Sprintf("%s is off-limits to agents (%s)", req.Name, actor))
+		}
+		q := Question{Key: req.Name, Tool: req.Tool}
+		if q.Program, err = shownPath("program", req.Program); err != nil {
+			return refuse(err.Error())
+		}
+		if filepath.Base(req.Program) != req.Tool {
+			return refuse(fmt.Sprintf("the program is not called %s", req.Tool))
+		}
+		if q.Folder, err = shownPath("folder", req.Folder); err != nil {
+			return refuse(err.Error())
+		}
+		q.Actor, _ = shown(actor, 40)
+		q.Command, q.Cut = shown(req.Command, mostCommand)
+		q.Cut = q.Cut || req.Cut
+		if q.Command == "" {
+			return refuse("the request doesn't say the command")
+		}
+		q.What = fmt.Sprintf("give %s itself to %s, the program %s", q.Key, q.Tool, q.Program)
+		if !s.raw.TryLock() {
+			return refuse("another request for a key itself is waiting for the person's answer; try again after it")
+		}
+		defer s.raw.Unlock()
+		if actor != "" && !s.declined.IsZero() && s.clock().Sub(s.declined) < agentPause {
+			return refuse(req.Name + " needs Touch ID, and the user declined a moment ago. Don't retry; ask them first")
+		}
+		if s.Confirm == nil {
+			return refuse("Touch ID isn't available to the key holder")
+		}
+		if err := s.Confirm(pid, q); err != nil {
+			r := refuse(err.Error())
+			// Anything but "nobody could be asked" counts as a no.
+			var nobody keyring.ErrNotRead
+			if r.Declined = !errors.As(err, &nobody); r.Declined && actor != "" {
+				s.declined = s.clock()
+			}
+			return r
+		}
+		// Not "access": ocluso logs the use itself, and one use counts once.
+		s.log(entry("unlock", fmt.Sprintf("the key itself, to %s (%s), approved with Touch ID", q.Tool, q.Program)))
+		return Reply{Value: it.Value}
 
 	case "ssh-pub":
 		it, err := s.Store.Get(req.Name)
@@ -402,7 +555,12 @@ func (s *Server) do(pid int, actor string, req Request) Reply {
 			s.log(entry("failed", "holder: "+err.Error()))
 			return Reply{Error: err.Error()}
 		}
-		s.log(entry("access", "signed"))
+		// Not "access": ocluso's SSH agent logs the use itself.
+		signed := "signed"
+		if it.Touch {
+			signed += ", approved with Touch ID"
+		}
+		s.log(entry("sign", signed))
 		return Reply{Sig: &Signature{Format: sig.Format, Blob: sig.Blob, Rest: sig.Rest}}
 	}
 	return Reply{Error: fmt.Sprintf("unknown op %.20q", req.Op)}
@@ -448,6 +606,24 @@ func (t *Tested) logLine() string {
 		return t.Method + " " + at
 	}
 	return fmt.Sprintf("%s %s: HTTP %d", t.Method, at, t.Status)
+}
+
+func (s *Server) clock() time.Time {
+	if s.now != nil {
+		return s.now()
+	}
+	return time.Now()
+}
+
+// GatewayEntry is an entry of the holder's gateway (broker.Daemon) for
+// ocluso's log. The command that opened the gateway has an "access" of its own
+// there, so this one must not count as another use.
+func GatewayEntry(e audit.Entry) audit.Entry {
+	e.Via = "holder"
+	if e.Event == "access" {
+		e.Event = "gateway"
+	}
+	return e
 }
 
 func (s *Server) changed() {
