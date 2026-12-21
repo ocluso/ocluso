@@ -81,7 +81,8 @@ struct MCPPage: View {
             for k in s.keys ?? [] {
                 if s.status == "exposed" { listed[k] = .refused } else if starts.reduce(0, +) == 0 { listed[k] = .unused } else { lane.reach[k] = Reach(uses: starts.reduce(0, +)) }
             }
-            return MapRow(lane: lane, height: 48, listed: listed, label: AnyView(LaneLabel(lane: lane, note: s.status == "exposed" ? "key in plain text" : nil, noteTone: Palette.red)))
+            return MapRow(lane: lane, height: 48, listed: listed, label: AnyView(LaneLabel(lane: lane, note: s.status == "exposed" ? "key in plain text" : nil, noteTone: Palette.red)
+                .accessibilityElement(children: .combine).modifier(SpeaksLane(note: s.status == "exposed" ? "key in plain text" : nil))))
         }
         var where_: [String: (String, Node.Tone)] = [:]
         for s in servers { for k in s.keys ?? [] { where_[k] = s.status == "exposed" ? ("in \(s.file.map { ($0 as NSString).lastPathComponent } ?? "a settings file")", .bad) : (where_[k] ?? ("in ocluso", .good)) } }

@@ -39,7 +39,7 @@ struct MonthlyReview: View {
                             Palette.separator.frame(height: 1)
                             HStack(spacing: 10) {
                                 if let e = error { InlineError(text: e) }
-                                else { Text(r.next_review.map { "Next review on \($0.formatted(.dateTime.day().month(.wide)))." } ?? "").font(.ui(size: 12)).foregroundStyle(Palette.faint) }
+                                else { Text(r.next_review.flatMap { $0 > Date() ? $0 : nil }.map { "Next review on \($0.formatted(.dateTime.day().month(.wide)))." } ?? (left.isEmpty ? "Nothing to tidy." : "")).font(.ui(size: 12)).foregroundStyle(Palette.faint) }
                                 Spacer()
                                 if working { ProgressView().controlSize(.small) }
                                 if !left.isEmpty, left.contains(where: { $0.argv != nil }) {

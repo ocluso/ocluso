@@ -313,14 +313,35 @@ struct LaneLabel: View {
     static func uses(_ lane: LaneData) -> String { "\(Fmt.count(lane.total, "use")) \(lane.span == .hour ? "this hour" : "today")" }
 
     /// "Codex · release 1.4, 60 uses this hour, 6 times usual, stopped once".
-    static func spoken(_ lane: LaneData, note: String?) -> String {
-        var parts = [lane.title, uses(lane)]
+    static func spoken(_ lane: LaneData, note: String?, titled: Bool = true) -> String {
+        var parts = (titled ? [lane.title] : []) + [uses(lane)]
         if let note { parts.append(note) }
         let s = lane.stopped
         if s > 0 { parts.append(s == 1 ? "stopped once" : "stopped \(s) times") }
         if lane.marks.contains(where: { $0.kind == .newPlace }) { parts.append("went somewhere new") }
         if lane.marks.contains(where: { $0.kind == .asking }) { parts.append("asking now") }
         return parts.joined(separator: ", ")
+    }
+}
+
+private struct MapLaneKey: EnvironmentKey { static let defaultValue: LaneData? = nil }
+extension EnvironmentValues {
+    /// The lane beside a map's label, so the label can speak for both.
+    var mapLane: LaneData? { get { self[MapLaneKey.self] } set { self[MapLaneKey.self] = newValue } }
+}
+
+/// VoiceOver: a lane is one element, its label with its uses and marks, and its bars as a chart.
+struct SpeaksLane: ViewModifier {
+    @Environment(\.mapLane) private var lane
+    /// "GITHUB_TOKEN, Working", when the label says more than the lane's title.
+    var lead: String?
+    var note: String?
+    func body(content: Content) -> some View {
+        if let lane {
+            content // a button already: one element, which keeps its press
+                .accessibilityLabel((lead.map { $0 + ", " } ?? "") + LaneLabel.spoken(lane, note: note, titled: lead == nil))
+                .accessibilityChartDescriptor(UseBars(slots: lane.slots, span: lane.span))
+        } else { content }
     }
 }
 

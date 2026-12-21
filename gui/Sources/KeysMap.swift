@@ -32,6 +32,7 @@ struct BoxLabel<Trailing: View>: View {
             }
             .buttonStyle(.plain)
             .help(help ?? name)
+            .modifier(SpeaksLane(lead: "\(name), \(state)", note: detail.isEmpty ? nil : detail))
             trailing
         }
         .padding(.leading, 12).padding(.trailing, 6).padding(.vertical, 8)
@@ -65,6 +66,9 @@ struct KeysMap: View {
     @State private var focusLane: String?
     /// Only the keys nothing used for a month: Review on that card.
     @State private var quietOnly = false
+    /// A lane each for the first keys, those that need you and the most used first; the rest behind "N more".
+    private static let shown = 30
+    @State private var allKeys = false
     @AppStorage(ViewMode.key) private var mode = ViewMode.standard
 
     var body: some View {
@@ -76,6 +80,7 @@ struct KeysMap: View {
     @ViewBuilder private func page(now: Date) -> some View {
         let lanes = Lanes.keys(store.activity, span: .day, now: now, newHosts: HomeMap.newHosts(alerts.items))
         let keys = sorted(lanes).filter { !quietOnly || Self.state($0, uses: lanes[$0.name]?.total ?? 0, usual: usual).0 == "Quiet 30+ days" }
+        let few = allKeys ? keys : Array(keys.prefix(Self.shown))
         Scroll {
             VStack(alignment: .leading, spacing: 16) {
                 top
@@ -83,13 +88,15 @@ struct KeysMap: View {
                 if !cards.isEmpty {
                     NeedGrid(count: cards.count) { all in ForEach(all ? Array(cards) : Array(cards.prefix(3))) { $0.view } }
                 }
-                if mode == .simple {
-                    CardGrid { ForEach(keys) { card($0, lanes[$0.name], now: now) } }
+                if store.tokens.isEmpty {
+                    Blank(title: "No keys yet") { Button("Add a Key") { store.show(sheet: .add) }.buttonStyle(MintButton()) }
+                } else if mode == .simple {
+                    CardGrid { ForEach(few) { card($0, lanes[$0.name], now: now) } }
                     StripLegend()
-                    BackToDetailed()
+                    HStack { BackToDetailed(); Spacer(); more(keys.count) }
                 } else {
                 MapBox {
-                    LaneMap(rows: keys.map { row($0, lanes[$0.name], now: now) }, nodes: who(lanes), axis: axisLabels(.day, now: now),
+                    LaneMap(rows: few.map { row($0, lanes[$0.name], now: now) }, nodes: who(lanes), axis: axisLabels(.day, now: now),
                             nodesTitle: "Who used them", labelWidth: 272, now: now, focus: $focus, focusLane: $focusLane)
                 } foot: {
                     LegendItem(look: .used, text: "used · number = uses")
@@ -97,6 +104,7 @@ struct KeysMap: View {
                     LegendItem(look: .refused, text: "stopped or refused")
                     LegendItem(look: .newPlace, text: "new place")
                     Spacer(minLength: 8)
+                    more(keys.count)
                 }
                 }
                 SnoozedLine()
@@ -106,13 +114,17 @@ struct KeysMap: View {
         }
     }
 
+    @ViewBuilder private func more(_ n: Int) -> some View {
+        if n > Self.shown { MapLink(title: allKeys ? "Show fewer" : "\(n - Self.shown) more") { allKeys.toggle() } }
+    }
+
     private var waiting: Int { store.tokens.filter { $0.needsAttention && !store.isSnoozed($0) }.count }
 
     private var top: some View {
         let plain = store.plainKeys
         let loose = plain.shell + plain.env + plain.mcp + plain.files
         return VStack(alignment: .leading, spacing: 6) {
-            MapHeadline(text: waiting == 0 ? "\(Fmt.count(store.tokens.count, "key"))." : "", warn: waiting == 0 ? nil : waiting == 1 ? "1 key needs you." : "\(waiting) keys need you.")
+            if !store.tokens.isEmpty { MapHeadline(text: waiting == 0 ? "\(Fmt.count(store.tokens.count, "key"))." : "", warn: waiting == 0 ? nil : waiting == 1 ? "1 key needs you." : "\(waiting) keys need you.") }
             HStack(spacing: 16) {
                 if loose > 0 { MapLink(title: "Clean up · \(loose) in plain text") { nav.go(.clean) } }
                 MapLink(title: "Sealed and Vault") { nav.go(.sealed) }

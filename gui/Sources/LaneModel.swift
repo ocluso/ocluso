@@ -171,6 +171,8 @@ extension LaneData {
         return out
     }
 
+    /// "~4", or "under 1" for a key hardly used at this hour.
+    static func said(_ n: Double) -> String { n < 0.5 ? "under 1" : "~\(Int(n.rounded()))" }
     /// The usual uses of `key` in the hour of `date`; nil until the log is read.
     func usual(_ key: String, at date: Date) -> Double? {
         guard loaded else { return nil }

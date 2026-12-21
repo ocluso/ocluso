@@ -155,7 +155,7 @@ struct HistoryPage: View {
         f.dateFormat = "HH:mm"
         return VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 12) {
-                Text(f.string(from: e.time)).font(.mono(size: 11.5)).foregroundStyle(Palette.faint).frame(width: 40, alignment: .leading)
+                Text(f.string(from: e.time)).font(.mono(size: 11.5)).foregroundStyle(Palette.faint).fixedSize().frame(width: S(38), alignment: .leading)
                 HistoryMark(kind: k)
                 Text(who(e)).font(.ui(size: 12.5, weight: .semibold)).foregroundStyle(Palette.ink).lineLimit(1).frame(width: 190, alignment: .leading)
                 Text(command(e)).font(.mono(size: 12)).foregroundStyle(Palette.ink).lineLimit(1).truncationMode(.middle).frame(maxWidth: .infinity, alignment: .leading)

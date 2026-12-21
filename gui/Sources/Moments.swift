@@ -32,7 +32,7 @@ import UserNotifications
             guard let top = hot.first else { continue }
             let who = Self.who(l)
             let title = "\(top.key): \(Int(top.times.rounded()))× usual"
-            let usual = Int((Usual.shared.usual(top.key, at: now) ?? 0).rounded())
+            let usual = Usual.said(Usual.shared.usual(top.key, at: now) ?? 0)
             let body = "\(who): \(top.uses) this hour, usually \(usual)." + (hot.count > 1 ? " \(Fmt.count(hot.count - 1, "other key")) too." : "")
             out.append(Note(id: "usual-\(l.id)", title: title, body: body, lane: l, pause: true))
         }

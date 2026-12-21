@@ -106,9 +106,8 @@ struct LockdownSection: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             if (watch.loaded || preview != nil) && !agents.isEmpty {
-                VStack(alignment: .leading, spacing: 4) {
-                    (Text(headline).foregroundStyle(Palette.ink)
-                        + Text(lockedCount < agents.count ? " The others may reach your keychain if they try." : "").foregroundStyle(Palette.faint))
+                HStack(spacing: 6) {
+                    Text(headline).foregroundStyle(Palette.ink)
                         .font(.system(size: 15, weight: .semibold)).fixedSize(horizontal: false, vertical: true)
                         .accessibilityAddTraits(.isHeader)
                     InfoDot("A locked agent runs its commands in its own sandbox, which can reach ocluso and nothing else that holds a key. Ocluso tests that, instead of trusting the setting.")

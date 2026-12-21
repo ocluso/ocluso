@@ -257,7 +257,7 @@ struct LevelPicker: View {
                 Button { value = l.id } label: {
                     HStack(spacing: 10) {
                         Circle().strokeBorder(on ? Palette.mintFill : Palette.separator, lineWidth: on ? 4.5 : 1.5).frame(width: 15, height: 15)
-                        Text(l.title).font(.ui(size: 13, weight: .semibold)).foregroundStyle(Palette.ink).frame(width: 130, alignment: .leading)
+                        Text(l.title).font(.ui(size: 13, weight: .semibold)).foregroundStyle(Palette.ink).lineLimit(1).frame(width: S(122), alignment: .leading)
                         Text(unavailable[l.id] ?? l.help).font(.ui(size: 12.5)).foregroundStyle(unavailable[l.id] == nil ? Palette.soft : Palette.faint).lineLimit(1)
                         Spacer(minLength: 8)
                         if !compact { Text(l.cost).font(.ui(size: 11.5)).foregroundStyle(Palette.faint) }
