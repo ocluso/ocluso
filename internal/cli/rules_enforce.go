@@ -440,11 +440,13 @@ func (a *App) secretAlertsOff(e *audit.Entry) bool {
 	if err != nil || len(sets) == 0 {
 		return false
 	}
+	who := a.ruleWho()
+	who.Agent = e.Actor
 	for _, s := range sets {
 		off := false
 		for i := range s.Rules {
 			x := &s.Rules[i]
-			if !x.Off && x.Action == "read-secret" && x.Do.Kind == rules.Allow && x.Who != "people" {
+			if !x.Off && x.Action == "read-secret" && x.Do.Kind == rules.Allow && who.Is(x.Who) {
 				off = true
 			}
 		}

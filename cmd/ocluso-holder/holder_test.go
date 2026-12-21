@@ -4,7 +4,17 @@ package main
 
 import (
 	"bufio"
+	"crypto/ecdsa"
+	"crypto/elliptic"
+	"crypto/rand"
+	"crypto/tls"
+	"crypto/x509"
+	"crypto/x509/pkix"
+	"encoding/pem"
 	"errors"
+	"math/big"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -321,5 +331,76 @@ func TestAnotherBuildCantRead(t *testing.T) {
 	out, err := cmd.CombinedOutput()
 	if err == nil || !strings.Contains(string(out), "can't read the holder keychain's password") {
 		t.Fatalf("another build started: %v\n%s", err, out)
+	}
+}
+
+// fakeHost is an HTTPS server that calls itself api.example.com. Only the test
+// build of the holder can be pointed at it.
+func (b *box) fakeHost(h http.HandlerFunc) {
+	t := b.t
+	t.Helper()
+	k, _ := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	c := &x509.Certificate{SerialNumber: big.NewInt(1), Subject: pkix.Name{CommonName: "fake"}, NotBefore: time.Now().Add(-time.Hour), NotAfter: time.Now().Add(time.Hour),
+		DNSNames: []string{"api.example.com"}, IsCA: true, BasicConstraintsValid: true, KeyUsage: x509.KeyUsageDigitalSignature | x509.KeyUsageCertSign}
+	der, err := x509.CreateCertificate(rand.Reader, c, c, &k.PublicKey, k)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ca := filepath.Join(t.TempDir(), "ca.pem")
+	os.WriteFile(ca, pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der}), 0o600)
+	up := httptest.NewUnstartedServer(h)
+	up.TLS = &tls.Config{Certificates: []tls.Certificate{{Certificate: [][]byte{der}, PrivateKey: k}}}
+	up.StartTLS()
+	t.Cleanup(up.Close)
+	b.env = append(b.env, "OCLUSO_TEST_UPSTREAM="+up.Listener.Addr().String(), "OCLUSO_TEST_UPSTREAM_CA="+ca)
+}
+
+// The test request for real: the holder binary, its gateway, TLS, and a host
+// that checks the key.
+func TestHolderTestsAKeyFirst(t *testing.T) {
+	b := start(t)
+	b.stop(b.cmd)
+	b.fakeHost(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case r.Method != "GET" || r.Host != "api.example.com":
+			w.WriteHeader(500)
+		case r.URL.Path == "/moved":
+			http.Redirect(w, r, "https://evil.example/", http.StatusFound)
+		case r.Header.Get("X-Key") == secret && r.URL.RequestURI() == "/v1/me?full=1":
+			w.WriteHeader(200)
+		default:
+			w.WriteHeader(401)
+		}
+	})
+	b.launch()
+	policy := &broker.TokenPolicy{Hosts: []string{"api.example.com"}, Scheme: broker.HeaderScheme, Header: "X-Key", Paths: []string{"/v1", "/moved"}}
+	put := func(value, url string) (*holder.Tested, error) {
+		rep, err := b.call(holder.Request{Op: "put", Name: "K", Kind: holder.KindToken, Value: value, Policy: policy, Test: url})
+		if rep.Test == nil {
+			t.Fatalf("%s: no word of the test: %v", url, err)
+		}
+		return rep.Test, err
+	}
+	for _, c := range []struct {
+		value, url string
+		status     int
+	}{
+		{"a-wrong-key", "https://api.example.com/v1/me?full=1", 401},
+		{secret, "https://api.example.com/moved", 302},
+		{secret, "https://api.example.com/v2", 0},   // the policy's paths
+		{secret, "https://evil.example/v1/me", 0},   // its hosts
+		{secret, "http://api.example.com/v1/me", 0}, // no TLS
+	} {
+		got, err := put(c.value, c.url)
+		if err == nil || got.OK || got.Status != c.status {
+			t.Errorf("%s: %+v %v", c.url, got, err)
+		}
+		if holder.Has(b.sock, "K") {
+			t.Fatalf("%s: the key went in", c.url)
+		}
+	}
+	got, err := put(secret, "https://api.example.com/v1/me?full=1")
+	if err != nil || !got.OK || got.Status != 200 || !holder.Has(b.sock, "K") {
+		t.Fatalf("a good key: %+v %v", got, err)
 	}
 }

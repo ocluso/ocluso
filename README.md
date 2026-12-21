@@ -1113,8 +1113,14 @@ unknown = "touch-id each"        # what ocluso can't sort
 [key.GITHUB_TOKEN.agents]        # stricter for AI agents
 write = "deny"
 
+[key.GITHUB_TOKEN.agents.codex]  # stricter still for one of them
+read = "touch-id 15m"
+
 [key.GITHUB_TOKEN.ssh]           # stricter over SSH
 read = "touch-id each"
+
+[key.GITHUB_TOKEN.nobody]        # stricter for cron, launchd and scripts with nobody at the Mac
+write = "deny"
 
 [[key.GITHUB_TOKEN.rule]]        # your own
 command = "gh release *"
@@ -1151,8 +1157,23 @@ do      = "deny"
   is refused all the same (a rule may name one: `tz = "Europe/London"`). The refusal says when the key opens again.
   There is no way round a closed period but changing the rule. A window that would last past the start of one ends
   there. ocluso logs a jump of the clock of more than two minutes, and a change of the system's time zone.
+- **One agent.** `who = "codex"`, or a `[key.NAME.agents.codex]` table, holds for that agent on top of what holds for
+  all of them. Names are those in `ocluso log` (`claude-code`, `codex`, `cursor`, `gemini-cli`…; `mcp:NAME` for a
+  program that only gives its name over MCP), and one ocluso doesn't know is an error, not a rule that never holds.
+  The strictest rule wins, so a rule can't let one agent do more than `agents` allows: to stop all but one, write a
+  rule for each of the others. Agents mostly say who they are themselves, so this keeps well-behaved agents apart; for
+  a limit that matters, use `agents`.
+- **Nobody at the Mac.** `who = "nobody"`, or a `[key.NAME.nobody]` table, holds for commands that no person's window
+  is behind: started by launchd or cron, or by a script cut loose from its terminal. ocluso looks at the programs that
+  led to the command, and counts a person if one of them has a terminal, is an app with windows, or is an SSH session
+  (that is `ssh`). An agent run from cron is both an agent and nobody. Its limits: it says how the command started,
+  not whether you are looking, so a terminal you left open, a tmux session, or an app doing something on its own (also
+  at login) counts as you, and a locked screen or an idle Mac changes nothing. A program can open a terminal for
+  itself to pass for you. A program ocluso can't see through counts as nobody. A rule here may still ask for Touch
+  ID: the question shows on the Mac's screen, and is refused if nobody answers.
 - **Off without deleting.** `enabled = false` in a `[[rule]]`, or in any table under a key, turns it off: it stays in
-  the file and counts for nothing. In `[key.NAME]` it turns off the tables under that name too. `rules explain` and
+  the file and counts for nothing. A table's switch turns off the tables under it too: `[key.NAME]` everything for
+  that key, `[key.NAME.agents]` also the ones for one agent. `rules explain` and
   `rules report` say what is off. Turning a rule off is less strict, so it holds until you sign the change with
   `rules apply`, which names the rules it turns off; turning one on again counts at once.
 - **As data.** `ocluso rules --json` lists every rule and table in the file's order, with its conditions, its
@@ -1183,7 +1204,7 @@ do      = "deny"
   path, and a GraphQL query by every field of it, so `gh api -X PUT …/actions/secrets/X` is admin like
   `gh secret set`. Deletes that can't be undone, `pr merge --admin` and `repo sync --force` are admin too. Every
   other program is unknown for now.
-- **The strictest rule wins.** Rules for AI agents and for SSH only make things stricter. Touch ID can't be asked
+- **The strictest rule wins.** Rules for AI agents, SSH and nobody at the Mac only make things stricter. Touch ID can't be asked
   over SSH, so there a rule that asks refuses.
 - **A file anyone running as you can change decides nothing on its own.** `rules apply` signs the rules with a key
   in the Secure Enclave, after Touch ID. After that, a change to the file counts only where it is stricter, until you

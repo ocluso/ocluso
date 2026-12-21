@@ -34,6 +34,7 @@ type process struct {
 	exe    string
 	argv   []string
 	env    []string
+	tty    bool // it has a controlling terminal
 }
 
 // cliAgents maps program names to agents. Case matters: "Claude" is the
