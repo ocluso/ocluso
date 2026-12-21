@@ -12,6 +12,7 @@ mkdir "$T/home"; HOME="$T/home" OCLUSO_HOME="$T/home/ocluso" OCLUSO_NO_SYSLOG=1 
 unset XDG_CONFIG_HOME CLAUDE_CONFIG_DIR CODEX_HOME KUBECONFIG ZDOTDIR HISTFILE
 "$TW" list --json | "$T/contract"
 "$TW" log --json -n 500 | "$T/contract" log
+"$T/contract" conversations </dev/null
 for r in where integrations sources policy providers; do "$TW" $r --json | "$T/contract" $r; done
 # A key for impact to talk about: names only, kept in another manager, so no keychain is touched
 # (and an AI agent running this script, which may not add keys, can still check the contract).

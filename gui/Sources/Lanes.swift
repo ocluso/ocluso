@@ -59,7 +59,8 @@ struct LaneData: Identifiable, Hashable {
     var total: Int { slots.reduce(0) { $0 + $1.uses } }
     var stopped: Int { marks.filter { $0.kind == .stopped }.count }
     /// Two letters for the lane's badge.
-    var badge: String {
+    var badge: String { Self.badge(actor) }
+    static func badge(_ actor: String) -> String {
         switch actor {
         case "human": return "›_"
         case "claude-code": return "CC"
@@ -86,8 +87,8 @@ enum Lanes {
             var lane = lanes[id] ?? LaneData(id: id, title: title(e, folder: folder), folder: folder, actor: e.actor, span: span,
                                              slots: Array(repeating: UseSlot(), count: span.slots), marks: [], reach: [:])
             for k in e.tokens ?? [] { lane.add(e, kind: mark(e, newHosts), slot: slot, to: k) }
-            if e.event == "decoy", let m = mark(e, newHosts) { lane.add(e, kind: m, slot: slot, to: "") } // no key: no line
-            lane.session = lane.session ?? e.session
+            if (e.tokens ?? []).isEmpty, let m = mark(e, newHosts) { lane.add(e, kind: m, slot: slot, to: "") } // no key: a mark, no line
+            lane.session = lane.session ?? e.session ?? e.talk
             lanes[id] = lane
             last[id] = max(last[id] ?? .distantPast, e.time)
         }
@@ -97,9 +98,23 @@ enum Lanes {
         }
     }
 
-    /// One conversation: the agent's own session id, else who worked in which folder.
+    /// One conversation: the agent's own session id, else the one it was joined to, else who worked in which folder.
     static func conversationID(_ e: AuditEntry) -> String {
-        e.session.map { "s:" + $0 } ?? "\(e.actor)|\(e.client ?? "")|\(e.cwd.map(Folder.short) ?? "")"
+        (e.session ?? e.talk).map { "s:" + $0 } ?? "\(e.actor)|\(e.client ?? "")|\(e.cwd.map(Folder.short) ?? "")"
+    }
+
+    /// Some uses are logged without a session id (seen with gh). Such a use joins the one identified conversation of the
+    /// same agent in the same folder; with none, or more than one, it keeps its own row.
+    static func joinTalks(_ entries: [AuditEntry]) -> [AuditEntry] {
+        func place(_ e: AuditEntry) -> String? { e.isAgent ? e.cwd.map { (e.client?.lowercased() ?? e.actor) + "|" + $0 } : nil }
+        var known: [String: Set<String>] = [:]
+        for e in entries { if let s = e.session, let p = place(e) { known[p, default: []].insert(s) } }
+        return entries.map { e in
+            guard e.session == nil, let p = place(e), let here = known[p], here.count == 1 else { return e }
+            var e = e
+            e.talk = here.first
+            return e
+        }
     }
 
     /// "Codex · api": who, and the folder's own name.
@@ -130,8 +145,6 @@ struct UseBars: View {
     var onPick: ((Int) -> Void)?
     /// 28 on a lane; less on a session's thin lane.
     var maxHeight: CGFloat = 28
-    /// The Time Machine's window: bars after it fade almost away, bars before it fade a little.
-    var window: ClosedRange<Int>?
 
     static let busy = 20
     static func height(_ n: Int, max: CGFloat = 28) -> CGFloat { n == 0 ? 0 : min(max, (4 + 7 * CGFloat(Double(n).squareRoot())) * max / 28) }
@@ -149,7 +162,6 @@ struct UseBars: View {
                     let rect = CGRect(x: CGFloat(i) * w, y: size.height - 1 - h, width: max(w - 1, 1), height: h)
                     var c = ctx
                     if lit == 0 { c.opacity = 0.2 }
-                    if let w = window, !w.contains(i) { c.opacity *= i > w.upperBound ? 0.12 : 0.45 }
                     c.fill(Path(roundedRect: rect, cornerRadius: 1), with: .color(colour))
                 }
             }
@@ -277,12 +289,11 @@ struct LaneTrack: View {
     var picked: Int?
     var now = Date()
     var maxHeight: CGFloat = 28
-    var window: ClosedRange<Int>?
     var onPick: ((Int) -> Void)?
     var body: some View {
         VStack(spacing: 0) {
-            if maxHeight >= 28 { EventMarks(marks: lane.marks, slots: lane.span.slots, focus: focus, after: window?.upperBound) }
-            UseBars(slots: lane.slots, span: lane.span, now: now, focus: focus, picked: picked, onPick: onPick, maxHeight: maxHeight, window: window)
+            if maxHeight >= 28 { EventMarks(marks: lane.marks, slots: lane.span.slots, focus: focus) }
+            UseBars(slots: lane.slots, span: lane.span, now: now, focus: focus, picked: picked, onPick: onPick, maxHeight: maxHeight)
         }
         .padding(.bottom, 4)
     }

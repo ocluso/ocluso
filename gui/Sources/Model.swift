@@ -250,6 +250,8 @@ struct AuditEntry: Codable, Identifiable, Hashable {
     var pid: Int?
     var parent: String?
     var session: String? // the agent's own id for its conversation, if it gave one
+    /// The conversation it belongs to when it gave none. Worked out by `Lanes.joinTalks`, never read from the log.
+    var talk: String?
     var project: String? // where the conversation started (#96): a folder, or "none"
     var in_project: String? // the folder's own project, when it isn't that one
     var result: String?
@@ -265,11 +267,14 @@ struct AuditEntry: Codable, Identifiable, Hashable {
     var role: String?
 
     enum CodingKeys: String, CodingKey {
-        case time, event, actor, client, via, tokens, command, cwd, pid, parent, session, result, duration_ms, hidden, hosts, ref, role
+        case time, event, actor, client, via, tokens, command, cwd, pid, parent, session, project, in_project, result, duration_ms, hidden, hosts, ref, role
         case entryID = "id"
     }
 
     var isAgent: Bool { actor != "human" }
+    /// An agent ran an ocluso command that is for people only ("alerts is not available to agents"). Nothing was at
+    /// risk, so it isn't counted as refused or stopped.
+    var peopleOnly: Bool { event == "denied" && (result ?? "").hasSuffix(" is not available to agents") }
 
     /// Folds each "end" entry into the "access" it belongs to. Takes the log
     /// oldest first and returns it newest first.
@@ -277,7 +282,7 @@ struct AuditEntry: Codable, Identifiable, Hashable {
         var ends: [String: AuditEntry] = [:]
         for e in log where e.event == "end" { if let id = e.entryID { ends[id] = e } }
         var count: [String: Int] = [:]
-        return log.compactMap { e -> AuditEntry? in
+        let folded = log.compactMap { e -> AuditEntry? in
             if e.event == "end" { return nil }
             var e = e
             e.seq = count[e.baseID, default: 0]
@@ -289,7 +294,8 @@ struct AuditEntry: Codable, Identifiable, Hashable {
                 e.hosts = end.hosts
             }
             return e
-        }.reversed()
+        }
+        return Lanes.joinTalks(folded.reversed())
     }
 }
 
@@ -897,7 +903,7 @@ final class TokenStore: ObservableObject {
     var problems: [DoctorResponse.Check] {
         (doctor?.checks ?? []).filter { c in c.status != "ok" && c.id != "keys" && !Self.noteIDs.contains(c.id) && !(c.id == "setup" && setupStatus["shell"] == "not set up") }
     }
-    /// Things worth knowing that only somebody else can change, like a company's settings. They are said where they belong, not listed as work.
+    /// Things only somebody else can change, like a company's settings: listed with what to ask them.
     var notes: [DoctorResponse.Check] { (doctor?.checks ?? []).filter { $0.status != "ok" && Self.noteIDs.contains($0.id) } }
     private static let noteIDs: Set<String> = ["claude-hooks"]
 

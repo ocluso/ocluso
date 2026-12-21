@@ -90,7 +90,7 @@ struct MenuBarPanel: View {
             if case .ask = first { AskCard(need: first, compact: true).id(first.id).padding(.horizontal, 12).padding(.bottom, 8) } else { PanelNeed(need: first).id(first.id) }
             ForEach(more) { PanelNeed(need: $0, quiet: true).id($0.id) }
             if q.isEmpty, nav.needs.count > 1 + more.count {
-                Button { store.show(); nav.go(.keys) } label: { MoreLabel("\(nav.needs.count - 1 - more.count) more").frame(maxWidth: .infinity, alignment: .trailing) }
+                Button { store.show(); nav.go(.keys); HomeState.shared.all = true } label: { MoreLabel("\(nav.needs.count - 1 - more.count) more").frame(maxWidth: .infinity, alignment: .trailing) }
                     .buttonStyle(LinkButton()).padding(.horizontal, 14).padding(.vertical, 8)
             }
             Hairline()

@@ -3,15 +3,10 @@ import SwiftUI
 // Home's Time Machine and minute popover (APP_DESIGN.md §5–6, build step 6).
 
 extension Lanes {
-    /// The lane id an entry belongs to, as `conversations` makes it.
-    static func laneID(_ e: AuditEntry) -> String {
-        e.session.map { "s:" + $0 } ?? "\(e.actor)|\(e.client ?? "")|\(e.cwd.map(Folder.short) ?? "")"
-    }
-
     /// The entries of one lane in one slot, oldest first.
     static func entries(_ all: [AuditEntry], lane: String, slot: Int, span: LaneSpan, now: Date) -> [AuditEntry] {
         let from = time(of: slot, span: span, now: now), to = from.addingTimeInterval(span.slotLength)
-        return all.filter { $0.time >= from && $0.time < to && onLane($0) && laneID($0) == lane }.sorted { $0.time < $1.time }
+        return all.filter { $0.time >= from && $0.time < to && onLane($0) && conversationID($0) == lane }.sorted { $0.time < $1.time }
     }
 }
 
@@ -35,7 +30,7 @@ struct TimeWindow {
         let names = Dictionary(uniqueKeysWithValues: lanes.map { ($0.id, $0.title) })
         var said: [String] = []
         for e in here.reversed() {
-            let who = names[Lanes.laneID(e)] ?? Lanes.who(e)
+            let who = names[Lanes.conversationID(e)] ?? Lanes.who(e)
             let key = (e.tokens ?? []).first ?? "a key"
             switch e.event {
             case "denied": said.append("\(who) was stopped: \(e.command.map { Outside.name($0, max: 40) } ?? key)")
@@ -47,53 +42,6 @@ struct TimeWindow {
         said = said.filter { seen.insert($0).inserted }
         let head = "\(f.string(from: from))–\(f.string(from: to.addingTimeInterval(-60))): \(Fmt.count(uses, "use"))"
         return ([head] + said.prefix(3)).joined(separator: " · ")
-    }
-}
-
-/// Above the lanes: drag to any minute this hour, jump between events, back to now.
-struct TimeMachineBar: View {
-    @Binding var at: Int?
-    let events: [Int]
-    let note: String
-    var labelWidth: CGFloat = Lane.labelWidth
-
-    var body: some View {
-        GeometryReader { g in
-            let (track, wide, _) = LaneMap.columns(g.size.width, label: labelWidth)
-            HStack(alignment: .top, spacing: 0) {
-                VStack(alignment: .leading, spacing: 3) {
-                    Label("Time Machine", systemImage: "clock.arrow.circlepath").font(.ui(size: 12.5, weight: .semibold)).foregroundStyle(Palette.ink)
-                        .labelStyle(BlueIcon())
-                    Text("Drag to any minute this hour").font(.ui(size: 10.5)).foregroundStyle(Palette.faint)
-                }
-                .frame(width: labelWidth, alignment: .leading)
-                VStack(alignment: .leading, spacing: 4) {
-                    Slider(value: Binding(get: { Double(at ?? 59) }, set: { at = Int($0.rounded()) >= 59 ? nil : Int($0.rounded()) }), in: 0...59, step: 1)
-                        .tint(Palette.blue).controlSize(.small)
-                        .accessibilityLabel("Time Machine: the minute to look at")
-                    Text(note).font(.ui(size: 11.5)).foregroundStyle(at == nil ? Palette.faint : Palette.blue).lineLimit(1).truncationMode(.tail)
-                }
-                .frame(width: track)
-                Spacer(minLength: 12)
-                HStack(spacing: 6) {
-                    Button("‹ Event") { at = events.last { $0 < (at ?? 60) } ?? 0 }.buttonStyle(PillButton()).disabled(!events.contains { $0 < (at ?? 60) })
-                        .help("The event before")
-                    Button("Event ›") { at = events.first { $0 > (at ?? 60) } }.buttonStyle(PillButton()).disabled(at == nil)
-                        .help("The event after")
-                    if at != nil {
-                        Button("Back to now") { at = nil }.buttonStyle(BlueButton()).keyboardShortcut(.cancelAction)
-                    }
-                }
-                .opacity(wide ? 1 : 0.0001).frame(width: wide ? nil : 0)
-            }
-        }
-        .frame(height: 44)
-    }
-
-    private struct BlueIcon: LabelStyle {
-        func makeBody(configuration: Configuration) -> some View {
-            HStack(spacing: 7) { configuration.icon.foregroundStyle(Palette.blue); configuration.title }
-        }
     }
 }
 
@@ -161,16 +109,21 @@ struct MinutePopover: View {
         return c.isEmpty ? ((e.tokens ?? []).first ?? e.event) : c
     }
 
-    /// "The same call every ~25 s since 12:38, in ~/Projects/api. Looks like a script waiting in a loop."
-    /// Said when one command ran at a steady pace for 10 minutes or more.
-    static func loop(_ command: String?, in hour: [AuditEntry]) -> String? {
-        guard let command else { return nil }
-        let times = hour.filter { $0.event == "access" && Self.command($0) == command }.map(\.time).sorted()
+    /// How often a call repeats, and since when; nil unless it kept a steady pace for 10 minutes or more.
+    static func pace(_ uses: [AuditEntry]) -> (seconds: TimeInterval, since: Date)? {
+        let times = uses.map(\.time).sorted()
         guard times.count >= 10, let first = times.first, let last = times.last, last.timeIntervalSince(first) >= 600 else { return nil }
         let gaps = zip(times.dropFirst(), times).map { $0.timeIntervalSince($1) }.sorted()
         let median = gaps[gaps.count / 2]
         let steady = gaps.filter { abs($0 - median) <= max(median * 0.5, 5) }.count >= gaps.count * 3 / 4
-        guard steady, median > 0 else { return nil }
+        return steady && median > 0 ? (median, first) : nil
+    }
+
+    /// "The same call every ~25 s since 12:38, in ~/Projects/api. Looks like a script waiting in a loop."
+    /// Said when one command ran at a steady pace for 10 minutes or more.
+    static func loop(_ command: String?, in hour: [AuditEntry]) -> String? {
+        guard let command, let l = pace(hour.filter { $0.event == "access" && Self.command($0) == command }) else { return nil }
+        let median = l.seconds, first = l.since
         let f = DateFormatter()
         f.dateFormat = "HH:mm"
         let pace = median < 90 ? "~\(Int(median.rounded())) s" : "~\(Int((median / 60).rounded())) min"

@@ -26,6 +26,9 @@ struct Tip: Identifiable {
     var command: String? // the same thing in a terminal
     var hideable = true
     var covers: [String] = [] // suggestions this one stands for
+    var bad = false // red: it has stopped working
+    /// As one line of Home's list: who or what in bold, then a few words. Without it, the title and `short`.
+    var line: (name: String, says: String)?
     let run: @MainActor () -> Void
 }
 
@@ -112,7 +115,7 @@ final class Nav: ObservableObject {
         var out = store.asks.map(Need.ask)
         out += keys.filter { $0.rank == 0 }.map(Need.key)
         t = Self.together(t, store.plainKeys)
-        out += t.filter { !$0.hideable }.map(Need.tip)
+        out += t.filter { !$0.hideable && $0.bad }.map(Need.tip) + t.filter { !$0.hideable && !$0.bad }.map(Need.tip)
         out += keys.filter { $0.rank != 0 }.map(Need.key)
         out += t.filter(\.hideable).map(Need.tip)
         return out
@@ -291,9 +294,9 @@ final class Nav: ObservableObject {
     }
 
     /// Escape: close the search, then what is open, then back to the section an older page sits in,
-    /// then Home, then put a summoned window away.
+    /// then Home, then what is open on it, then put a summoned window away.
     func escape() {
-        if searching { searching = false } else if opened != nil { close() } else if isSubpage { go(section: section) } else if page != .keys { go(section: .home) } else if summoned { NSApp.hide(nil) }
+        if searching { searching = false } else if opened != nil { close() } else if isSubpage { go(section: section) } else if page != .keys { go(section: .home) } else if HomeState.shared.close() {} else if summoned { NSApp.hide(nil) }
     }
 
     /// The setup has the window to itself until the user leaves it.
@@ -502,12 +505,10 @@ final class Nav: ObservableObject {
                 store.succeeded("Copied. Run it in a terminal")
             })
         }
-        let bad = store.problems
-        if !bad.isEmpty {
-            out.append(Tip(id: "health", symbol: "stethoscope", title: bad.count == 1 ? bad[0].title : "\(bad.count) things to fix in your setup", short: bad.count == 1 ? KeyWords.sentence(bad[0].detail ?? "Needs a look") : bad.prefix(3).map(\.title).joined(separator: ", "),
-                           text: "Ocluso looked at its own setup on this Mac and found \(bad.count == 1 ? "a problem" : "\(bad.count) problems").", button: "Show", command: "ocluso doctor", hideable: false) { [weak self] in self?.open(.health) })
-        }
+        out += HotTalk.now(store).map(\.tip)
         out += AlertWatch.shared.tips
+        out += projectTips
+        out += SetupFix.tips(store.problems + store.notes)
         out += Logins.shared.tips
         let exposed = (store.integrations?.mcp_servers ?? []).filter { $0.status == "exposed" }
         if let first = exposed.first {
@@ -596,6 +597,27 @@ final class Nav: ObservableObject {
         }
         return out
     }
+    /// A folder whose key list waits for your approval, or lists keys ocluso doesn't have.
+    private var projectTips: [Tip] {
+        store.projects.filter { $0.kind == "folder" }.flatMap { p -> [Tip] in
+            let name = Outside.name(Folder.name(p.path), max: 50), open = { @MainActor [weak self] in self?.open(.folder(p.path)); return }
+            var out: [Tip] = []
+            if p.state == "untrusted" || p.state == "changed" {
+                let new = p.state == "untrusted"
+                out.append(Tip(id: "project-\(p.path)", symbol: "folder", title: new ? "\(name) wants \(Fmt.count(p.tokens.count, "key"))" : "\(name)\u{2019}s key list changed", short: "waits for your approval",
+                               text: p.tokens.joined(separator: ", "), button: "Review", command: "ocluso trust", hideable: false,
+                               line: (name, new ? "lists keys you haven\u{2019}t approved" : "changed its key list since you approved it"), run: open))
+            }
+            if let k = p.notStored.first {
+                let one = p.notStored.count == 1
+                out.append(Tip(id: "missing-\(p.path)", symbol: "folder", title: "\(name) lists \(one ? "a key" : "\(p.notStored.count) keys") you don\u{2019}t have", short: p.notStored.joined(separator: ", "),
+                               text: p.notStored.joined(separator: ", "), button: one ? "Add" : "Show",
+                               line: (name, one ? "lists \(Outside.name(k, max: 60)), which ocluso doesn\u{2019}t have" : "lists \(p.notStored.count) keys ocluso doesn\u{2019}t have")) { [store] in if one { store.show(sheet: .addNamed(k)) } else { open() } })
+            }
+            return out
+        }
+    }
+
     var tips: [Tip] { allTips.filter { !$0.hideable || !store.hiddenTips.contains($0.id) } }
 }
 
