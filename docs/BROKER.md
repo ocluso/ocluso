@@ -306,10 +306,29 @@ and then `ocluso broker status --json` is the test. `setup` and `teardown` refus
 but root; the scripts they run are this program's own text, run with `/bin/sh -c` and the
 system's own `PATH`, never a file. Running `setup` again does no harm.
 
-How the app gets root is the app's part (Authorization Services or a helper it registers with
-`SMAppService`). Either way the program root runs should be checked first: an app in
-`/Applications` can be replaced by a program running as an admin user, so the app checks the
-signature of the `ocluso` it is about to run, or lets `SMAppService`'s launchd check it.
+**How the app gets root** (decided 20 Dec 2026: macOS's own password window, once for the whole
+install). `Ocluso.app` has a small installer in it, `dev.ocluso.installer`
+([gui/VaultHelper](../gui/VaultHelper/main.swift)). The app asks macOS to install it (`SMJobBless`):
+macOS shows its password window, checks that the app and the installer each name the other's
+Developer ID signature, copies the installer to `/Library/PrivilegedHelperTools` and starts it as
+root. Then:
+
+- It answers only `Ocluso.app` signed by the same team; launchd's connection is refused to others.
+- It runs `broker setup`, `broker teardown --read KEY...` and `broker teardown --remove`, nothing else.
+  A setup must name the person who asked.
+- The `ocluso` it runs is a copy it makes in a folder only root can enter, from a file the app holds
+  open, and it checks the copy's signature before running it. Swapping the one in `/Applications`
+  gains nothing.
+- The keys go from `broker export` to it through a pipe. The app doesn't hold them on the way in; on
+  the way back (`--read`) it does, for as long as it takes to hand each to `broker restore`.
+- When the app is done, or gone for 90 seconds, it deletes its own two files and stops. So adding a
+  key to the Vault later, updating it or taking it down asks for the password again: that is what
+  keeps a program running as you from widening the policy.
+
+`SMJobBless` is deprecated since macOS 13 in favour of `SMAppService`, which has no password window: the
+person would allow the installer in System Settings instead. It still works on macOS 26. A company's
+settings can forbid either. A build from source has no installer, and says so.
+
 - **State in `/var/db/ocluso-broker`**, owned by root: the policy (`broker.json`, root's), the
   socket's folder (`run/`, the daemon's) and the daemon's audit log (`home/`, the daemon's, closed
   to you). `/var/run` would be emptied at every restart.
