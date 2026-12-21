@@ -69,14 +69,18 @@ struct KeyFlow: View {
     }
 
     private let label: CGFloat = 196, rowH: CGFloat = 60, gap: CGFloat = 10, top: CGFloat = 28
-    private let box = CGSize(width: 200, height: 96), hostW: CGFloat = 210, lines: CGFloat = 110
+    private let box = CGSize(width: 200, height: 96), hostW: CGFloat = 210
+    /// From here the places it went are drawn; under it, chips below the picture say them.
+    static let wideFrom: CGFloat = 860
 
     var body: some View {
         GeometryReader { g in
-            let wide = g.size.width >= 900
+            let wide = g.size.width >= Self.wideFrom
+            // The lines give way first, so the last column never runs past the box.
+            let lines = min(110, max(40, (g.size.width - label - 160 - box.width - hostW) / 2))
             let track = max(160, g.size.width - label - (wide ? lines * 2 + box.width + hostW : 0))
             ZStack(alignment: .topLeading) {
-                header(track: track, wide: wide)
+                header(track: track, lines: lines, wide: wide)
                 if wide {
                     let boxX = label + track + lines
                     FlowLines(links: inLinks, focusLane: active).frame(width: lines, height: height).offset(x: label + track).allowsHitTesting(false)
@@ -128,7 +132,7 @@ struct KeyFlow: View {
 
     // MARK: Parts
 
-    private func header(track: CGFloat, wide: Bool) -> some View {
+    private func header(track: CGFloat, lines: CGFloat, wide: Bool) -> some View {
         HStack(spacing: 0) {
             Text(title.uppercased()).font(.mono(size: 10, weight: .medium)).tracking(0.8).foregroundStyle(Palette.dim).frame(width: label, alignment: .leading)
             HStack(spacing: 0) {
@@ -254,8 +258,8 @@ struct KeyTop: View {
         }
     }
 
-    /// Under 900 points the picture leaves out where it went; the chips say it.
-    private var narrow: Bool { nav.width < 900 + 56 }
+    /// The page and the box take up to 112 points of the window.
+    private var narrow: Bool { nav.width < KeyFlow.wideFrom + 112 }
 
     private func titled(_ lanes: [LaneData]) -> [LaneData] {
         lanes.map { l in

@@ -16,12 +16,10 @@ struct AlertsPage: View {
                 VStack(alignment: .leading, spacing: 6) {
                     (Text("Alerts ") + Text("· \(open.isEmpty ? "none open" : "\(open.count) open")").foregroundColor(Palette.faint).fontWeight(.regular))
                         .font(.ui(size: 23, weight: .bold)).foregroundStyle(Palette.ink).accessibilityAddTraits(.isHeader)
-                    Text("Hosts of one program, one key and one company make one alert, so one answer covers them all.")
-                        .font(.ui(size: 13)).foregroundStyle(Palette.soft)
                 }
                 SettingsChoice(options: [("Open", "Open"), ("Answered", "Answered")], value: $show)
                 if show == "Open" {
-                    if open.isEmpty { Text("Nothing to answer. New places and first uses show up here.").font(.ui(size: 12.5)).foregroundStyle(Palette.faint) }
+                    if open.isEmpty { Text("Nothing to answer.").font(.ui(size: 12.5)).foregroundStyle(Palette.faint) }
                     ForEach(open, id: \.first!.id) { g in card(g) }
                 } else {
                     let done = (answered ?? []).filter { $0.open == false }
@@ -37,7 +35,7 @@ struct AlertsPage: View {
                     .opacity(done.isEmpty ? 0 : 1)
                 }
                 HStack(spacing: 4) {
-                    Text("Ocluso learned for three days before the first alert, and only sees what goes through it.").foregroundStyle(Palette.faint)
+                    InfoDot("Hosts of one program, one key and one company make one alert, so one answer covers them all. Ocluso learned for three days before the first alert, and only sees what goes through it.")
                     SettingsLink { Text("Alert settings").foregroundStyle(Palette.mint) }.buttonStyle(.plain)
                         .simultaneousGesture(TapGesture().onEnded { UserDefaults.standard.set("alerts", forKey: "settingsTab") })
                 }

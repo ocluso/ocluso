@@ -348,8 +348,7 @@ struct SimpleHint: View {
     @AppStorage(ViewMode.hintKey) private var done = false
     var body: some View {
         HStack(spacing: 14) {
-            (Text("This is the Detailed view: every agent and key, minute by minute. ")
-                + Text("Prefer fewer details? Simple shows the same in cards and sentences.").foregroundColor(Palette.soft))
+            Text("Prefer cards to lanes?")
                 .font(.system(size: 13)).foregroundStyle(Palette.ink).fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 8)
             Button("Switch to Simple") { mode = .simple; done = true }.buttonStyle(MintButton())
@@ -367,6 +366,20 @@ struct SimpleHint: View {
 }
 
 #Preview("Simple hint") { SimpleHint().padding(20).frame(width: 900) }
+
+/// An explanation behind an ⓘ: a click opens it, a hover shows it.
+struct InfoDot: View {
+    let text: String
+    @State private var open = false
+    init(_ text: String) { self.text = text }
+    var body: some View {
+        Button { open.toggle() } label: { Image(systemName: "info.circle").font(.ui(size: 12)).foregroundStyle(Palette.faint).contentShape(Rectangle()) }
+            .buttonStyle(.plain).help(text).accessibilityLabel("How this works").accessibilityHint(text)
+            .popover(isPresented: $open, arrowEdge: .bottom) {
+                Text(text).font(.ui(size: 12.5)).foregroundStyle(Palette.ink).fixedSize(horizontal: false, vertical: true).padding(14).frame(width: 300, alignment: .leading)
+            }
+    }
+}
 
 // MARK: - Sheets
 

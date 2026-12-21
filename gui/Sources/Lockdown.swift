@@ -111,8 +111,7 @@ struct LockdownSection: View {
                         + Text(lockedCount < agents.count ? " The others may reach your keychain if they try." : "").foregroundStyle(Palette.faint))
                         .font(.system(size: 15, weight: .semibold)).fixedSize(horizontal: false, vertical: true)
                         .accessibilityAddTraits(.isHeader)
-                    Text("A locked agent runs its commands in its own sandbox, which can reach ocluso and nothing else that holds a key. Ocluso tests that, instead of trusting the setting.")
-                        .font(.system(size: 12.5)).foregroundStyle(Palette.soft).fixedSize(horizontal: false, vertical: true)
+                    InfoDot("A locked agent runs its commands in its own sandbox, which can reach ocluso and nothing else that holds a key. Ocluso tests that, instead of trusting the setting.")
                 }
                 VStack(spacing: 0) {
                     ForEach(Array(agents.enumerated()), id: \.element.id) { i, a in
@@ -174,7 +173,7 @@ struct LockdownSettings: View {
                 LockdownRow(status: a, compact: true, enabled: store.loadState != .cliMissing) { store.show(sheet: .lockdown(a.agent)) }
             }
             if !watch.lockedOnly.isEmpty {
-                SettingsRow(label: "Only for locked agents", help: watch.lockedOnly.joined(separator: ", ") + ". They stop for an agent the moment it isn\u{2019}t locked, and come back when its test passes again. Set on each key\u{2019}s page.")
+                SettingsRow(label: "Only for locked agents", help: watch.lockedOnly.joined(separator: ", "), info: "They stop for an agent the moment it isn\u{2019}t locked, and come back when its test passes again. Set on each key\u{2019}s page.")
             }
         }
         .task { await watch.refresh() }

@@ -25,8 +25,8 @@ struct ProjectsMap: View {
         let folders = folders(lanes)
         Scroll {
             VStack(alignment: .leading, spacing: 16) {
-                MapHeadline(text: folders.count == 1 ? "1 folder uses keys." : "\(folders.count) folders use keys.",
-                            warn: waiting == 0 ? nil : waiting == 1 ? "1 needs you." : "\(waiting) need you.")
+                MapHeadline(text: waiting > 0 ? "" : folders.count == 1 ? "1 folder uses keys." : "\(folders.count) folders use keys.",
+                            warn: waiting == 0 ? nil : waiting == 1 ? "1 project needs you." : "\(waiting) projects need you.")
                 let cards = needs
                 if !cards.isEmpty {
                     NeedGrid(count: cards.count) { all in ForEach(all ? Array(cards) : Array(cards.prefix(3))) { $0.view } }

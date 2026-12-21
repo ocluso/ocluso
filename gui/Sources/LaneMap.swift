@@ -332,7 +332,7 @@ struct MapHeadline: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             if let eyebrow { Text(eyebrow).font(.ui(size: 12)).foregroundStyle(Palette.faint) }
-            (Text(text + (warn == nil ? "" : " ")) + Text(warn ?? "").foregroundColor(Palette.amber))
+            (Text(text + (warn == nil || text.isEmpty ? "" : " ")) + Text(warn ?? "").foregroundColor(Palette.amber))
                 .font(.ui(size: 23, weight: .bold)).tracking(-0.2).foregroundStyle(Palette.ink)
                 .fixedSize(horizontal: false, vertical: true)
                 .accessibilityAddTraits(.isHeader)

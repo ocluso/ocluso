@@ -438,9 +438,10 @@ struct AgentAccess: View {
     private var lockedOnly: some View {
         HStack(alignment: .center, spacing: 10) {
             VStack(alignment: .leading, spacing: 2) {
-                Text("Only for locked agents").font(.ui(size: 13)).foregroundStyle(Theme.ink)
-                Text("An agent gets it only while it is locked down and tested. It stops the moment the agent\u{2019}s sandbox settings loosen.")
-                    .font(.ui(size: 11.5)).foregroundStyle(Theme.faint).fixedSize(horizontal: false, vertical: true)
+                HStack(spacing: 6) {
+                    Text("Only for locked agents").font(.ui(size: 13)).foregroundStyle(Theme.ink)
+                    InfoDot("An agent gets it only while it is locked down and tested. It stops the moment the agent\u{2019}s sandbox settings loosen.")
+                }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             Toggle("Only for locked agents", isOn: Binding(get: { token.locked_only == true }, set: { on in Task { await setLocked(on) } }))
@@ -620,7 +621,7 @@ struct ConnectedTo: View {
                 Heading(text: "Connected to", detail: hosts.count > 1 ? Fmt.count(hosts.count, "host") : "").padding(.bottom, 4)
                     .help("The hosts commands connected to while they had this key. Ocluso only sees the name; nothing is decrypted")
                 if hosts.isEmpty {
-                    Text("Nothing yet. The hosts show up after its next use.").font(.ui(size: 13)).foregroundStyle(Theme.soft).padding(.top, 2)
+                    Text("Nothing yet.").font(.ui(size: 13)).foregroundStyle(Theme.soft).padding(.top, 2)
                 }
                 ForEach(Array((all ? hosts : Array(hosts.prefix(5))).enumerated()), id: \.element.id) { i, h in
                     if i > 0 { Hairline() }

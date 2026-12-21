@@ -60,11 +60,11 @@ struct AgentsMap: View {
         Scroll {
             VStack(alignment: .leading, spacing: 16) {
                 VStack(alignment: .leading, spacing: 6) {
-                    MapHeadline(text: list.count == 1 ? "1 agent on this Mac." : "\(list.count) agents on this Mac.",
-                                warn: cards.isEmpty ? nil : cards.count == 1 ? "1 needs you." : "\(cards.count) need you.")
+                    MapHeadline(text: !cards.isEmpty ? "" : list.count == 1 ? "1 agent on this Mac." : "\(list.count) agents on this Mac.",
+                                warn: cards.isEmpty ? nil : cards.count == 1 ? "1 thing needs you." : "\(cards.count) things need you.")
                     HStack(spacing: 16) {
                         MapLink(title: "MCP servers") { nav.go(.mcp) }
-                        MapLink(title: "Connect Terminal and agents") { store.show(sheet: .agents) }
+                        MapLink(title: "Connect") { store.show(sheet: .agents) }
                     }
                 }
                 if !cards.isEmpty {

@@ -65,10 +65,10 @@ struct HomeMap: View {
                         let hosts = Self.newHosts(alerts.items)
                         TimeMachineBar(at: $at, events: events(lanes),
                                        note: window?.sentence(store.activity, lanes: lanes, now: now, newHosts: hosts)
-                                           ?? "Showing now. Drag back to see which keys were in use at any minute.")
+                                           ?? "")
                             .padding(.top, 6)
                         LaneMap(rows: rows(lanes, hot: hot, window: window, now: now), nodes: nodes(lanes, hot: hot), axis: axisLabels(.hour, now: now),
-                                nodesTitle: at == nil ? "Keys it reached · this hour" : "Keys it reached · those 10 minutes", now: now,
+                                nodesTitle: at == nil ? "Keys · this hour" : "Keys · 10 minutes", now: now,
                                 focus: $focus, focusLane: $focusLane, open: { n in nav.open(.key(n.id)) }, openLane: { nav.open(.conversation($0)) },
                                 window: window?.slots, picked: $picked, popover: { p in AnyView(minute(p, lanes: lanes, now: now)) })
                     }
@@ -94,9 +94,8 @@ struct HomeMap: View {
     private func top(_ lanes: [LaneData], hot: [String: (key: String, times: Double)]) -> some View {
         let agents = lanes.filter { $0.actor != "human" }
         let text = agents.isEmpty ? "No agent used a key this hour." : agents.count == 1 ? "1 agent conversation at work." : "\(agents.count) agent conversations at work."
-        let warn = hot.isEmpty ? nil : hot.count == 1 ? "1 is far above its usual rate." : "\(hot.count) are far above their usual rate."
         return HStack(alignment: .bottom, spacing: 16) {
-            MapHeadline(eyebrow: "Right now", text: text, warn: warn)
+            MapHeadline(eyebrow: "Right now", text: text)
             Spacer(minLength: 0)
             if let (id, h) = hot.first, let lane = lanes.first(where: { $0.id == id }) {
                 Button {
@@ -107,7 +106,7 @@ struct HomeMap: View {
                 } label: {
                     HStack(spacing: 8) {
                         Circle().fill(Palette.amberFill).frame(width: 8, height: 8)
-                        Text("One \(Agents.label(lane.actor)) conversation uses \(h.key) \(Int(h.times.rounded()))× more than usual")
+                        Text("\(h.key) \(Int(h.times.rounded()))× usual" + (hot.count > 1 ? " · \(hot.count - 1) more" : ""))
                             .font(.ui(size: 12)).foregroundStyle(Palette.ink).lineLimit(1)
                     }
                     .padding(.horizontal, 12).frame(height: 32)
@@ -122,7 +121,7 @@ struct HomeMap: View {
     private var quiet: some View {
         VStack(spacing: 6) {
             Text("Nothing used a key in the last hour").font(.ui(size: 13, weight: .semibold)).foregroundStyle(Palette.ink)
-            Text("Conversations show up here, minute by minute, as soon as they use one.").font(.ui(size: 12)).foregroundStyle(Palette.faint)
+            Button("Show History") { nav.go(.activity) }.buttonStyle(PillButton())
         }
         .frame(maxWidth: .infinity).padding(.vertical, 40)
     }
@@ -222,7 +221,7 @@ struct AllNeeds: View {
                 case .ask: EmptyView()
                 case .key(let t):
                     let a = nav.mainAction(t)
-                    NeedCard(title: "\(t.name): \(KeyWords.short(t))", detail: KeyWords.advice(t), button: a.title, tone: t.rank == 0 ? .bad : .warn,
+                    NeedCard(title: "\(t.name): \(KeyWords.short(t))", detail: KeyWords.lastUsed(t), button: a.title, tone: t.rank == 0 ? .bad : .warn,
                              act: { if a.title == "Open" { nav.open(.key(t.name)) } else { a.run() } }, show: { nav.open(.key(t.name)) }, later: t)
                 case .tip(let t):
                     NeedCard(title: t.title, detail: t.short, button: t.button, act: { t.run() })

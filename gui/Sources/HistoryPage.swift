@@ -101,7 +101,7 @@ struct HistoryPage: View {
             }
             if let want, Self.kind(e, newHosts: hosts) != want { return false }
             if !q.isEmpty {
-                let hay = [e.command, e.cwd, (e.tokens ?? []).joined(separator: " "), e.result, Agents.label(e.actor)].compactMap { $0 }.joined(separator: " ")
+                let hay = [e.command, e.cwd, e.session, (e.tokens ?? []).joined(separator: " "), e.result, Agents.label(e.actor)].compactMap { $0 }.joined(separator: " ")
                 if !hay.localizedCaseInsensitiveContains(q) { return false }
             }
             return true
