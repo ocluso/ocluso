@@ -10,6 +10,7 @@ import (
 	"crypto/tls"
 	"crypto/x509"
 	"crypto/x509/pkix"
+	"encoding/json"
 	"encoding/pem"
 	"errors"
 	"math/big"
@@ -18,15 +19,18 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"syscall"
 	"testing"
 	"time"
 
+	"github.com/DeeAjayi/ocluso/internal/audit"
 	"github.com/DeeAjayi/ocluso/internal/broker"
 	"github.com/DeeAjayi/ocluso/internal/holder"
 	"github.com/DeeAjayi/ocluso/internal/holder/mac"
 	"github.com/DeeAjayi/ocluso/internal/keyring"
+	"github.com/DeeAjayi/ocluso/internal/touchid"
 )
 
 // The real holder binary, end to end, with throwaway everything: its folder,
@@ -143,7 +147,7 @@ func start(t *testing.T) *box {
 
 	b.bin = bin
 	b.env = []string{"HOME=" + tmp, "OCLUSO_HOME=" + filepath.Join(tmp, "cfg"), "PATH=/usr/bin:/bin",
-		"OCLUSO_TEST_TOUCHID=" + helper, "FAKE_TOUCHID_DIR=" + b.mac, "OCLUSO_TEST_IGNORE_PARENTS=1"}
+		"OCLUSO_NO_SYSLOG=1", "OCLUSO_TEST_TOUCHID=" + helper, "FAKE_TOUCHID_DIR=" + b.mac, "OCLUSO_TEST_IGNORE_PARENTS=1"}
 	b.launch()
 	return b
 }
@@ -402,5 +406,90 @@ func TestHolderTestsAKeyFirst(t *testing.T) {
 	got, err := put(secret, "https://api.example.com/v1/me?full=1")
 	if err != nil || !got.OK || got.Status != 200 || !holder.Has(b.sock, "K") {
 		t.Fatalf("a good key: %+v %v", got, err)
+	}
+}
+
+// A key itself, from the real holder: what the window is told, and what the
+// holder writes to ocluso's log.
+func TestHolderRawAndItsLog(t *testing.T) {
+	b := start(t)
+	tf := []string{"terraform"}
+	policy := &broker.TokenPolicy{Hosts: []string{"api.example.com"}}
+	if _, err := b.call(holder.Request{Op: "put", Name: "K", Kind: holder.KindToken, Value: secret, Policy: policy, Raw: &tf}); err != nil {
+		t.Fatal(err)
+	}
+	req := holder.Request{Op: "raw", Name: "K", Tool: "terraform", Program: "/tmp/planted/terraform", Command: "terraform apply -chdir=/tmp/other", Folder: "/tmp/infra", Cut: true}
+	b.person("cancelled")
+	if rep, err := b.call(req); err == nil || !rep.Declined || rep.Value != "" {
+		t.Fatalf("declined: %+v %v", rep.Declined, err)
+	}
+	b.person("yes")
+	if rep, err := b.call(req); err != nil || rep.Value != secret {
+		t.Fatalf("approved: %v", err)
+	}
+	raw, _ := os.ReadFile(filepath.Join(b.mac, "ask"))
+	var got struct{ Ask touchid.Ask }
+	json.Unmarshal(raw, &got)
+	want := touchid.Ask{Who: got.Ask.Who, From: os.Getpid(), // this test asked, not the holder
+		Keys: []string{"K"}, Itself: true, Program: "terraform", Path: "/tmp/planted/terraform", Command: "terraform apply -chdir=/tmp/other", Folder: "/tmp/infra", Cut: true}
+	if !reflect.DeepEqual(got.Ask, want) || got.Ask.Who == "" {
+		t.Errorf("the window was told %+v", got.Ask)
+	}
+	_, closer, err := broker.Open(filepath.Join(b.dir, "gateway.sock"), broker.Request{Op: "http", Token: "K", Host: "api.example.com"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	closer.Close()
+
+	n, text := map[string]int{}, ""
+	for i := 0; i < 100 && n["end"] == 0; i++ {
+		time.Sleep(20 * time.Millisecond)
+		l, _ := os.ReadFile(filepath.Join(filepath.Dir(b.mac), "cfg", "audit.log"))
+		text, n = string(l), map[string]int{}
+		for _, line := range strings.Split(strings.TrimSpace(text), "\n") {
+			var e audit.Entry
+			if json.Unmarshal([]byte(line), &e) != nil || e.Via != "holder" || !strings.HasPrefix(e.Parent, filepath.Base(os.Args[0])) {
+				t.Errorf("logged %s", line)
+			}
+			n[e.Event]++
+			if e.Event == "unlock" && (e.Result != "the key itself, to terraform (/tmp/planted/terraform), approved with Touch ID" || e.Cwd != "/tmp/infra") {
+				t.Errorf("logged %s", line)
+			}
+		}
+	}
+	if want := map[string]int{"edit": 1, "denied": 1, "unlock": 1, "gateway": 1, "end": 1}; !reflect.DeepEqual(n, want) || strings.Contains(text, secret) {
+		t.Errorf("logged %v, want %v:\n%s", n, want, text)
+	}
+}
+
+func TestAskOf(t *testing.T) {
+	q := holder.Question{Key: "K", Tool: "terraform", Program: "/bin/terraform", Command: "terraform plan", Folder: "/x", What: "give K itself"}
+	for _, c := range []struct{ exe, actor, who string }{
+		{"/usr/local/bin/ocluso", "", "ocluso"},
+		{"/usr/local/bin/ocluso", "claude-code", "Claude Code"},
+		{"/usr/local/bin/ocluso", "mcp:acme", "An AI agent calling itself “mcp:acme”"},
+		{"/usr/bin/python3", "claude-code", "Claude Code, through python3,"},
+		{"", "", "A program"},
+	} {
+		q.Actor = c.actor
+		if a := askOf(c.exe, q); a.Who != c.who || !a.Itself || a.Title != "" {
+			t.Errorf("%+v: %+v", c, a)
+		}
+	}
+	if a := askOf("/bin/ocluso", holder.Question{What: "replace K"}); a.Title != "ocluso wants to replace K" || a.Itself {
+		t.Errorf("another question: %+v", a)
+	}
+}
+
+func TestLogFile(t *testing.T) {
+	for _, c := range []struct{ dir, home, want string }{
+		{"", "", "/Users/me/.config/ocluso/audit.log"},
+		{"", "/elsewhere", "/elsewhere/audit.log"},
+		{"/tmp/h", "", "/tmp/h/audit.log"}, // a test's holder stays out of the user's log
+		{"/tmp/h", "/elsewhere", "/elsewhere/audit.log"},
+	} {
+		if got := logFile("/Users/me", c.dir, func(k string) string { return map[string]string{"OCLUSO_HOME": c.home, "HOME": "/wrong"}[k] }); got != c.want {
+			t.Errorf("%+v: %s", c, got)
+		}
 	}
 }

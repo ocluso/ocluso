@@ -51,11 +51,10 @@ func (e *Entry) About(name, provider string) bool {
 	return e.Rule.coversKey(name, provider)
 }
 
-// Sentence says a rule in words, whether it is on or not; "" for a table of
-// decisions.
+// Sentence says a rule or a table of decisions in words, whether it is on or not.
 func (e *Entry) Sentence() string {
 	if e.Rule == nil {
-		return ""
+		return e.tableSentence()
 	}
 	x := *e.Rule
 	x.Off = false
@@ -67,6 +66,35 @@ func (e *Entry) Sentence() string {
 		}
 	}
 	return x.Describe()
+}
+
+// tableSentence says a table's decisions as rules, one for each decision:
+// "Codex may not use API_KEY for write or admin actions."
+func (e *Entry) tableSentence() string {
+	x := Rule{Who: e.Table.Who, Keys: []string{e.Key.Pattern}}
+	about := e.Key.Pattern
+	if e.Key.IsProvider {
+		x.Provider, x.Keys, about = e.Key.Pattern, nil, "any "+e.Key.Pattern+" key"
+	}
+	var order []Decision
+	by := map[Decision][]Class{}
+	for _, c := range []Class{Read, Write, Admin, Unknown} {
+		if d, ok := e.Table.Class[c]; ok {
+			if by[d] == nil {
+				order = append(order, d)
+			}
+			by[d] = append(by[d], c)
+		}
+	}
+	if len(order) == 0 {
+		return "No decisions about " + about + "."
+	}
+	var out []string
+	for _, d := range order {
+		x.Do, x.Classes = d, by[d]
+		out = append(out, x.Describe())
+	}
+	return strings.Join(out, " ")
 }
 
 // says is what the entry holds, apart from its number and its switch.

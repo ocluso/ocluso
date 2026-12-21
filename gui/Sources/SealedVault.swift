@@ -115,14 +115,14 @@ struct SealedVaultPage: View {
         return card("Sealed", state: on ? (running ? "On · \(Fmt.count(state.held.count, "key"))" : "On · not answering") : "Off",
                     tone: on ? (running ? Palette.green : Palette.amber) : Palette.faint, what: "Kept by Ocluso.app. No admin password.",
                     facts: on && running ? [(signed ? "✓" : "·", signed ? Palette.green : Palette.faint, signed ? "Signed by ocluso's team" : "Built from source: checks the user only")]
-                                         : [("·", Palette.faint, KeyHolder.service.status == .notFound ? "Not in this copy of the app" : "Turn it on, then seal a key from its page")]) {
+                                         : [("·", Palette.faint, !KeyHolder.available ? "Not in this copy of the app" : "Turn it on, then seal a key from its page")]) {
             HStack(spacing: 8) {
                 if KeyHolder.service.status == .requiresApproval {
                     Button("Allow in Login Items") { SMAppService.openSystemSettingsLoginItems() }.buttonStyle(MintButton())
                 } else if on {
                     Button("Turn Off") { if state.held.isEmpty { turn(false) } else { confirmOff = true } }.buttonStyle(PillButton())
                 } else {
-                    Button("Turn On") { turn(true) }.buttonStyle(MintButton()).disabled(KeyHolder.service.status == .notFound)
+                    Button("Turn On") { turn(true) }.buttonStyle(MintButton()).disabled(!KeyHolder.available)
                 }
                 InfoDot(KeyHolder.statusLine + " If macOS ever asks whether another program may use \u{201C}ocluso holder\u{201D} items, click Deny: it never needs you to allow anything.")
             }

@@ -55,7 +55,7 @@ func (a *App) touchBackend() (keyring.Backend, error) {
 	}
 	return &touchid.Backend{Inner: inner, Locks: filepath.Join(config.Dir(), "touch-id.lock"), Reason: a.touchReason, Ask: a.touchAsk, Kept: a.keepOpenKey, Others: a.otherCopies,
 		Before: func(name string) error {
-			if fi, err := os.Stat(a.declinedFile()); a.Agent && err == nil && a.Now().Sub(fi.ModTime()) < agentPause {
+			if a.declinedNow() {
 				return keyring.ErrNotRead{Store: "Touch ID", Why: "needs Touch ID, and the user declined a moment ago. Don't retry; ask them first"}
 			}
 			return nil
@@ -70,13 +70,25 @@ func (a *App) touchBackend() (keyring.Backend, error) {
 			var nobody keyring.ErrNotRead
 			if err != nil && !errors.As(err, &nobody) {
 				a.audit(audit.Entry{Event: "denied", Via: "touch-id", Tokens: []string{name}, Command: a.asked(), Result: err.Error()})
-				if a.Agent {
-					_ = os.WriteFile(a.declinedFile(), nil, 0o600)
-					now := a.Now()
-					_ = os.Chtimes(a.declinedFile(), now, now)
-				}
+				a.noteDeclined()
 			}
 		}}, nil
+}
+
+// declinedNow says that this is an agent, and the person declined one a moment
+// ago.
+func (a *App) declinedNow() bool {
+	fi, err := os.Stat(a.declinedFile())
+	return a.Agent && err == nil && a.Now().Sub(fi.ModTime()) < agentPause
+}
+
+// noteDeclined remembers that the person said no to an agent.
+func (a *App) noteDeclined() {
+	if a.Agent {
+		_ = os.WriteFile(a.declinedFile(), nil, 0o600)
+		now := a.Now()
+		_ = os.Chtimes(a.declinedFile(), now, now)
+	}
 }
 
 // asked is the command a key is wanted for.
@@ -183,7 +195,9 @@ func (a *App) promptParts(most int) (cmd, dir string, cut bool) {
 		return strings.NewReplacer("“", `"`, "”", `"`).Replace(printable(strings.Join(strings.Fields(s), " ")))
 	}
 	// macOS keeps the text of every prompt in its system log.
-	c := []rune(clean(audit.MaskCommand(a.asked(), nil)))
+	masked := audit.MaskCommand(a.asked(), nil)
+	cut = strings.HasSuffix(masked, "…") // it cuts too, by bytes
+	c := []rune(clean(masked))
 	if len(c) > most {
 		c, cut = append(c[:most], '…'), true
 	}
