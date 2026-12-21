@@ -12,6 +12,7 @@ import (
 	"github.com/DeeAjayi/ocluso/internal/checks"
 	"github.com/DeeAjayi/ocluso/internal/config"
 	"github.com/DeeAjayi/ocluso/internal/dotenv"
+	"github.com/DeeAjayi/ocluso/internal/keyring"
 	"github.com/DeeAjayi/ocluso/internal/store"
 )
 
@@ -24,16 +25,20 @@ type importItem struct {
 	Provider string `json:"provider,omitempty"`
 	Action   string `json:"action"` // import | skip
 	Reason   string `json:"reason,omitempty"`
+	Cleaned  bool   `json:"cleaned,omitempty"` // with --clean: the value left the file
+	Kept     string `json:"kept,omitempty"`    // with --clean: why it is still there
 	value    string
+	profile  string // AWS: whose key it is
+	unfit    bool   // not a value that could be stored
 }
 
 // cmdImport copies credentials from .env files, .npmrc and ~/.aws/credentials
-// into the store. The files are never changed.
+// into the store. The files are only changed with --clean, see import_clean.go.
 func (a *App) cmdImport(in []string) error {
 	if err := a.refuseAgent("importing credentials from files"); err != nil {
 		return err
 	}
-	p, err := parse(in, []spec{{"dry-run", "n", kBool}, {"yes", "y", kBool}, {"json", "", kBool}, {"only", "", kMulti}}, false)
+	p, err := parse(in, []spec{{"dry-run", "n", kBool}, {"yes", "y", kBool}, {"json", "", kBool}, {"only", "", kMulti}, {"clean", "", kBool}}, false)
 	if err != nil {
 		return err
 	}
@@ -48,7 +53,7 @@ func (a *App) cmdImport(in []string) error {
 	if err != nil {
 		return err
 	}
-	items := []importItem{}
+	items, srcs := []importItem{}, map[string]string{}
 	for _, file := range files {
 		abs, err := filepath.Abs(file)
 		if err != nil {
@@ -68,6 +73,10 @@ func (a *App) cmdImport(in []string) error {
 		if err != nil {
 			return err
 		}
+		if _, twice := srcs[abs]; twice && p.has("clean") {
+			continue
+		}
+		srcs[abs] = string(b)
 		items = append(items, parseCredentials(abs, string(b))...)
 	}
 	// Within one file the last assignment wins, as it does for the tools that read it.
@@ -115,24 +124,44 @@ func (a *App) cmdImport(in []string) error {
 			todo++
 		}
 	}
+	cl, leave := (*cleaning)(nil), 0
+	if p.has("clean") {
+		cl = &cleaning{a: a, items: items, srcs: srcs, only: p.multi("only"), dry: p.has("dry-run")}
+		cl.run(false)
+		leave = cl.count()
+	}
 	if !p.has("json") {
 		for _, it := range items {
 			a.printf("  %-7s %s:%d  %s", it.Action, tilde(it.File), it.Line, it.Name)
 			if note := firstNonEmpty(it.Reason, it.Provider); note != "" {
 				a.printf("  (%s)", note)
 			}
+			if it.Cleaned {
+				a.printf("  leaves the file")
+			} else if it.Kept != "" && it.Kept != it.Reason {
+				a.printf("  stays in the file: %s", it.Kept)
+			}
 			a.printf("\n")
 		}
 		if len(items) == 0 {
 			a.printf("No credentials found.\n")
 		}
+		if cl != nil {
+			cl.explain()
+		}
 	}
-	if !p.has("dry-run") && todo > 0 {
+	if !p.has("dry-run") && todo+leave > 0 {
 		if !p.has("yes") {
 			if !a.stdinTTY() {
 				return errors.New("nothing imported: review with --dry-run, then re-run with --yes")
 			}
-			if !a.confirm(fmt.Sprintf("Import %s?", plural(todo, "token"))) {
+			q := fmt.Sprintf("Import %s?", plural(todo, "token"))
+			if leave > 0 && todo > 0 {
+				q = fmt.Sprintf("Import %s, and take %s out of the files?", plural(todo, "token"), plural(leave, "value"))
+			} else if leave > 0 {
+				q = fmt.Sprintf("Take %s out of the files?", plural(leave, "value"))
+			}
+			if !a.confirm(q) {
 				return errors.New("aborted")
 			}
 		}
@@ -142,18 +171,35 @@ func (a *App) cmdImport(in []string) error {
 				continue
 			}
 			t := &store.Token{Name: it.Name, Env: []string{store.DefaultEnvName(it.Name)}, CreatedAt: a.Now().UTC()}
-			if _, _, err := a.storeNewToken(t, it.value, "", true, "import"); err != nil {
+			where := ""
+			if it.Cleaned && it.profile != "" { // as for every login, see keepLogin
+				where = keyring.PlatformDefault()
+			}
+			if _, _, err := a.storeNewToken(t, it.value, where, true, "import"); err != nil {
 				return fmt.Errorf("%s: %w", it.Name, err)
 			}
 			it.Action = "imported"
 		}
-		if !p.has("json") {
+		if cl != nil {
+			cl.run(true)
+			if !p.has("json") {
+				if todo > 0 {
+					a.printf("Imported %s.\n", plural(todo, "token"))
+				}
+				cl.report()
+				a.hintProtect()
+			}
+		} else if !p.has("json") {
 			a.printf("Imported %s. The files were not changed and still hold the values in plain text.\n", plural(todo, "token"))
 			a.hintProtect()
 		}
 	}
 	if p.has("json") {
-		return json.NewEncoder(a.Stdout).Encode(map[string]any{"items": items})
+		out := map[string]any{"items": items}
+		if cl != nil {
+			out["files"] = cl.files
+		}
+		return json.NewEncoder(a.Stdout).Encode(out)
 	}
 	return nil
 }
@@ -189,6 +235,7 @@ func parseCredentials(file, content string) []importItem {
 		case validateValue(value) != nil:
 			it.Action, it.Reason = "skip", "spans several lines"
 		}
+		it.unfit = it.Action == "skip"
 		out = append(out, it)
 	}
 	lines := strings.Split(strings.ReplaceAll(content, "\r\n", "\n"), "\n")
@@ -227,6 +274,7 @@ func parseCredentials(file, content string) []importItem {
 					k.name += "_" + suffix(profile)
 				}
 				add(k.line, k.name, k.value, problem)
+				out[len(out)-1].profile = profile
 			}
 			keys, temporary = nil, false
 		}
