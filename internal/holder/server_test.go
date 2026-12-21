@@ -453,6 +453,11 @@ func TestItemCoding(t *testing.T) {
 	if err := (Item{Kind: KindToken, Value: "x", Touch: true, Policy: *ghPolicy}).Check("A"); err == nil {
 		t.Error("touch on a token should be refused for now")
 	}
+	for _, tp := range []broker.TokenPolicy{{Methods: []string{"GET"}}, {Paths: []string{"/a"}}} { // a limit on signing that isn't there
+		if err := (Item{Kind: KindSSH, Value: sshKeyPEM(t, 0), Policy: tp}).Check("A"); err == nil {
+			t.Errorf("an SSH key took %+v", tp)
+		}
+	}
 	if err := (Item{Kind: KindSSH, Value: sshKeyPEM(t, 0), Policy: broker.TokenPolicy{Hosts: []string{"x.com"}}}).Check("A"); err == nil {
 		t.Error("hosts on an SSH key")
 	}

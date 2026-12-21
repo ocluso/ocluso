@@ -96,3 +96,13 @@ Sealed (the holder) needs no admin rights; Vault (the broker as its own user) is
 
 `ocluso holder move NAME --host api.github.com` moves a key from your login keychain into the holder, and
 `ocluso holder back NAME` returns it (Touch ID). Both refuse agents. A held key's store is `holder`; `ocluso level` shows it at Sealed.
+
+A key can be limited further, when it moves in or later with `ocluso holder policy NAME` (Touch ID):
+
+- `--method GET,HEAD`: only these HTTP methods. A git fetch counts as GET, a push as POST. `--any-method` lifts it.
+- `--path '/repos/OWNER/*'`: only under these paths, where `*` is any one part. `--any-path` lifts it.
+
+They are the [broker](BROKER.md)'s `methods` and `paths`, checked the same way on every request. They hold for the
+key, at every host it is allowed: a key for `api.github.com` and for git at `github.com` needs a path for each, such as
+`--path '/repos/OWNER/*' --path '/OWNER/*'`. Each option replaces the list it names and leaves the rest of the policy.
+`ocluso holder list --json` shows them as `policy.methods` and `policy.paths`; without a limit they are left out.

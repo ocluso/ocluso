@@ -96,8 +96,8 @@ func (it Item) Check(name string) error {
 		if _, err := ssh.ParseRawPrivateKey([]byte(it.Value)); err != nil {
 			return fmt.Errorf("not an SSH private key the holder can use (a key with a passphrase can't be held): %v", err)
 		}
-		if len(it.Policy.Hosts) > 0 || it.Policy.Scheme != "" || it.Policy.Header != "" || it.Policy.GitUser != "" {
-			return errors.New("an SSH key takes no hosts, scheme, header or git user")
+		if len(it.Policy.Hosts) > 0 || len(it.Policy.Methods) > 0 || len(it.Policy.Paths) > 0 || it.Policy.Scheme != "" || it.Policy.Header != "" || it.Policy.GitUser != "" {
+			return errors.New("an SSH key takes no hosts, methods, paths, scheme, header or git user")
 		}
 		return nil
 	}
