@@ -33,8 +33,7 @@ func TestStoredReadsMacOSsList(t *testing.T) {
 	p := DefaultPlan("_ocluso", 501, "/x")
 	p.Keychain, p.PasswordFile = kc, filepath.Join(dir, "pw")
 	must(t, os.WriteFile(p.PasswordFile, []byte("made-up\n"), 0o600))
-	list := strings.SplitAfterN(render(daemonReadTmpl, p), "LIST=", 2)[0]
-	list = strings.TrimSuffix(list, "LIST=") + "stored\n"
+	list := listScript(t, p)
 
 	sec("create-keychain", "-p", "made-up", kc)
 	t.Cleanup(func() { exec.Command("/usr/bin/security", "delete-keychain", kc).Run() })

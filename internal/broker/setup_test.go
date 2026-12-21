@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -208,5 +209,37 @@ func TestReadKeysGivesThemAll(t *testing.T) {
 	t.Setenv("FAIL_DUMP", "1")
 	if _, err := ReadKeys(r.plan, r.runner("")); err == nil {
 		t.Error("a keychain that can't be listed was read as empty")
+	}
+}
+
+// listScript only lists the names in the daemon's keychain, with the very
+// function the root scripts use.
+func listScript(t *testing.T, p InstallPlan) string {
+	t.Helper()
+	head, _, ok := strings.Cut(render(daemonReadTmpl, p), "\nLIST=$(stored)")
+	if !ok || !strings.Contains(head, "stored() {") {
+		t.Fatal("the root script no longer lists the keychain with stored()")
+	}
+	return head + "\nstored\n"
+}
+
+func TestStored(t *testing.T) {
+	r := newScriptRig(t)
+	list := func() string {
+		t.Helper()
+		var out, errb strings.Builder
+		if err := r.runner("")(listScript(t, r.plan), nil, &out, &errb); err != nil {
+			t.Fatalf("%v: %s", err, errb.String())
+		}
+		return out.String()
+	}
+	if got := list(); got != "" {
+		t.Errorf("an empty keychain lists %q", got)
+	}
+	r.put("ocluso.keychain-db", "MADE_UP", "x")
+	r.put("ocluso.keychain-db", "made.up-2", "x")
+	r.put("ocluso.keychain-db", "sp ace", "x")
+	if got := strings.Fields(list()); len(got) != 3 || !slices.Contains(got, "MADE_UP") || !slices.Contains(got, "made.up-2") || !slices.Contains(got, "-") {
+		t.Errorf("listed %q", got)
 	}
 }
