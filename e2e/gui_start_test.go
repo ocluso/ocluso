@@ -1,6 +1,7 @@
 package e2e
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
@@ -35,6 +36,74 @@ func TestStartPlanJSON(t *testing.T) {
 	for _, v := range []string{gh, llm, db} {
 		must(t, !strings.Contains(out, v), "the plan holds a value")
 	}
+}
+
+// Which keys the app can offer Sealed for: those whose every tool goes through
+// the key holder.
+func TestStartPlanSaysWhatCanBeSealed(t *testing.T) {
+	s := newSandbox(t)
+	for _, c := range []string{"gh", "tofu", "stripe"} {
+		os.WriteFile(filepath.Join(s.fakebin, c), []byte("#!/bin/sh\n"), 0o755)
+	}
+	shared := randomToken("sk-ant-", 40)
+	vals := []string{"GH_TOKEN=" + randomToken("ghp_", 36), "GITHUB_TOKEN=" + randomToken("ghp_", 36), "OPENAI_API_KEY=" + randomToken("sk-proj-", 40),
+		"ANTHROPIC_API_KEY=" + randomToken("sk-ant-", 40), "SHARED_API_KEY=" + shared, "STRIPE_API_KEY=" + randomToken("sk_live_", 30), "MY_API_KEY=" + randomToken("zz", 30)}
+	os.WriteFile(filepath.Join(s.home, ".bashrc"), []byte("export "+strings.Join(vals, "\nexport ")+"\n"), 0o644)
+	os.MkdirAll(filepath.Join(s.home, ".cursor"), 0o755)
+	os.WriteFile(filepath.Join(s.home, ".cursor", "mcp.json"), []byte(`{"mcpServers":{"ai":{"command":"npx","args":["ai"],"env":{"ANTHROPIC_API_KEY":"`+shared+`"}}}}`), 0o600)
+
+	type seal struct {
+		Can    bool
+		Hosts  []string
+		Header string
+		Raw    []string
+		Why    string
+	}
+	plan := func(args ...string) map[string]*seal {
+		t.Helper()
+		// A holder that isn't on: that is no reason against.
+		out, errb, code := s.tw("", []string{"OCLUSO_TEST_HOLDER_SOCKET=" + filepath.Join(s.root, "none.sock")}, append([]string{"start", "--dry-run", "--json"}, args...)...)
+		var p struct {
+			Keys []struct {
+				Name string
+				Seal *seal
+			}
+		}
+		must(t, code == 0 && json.Unmarshal([]byte(out), &p) == nil, "plan: %s %s", out, errb)
+		for _, v := range vals {
+			_, v, _ = strings.Cut(v, "=")
+			must(t, !strings.Contains(out, v), "the plan holds a value")
+		}
+		m := map[string]*seal{}
+		for _, k := range p.Keys {
+			m[k.Name] = k.Seal
+		}
+		return m
+	}
+	m := plan()
+	for _, w := range []struct {
+		name               string
+		can                bool
+		hosts, header, raw string
+		why                string
+	}{
+		{"GH_TOKEN", true, "api.github.com,uploads.github.com,github.com", "", "", ""},
+		{"GITHUB_TOKEN", false, "api.github.com,uploads.github.com,github.com", "", "tofu", "need"},
+		{"OPENAI_API_KEY", true, "api.openai.com", "", "", ""},
+		{"ANTHROPIC_API_KEY", true, "api.anthropic.com", "X-Api-Key", "", ""},
+		{"SHARED_API_KEY", false, "api.anthropic.com", "X-Api-Key", "", "the MCP server ai"},
+		{"STRIPE_API_KEY", false, "", "", "stripe", "stripe needs"},
+		{"MY_API_KEY", false, "", "", "", "doesn't know where"},
+	} {
+		x := m[w.name]
+		must(t, x != nil, "%s: nothing said", w.name)
+		raw := strings.Join(x.Raw, ",")
+		must(t, x.Can == w.can && strings.Join(x.Hosts, ",") == w.hosts && x.Header == w.header && strings.Contains(raw, w.raw) && (w.raw != "") == (raw != "") && strings.Contains(x.Why, w.why) && (x.Why == "") == w.can, "%s: %+v", w.name, *x)
+	}
+	// What the user answers counts; a key that stays has nothing to say.
+	m = plan("--for", "OPENAI_API_KEY=gh", "--skip", "GH_TOKEN")
+	must(t, m["GH_TOKEN"] == nil, "a key that stays: %+v", m["GH_TOKEN"])
+	must(t, !m["OPENAI_API_KEY"].Can && strings.Join(m["OPENAI_API_KEY"].Raw, ",") == "gh", "an answer: %+v", m["OPENAI_API_KEY"])
 }
 
 func TestDetect(t *testing.T) {
