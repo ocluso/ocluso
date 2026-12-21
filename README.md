@@ -729,6 +729,7 @@ the client's token. The choice stays on this machine. If that token can't be use
 doesn't run, so your usual account never steps in. It goes by the folder you are in, so
 `tofu -chdir=client-repo` from elsewhere uses your usual token. For AWS, store each account as a
 profile and choose between those. `ocluso use` shows what applies; `--remove NAME` undoes it.
+`ocluso use --all --json` lists the choices of every folder.
 
 ### A key for some projects only
 
@@ -744,6 +745,18 @@ stays `$OPENAI_API_KEY` everywhere else. Anywhere else the key itself is refused
 in its place. With `--elsewhere touch-id` it asks for Touch ID each time instead, and never for
 a while; agents are refused. `--everywhere` makes it a key for every folder again. Only you can
 change this, not an agent.
+
+### Which key does each folder get?
+
+```bash
+ocluso which OPENAI_API_KEY      # per folder: the key, why, and which commands get it
+```
+
+In a folder, the first of these decides: your choice (`ocluso use`), an approved `.env` file (for
+`ocluso run` and commands of `ocluso shims add`), a key kept to the folder (`--only`), the approved
+`.ocluso.toml`, then your key for every project. It goes by the same code as the commands
+themselves, and says what any other folder gets and where a project-only key is refused. `--json`
+is for scripts. Linked config files such as `.npmrc` are not looked at.
 
 ### Keys in MCP server settings
 
