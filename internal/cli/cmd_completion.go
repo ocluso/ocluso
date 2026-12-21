@@ -322,6 +322,14 @@ func (a *App) values(kind, cur string) []tabChoice {
 				}
 			}
 		}
+	case "vars":
+		if f != nil {
+			set := map[string]bool{}
+			for _, v := range f.AllEnvNames() {
+				set[v] = true
+			}
+			add(keys(set)...)
+		}
 	case "places":
 		set := map[string]bool{}
 		if f != nil {

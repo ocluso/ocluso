@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 
 	"github.com/DeeAjayi/ocluso/internal/audit"
@@ -67,11 +68,14 @@ func (holderBackend) Description() string { return "ocluso's key holder" }
 //
 //	ocluso holder [status] [--json]
 //	ocluso holder list [--json]
-//	ocluso holder move NAME [--host HOST]... [--header NAME] [--git-user USER] [--agents] [--touch-id]
+//	ocluso holder move NAME [--host HOST]... [--method METHOD]... [--path PATH]... [--header NAME] [--git-user USER] [--agents] [--touch-id]
 //	ocluso holder back NAME
-//	ocluso holder policy NAME [--host HOST]... [--header NAME] [--git-user USER] [--agents|--no-agents] [--touch-id|--no-touch-id]
-var holderSpecs = []spec{{"json", "", kBool}, {"host", "", kMulti}, {"header", "", kString}, {"git-user", "", kString},
-	{"agents", "", kBool}, {"no-agents", "", kBool}, {"touch-id", "", kBool}, {"no-touch-id", "", kBool}}
+//	ocluso holder policy NAME [--host HOST]... [--method METHOD]...|--any-method [--path PATH]...|--any-path [--header NAME] [--git-user USER] [--agents|--no-agents] [--touch-id|--no-touch-id]
+var holderSpecs = []spec{{"json", "", kBool}, {"host", "", kMulti}, {"method", "", kMulti}, {"any-method", "", kBool}, {"path", "", kMulti}, {"any-path", "", kBool},
+	{"header", "", kString}, {"git-user", "", kString}, {"agents", "", kBool}, {"no-agents", "", kBool}, {"touch-id", "", kBool}, {"no-touch-id", "", kBool}}
+
+// holderChanges are the options that say what a key may do.
+var holderChanges = []string{"host", "method", "any-method", "path", "any-path", "header", "git-user", "agents", "no-agents", "touch-id", "no-touch-id"}
 
 func (a *App) cmdHolder(in []string) error {
 	sub := "status"
@@ -82,7 +86,15 @@ func (a *App) cmdHolder(in []string) error {
 	if err != nil {
 		return err
 	}
-	changes := p.has("host") || p.has("header") || p.has("git-user") || p.has("agents") || p.has("no-agents") || p.has("touch-id") || p.has("no-touch-id")
+	changes := slices.ContainsFunc(holderChanges, p.has)
+	for _, o := range []string{"method", "path"} {
+		if p.has(o) && len(p.multi(o)) == 0 { // --path , would be a limit that isn't there
+			return usagef("--%s needs a value", o)
+		}
+		if p.has(o) && p.has("any-"+o) {
+			return usagef("--%s and --any-%s can't be combined", o, o)
+		}
+	}
 	switch sub {
 	case "status", "list":
 		if len(p.pos) > 0 || changes {
@@ -153,7 +165,14 @@ func (a *App) holderShow(what string, asJSON bool) error {
 			if k.Policy.AgentAllowed {
 				agents = "agents too"
 			}
-			a.printf("%-28s %s; %s\n", k.Name, strings.Join(k.Policy.Hosts, ", "), agents)
+			limits := ""
+			if len(k.Policy.Methods) > 0 {
+				limits += "; only " + strings.Join(k.Policy.Methods, ", ")
+			}
+			if len(k.Policy.Paths) > 0 {
+				limits += "; only under " + strings.Join(k.Policy.Paths, ", ")
+			}
+			a.printf("%-28s %s%s; %s\n", k.Name, strings.Join(k.Policy.Hosts, ", "), limits, agents)
 		}
 	}
 	return nil
@@ -163,6 +182,18 @@ func (a *App) holderShow(what string, asJSON bool) error {
 func policyFrom(tp broker.TokenPolicy, p *args) (broker.TokenPolicy, *bool) {
 	if hosts := p.multi("host"); len(hosts) > 0 {
 		tp.Hosts = hosts
+	}
+	switch methods := p.multi("method"); {
+	case len(methods) > 0:
+		tp.Methods = methods
+	case p.has("any-method"):
+		tp.Methods = nil
+	}
+	switch paths := p.multi("path"); {
+	case len(paths) > 0:
+		tp.Paths = paths
+	case p.has("any-path"):
+		tp.Paths = nil
 	}
 	if h := p.str("header"); h != "" {
 		tp.Scheme, tp.Header = broker.HeaderScheme, h
@@ -209,8 +240,8 @@ func (a *App) holderMove(name string, p *args) error {
 	tp, touch := policyFrom(broker.TokenPolicy{}, p)
 	req := keyholder.Request{Op: "put", Name: name, Kind: keyholder.KindToken, Policy: &tp, Touch: touch}
 	if t.SSH() {
-		if len(tp.Hosts) > 0 || tp.Header != "" || tp.GitUser != "" {
-			return usagef("an SSH key takes no --host, --header or --git-user: ssh and git ask ocluso's SSH agent, which asks the holder to sign")
+		if len(tp.Hosts) > 0 || len(tp.Methods) > 0 || len(tp.Paths) > 0 || tp.Header != "" || tp.GitUser != "" {
+			return usagef("an SSH key takes no --host, --method, --path, --header or --git-user: ssh and git ask ocluso's SSH agent, which asks the holder to sign")
 		}
 		k, err := a.openBox(t, t.KeyFile.Box)
 		if err != nil {

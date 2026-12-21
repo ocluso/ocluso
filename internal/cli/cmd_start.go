@@ -126,7 +126,7 @@ func (a *App) cmdStart(in []string) error {
 		}
 	}
 	if p.has("json") {
-		return startJSON(a.Stdout, ks, changes, envPlan, mcpMove, notMoved)
+		return startJSON(a.Stdout, f, ks, changes, envPlan, mcpMove, notMoved)
 	}
 	for _, k := range ks {
 		if k.skip == "" {

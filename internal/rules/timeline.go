@@ -28,7 +28,7 @@ func changes(sets []*Set, u Use, until time.Time) []time.Time {
 			continue
 		}
 		for _, k := range s.Keys {
-			if k.Covers(u.Key, u.Provider) {
+			if !k.off() && k.Covers(u.Key, u.Provider) {
 				for i := range k.Rules {
 					add(&k.Rules[i])
 				}
@@ -109,11 +109,8 @@ func Spoken(at, now time.Time, z Zone) string {
 func Sentence(key string, act Action, r Result) string {
 	if len(r.Rules) == 0 {
 		who := ""
-		switch b := strings.Join(r.Because, " "); {
-		case strings.Contains(b, ".agents."):
-			who = " to AI agents"
-		case strings.Contains(b, ".ssh."):
-			who = " over SSH"
+		if r.who != "" {
+			who = " " + toWhom(r.who)
 		}
 		return fmt.Sprintf("%s is closed for %s actions%s, such as %s (%s)", key, act.Class, who, act.Label, strings.Join(r.Because, "; "))
 	}
@@ -137,13 +134,8 @@ func Sentence(key string, act Action, r Result) string {
 		}
 		fmt.Fprintf(&b, " for %s actions", strings.Join(cs, " and "))
 	}
-	switch x.Who {
-	case "agents":
-		b.WriteString(" to AI agents")
-	case "people":
-		b.WriteString(" to people")
-	case "ssh":
-		b.WriteString(" over SSH")
+	if x.Who != "" {
+		b.WriteString(" " + toWhom(x.Who))
 	}
 	if x.Folder != "" {
 		fmt.Fprintf(&b, " in %s", x.Folder)
@@ -156,6 +148,17 @@ func Sentence(key string, act Action, r Result) string {
 	}
 	fmt.Fprintf(&b, " (%s)", r.Because[0])
 	return b.String()
+}
+
+// toWhom says whom a key is closed to.
+func toWhom(who string) string {
+	switch who {
+	case "agents":
+		return "to AI agents"
+	case "ssh":
+		return "over SSH"
+	}
+	return "to " + who
 }
 
 func whenWords(s string) string {

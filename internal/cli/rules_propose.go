@@ -159,6 +159,9 @@ func (a *App) propose(in proposeInput) (msg string, p *proposal, _ error) {
 		if r.Do.Kind == rules.Allow {
 			return "", nil, errors.New("a rule that allows changes nothing: the strictest rule wins. To make something less strict, propose removing or replacing the rule that holds it (rules explain shows their numbers)")
 		}
+		if r.Off && in.Replaces == 0 {
+			return "", nil, errors.New("a new rule that is off changes nothing. To turn a rule off, propose the same rule with enabled = false in its place (--replaces N; rules explain shows their numbers)")
+		}
 		p.Rule, p.Sentence = r.TOML(home), r.Describe()
 	} else if strings.TrimSpace(in.Text) != "" {
 		return "", nil, usagef("--remove takes no rule on standard input")
@@ -753,6 +756,13 @@ func proposeFromMCP(args map[string]any) (proposeInput, error) {
 	in := proposeInput{}
 	var b strings.Builder
 	b.WriteString("[[rule]]\n")
+	switch on := args["enabled"].(type) {
+	case nil:
+	case bool:
+		fmt.Fprintf(&b, "enabled = %v\n", on)
+	default:
+		return in, errors.New("enabled: true or false")
+	}
 	for _, k := range []string{"keys", "provider", "class", "command", "action", "who", "folder", "when", "tz", "rate", "decision", "then"} {
 		v, ok := args[k]
 		if !ok || v == nil {

@@ -66,14 +66,21 @@ func (a *App) blockRepoVar(v, file, cmd string, modes map[string]string) bool {
 		}
 		return true
 	}
-	// AWS keys are a hazard for a runner that starts other things, not for
-	// `terraform` or `aws` itself.
-	_, runs := tools[cmd]
-	if why := shimHazard(v, modes); why != "" && (runs || modes[v] != "") {
+	if why := repoVarHazard(v, cmd, modes); why != "" {
 		a.eprintf("ocluso: $%s was not set for %s: it %s. If you want it anyway: ocluso run -- %s ...\n", v, cmd, why, cmd)
 		return true
 	}
 	return false
+}
+
+// repoVarHazard is why a shim for cmd never sets v from a repository's file, or "".
+func repoVarHazard(v, cmd string, modes map[string]string) string {
+	// AWS keys are a hazard for a runner that starts other things, not for
+	// `terraform` or `aws` itself.
+	if _, runs := tools[cmd]; runs || modes[v] != "" {
+		return shimHazard(v, modes)
+	}
+	return ""
 }
 
 // trimProject leaves out what a shim the user added must not set.
@@ -82,7 +89,11 @@ func (a *App) trimProject(p *project.Project, f *store.File, cmd string) *projec
 		return nil
 	}
 	modes := modeVars(envDir("."))
-	block := func(v string) bool { return a.blockRepoVar(v, project.FileName, cmd, modes) }
+	return projectWithout(p, f, cmd, func(v string) bool { return a.blockRepoVar(v, project.FileName, cmd, modes) })
+}
+
+// projectWithout is p without what would set a variable that block refuses.
+func projectWithout(p *project.Project, f *store.File, cmd string, block func(v string) bool) *project.Project {
 	out := *p
 	out.Tokens, out.Env = nil, map[string]string{}
 	for _, n := range p.Tokens {

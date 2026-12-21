@@ -461,6 +461,7 @@ ocluso log GITHUB_TOKEN</code></pre>
     <p>There is no command that prints a value. <code>ocluso get</code>, <code>show</code> and similar names exist only to explain that.</p>
     <h3 id="import">Import from credential files</h3>
     <p><code>ocluso import</code> copies credentials from <code>.env</code>, <code>.npmrc</code> and <code>~/.aws/credentials</code> into the store. Preview with <code>--dry-run</code>, or pick some with <code>--only NAME</code>. The files are not changed, so the plain-text copies stay until you remove them. People only.</p>
+    <p>With <code>--clean</code> the values also leave the files, once ocluso has read each one back. <code>~/.npmrc</code> keeps <code>${NAME}</code>, and npm gets the key, for installs too; a project's own <code>.npmrc</code> can name the same variable, so look at it before you install code you don't know. <code>~/.aws/credentials</code> asks ocluso for temporary keys, as after <code>ocluso logins move aws</code>. <code>.env</code> keeps <code>ocluso://NAME</code>, as with <code>ocluso convert</code>. What can't be taken out safely stays, and <code>import</code> says why. A copy of the file is kept in ocluso's folder with the keys blanked out.</p>
     <h3 id="aws">AWS profiles</h3>
     <p>For SSO, an assumed role or <code>credential_process</code>, let a token stand for an AWS profile. Each use gets temporary credentials through the <code>aws</code> CLI, and ocluso stores nothing.</p>
     <figure class="code">
@@ -1113,7 +1114,7 @@ ocluso run -- make deploy</code></pre>
           <tr><td class="nw"><code>policy</code></td><td>Which company rules apply here.</td></tr>
           <tr><td class="nw"><code>mcp add [TOOL]</code></td><td>Connect another AI app.</td></tr>
           <tr><td class="nw"><code>add NAME</code></td><td>Store a value from a hidden prompt, standard input, <code>--from-env</code> or <code>--from-rc</code>, or stand for an AWS profile with <code>--aws-profile</code>.</td></tr>
-          <tr><td class="nw"><code>import [FILE…]</code></td><td>Copy credentials from <code>.env</code>, <code>.npmrc</code> or <code>~/.aws/credentials</code>.</td></tr>
+          <tr><td class="nw"><code>import [FILE…] [--clean]</code></td><td>Copy credentials from <code>.env</code>, <code>.npmrc</code> or <code>~/.aws/credentials</code>. <code>--clean</code> also takes them out of the files.</td></tr>
           <tr><td class="nw"><code>login NAME</code> / <code>aws-profiles</code></td><td>Sign in to an AWS profile, or list the profiles.</td></tr>
           <tr><td class="nw"><code>providers</code></td><td>List the supported providers.</td></tr>
           <tr><td class="nw"><code>edit NAME</code></td><td>Change metadata and policy.</td></tr>

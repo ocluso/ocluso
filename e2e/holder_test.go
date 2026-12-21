@@ -186,3 +186,46 @@ func TestHolderNotRunning(t *testing.T) {
 	out, errb, code := s.tw("", []string{"OCLUSO_TEST_HOLDER_SOCKET=" + filepath.Join(s.root, "none.sock")}, "holder")
 	must(t, code != 0 && strings.Contains(out+errb, "isn't running"), "no holder: %s %s", out, errb)
 }
+
+// Methods and paths go in with the key and change by policy, with the
+// broker's own checks; what isn't named stays.
+func TestHolderMethodsAndPaths(t *testing.T) {
+	b := newHolderBox(t)
+	const key = "ghp_THROWAWAYholderMP0123456789abcdefABCDE"
+	_, errb, code := b.tw(key+"\n", nil, "add", "GITHUB_TOKEN")
+	must(t, code == 0, "add: %s", errb)
+
+	for _, bad := range [][]string{{"--method", "TRACE"}, {"--path", "repos/x"}, {"--path", ""}, {"--path", ","}, {"--method", ","}, {"--method", "GET", "--any-method"}, {"--path", "/a", "--any-path"}} {
+		out, code := b.do("", append([]string{"holder", "move", "GITHUB_TOKEN", "--host", "api.github.com"}, bad...)...)
+		must(t, code != 0 && len(b.store.m) == 0, "%v went in: %s", bad, out)
+	}
+
+	out, code := b.do("", "holder", "move", "GITHUB_TOKEN", "--host", "api.github.com", "--method", "get,HEAD", "--path", "/repos/me/*", "--path", "/user")
+	must(t, code == 0, "move: %s", out)
+	limits := func(methods, paths string) {
+		t.Helper()
+		out, code := b.do("", "holder", "list", "--json")
+		var list struct{ Keys []holder.KeyInfo }
+		must(t, code == 0 && json.Unmarshal([]byte(out), &list) == nil && len(list.Keys) == 1, "list: %s", out)
+		p := list.Keys[0].Policy
+		must(t, strings.Join(p.Methods, ",") == methods && strings.Join(p.Paths, ",") == paths && strings.Join(p.Hosts, ",") == "api.github.com", "policy %+v, want %q %q", p, methods, paths)
+	}
+	limits("GET,HEAD", "/repos/me/*,/user")
+	out, _ = b.do("", "holder", "list")
+	must(t, strings.Contains(out, "only GET, HEAD") && strings.Contains(out, "only under /repos/me/*, /user"), "list in words: %s", out)
+
+	out, code = b.do("", "holder", "policy", "GITHUB_TOKEN", "--path", "/repos/you/*")
+	must(t, code == 0, "policy: %s", out)
+	limits("GET,HEAD", "/repos/you/*")
+	out, code = b.do("", "holder", "policy", "GITHUB_TOKEN", "--method", "CONNECT")
+	must(t, code != 0 && strings.Contains(out, "choose from GET"), "a method nobody may use: %s", out)
+	out, code = b.do("", "holder", "policy", "GITHUB_TOKEN", "--any-method")
+	must(t, code == 0, "any method: %s", out)
+	limits("", "/repos/you/*")
+	out, code = b.do("", "holder", "policy", "GITHUB_TOKEN", "--any-path")
+	must(t, code == 0, "any path: %s", out)
+	limits("", "")
+	out, code = b.do("", "holder", "back", "GITHUB_TOKEN", "--method", "GET")
+	must(t, code != 0 && len(b.store.m) == 1, "back took --method: %s", out)
+	b.assertNoLeak(key)
+}
