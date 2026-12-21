@@ -53,7 +53,7 @@ extension Nav {
 
     /// The section shows its new Detailed picture rather than its older page.
     var mapShown: Bool {
-        guard opened == nil, q.isEmpty else { return false }
+        guard opened == nil else { return false }
         return [.keys, .vault, .projects, .integrations].contains(page)
     }
 }
@@ -240,21 +240,29 @@ struct DetailedGlyph: View {
     }
 }
 
-/// The search field. Not `.searchable`: a pasted key must go to the Add form before it is ever drawn,
-/// and the arrows, Return and Escape belong to the page.
+/// The search field; under 860 points an icon, and the panel has the field. Not `.searchable`: a pasted key must
+/// be caught before it is ever drawn, and the arrows, Return and Escape belong to the panel.
 struct ToolbarSearch: View {
     @ObservedObject var nav: Nav
     var busy: Bool
     var body: some View {
-        HStack(spacing: 6) {
-            Image(systemName: "magnifyingglass").font(.system(size: 11, weight: .semibold)).foregroundStyle(Palette.faint).accessibilityHidden(true)
-            SearchField(text: $nav.query, prompt: "Search", focus: nav.focusSearch).frame(height: 18)
-            if busy { ProgressView().controlSize(.mini).accessibilityLabel("Working") }
+        if nav.searchFolded {
+            Button { if nav.searching { nav.searching = false } else { nav.openSearch() } } label: {
+                Image(systemName: "magnifyingglass").font(.system(size: 13, weight: .medium)).foregroundStyle(Palette.soft).frame(width: 30, height: 28)
+                    .background(nav.searching ? Palette.field : .clear, in: RoundedRectangle(cornerRadius: 7, style: .continuous)).contentShape(Rectangle())
+            }
+            .buttonStyle(.plain).help("Search, or paste a key to add it (⌘F)").accessibilityLabel("Search")
+        } else {
+            HStack(spacing: 6) {
+                Image(systemName: "magnifyingglass").font(.system(size: 11, weight: .semibold)).foregroundStyle(Palette.faint).accessibilityHidden(true)
+                SearchField(text: $nav.query, prompt: nav.searchPrompt, focus: nav.focusSearch).frame(height: 18)
+                if busy { ProgressView().controlSize(.mini).accessibilityLabel("Working") }
+            }
+            .padding(.horizontal, 8)
+            .frame(width: nav.width < 960 ? 160 : 200, height: 28)
+            .background(Palette.field, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+            .help("Search, or paste a key to add it (⌘F)")
         }
-        .padding(.horizontal, 8)
-        .frame(width: nav.width < 900 ? 160 : 200, height: 28)
-        .background(Palette.field, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
-        .help("Search, or paste a key to add it (⌘F)")
     }
 }
 

@@ -4,12 +4,15 @@ import SwiftUI
 struct MenuEntry: Identifiable {
     var id: String { title }
     let title: String
+    var symbol = "return" // in search
     var key = "" // shown as a shortcut; the menu bar is what handles it
     var modifiers: NSEvent.ModifierFlags = .command
     var enabled = true
     var destructive = false
     var divider = false // a line above it
     let run: @MainActor () -> Void
+    /// "⇧⌘K"
+    var shortcut: String { key.isEmpty ? "" : (modifiers.contains(.shift) ? "⇧" : "") + "⌘" + key.uppercased() }
 }
 
 /// A suggestion in "Needs you" that is not about a single key's health.
@@ -44,10 +47,18 @@ final class Nav: ObservableObject {
 
     private let store = TokenStore.shared
 
-    @Published var page = Page.keys { didSet { if page != oldValue { query = ""; opened = nil } } }
-    @Published var query = "" { didSet { if query != oldValue { chosen[page] = nil } } } // typing starts again at the first row
-    /// The row last chosen on each page. The first row counts if it is gone.
-    @Published private var chosen: [Page: Item] = [:]
+    @Published var page = Page.keys { didSet { if page != oldValue { searching = false; opened = nil } } }
+    @Published var query = "" { didSet { if query != oldValue { found = nil; if !query.isEmpty { searching = true; dropCaught() } } } } // typing starts again at the first row
+    /// The search panel is open.
+    @Published var searching = false { didSet { if !searching { found = nil; query = ""; dropCaught() } } }
+    /// The row the arrows chose in it. The first row counts if it is gone.
+    @Published private var found: Item?
+    /// Under this width the toolbar has an icon for search, and the panel has the field.
+    var searchFolded: Bool { width < 860 }
+    /// A key pasted into the field: what it seems to be. The key itself waits in `store.caught` and is never shown.
+    struct Caught: Equatable { var label: String?; var provider: String?; var name: String?; var dots: String }
+    @Published private(set) var caught: Caught?
+    var searchPrompt: String { caught?.dots ?? "Search" }
     /// Rises to ask the search field to take the keyboard.
     @Published var focusSearch = 0
     /// Rises to bring the open key's level into view (Key › Level…).
@@ -72,16 +83,17 @@ final class Nav: ObservableObject {
 
     // MARK: Rows
 
-    /// What the search found. Nothing is chosen while the search is empty, so no key acts on a row nobody sees.
+    /// What the search panel lists. Nothing while it is closed, so no key acts on a row nobody sees.
     var groups: [Group] {
-        guard !q.isEmpty else { return [] }
-        return ((section == .agents ? integrationGroups : []) + results).filter { !$0.items.isEmpty }
+        guard searching else { return [] }
+        let all = caught != nil ? [Group(title: "Same provider", items: sameProvider)] : q.isEmpty ? [Group(title: "Recent", items: recent), Group(title: "Do", items: quick)] : results
+        return all.filter { !$0.items.isEmpty }
     }
 
     var selected: Item? {
         let rows = groups.flatMap(\.items)
-        if let c = chosen[page], rows.contains(c) { return c }
-        return rows.first
+        if let f = found, rows.contains(f) { return f }
+        return caught == nil ? rows.first : nil // Return adds the pasted key
     }
 
     /// What the bar at the bottom acts on: the open page, or else the chosen row.
@@ -142,30 +154,95 @@ final class Nav: ObservableObject {
             return x != y ? x : a.name.localizedStandardCompare(b.name) == .orderedAscending
         }
         return [
-            Group(title: "Keys", items: keys.map { .key($0.name) }),
-            Group(title: "Folders", items: store.knownFolders.filter { hit($0.folder) }.prefix(8).map { .folder($0.folder) }),
-            Group(title: "Do", items: commands.filter { hit($0.title) && $0.enabled }.map { .command($0.title) }),
-            Group(title: "Activity", items: store.tasks.filter { $0.matches(q) }.prefix(8).map { .task($0.id) }),
+            Group(title: "Keys", items: keys.prefix(6).map { .key($0.name) }),
+            Group(title: "Folders", items: store.knownFolders.filter { hit($0.folder) }.prefix(4).map { .folder($0.folder) }),
+            Group(title: "Agents", items: agentItems),
+            Group(title: "Do", items: commands.filter { hit($0.title) && $0.enabled }.prefix(4).map { .command($0.title) }),
+            Group(title: "Activity", items: store.tasks.filter { $0.matches(q) }.prefix(4).map { .task($0.id) }),
         ]
     }
 
-    private var integrationGroups: [Group] {
-        func hit(_ s: String...) -> Bool { q.isEmpty || s.contains { $0.localizedCaseInsensitiveContains(q) } }
-        let tools = store.tools.filter { hit($0.name) }
-        let servers = (store.integrations?.mcp_servers ?? []).filter { hit($0.server, $0.app ?? "", $0.file ?? "") }
-        func t(_ s: String...) -> [Item] { tools.filter { s.contains($0.status) }.map { .tool($0.id) } }
-        func m(_ s: String...) -> [Item] { servers.filter { s.contains($0.status) }.map { .server($0.id) } }
-        return [
-            Group(title: "Still missing", items: (store.problems.isEmpty || !q.isEmpty ? [] : [.health]) + m("exposed") + t("partial", "missing") + m("check")),
-            Group(title: "Connected", items: t("connected") + m("protected")),
-            Group(title: "No key needed", items: m("no_key")),
-            Group(title: "Not on this Mac", items: t("not_installed")),
-        ]
+    /// Agents, the terminal and MCP servers the search names, what is missing first.
+    private var agentItems: [Item] {
+        func hit(_ s: String...) -> Bool { s.contains { $0.localizedCaseInsensitiveContains(q) } }
+        let tools = store.tools.filter { hit($0.name, $0.id == "shell" ? "Terminal" : "") }, servers = (store.integrations?.mcp_servers ?? []).filter { hit($0.server, $0.app ?? "") }
+        let setup: [Item] = !store.problems.isEmpty && hit("Your setup") ? [.health] : []
+        return Array((setup + servers.filter { $0.status == "exposed" }.map { .server($0.id) } + tools.filter { $0.status != "not_installed" }.map { .tool($0.id) }
+            + servers.filter { $0.status != "exposed" }.map { .server($0.id) } + tools.filter { $0.status == "not_installed" }.map { .tool($0.id) }).prefix(4))
+    }
+
+    // MARK: The search panel
+
+    /// Keys and folders opened lately, as "key:NAME" and "folder:PATH".
+    private var recentIDs = UserDefaults.standard.stringArray(forKey: "recentlyOpened") ?? []
+    private var recent: [Item] {
+        recentIDs.compactMap { id in
+            if id.hasPrefix("key:") { let n = String(id.dropFirst(4)); return store.tokens.contains { $0.name == n } ? .key(n) : nil }
+            return .folder(String(id.dropFirst(7)))
+        }.prefix(4).map { $0 }
+    }
+    private func remember(_ i: Item) {
+        let id: String
+        switch i { case .key(let n): id = "key:" + n; case .folder(let f): id = "folder:" + f; default: return }
+        recentIDs = Array(([id] + recentIDs.filter { $0 != id }).prefix(8))
+        UserDefaults.standard.set(recentIDs, forKey: "recentlyOpened")
+    }
+    private var quick: [Item] {
+        let want = ["Add Key…", "Check All Keys", "Pause All Agents", "Resume All Agents"]
+        return commands.filter { want.contains($0.title) && $0.enabled }.map { .command($0.title) }
+    }
+    private var sameProvider: [Item] {
+        guard let p = caught?.provider, !["", "custom"].contains(p) else { return [] }
+        return store.tokens.filter { $0.provider == p && $0.canReplace }.prefix(4).map { .key($0.name) }
+    }
+
+    func openSearch() {
+        guard !store.presenting else { return }
+        searching = true
+        focusSearch += 1
+    }
+
+    /// A row of the panel: a key, folder or agent opens, a command runs. With a pasted key, a key is replaced by it.
+    func openFound(_ i: Item) {
+        if caught != nil, case .key(let n) = i, let t = store.tokens.first(where: { $0.name == n }) {
+            let key = store.caught
+            open(i)
+            store.caught = key
+            store.sheet = .rotate(t)
+            return
+        }
+        if case .command(let title) = i { let c = commands.first { $0.title == title }; searching = false; c?.run(); return }
+        open(i)
+    }
+
+    /// A key was pasted: it goes nowhere until the user says so. Only what it is for is looked up, over stdin.
+    func catchKey(_ key: String) {
+        query = ""
+        searching = true
+        store.caught = key
+        let head = key.range(of: #"^[A-Za-z]{2,8}[_-]"#, options: .regularExpression).map { String(key[$0]) } ?? ""
+        caught = Caught(dots: head + String(repeating: "\u{2022}", count: 16))
+        Task {
+            let d: DetectResponse? = await CLI.run(["_detect"], stdin: key, timeout: 10).json()
+            guard caught != nil, store.caught == key else { return }
+            caught = Caught(label: d?.label, provider: d?.provider, name: d?.name, dots: caught!.dots)
+            try? await Task.sleep(for: .seconds(60)) // not held for longer than it takes to decide
+            if store.caught == key { searching = false }
+        }
+    }
+    func addCaught() {
+        let key = store.caught
+        searching = false
+        store.caught = key
+        store.sheet = .add
+    }
+    private func dropCaught() {
+        guard caught != nil else { return }
+        caught = nil
+        store.caught = ""
     }
 
     // MARK: Moving around
-
-    func select(_ i: Item) { chosen[page] = i }
 
     /// Opens `i` on top of the page you are on, so Back leads to where you came from.
     /// What lives on one page only (a row in Activity, a card on Home) goes to that page.
@@ -179,8 +256,8 @@ final class Nav: ObservableObject {
         case .ask, .tip, .command: page = .keys
         default: break
         }
-        query = ""
-        chosen[page] = i
+        searching = false
+        remember(i)
         switch i {
         case .key, .folder, .tool, .server, .health, .alert, .conversation: opened = i
         default: opened = nil
@@ -191,6 +268,7 @@ final class Nav: ObservableObject {
     /// The rail: to a page itself, also from something open on top of it.
     func go(_ p: Page) {
         page = p
+        searching = false
         opened = nil
         if p == .activity { history = HistoryFilter(); historyOpen = [] }
         focusSearch += 1
@@ -209,13 +287,13 @@ final class Nav: ObservableObject {
         let rows = groups.flatMap(\.items)
         guard !rows.isEmpty else { return }
         let at = selected.flatMap { rows.firstIndex(of: $0) } ?? 0
-        chosen[page] = rows[min(max(at + step, 0), rows.count - 1)]
+        found = rows[min(max(at + step, 0), rows.count - 1)]
     }
 
-    /// Escape: clear the search, then close what is open, then back to the section an older page sits in,
+    /// Escape: close the search, then what is open, then back to the section an older page sits in,
     /// then Home, then put a summoned window away.
     func escape() {
-        if !query.isEmpty { query = "" } else if opened != nil { close() } else if isSubpage { go(section: section) } else if page != .keys { go(section: .home) } else if summoned { NSApp.hide(nil) }
+        if searching { searching = false } else if opened != nil { close() } else if isSubpage { go(section: section) } else if page != .keys { go(section: .home) } else if summoned { NSApp.hide(nil) }
     }
 
     /// The setup has the window to itself until the user leaves it.
@@ -302,6 +380,11 @@ final class Nav: ObservableObject {
     }
 
     func runMain() {
+        if searching {
+            if let s = selected { return openFound(s) }
+            if caught != nil { addCaught() }
+            return
+        }
         guard !store.presenting, let a = mainAction, a.enabled else { return }
         a.run()
     }
@@ -361,13 +444,13 @@ final class Nav: ObservableObject {
     /// Actions that are not about one row. Also found by searching.
     var commands: [MenuEntry] {
         let ok = store.loadState != .cliMissing
-        func sheet(_ title: String, _ s: SheetKind, key: String = "", enabled: Bool = true) -> MenuEntry {
-            MenuEntry(title: title, key: key, enabled: ok && enabled) { [store] in store.show(sheet: s) }
+        func sheet(_ title: String, _ s: SheetKind, _ symbol: String = "return", key: String = "", enabled: Bool = true) -> MenuEntry {
+            MenuEntry(title: title, symbol: symbol, key: key, enabled: ok && enabled) { [store] in store.show(sheet: s) }
         }
         return [
-            sheet("Add Key…", .add, key: "n"),
+            sheet("Add Key…", .add, "plus", key: "n"),
             sheet("New SSH Key…", .newSSH(old: nil, name: nil, resume: nil)),
-            MenuEntry(title: "Check All Keys", key: "k", modifiers: [.command, .shift], enabled: ok && !store.busy && !store.tokens.isEmpty) { [store] in Task { await store.check() } },
+            MenuEntry(title: "Check All Keys", symbol: "checkmark", key: "k", modifiers: [.command, .shift], enabled: ok && !store.busy && !store.tokens.isEmpty) { [store] in Task { await store.check() } },
             store.canConvert ? MenuEntry(title: "Import a .env File…", key: "o", enabled: ok) { [store] in if let url = AppCommands.chooseFile("Choose a .env file") { store.show(sheet: .convert(url)) } } : nil,
             MenuEntry(title: "Import from a File…", enabled: ok) { [store] in if let url = AppCommands.chooseFile() { store.show(sheet: .importFile(url)) } },
             MenuEntry(title: "Import a Key File…", enabled: ok) { [store] in if let url = AppCommands.chooseFile("Choose an SSH key, .pem, .p8, .p12 or service account") { store.show(sheet: .keep(path: url.path, replacing: nil)) } },
@@ -376,6 +459,7 @@ final class Nav: ObservableObject {
             sheet("Connect Agents…", .agents),
             sheet("Send Activity to a Log Tool…", .sendLog, enabled: store.logTo != nil),
             sheet("Set Up This Mac…", .start),
+            MenuEntry(title: PauseState.shared.all == nil ? "Pause All Agents" : "Resume All Agents", symbol: "pause", enabled: ok && !store.tokens.isEmpty) { Task { await PauseState.shared.toggleAll() } },
             MenuEntry(title: "Break-In: Revoke Keys…", enabled: ok) { [weak self] in self?.store.show(); self?.go(.breakIn) },
         ].compactMap { $0 }
     }
