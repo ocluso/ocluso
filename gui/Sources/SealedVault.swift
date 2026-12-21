@@ -19,6 +19,8 @@ import SwiftUI
     @Published private(set) var levels: [Level] = []
     @Published private(set) var brokerInstalled = false
     @Published private(set) var loaded = false
+    /// The levels were read, so a count of them is a count.
+    @Published private(set) var levelsKnown = false
 
     func refresh() async {
         if KeyHolder.on {
@@ -29,6 +31,7 @@ import SwiftUI
         } else { status = nil; held = [] }
         let lv: Levels? = await CLI.run(["level", "--json"], timeout: 20).json()
         levels = lv?.keys ?? []
+        levelsKnown = lv != nil
         brokerInstalled = lv?.broker_installed ?? false
         loaded = true
     }

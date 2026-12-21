@@ -250,6 +250,8 @@ struct AuditEntry: Codable, Identifiable, Hashable {
     var pid: Int?
     var parent: String?
     var session: String? // the agent's own id for its conversation, if it gave one
+    /// The conversation it belongs to when it gave none. Worked out by `Lanes.joinTalks`, never read from the log.
+    var talk: String?
     var project: String? // where the conversation started (#96): a folder, or "none"
     var in_project: String? // the folder's own project, when it isn't that one
     var result: String?
@@ -265,11 +267,14 @@ struct AuditEntry: Codable, Identifiable, Hashable {
     var role: String?
 
     enum CodingKeys: String, CodingKey {
-        case time, event, actor, client, via, tokens, command, cwd, pid, parent, session, result, duration_ms, hidden, hosts, ref, role
+        case time, event, actor, client, via, tokens, command, cwd, pid, parent, session, project, in_project, result, duration_ms, hidden, hosts, ref, role
         case entryID = "id"
     }
 
     var isAgent: Bool { actor != "human" }
+    /// An agent ran an ocluso command that is for people only ("alerts is not available to agents"). Nothing was at
+    /// risk, so it isn't counted as refused or stopped.
+    var peopleOnly: Bool { event == "denied" && (result ?? "").hasSuffix(" is not available to agents") }
 
     /// Folds each "end" entry into the "access" it belongs to. Takes the log
     /// oldest first and returns it newest first.
@@ -277,7 +282,7 @@ struct AuditEntry: Codable, Identifiable, Hashable {
         var ends: [String: AuditEntry] = [:]
         for e in log where e.event == "end" { if let id = e.entryID { ends[id] = e } }
         var count: [String: Int] = [:]
-        return log.compactMap { e -> AuditEntry? in
+        let folded = log.compactMap { e -> AuditEntry? in
             if e.event == "end" { return nil }
             var e = e
             e.seq = count[e.baseID, default: 0]
@@ -289,7 +294,8 @@ struct AuditEntry: Codable, Identifiable, Hashable {
                 e.hosts = end.hosts
             }
             return e
-        }.reversed()
+        }
+        return Lanes.joinTalks(folded.reversed())
     }
 }
 
@@ -540,6 +546,14 @@ final class TokenStore: ObservableObject {
     private(set) var lastUses: [String: (when: Date, who: String?)] = [:]
     /// Goes up whenever `activity` changes, including when a running command ends.
     @Published private(set) var activityRevision = 0
+    /// Whether the last 24 hours have been read. Until then, or if they can't be, nothing may say that nothing happened.
+    enum DayState: Equatable {
+        case loading, read, unreadable(String)
+        var failed: Bool { if case .unreadable = self { return true }; return false }
+        /// What to say instead of what the log holds; nil once it is read.
+        var says: String? { switch self { case .loading: return "Reading the log\u{2026}"; case .read: return nil; case .unreadable: return "The log couldn\u{2019}t be read" } }
+    }
+    @Published private(set) var dayState = DayState.loading
     @Published private(set) var loadState = LoadState.loading
     @Published private(set) var notice: Notice?
     @Published private(set) var clipboard: ClipboardHold?
@@ -807,14 +821,20 @@ final class TokenStore: ObservableObject {
         let before = day.flatMap { $0.continues(to: file, at: now) ? $0 : nil }
         let raw: [AuditEntry]
         if let before, before.file == file {
-            guard let first = before.raw.first, first.time < from else { return } // nothing new, and nothing is a day old yet
+            guard let first = before.raw.first, first.time < from else { // nothing new, and nothing is a day old yet
+                if dayState != .read { dayState = .read }
+                return
+            }
             raw = before.raw
         } else {
             let since = before.map { $0.read.addingTimeInterval(-LogDay.overlap) } ?? from
             // The CLI counts back from when it starts, which is a little later than now.
             let args = before == nil ? ["--since", "24h"] : ["--since", "\(Int(now.timeIntervalSince(since)) + 60)s"]
             let r = await CLI.run(["log", "--json", "-n", "0"] + args)
-            guard r.ok, let new = await Task.detached(operation: { r.json(LogResponse.self) }).value else { return }
+            guard r.ok, let new = await Task.detached(operation: { r.json(LogResponse.self) }).value else {
+                if turn > dayAnswered { dayState = .unreadable(r.message) }
+                return
+            }
             raw = before.map { LogDay.join($0.raw, new.entries, at: since) } ?? new.entries
         }
         let (kept, entries, grouped) = await Task.detached {
@@ -824,6 +844,7 @@ final class TokenStore: ObservableObject {
         }.value
         guard turn > dayAnswered else { return } // a later question was answered first
         dayAnswered = turn
+        if dayState != .read { dayState = .read }
         day = LogDay(file: file, raw: kept, read: now, full: before?.full ?? now)
         guard entries != activity else { return }
         activity = entries
@@ -897,7 +918,7 @@ final class TokenStore: ObservableObject {
     var problems: [DoctorResponse.Check] {
         (doctor?.checks ?? []).filter { c in c.status != "ok" && c.id != "keys" && !Self.noteIDs.contains(c.id) && !(c.id == "setup" && setupStatus["shell"] == "not set up") }
     }
-    /// Things worth knowing that only somebody else can change, like a company's settings. They are said where they belong, not listed as work.
+    /// Things only somebody else can change, like a company's settings: listed with what to ask them.
     var notes: [DoctorResponse.Check] { (doctor?.checks ?? []).filter { $0.status != "ok" && Self.noteIDs.contains($0.id) } }
     private static let noteIDs: Set<String> = ["claude-hooks"]
 

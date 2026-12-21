@@ -137,7 +137,7 @@ struct SectionSwitch: View {
         case .home: return 0
         case .projects: return store.projects.filter { $0.state != "trusted" && $0.state != "missing" }.count
         case .keys: return store.tokens.filter { $0.needsAttention && !store.isSnoozed($0) }.count
-        case .agents: return store.asks.count + store.problems.count
+        case .agents: return store.asks.count + SetupFix.tips(store.problems).filter { $0.shows(hidden: store.hiddenTips) }.count
         }
     }
 }

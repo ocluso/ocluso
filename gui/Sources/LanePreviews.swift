@@ -16,10 +16,8 @@ enum LanePreviews {
         ("EventMarks", 320, AnyView(MarksSample())),
         ("FlowLines", 360, AnyView(LinesSample())),
         ("Node", 500, AnyView(NodesSample())),
-        ("Time Machine", 1260, AnyView(TimeMachineSample())),
         ("Minute popover", 360, AnyView(MinuteSample())),
         ("HealthCard", 420, AnyView(HealthCardSample())),
-        ("Simple rows", 900, AnyView(SimpleRowsSample())),
         ("Simple hint", 900, AnyView(SimpleHint().padding(20).background(Palette.window))),
         ("Decoys card", 1000, AnyView(DecoysCard(fixed: DecoyFixture.list).padding(20).background(Palette.window))),
         ("Decoys card, off", 1000, AnyView(DecoysCard(fixed: DecoyList(planted: 0, touched: 0, decoys: [])).padding(20).background(Palette.window))),
@@ -184,31 +182,12 @@ private struct NodesSample: View {
     }
 }
 
-/// Home's map with the Time Machine at 12:41: the ten minutes before it shaded, later bars faded.
-private struct TimeMachineSample: View {
-    var body: some View {
-        let lanes = LanePreviews.hour
-        let w = TimeWindow(at: 41)
-        let (from, to) = w.range(now: LaneFixture.now)
-        let inside = Lanes.conversations(LaneFixture.entries.filter { $0.time >= from && $0.time < to }, span: .hour, now: LaneFixture.now, newHosts: LaneFixture.newHosts)
-        let reach = Dictionary(uniqueKeysWithValues: inside.map { ($0.id, $0.reach) })
-        let keys = Array(Set(lanes.flatMap { $0.reach.keys })).sorted()
-        VStack(alignment: .leading, spacing: 0) {
-            TimeMachineBar(at: .constant(41), events: [12, 37, 41, 49], note: w.sentence(LaneFixture.entries, lanes: lanes, now: LaneFixture.now, newHosts: LaneFixture.newHosts))
-            LaneMap(rows: lanes.map { MapRow(lane: $0, windowReach: reach[$0.id] ?? [:], label: AnyView(LaneLabel(lane: $0))) },
-                    nodes: keys.map { MapNode(id: $0, name: $0, state: "working") }, axis: axisLabels(.hour, now: LaneFixture.now),
-                    nodesTitle: "Keys it reached · those 10 minutes", now: LaneFixture.now, focus: .constant(nil), focusLane: .constant(nil), window: w.slots)
-        }
-        .padding(20).background(Palette.box).padding(20).background(Palette.window)
-    }
-}
-
 /// What ran in Codex's minute 12:53: the same gh call every ~25 s, so the loop note shows.
 private struct MinuteSample: View {
     var body: some View {
         let lane = LanePreviews.hour.first { $0.total > 40 } ?? LanePreviews.hour[0]
         let these = Lanes.entries(LaneFixture.entries, lane: lane.id, slot: 53, span: .hour, now: LaneFixture.now)
-        let hour = LaneFixture.entries.filter { Lanes.laneID($0) == lane.id }
+        let hour = LaneFixture.entries.filter { Lanes.conversationID($0) == lane.id }
         MinutePopover(title: "12:53 · \(lane.title) · \(Fmt.count(these.count, "call"))", entries: these, hour: hour) { _ in }
             .background(Palette.window)
     }
@@ -223,20 +202,7 @@ private struct HealthCardSample: View {
     }
 }
 
-private struct SimpleRowsSample: View {
-    var body: some View {
-        VStack(spacing: 0) {
-            ForEach(LanePreviews.hour) { l in
-                SimpleRow(lane: l, note: l.total > 40 ? "That\u{2019}s 6× its usual rate." : nil) {}
-                Divider()
-            }
-        }
-        .padding(.horizontal, 16).background(Palette.box, in: Palette.card).padding(20).background(Palette.window)
-    }
-}
-
 #Preview("HealthCard") { HealthCardSample().frame(width: 420) }
-#Preview("Simple rows") { SimpleRowsSample().frame(width: 900) }
 #Preview("Lanes into keys") { LaneMapSample() }
 #Preview("Lanes into keys · light") { LaneMapSample().preferredColorScheme(.light) }
 #Preview("Lanes into keys, GITHUB_TOKEN lit") { LaneMapSample(focus: "GITHUB_TOKEN") }
