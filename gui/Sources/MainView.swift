@@ -206,7 +206,6 @@ struct SheetContent: View {
         case .importRC: ImportView()
         case .awsProfile: AWSProfileForm()
         case .importFile(let url): ImportFileView(url: url)
-        case .start: StartSheet()
         case .moveMCP(let s): MoveMCPView(server: s)
         case .convert(let url): ConvertView(url: url)
         case .cleanUp(let trash): CleanUpSheet(trash: trash)

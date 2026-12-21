@@ -76,7 +76,7 @@ struct AgentPage: View {
                 }
                 Menu {
                     if let a = nav.toolAction(tool) { Button(a.title) { a.run() } }
-                    Button("Connect or Disconnect…") { store.sheet = .connect(tool) }
+                    if tool.status == "connected" || tool.status == "partial" { Button("Disconnect…") { store.sheet = .disconnect(tool) } }
                     Button("Show in History") { nav.showHistory(actor: actor) }
                 } label: { Image(systemName: "ellipsis") }
                 .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().buttonStyle(IconButton()).help("More")

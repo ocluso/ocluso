@@ -31,7 +31,7 @@ struct AppCommands: Commands {
             Divider()
             Button("Connect Agents…") { store.show(sheet: .agents) }.disabled(noCLI || inSheet)
             Button("Send Activity to a Log Tool…") { store.show(sheet: .sendLog) }.disabled(noCLI || inSheet || store.logTo == nil)
-            Button("Set Up This Mac…") { store.show(sheet: .start) }.disabled(noCLI || inSheet)
+            Button("Set Up This Mac…") { SetupRun.shared.reopen() }.disabled(noCLI || inSheet)
         }
         CommandGroup(after: .textEditing) {
             Button("Find") { store.show(); nav.openSearch() }.keyboardShortcut("f").disabled(inSheet)

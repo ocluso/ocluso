@@ -11,7 +11,7 @@ struct Welcome: View {
     /// 1 look, 2 move keys, 3 agents, 4 your view, 5 see it work. OCLUSO_FIRST_RUN_STEP opens another step, for
     /// screenshots of each one; it only shows, it doesn't move or connect anything.
     @State private var plantingDecoys = false
-    @State private var step = ProcessInfo.processInfo.environment["OCLUSO_FIRST_RUN_STEP"].flatMap(Int.init).map { min(max($0, 1), 5) } ?? 1
+    @State private var step = ProcessInfo.processInfo.environment["OCLUSO_FIRST_RUN_STEP"].flatMap(Int.init).map { min(max($0, 1), 5) } ?? (SetupRun.shared.again ? 2 : 1)
 
     var body: some View {
         VStack(spacing: 0) {
@@ -40,7 +40,7 @@ struct Welcome: View {
 
     private var header: some View {
         VStack(spacing: 8) {
-            Text("Welcome to ocluso").font(.ui(size: 13, weight: .semibold)).foregroundStyle(Palette.soft)
+            Text(run.again ? "Set up this Mac" : "Welcome to ocluso").font(.ui(size: 13, weight: .semibold)).foregroundStyle(Palette.soft)
             HStack(spacing: 6) {
                 ForEach(1...5, id: \.self) { i in
                     Capsule().fill(i == step ? Palette.mint : i < step ? Palette.mint.opacity(0.45) : Palette.track)
@@ -55,8 +55,8 @@ struct Welcome: View {
     private var footer: some View {
         HStack(spacing: 10) {
             if step < 5 {
-                Button("Skip setup") { run.leave() }.buttonStyle(.plain).foregroundStyle(Palette.faint).disabled(store.settingUp)
-                    .help("Plain ocluso in a terminal starts it again")
+                Button(run.again ? "Close" : "Skip setup") { run.leave() }.buttonStyle(.plain).foregroundStyle(Palette.faint).disabled(store.settingUp)
+                    .help(run.again ? "" : "Plain ocluso in a terminal starts it again")
             }
             Spacer()
             if step > 1, step != 3 || run.phase != .moving {
@@ -76,7 +76,7 @@ struct Welcome: View {
                 Button(store.settingUp ? "Connecting…" : run.tools.isEmpty ? "Next" : "Connect agents") {
                     if run.tools.isEmpty { step = 3 } else { Task { await run.connect(store, key: nil); if run.error == nil { step = 3 } } }
                 }
-                .buttonStyle(MintButton()).keyboardShortcut(.defaultAction).disabled(store.settingUp)
+                .buttonStyle(MintButton()).keyboardShortcut(.defaultAction).disabled(store.settingUp || run.phase == .looking && run.error == nil)
             } else {
                 Button(run.phase == .moving ? "Moving…" : moveTitle) { Task { await run.move(store) } }
                     .buttonStyle(MintButton()).keyboardShortcut(.defaultAction)
@@ -168,7 +168,14 @@ struct Welcome: View {
     // MARK: 2 · Move keys
 
     @ViewBuilder private func move(wide: Bool) -> some View {
-        if run.rows.isEmpty, run.phase != .moved {
+        if run.phase == .looking, run.error == nil {
+            title(Text("Looking for keys on this Mac\u{2026}"), "This only reads.")
+            ProgressView().controlSize(.small)
+        } else if run.rows.isEmpty, run.phase != .moved, !store.tokens.isEmpty {
+            title(Text(run.error == nil ? "Nothing left to move" : "Couldn\u{2019}t look for keys"), run.error != nil ? "" : (run.plan?.staying ?? 0) > 0 ? "What stays, and why:" : "No keys in plain text in your shell files or MCP settings.")
+            if let p = run.plan, p.staying > 0 { Staying(plan: p) }
+            if let e = run.error { InlineError(text: e); Button("Try again") { Task { await run.load() } }.buttonStyle(PillButton()).padding(.top, 8) }
+        } else if run.rows.isEmpty, run.phase != .moved {
             title(Text("Add your first key"), (run.plan?.staying ?? 0) > 0 ? "Ocluso found nothing it can move by itself." : "No keys in plain text in your shell files or MCP settings.")
             TokenForm(mode: .add, embedded: true, done: { n in Task { await run.connect(store, key: n); step = 3 } })
                 .clipShape(Palette.card).overlay(Palette.card.strokeBorder(Palette.separator))
