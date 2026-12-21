@@ -103,6 +103,7 @@ struct MainLayout: View {
         case .folder(let f): return Folder.name(f)
         case .alert: return "New place"
         case .conversation: return "Conversation"
+        case .variable(let v): return "$" + v
         default: return firstRun ? "Welcome" : nav.page.rawValue
         }
     }
@@ -162,6 +163,7 @@ struct MainLayout: View {
         case .folder(let f): FolderPage(folder: f).id(f)
         case .alert(let id): PlacePage(id: id).id(id)
         case .conversation(let id): ConversationPage(id: id).id(id)
+        case .variable(let v): VariablePage(variable: v).id(v)
         case .tool, .server, .health: IntegrationDetail()
         default: gone
         }

@@ -116,7 +116,7 @@ struct SettingsRow<Control: View>: View {
         HStack(alignment: .center, spacing: 16) {
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 6) {
-                    Text(label).font(.system(size: 13.5)).foregroundStyle(Palette.ink)
+                    Text(label).font(.system(size: 13.5)).foregroundStyle(Palette.ink).fixedSize(horizontal: false, vertical: true)
                     if let info { InfoDot(info) }
                 }
                 if !help.isEmpty { Text(help).font(.system(size: 11.5)).foregroundStyle(Palette.faint).fixedSize(horizontal: false, vertical: true) }
