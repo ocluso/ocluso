@@ -38,6 +38,7 @@ struct AlertsResponse: Codable {
         var place: Place?
         /// For kind host: alerts of one program with one key at one company share it, and one answer takes them all.
         var group: String?
+        var proposal: String? // kind proposal: a rule an agent wrote (#96)
         /// For kind host: who runs the host.
         struct Owner: Codable, Hashable {
             var label: String // "AWS", or "tailscale.com"
@@ -97,6 +98,7 @@ struct AlertsResponse: Codable {
             case "touch-id": return "A program that isn\u{2019}t ocluso tried to open a Touch ID key"
             case "protection": return Outside.text(why ?? "Ocluso\u{2019}s protection changed", max: 100).replacingOccurrences(of: "'", with: "\u{2019}")
             case "host": return "\(program) with \(keys) reached a new host"
+            case "proposal": return "\(name) wrote a rule for you"
             case "decoy":
                 if decoy?.test == true { return "Test: this is what a decoy alert looks like" }
                 let who = isAgent ? name : (from?.isEmpty == false ? name : "A program")
@@ -174,7 +176,8 @@ struct AlertsResponse: Codable {
         if let newest = fresh.map(\.at).max() { told = newest }
         if r.alerts != items { items = r.alerts; TokenStore.shared.objectWillChange.send() }
         guard on else { return }
-        let tell = fresh.filter { $0.kind != "rule" } // Moments tells these, one per conversation and rule
+        for p in fresh where p.kind == "proposal" { Task { await Moments.shared.proposal(p) } }
+        let tell = fresh.filter { $0.kind != "rule" && $0.kind != "proposal" } // Moments tells these
         if tell.isEmpty { return }
         if tell.count > 3 { // a burst is one notification, with the worst on top
             let worst = tell.first(where: \.serious) ?? tell[0]

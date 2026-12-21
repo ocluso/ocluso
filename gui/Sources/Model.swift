@@ -251,6 +251,8 @@ struct AuditEntry: Codable, Identifiable, Hashable {
     var pid: Int?
     var parent: String?
     var session: String? // the agent's own id for its conversation, if it gave one
+    var project: String? // where the conversation started (#96): a folder, or "none"
+    var in_project: String? // the folder's own project, when it isn't that one
     var result: String?
     var duration_ms: Int?
     var hidden: Int? // how often a value was masked in the output

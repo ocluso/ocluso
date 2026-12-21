@@ -106,7 +106,12 @@ struct ConversationPage: View {
 
     /// The projects its commands ran in, the one it started in first (#73: it keeps to that one).
     @ViewBuilder private func visited(_ all: [AuditEntry]) -> some View {
-        let projects = all.compactMap { $0.cwd.map { Lanes.folder(of: Folder.short($0), roots: store.roots) } }
+        // The log says where the conversation started and the project of each folder it reached (#96); older lines go by folder.
+        let projects = all.compactMap { e -> String? in
+            if let p = e.in_project, !p.isEmpty, p != "none" { return Folder.short(p) }
+            if let p = e.project, !p.isEmpty, p != "none" { return Folder.short(p) }
+            return e.cwd.map { Lanes.folder(of: Folder.short($0), roots: store.roots) }
+        }
         var seen: [String] = []
         let _ = projects.forEach { if !seen.contains($0) { seen.append($0) } }
         let refused = all.filter { ($0.result ?? "").contains("keeps to its project") }.count

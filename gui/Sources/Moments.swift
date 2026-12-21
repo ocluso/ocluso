@@ -97,13 +97,34 @@ import UserNotifications
         UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: id, content: c, trigger: nil))
     }
 
+    /// "Claude Code added a rule for you" (applied, Undo) or "Claude Code suggests a rule" (waiting, Review).
+    func proposal(_ a: AlertsResponse.Item) async {
+        guard Notifier.available, let id = a.proposal else { return }
+        struct List: Decodable { struct P: Decodable { var id: String; var sentence: String; var state: String; var agent: String? }; var proposals: [P] }
+        guard let p = (await CLI.run(["rules", "proposals", "--json"], timeout: 15).json(List.self))?.proposals.first(where: { $0.id == id }) else { return }
+        let who = Agents.label(p.agent ?? "An agent")
+        let c = UNMutableNotificationContent()
+        c.title = p.state == "applied" ? "\(who) added a rule for you" : "\(who) suggests a rule"
+        c.body = p.sentence
+        c.categoryIdentifier = p.state == "applied" ? "proposal-applied" : "proposal-waiting"
+        c.userInfo = ["proposal": id]
+        try? await UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: "proposal-\(id)", content: c, trigger: nil))
+    }
+
     nonisolated static var categories: [UNNotificationCategory] {
-        [UNNotificationCategory(identifier: "moment-pause", actions: [UNNotificationAction(identifier: "pause", title: "Pause Its Keys")], intentIdentifiers: []),
+        [UNNotificationCategory(identifier: "proposal-applied", actions: [UNNotificationAction(identifier: "undo", title: "Undo"), UNNotificationAction(identifier: "show", title: "Show in Rules", options: .foreground)], intentIdentifiers: []),
+         UNNotificationCategory(identifier: "proposal-waiting", actions: [UNNotificationAction(identifier: "show", title: "Review", options: .foreground)], intentIdentifiers: []),
+         UNNotificationCategory(identifier: "moment-pause", actions: [UNNotificationAction(identifier: "pause", title: "Pause Its Keys")], intentIdentifiers: []),
          UNNotificationCategory(identifier: "moment-resume", actions: [UNNotificationAction(identifier: "resume", title: "Resume Its Keys")], intentIdentifiers: [])]
     }
 
     /// A click: Pause or Resume does that; otherwise the conversation opens.
     nonisolated static func answer(_ info: [AnyHashable: Any], action: String) async -> Bool {
+        if let id = info["proposal"] as? String {
+            if action == "undo" { _ = await CLI.run(["rules", "undo", id]); return true }
+            await MainActor.run { UserDefaults.standard.set("rules", forKey: "settingsTab"); TokenStore.shared.show(); NSApp.sendAction(Selector(("showSettingsWindow:")), to: nil, from: nil) }
+            return true
+        }
         guard let conv = info["conversation"] as? String else { return false }
         let session = info["session"] as? String
         await MainActor.run {
