@@ -379,7 +379,23 @@ func (a *App) reportPlaces(f *store.File, unattended bool) (places reportPlaces,
 	}
 
 	mcp := place("mcp", "MCP server settings", "ocluso")
-	for _, file := range setup.MCPFiles(home) {
+	// A project's own MCP settings (.mcp.json, .cursor/mcp.json...) count too, as
+	// `ocluso integrations` and the app's Clean up count them.
+	mcpFiles, mcpSeen := setup.MCPFiles(home), map[string]bool{}
+	for _, d := range lookedIn {
+		if physical(d) == physical(home) {
+			continue
+		}
+		for _, c := range setup.ProjectMCPConfigs(d) {
+			mcpFiles = append(mcpFiles, c.Path)
+		}
+	}
+	for _, file := range mcpFiles {
+		if real := physical(file); mcpSeen[real] {
+			continue
+		} else {
+			mcpSeen[real] = true
+		}
 		servers, _ := setup.ScanMCP(file)
 		var ns, vs []string
 		for _, s := range servers {
