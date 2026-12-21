@@ -274,6 +274,8 @@ struct ImportFileView: View {
     @State private var error: String?
 
     private var file: String { Folder.short(url.path) }
+    /// Your own npm settings: taking its login out changes what npm and the like can do.
+    private var isHomeNPM: Bool { url.standardizedFileURL.path == NSHomeDirectory() + "/.npmrc" }
 
     var body: some View {
         SheetFrame(title: "Import from \(file)", same: "ocluso import \(file)" + (canClean && clean ? " --clean" : ""),
@@ -286,7 +288,7 @@ struct ImportFileView: View {
                             ForEach(items) { row($0) }
                             if canClean, done.isEmpty {
                                 SheetRow(label: "Then", value: "Take them out of \(file)", mono: false, on: $clean) {
-                                    InfoDot("The file names each key instead, so its programs keep working. What changed is recorded without the keys.")
+                                    InfoDot("Its programs get the key from Ocluso instead. What changed is recorded without the keys, and ocluso says how to put it back.")
                                 }
                             }
                         }
@@ -294,6 +296,10 @@ struct ImportFileView: View {
                     .frame(maxHeight: 380).fixedSize(horizontal: false, vertical: items.count < 9)
                 }
             } else if error == nil { ProgressView().controlSize(.small).frame(maxWidth: .infinity).padding(.vertical, 24) }
+            if isHomeNPM, canClean, clean, done.isEmpty, items?.contains(where: { $0.action == "import" && $0.kept == nil }) == true {
+                Text("npm stays signed in to publish. pnpm, yarn and bun are signed out of npmjs, and installing a private package takes: ocluso run -t NPM_TOKEN -- npm install")
+                    .font(.ui(size: 12.5)).foregroundStyle(Palette.amber).fixedSize(horizontal: false, vertical: true)
+            }
             if let e = error { InlineError(text: e) }
         } buttons: {
             if working { ProgressView().controlSize(.small) }

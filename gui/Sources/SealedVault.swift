@@ -188,6 +188,8 @@ struct SealedVaultPage: View {
 /// `edit --level sealed`.
 struct SealSheet: View {
     let token: Token
+    @State private var readOnly = false
+    @State private var paths = ""
     @EnvironmentObject var store: TokenStore
     @Environment(\.dismiss) private var dismiss
     @State private var hosts: [String] = [] // the provider's own, and those seen on its domain
@@ -206,6 +208,8 @@ struct SealSheet: View {
         "cloudflare": ["api.cloudflare.com"], "npm": ["registry.npmjs.org"], "stripe": ["api.stripe.com"], "sentry": ["sentry.io"],
         "vercel": ["api.vercel.com"], "slack": ["slack.com"], "datadog": ["api.datadoghq.com"], "okta": [],
     ]
+    /// These read the key from a header of their own; sealed without it, their requests are refused.
+    private static let headers = ["anthropic": "X-Api-Key", "gemini": "X-Goog-Api-Key"]
     private static let throughApp: Set<String> = ["gh", "git", "curl", "python", "python3", "node", "npm", "npx"]
 
     var body: some View {
@@ -261,6 +265,14 @@ struct SealSheet: View {
                 if picked.contains(where: { $0.hasPrefix("*.") }) {
                     Text("A wildcard lets anyone who can host there get the key. Name the host if you can.").font(.ui(size: 12)).foregroundStyle(Palette.amber)
                 }
+            }
+            HStack(spacing: 6) {
+                Text("Requests").font(.ui(size: 13)).foregroundStyle(Palette.ink)
+                InfoDot("Only reading lets GET and HEAD through. Paths are what the address must start with, such as /repos/me/*. Both hold at every host above.")
+                Spacer()
+                TextField("Any path", text: $paths).textFieldStyle(.plain).font(.system(size: 12, design: .monospaced)).padding(.horizontal, 10).frame(width: 190, height: 26)
+                    .background(Palette.field, in: RoundedRectangle(cornerRadius: 6)).accessibilityLabel("Paths, separated by commas")
+                SettingsChoice(options: [(false, "Any"), (true, "Only reading")], value: $readOnly)
             }
             let cmds = token.commands ?? []
             if !cmds.isEmpty {
@@ -326,6 +338,9 @@ struct SealSheet: View {
         error = nil
         var args = ["holder", "move", token.name]
         for h in picked.sorted() { args += ["--host", h] }
+        if let h = Self.headers[token.provider ?? ""] { args += ["--header", h] }
+        if readOnly { args += ["--method", "GET,HEAD"] }
+        for p in paths.split(separator: ",").map({ $0.trimmingCharacters(in: .whitespaces) }) where !p.isEmpty { args += ["--path", p] }
         if agents { args.append("--agents") }
         let r = await store.perform(args)
         guard r.ok else { error = r.message; return }
@@ -363,7 +378,8 @@ struct SealedOnKey: View {
                     }
                     HStack(spacing: 10) {
                         Text("Allowed").font(.ui(size: 12)).foregroundStyle(Palette.faint).frame(width: 127, alignment: .leading)
-                        Text((h.policy?.hosts ?? []).joined(separator: " · ")).font(.system(size: 12, design: .monospaced)).foregroundStyle(Palette.soft).lineLimit(2)
+                        Text(((h.policy?.hosts ?? []) + [(h.policy?.methods ?? []).joined(separator: ", "), (h.policy?.paths ?? []).joined(separator: ", ")]).filter { !$0.isEmpty }.joined(separator: " · "))
+                            .font(.system(size: 12, design: .monospaced)).foregroundStyle(Palette.soft).lineLimit(3)
                         Spacer()
                     }
                     .padding(.horizontal, 14).padding(.vertical, 9).overlay(alignment: .top) { Palette.separator.frame(height: 1) }

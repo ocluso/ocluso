@@ -97,6 +97,7 @@ struct KeyWho: View {
 
     private func value(_ row: String, _ cls: String) -> String {
         let t = file.keys[token.name] ?? RulesFile.KeyTable()
+        if t.off.contains("") || t.off.contains(row) { return "allow" } // off: as if it weren't there
         let m = row == "agents" ? t.agents : row == "ssh" ? t.ssh : t.all
         return m[cls] ?? "allow"
     }
@@ -113,6 +114,9 @@ struct KeyWho: View {
             let next = Self.cycle[((Self.cycle.firstIndex(of: v) ?? 0) + 1) % Self.cycle.count]
             var t = file.keys[token.name] ?? RulesFile.KeyTable()
             let set: String? = next == "allow" ? nil : next
+            // Changing a table that is off starts it afresh, so nothing old comes back with it.
+            if t.off.contains("") { t = RulesFile.KeyTable() }
+            if t.off.remove(row) != nil { switch row { case "agents": t.agents = [:]; case "ssh": t.ssh = [:]; default: t.all = [:] } }
             switch row { case "agents": t.agents[cls] = set; case "ssh": t.ssh[cls] = set; default: t.all[cls] = set }
             file.keys[token.name] = t
             done = false

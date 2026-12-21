@@ -115,6 +115,9 @@ struct KeyPanel: View {
                     if let p = t.aws_profile { Text("temporary sign-in for \(p)") } else { ChipRow(items: t.envLabels.map { $0.replacingOccurrences(of: " (", with: " for ").replacingOccurrences(of: ")", with: "") }) }
                 }
             }
+            if t.hasValue, t.key_file?.isSSH != true, let v = t.env?.first ?? Optional(t.name), v.range(of: "^[A-Za-z_][A-Za-z0-9_]*$", options: .regularExpression) != nil {
+                section("In each project") { Button("Which key gives $\(v)") { Nav.shared.open(.variable(v)) }.buttonStyle(LinkButton()) }
+            }
             section("Kept in") {
                 Text(t.hasValue ? t.storeLabel : "Nowhere. Each use signs in through your AWS profile").fixedSize(horizontal: false, vertical: true)
                 if let f = t.from, !f.isEmpty { Text(Outside.text(f, max: 200)).font(.ui(size: 12, design: .monospaced)).foregroundStyle(Theme.soft).textSelection(.enabled).lineLimit(2) }

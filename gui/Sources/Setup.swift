@@ -18,6 +18,8 @@ import SwiftUI
         var ask = false     // the user says what uses it
         var onlyRun = false // nothing gets it by itself
         var on: Bool
+        var seal: StartPlan.Seal? // whether every tool it is for can go through the app
+        var sealed = false
         var state = State.waiting
         /// AWS keys work as a set, and so do the keys of one server.
         func moves(with r: Row) -> Bool { name == r.name || server != nil && id.prefix(while: { $0 != "\n" }) == r.id.prefix(while: { $0 != "\n" }) || server == nil && r.server == nil && name.hasPrefix("AWS_") && r.name.hasPrefix("AWS_") }
@@ -62,7 +64,8 @@ import SwiftUI
     }
 
     private static func rows(_ p: StartPlan) -> [Row] {
-        p.keys.filter { $0.action == "move" || $0.ask == true }.map { Row(id: $0.id, name: $0.name, place: Folder.short($0.file), to: $0.commands ?? [], ask: $0.ask == true, on: $0.action == "move") }
+        p.keys.filter { $0.action == "move" || $0.ask == true }.map { Row(id: $0.id, name: $0.name, place: Folder.short($0.file), to: $0.commands ?? [], ask: $0.ask == true, on: $0.action == "move",
+                                                                                      seal: $0.seal, sealed: $0.seal?.can == true && $0.ask != true && KeyHolder.available) }
             + (p.mcp ?? []).flatMap { m in (m.keys ?? []).map { Row(id: "\(m.file)|\(m.server)\n\($0)", name: $0, place: "\(m.app ?? "MCP") settings", to: [], server: m.server, on: true) } }
     }
 
@@ -93,7 +96,42 @@ import SwiftUI
             rows[i].to = to
             rows[i].onlyRun = onlyRun
             rows[i].on = onlyRun || !to.isEmpty
+            (rows[i].seal, rows[i].sealed) = (nil, false) // asked again below: it depends on what uses it
         }
+        guard !to.isEmpty else { return }
+        Task {
+            guard let p: StartPlan = await CLI.run(["start", "--dry-run", "--json", "--for", "\(row.name)=\(to.joined(separator: ","))"], cwd: "/").json() else { return }
+            for i in rows.indices where rows[i].id == row.id && rows[i].to == to {
+                rows[i].seal = p.keys.first { $0.id == row.id }?.seal
+                rows[i].sealed = rows[i].seal?.can == true && KeyHolder.available
+            }
+        }
+    }
+
+    func flipSeal(_ row: Row) { for i in rows.indices where rows[i].name == row.name && rows[i].seal?.can == true { rows[i].sealed.toggle() } }
+
+    /// Hands the keys marked Sealed to the key holder, which is turned on for it. One that can't go stays in the
+    /// keychain, and says so.
+    private func seal(_ store: TokenStore) async {
+        let want = rows.filter { r in r.on && r.sealed && store.tokens.contains { $0.name == r.name } }
+        guard !want.isEmpty else { return }
+        if !KeyHolder.on {
+            do { try KeyHolder.set(true) } catch { warnings.append("Sealed couldn\u{2019}t be turned on: \(error.localizedDescription)") }
+            for _ in 0..<10 where !(await CLI.run(["holder", "status", "--json"], timeout: 5).ok) { try? await Task.sleep(for: .milliseconds(500)) }
+        }
+        guard KeyHolder.on else {
+            warnings.append("\(want.map(\.name).formatted(.list(type: .and))) stayed in the keychain: allow Ocluso in System Settings \u{2192} General \u{2192} Login Items, then seal \(want.count == 1 ? "it" : "them") from \(want.count == 1 ? "its page" : "their pages").")
+            return
+        }
+        for r in want {
+            let args = ["holder", "move", r.name] + (r.seal?.hosts ?? []).flatMap { ["--host", $0] } + (r.seal?.header.map { ["--header", $0] } ?? []) + ["--agents"]
+            let moved = await store.perform(args)
+            if moved.ok {
+                _ = await store.perform(["edit", r.name, "--level", "sealed"])
+                for i in rows.indices where rows[i].name == r.name { if case .good(let t) = rows[i].state { rows[i].state = .good("Sealed \u{00B7} \(t)") } }
+            } else { warnings.append("\(r.name) stayed in the keychain: \(moved.message)") }
+        }
+        await SealedState.shared.refresh()
     }
 
     /// Moves what is ticked and connects the tools. Each row then says what became of it.
@@ -131,6 +169,7 @@ import SwiftUI
             let says = Self.verdict(store.tokens.first { $0.name == n })
             for i in rows.indices where rows[i].name == n && rows[i].state == .checking { rows[i].state = says }
         }
+        await seal(store)
         await finish(store)
         phase = .moved
     }
@@ -259,8 +298,31 @@ struct SetupRows: View {
             else if !r.on { Text("Stays where it is").font(.ui(size: 12.5)).foregroundStyle(Theme.faint) }
             else if let s = r.server { Chip(text: "MCP server \(Outside.shorten(s, 24))") }
             else if r.to.isEmpty { Chip(text: "only ocluso run") }
-            else { ChipRow(items: Array(r.to.prefix(3)) + (r.to.count > 3 ? ["+\(r.to.count - 3)"] : [])).help(r.to.joined(separator: ", ")) }
+            else {
+                HStack(spacing: 8) {
+                    ChipRow(items: Array(r.to.prefix(3)) + (r.to.count > 3 ? ["+\(r.to.count - 3)"] : [])).help(r.to.joined(separator: ", "))
+                    Spacer(minLength: 0)
+                    SealChip(row: r)
+                }
+            }
         }
+    }
+}
+
+/// Where the key will be kept: Sealed (commands use it through the app and never hold it) or the keychain.
+private struct SealChip: View {
+    let row: SetupRun.Row
+    var body: some View {
+        let can = row.seal?.can == true && KeyHolder.available
+        Button { SetupRun.shared.flipSeal(row) } label: {
+            Text(row.sealed ? "Sealed" : "Keychain").font(.ui(size: 12, weight: row.sealed ? .semibold : .regular)).foregroundStyle(row.sealed ? Palette.mint : can ? Palette.soft : Palette.faint)
+                .padding(.horizontal, 10).frame(height: S(23))
+                .background(row.sealed ? Palette.mintBg : .clear, in: Capsule())
+                .overlay(Capsule().strokeBorder(row.sealed ? Palette.mintFill : Palette.separator, style: StrokeStyle(lineWidth: 1, dash: can ? [] : [3, 2])))
+        }
+        .buttonStyle(.plain).disabled(!can).fixedSize()
+        .help(row.sealed ? "Click to keep it in the keychain" : can ? "Click to seal it" : row.seal?.why.map { KeyWords.sentence($0) } ?? "Its tools need the key itself")
+        .accessibilityLabel("\(row.name): \(row.sealed ? "Sealed" : "Keychain")")
     }
 }
 

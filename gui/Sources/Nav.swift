@@ -37,7 +37,7 @@ final class Nav: ObservableObject {
     /// `keys` is what needs you. `vault` is every key. The first five are the main places; the rest sit lower in the sidebar.
     enum Page: String, CaseIterable { case keys = "Needs you", vault = "Keys", activity = "History", alerts = "Alerts", projects = "Projects", integrations = "Agents", mcp = "MCP servers", sealed = "Sealed and Vault", report = "Report", clean = "Clean up", breakIn = "Break-in" }
     enum Item: Hashable {
-        case ask(String), key(String), tip(String), folder(String), task(String), command(String), tool(String), server(String), health, plain, alert(String), conversation(String)
+        case ask(String), key(String), tip(String), folder(String), task(String), command(String), tool(String), server(String), health, plain, alert(String), conversation(String), variable(String)
     }
     struct Group: Identifiable {
         var id: String { title }
@@ -259,7 +259,7 @@ final class Nav: ObservableObject {
         searching = false
         remember(i)
         switch i {
-        case .key, .folder, .tool, .server, .health, .alert, .conversation: opened = i
+        case .key, .folder, .tool, .server, .health, .alert, .conversation, .variable: opened = i
         default: opened = nil
         }
     }
@@ -348,7 +348,7 @@ final class Nav: ObservableObject {
         case .tool(let id): return store.tools.first { $0.id == id }.flatMap { toolAction($0) } ?? (opened == nil ? MenuEntry(title: "Open") { [weak self] in self?.open(.tool(id)) } : nil)
         case .server(let id): return store.integrations?.mcp_servers?.first { $0.id == id }.flatMap { serverAction($0) }
         case .health: return MenuEntry(title: "Check again", enabled: !store.busy) { [store] in Task { await store.retry() } }
-        case .plain, .alert, .conversation: return nil
+        case .plain, .alert, .conversation, .variable: return nil
         case nil: return page == .keys && store.tokens.isEmpty && store.loadState == .loaded && q.isEmpty ? firstStep : nil
         }
     }
