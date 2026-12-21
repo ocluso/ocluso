@@ -75,14 +75,6 @@ func Detect(value string, envs ...string) string {
 		}
 	}
 	switch {
-	case hasAny(value, "ghp_", "github_pat_", "gho_", "ghu_", "ghs_", "ghr_"):
-		return "github"
-	case hasAny(value, "glpat-", "gloas-", "gldt-", "glrt-", "glptt-"):
-		return "gitlab"
-	case strings.HasPrefix(value, "sk-ant-"):
-		return "anthropic"
-	case hasAny(value, "sk-proj-", "sk-svcacct-", "sk-admin-"):
-		return "openai"
 	case strings.HasPrefix(value, "AIza") && len(value) == 39:
 		return "gemini"
 	case hasAny(value, "AKIA", "ASIA") && len(value) == 20:
@@ -95,12 +87,8 @@ func Detect(value string, envs ...string) string {
 		if strings.HasPrefix(have, "AWS_SECRET_ACCESS_KEY") && len(value) == 40 {
 			return "aws"
 		}
-		for _, p := range table {
-			for _, e := range p.Envs {
-				if e == have {
-					return p.Name
-				}
-			}
+		if p := byEnv(have); p != "" { // also CLOUDFLARE_API_TOKEN_2
+			return p
 		}
 	}
 	if strings.HasPrefix(value, "sk-") && len(value) > 30 {

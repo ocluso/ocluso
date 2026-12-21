@@ -232,6 +232,9 @@ STRIPE_KEY=ocluso://MY_APP_STRIPE_KEY
 - Ordinary settings stay. So does anything programs read differently (`$`, `\`, `#`, several
   lines, set twice), and ordinary values like `postgres`, which would be hidden all over a
   program's output. The plan gives each reason. Choose such variables yourself with `--only VAR`.
+  A name that says what else it holds counts as a setting, here, in shell files and in commit
+  checks alike: `OAUTH2_TOKEN_ENDPOINT`, `TOKEN_HOST`, `..._URL`, `_URI`, `_ID`, `_SCOPES`, `_REGION`,
+  `_ISSUER`, `_EXPIRES`. Its value is still a key if it has a known key format.
 - **A variable that `.env.test` or another mode file sets too stays**, and so do AWS keys. In the
   environment they would win over those files, and over your AWS profile, for everything `npm`
   starts. If such a file appears later, the shim stops setting that variable; `ocluso run` still does.
@@ -1524,7 +1527,13 @@ How the special ones are checked:
 | custom command | `--check-cmd 'aws sts get-caller-identity' --with AWS_ACCESS_KEY_ID` (exit 0 = valid, output masked) | manual `--expires` |
 | custom HTTP | `--check-url https://… --check-header 'X-Token: {{value}}'` | manual |
 
-The provider is auto-detected from the token format (`ghp_`, `glpat-`, `sk-ant-`, JWT…).
+The provider is auto-detected from the token format (`ghp_`, `glpat-`, `sk-ant-`, JWT…). When the
+format says nothing, `add` goes by the name: a provider's usual variable, also with an ending such as
+`_2`, `_PROD` or `_WORK` (`CLOUDFLARE_API_TOKEN_2`), or the provider's own name as one part of it
+(`BOOZ_ALLEN_CLOUDFLARE_TOKEN`, `DATADOG_BOOZ_ALLEN`). It says which provider it took and how to change
+it. A name with two providers in it (`GITHUB_TOKEN_FOR_GITLAB_MIRROR`) gets none, and `add` asks you to
+choose with `ocluso edit NAME --provider P`. `add` also warns when a value is far shorter than that
+provider's keys, which usually means part of it wasn't copied.
 A `vault token lookup` check is `--check-cmd 'vault token lookup'` with `--env VAULT_TOKEN`.
 
 ### Cron
