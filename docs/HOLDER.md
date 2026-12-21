@@ -118,8 +118,9 @@ for that key and those tools, `--no-raw` ends it, and `ocluso holder move NAME -
 This is **weaker than Sealed** for those tools: the key is in the tool's environment while it runs, where the tool,
 what it starts, and any program running as you can read it. Allowed hosts, methods and paths don't bind it there. The
 holder knows the tool by the name and path ocluso gives and can't verify them, so it can't tell your terraform from
-another program of that name: read the path, the command and the folder before you approve. A holder without a Developer ID signature can't check that ocluso is asking, only
-that you approve. `ocluso level` says "weaker" for such a key, and `ocluso holder list --json` lists its tools as `raw`.
+another program of that name: read the path, the command and the folder before you approve. A holder without a
+Developer ID signature can't check that ocluso is asking, only that you approve. `ocluso level` says "weaker" for such
+a key, and `ocluso holder list --json` lists its tools as `raw`.
 
 An older holder can't read a key that has `raw` set, and says so. Update the app, or use a new enough one, before you
 set it.
