@@ -39,6 +39,7 @@
 | **Protection that goes away, or a program that passes for ocluso** (an agent deletes the guard hook, edits a shim or the shell lines; a program asks the Touch ID helper itself) | The Mac app looks every minute while it runs (`ocluso _sweep`; `ocluso alerts` looks too) and tells you once per change, with the file and when it changed: Claude Code's guard and start hooks in `~/.claude/settings.json`, the guard hooks in `~/.codex/hooks.json` and `~/.cursor/hooks.json`, ocluso's shell script, its block in your shell file, and the shim of each command bound to a key. A hook that is still there but changed (another program, a narrower matcher, all hooks switched off) counts. What ocluso changes itself (`setup`, `teardown`, the shims it writes) is not news. The Touch ID helper writes each refusal of a program that isn't ocluso to the system log, subsystem `dev.ocluso`, category `touch-id`, with that program's pid and path. ocluso reads it back with `log show --predicate 'subsystem == "dev.ocluso" AND category == "touch-id"'`, from where it last stopped, and makes an alert of it |
 | A new key lands in a plain-text file, or in an open terminal, and nobody notices | The Mac app notices within a minute or so and tells you once; the terminal says so at its next prompt. It is a hint after the fact: another program may have read the key already. Only known places and projects, and only formats and names ocluso recognises |
 | Hours lost cancelling keys after a break-in | `ocluso hacked --cancel` has seven providers cancel their keys at once and checks that they are dead |
+| **Another program under a linked command's name** (a `gh` earlier on PATH than yours) | ocluso remembers which program a name is, by place and checksum, when you link the key or at its first use (`ocluso programs`). Another one asks for Touch ID once, showing both paths; one in a temporary folder or the current repository gets nothing. Updates in the same Homebrew or version manager folder, versions with the same Developer ID, scripts edited in place and folders only an administrator can write pass without a question. ocluso then starts exactly the file it checked. It is a check of names, not a lock: see below |
 | Silent expiry or forgotten rotation | Expiry read from GitHub/GitLab/JWT, rotation policy, warnings, cron exit codes, menu-bar count and notifications |
 | `TF_VAR_*` copies in plan files and state | Provider-native env vars are injected instead (see README) |
 
@@ -59,7 +60,10 @@ the agent as you. Some ways it could do it:
   alone isn't enough for a terminal agent (Claude Code, Codex, Gemini CLI…): ocluso also looks
   at which program started it. Agents inside an editor are known by their variables only,
   because the editor starts your own terminals too.
-- Run its own program under a name you bound a token to (`PATH=./mine:$PATH gh`).
+- Give a key to its own program: `ocluso run -t NAME -- ./mine` names both, so nothing is compared
+  (the use is logged). Or write over the program itself where updates are not questioned, such as
+  Homebrew's folder, or edit `~/.config/ocluso/programs.json`. The first program seen under a
+  name is taken as yours.
 - Read process memory or attach a debugger to a child holding the token (`lldb -p`,
   `/proc/PID/mem`), or watch the PTY.
 - Edit `~/.claude/settings.json` to remove the hook, or ocluso's settings, binary or shims,

@@ -140,6 +140,7 @@ func (s *sandbox) env(extra ...string) []string {
 		"TMPDIR=" + os.TempDir(),
 		"OCLUSO_NO_SYSLOG=1",
 		"OCLUSO_TEST_IGNORE_PARENTS=1", // the tests may be run by an agent
+		"OCLUSO_TEST_TOOLS=" + s.root,  // a temporary folder, whose programs would get no key
 	}
 	return append(e, extra...)
 }

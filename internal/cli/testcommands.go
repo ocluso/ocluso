@@ -15,6 +15,7 @@ func init() {
 	managedClaude = func() string { return os.Getenv("OCLUSO_TEST_MANAGED_CLAUDE") } // not this machine's
 	// The stand-in clients live in a temporary folder, which is refused otherwise.
 	testClientDir = func() string { return os.Getenv("OCLUSO_TEST_KUBE_CLIENTS") }
+	testToolDir = func() string { return os.Getenv("OCLUSO_TEST_TOOLS") } // the same for the programs that get keys
 	if u := os.Getenv("OCLUSO_TEST_GITHUB"); u != "" {
 		githubAPI = func() string { return u }
 	}

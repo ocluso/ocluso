@@ -205,6 +205,11 @@ func (a *App) cmdRun(in []string) (int, error) {
 		}
 	}
 	a.lendFiles = true
+	if !explicit { // with -t, the person or agent named the key and the program themselves
+		if err := a.programGate(argv[0], keysFor(f, names, env.refs)); err != nil {
+			return exitErr, fmt.Errorf("not run: %w", err)
+		}
+	}
 	r, err := a.resolveTokens(f, names, aliases, true, filepath.Base(argv[0]))
 	if r != nil {
 		defer r.keys.close()
@@ -284,7 +289,7 @@ func (a *App) cmdRun(in []string) (int, error) {
 		r.env[k] = v
 	}
 	code, err := runner.Run(argv, runner.Options{Hidden: &hidden, Base: base, Env: r.env, Secrets: r.secrets, Mask: !p.has("no-mask"),
-		PTY: pty, ExcludePathDir: config.ShimDir(), Path: a.pin, Stdin: a.Stdin, Stdout: a.Stdout, Stderr: a.Stderr, Pipes: files.pipes, Tap: a.decoyTap("run", argv)})
+		PTY: pty, ExcludePathDir: config.ShimDir(), Path: firstNonEmpty(a.pin, a.program), Stdin: a.Stdin, Stdout: a.Stdout, Stderr: a.Stderr, Pipes: files.pipes, Tap: a.decoyTap("run", argv)})
 	if err == nil {
 		files.explain(a, code)
 	}
@@ -536,7 +541,13 @@ func (a *App) cmdShimExec(in []string) (int, error) {
 	res := ""
 	if len(names) > 0 || len(env.sets) > 0 {
 		a.lendFiles = true
-		r, err := a.resolveTokens(f, names, aliases, false, filepath.Base(cmd))
+		var r *resolved
+		err := a.programGate(cmd, keysFor(f, names, env.refs))
+		if err == nil {
+			r, err = a.resolveTokens(f, names, aliases, false, filepath.Base(cmd))
+		} else {
+			err = fmt.Errorf("no key was given to %s: %w", filepath.Base(cmd), err)
+		}
 		if r != nil {
 			defer r.keys.close()
 			r.unnamed(f, trusted, aliases, filepath.Base(cmd))
@@ -599,7 +610,7 @@ func (a *App) cmdShimExec(in []string) (int, error) {
 	res = a.notePinned(res)
 	a.audit(audit.Entry{ID: id, Event: "access", Via: "shim", Tokens: injected, Command: strings.Join(in, " "), Result: res}, opts.Secrets...)
 	var hidden atomic.Int64
-	opts.Hidden, opts.Path = &hidden, a.pin
+	opts.Hidden, opts.Path = &hidden, firstNonEmpty(a.pin, a.program)
 	penv, stopRec := a.recorder(f, injected, opts.Base)
 	for k, v := range penv {
 		opts.Env[k] = v
