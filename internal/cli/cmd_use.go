@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -67,10 +68,11 @@ var tokenGroups = [][]string{{"GITHUB_TOKEN", "GH_TOKEN"}, {"GITLAB_TOKEN", "GL_
 type choice struct {
 	from, to string
 	vars     map[string]bool
+	dir      string // the folder it was made for
 }
 
 func newChoice(f *store.File, from, to string) choice {
-	c := choice{from, to, map[string]bool{}}
+	c := choice{from: from, to: to, vars: map[string]bool{}}
 	add := func(t *store.Token) {
 		names := t.AllNames()
 		if t.AWSProfile != "" {
@@ -126,6 +128,7 @@ func usesIn(f *store.File, dir string) []choice {
 			var here []choice
 			for from, to := range set {
 				c := newChoice(f, from, to)
+				c.dir = repo
 				over := false
 				for _, o := range out {
 					for v := range c.vars {
@@ -286,7 +289,7 @@ func findToken(f *store.File, n string) *store.Token {
 
 // cmdUse shows or changes which tokens this repository uses.
 func (a *App) cmdUse(in []string) error {
-	p, err := parse(in, []spec{{"remove", "", kMulti}, {"all", "", kBool}}, false)
+	p, err := parse(in, []spec{{"remove", "", kMulti}, {"all", "", kBool}, {"json", "", kBool}}, false)
 	if err != nil {
 		return err
 	}
@@ -296,7 +299,7 @@ func (a *App) cmdUse(in []string) error {
 		return err
 	}
 	if len(p.pos) == 0 && !p.has("remove") {
-		return a.printUses(f, root, p.has("all"))
+		return a.printUses(f, root, p.has("all"), p.has("json"))
 	}
 	if err := a.refuseAgent("choosing a repository's tokens"); err != nil {
 		return err
@@ -336,7 +339,7 @@ func (a *App) cmdUse(in []string) error {
 				linked = linked || c.vars[v] && len(o.Commands) > 0
 			}
 		}
-		if !linked {
+		if !linked && !p.has("json") {
 			a.printf("Note: no command gets %s by itself yet. Link it: ocluso edit %s --for COMMAND\n", from, to)
 		}
 		set[from] = to
@@ -371,22 +374,57 @@ func (a *App) cmdUse(in []string) error {
 	if f, err = a.load(); err != nil {
 		return err
 	}
-	return a.printUses(f, root, false)
+	return a.printUses(f, root, false, p.has("json"))
 }
 
-func (a *App) printUses(f *store.File, root string, all bool) error {
+// useView is one folder's choices, for `ocluso use --json`.
+type useView struct {
+	Folder  string       `json:"folder"`
+	Exists  bool         `json:"exists"`
+	Choices []choiceView `json:"choices"`
+}
+
+type choiceView struct {
+	Usual     string   `json:"usual"`            // the variable or key it was made for
+	Key       string   `json:"key"`              // the key used instead
+	Stored    bool     `json:"stored"`           // false: the key is gone, so commands that need it won't run there
+	Variables []string `json:"variables"`        // every variable it decides
+	SetIn     string   `json:"set_in,omitempty"` // the folder it was made for, if that is one above
+}
+
+func (a *App) printUses(f *store.File, root string, all, asJSON bool) error {
 	dirs := map[string][]choice{root: usesIn(f, root)}
 	if all {
 		dirs = map[string][]choice{}
 		for d, set := range f.Settings.Repos {
 			for from, to := range set {
-				dirs[d] = append(dirs[d], choice{from: from, to: to})
+				c := newChoice(f, from, to)
+				c.dir = d
+				dirs[d] = append(dirs[d], c)
 			}
 		}
 	}
 	names := map[string]bool{}
 	for d := range dirs {
 		names[d] = len(dirs[d]) > 0
+	}
+	if asJSON {
+		views := []useView{}
+		for _, d := range keys(names) {
+			v := useView{Folder: d, Exists: !gone(d), Choices: []choiceView{}}
+			for _, c := range dirs[d] {
+				x := choiceView{Usual: c.from, Key: c.to, Stored: f.Get(c.to) != nil, Variables: keys(c.vars)}
+				if c.dir != d {
+					x.SetIn = c.dir
+				}
+				v.Choices = append(v.Choices, x)
+			}
+			sort.Slice(v.Choices, func(i, j int) bool { return v.Choices[i].Usual < v.Choices[j].Usual })
+			views = append(views, v)
+		}
+		b, _ := json.MarshalIndent(map[string]any{"folders": views}, "", "  ")
+		a.printf("%s\n", b)
+		return nil
 	}
 	n := 0
 	for _, d := range keys(names) {

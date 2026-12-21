@@ -71,7 +71,7 @@ type App struct {
 	rulesSets              []*rules.Set
 	rulesErr               error
 	rulesNote              string            // something to know about the rules in force (rules_signed.go)
-	rulesAlarm             bool              // they couldn't be checked, so every action asks
+	rulesState             string            // how rules.toml stands: rulesSigned, rulesChanged… (rules_signed.go)
 	rateSeen               map[string]bool   // rates counted for this command (rules_enforce.go)
 	scopeAt                string            // a shim: the folder the program works in, if not this one (see scope.go)
 	scopeUnsure            string            // a shim: why that folder can't be told

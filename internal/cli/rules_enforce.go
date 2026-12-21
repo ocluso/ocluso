@@ -444,7 +444,7 @@ func (a *App) secretAlertsOff(e *audit.Entry) bool {
 		off := false
 		for i := range s.Rules {
 			x := &s.Rules[i]
-			if x.Action == "read-secret" && x.Do.Kind == rules.Allow && x.Who != "people" {
+			if !x.Off && x.Action == "read-secret" && x.Do.Kind == rules.Allow && x.Who != "people" {
 				off = true
 			}
 		}

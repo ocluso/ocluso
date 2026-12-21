@@ -118,7 +118,7 @@ secret managers, SSH keys, version managers, scripts and cron, and log tools:
 | `edit NAME` | Change metadata (same options, plus `--agents`, `--clear-check`) |
 | `add NAME --aws-profile P` / `login NAME` | Stand for an AWS profile (SSO, assumed role…): each use gets temporary credentials through the `aws` CLI, and nothing is stored. `login` signs in again |
 | `add NAME --from REF` / `sources` | Use a key kept in another secret manager (1Password, Vault, AWS, Google, Azure, Bitwarden, Doppler, Infisical, Keeper, Proton Pass, Dashlane, LastPass). Ocluso keeps only the reference. `sources` lists them with an example |
-| `import [FILE…] [--only NAME,…]` | Copy credentials from `.env`, `.npmrc` or `~/.aws/credentials` into the store. The files are not changed. Humans only |
+| `import [FILE…] [--only NAME,…] [--clean]` | Copy credentials from `.env`, `.npmrc` or `~/.aws/credentials` into the store. The files are not changed, unless you add `--clean`: then the values ocluso holds leave them, and npm, AWS tools and your app get the keys from ocluso. What can't be taken out safely stays, with the reason. Humans only |
 | `convert [FILE…]` | Move the keys in `.env` into ocluso; the file keeps `VAR=ocluso://NAME`. `--example` writes `.env.example`. Humans only. See [below](#keys-in-env-files) |
 | `convert FILE` / `run --file FILE -- CMD {}` | The same for `.tfvars`, `.npmrc`, `.yarnrc.yml`, Compose and [any other config file](#keys-in-other-config-files) |
 | `keep FILE…` / `ssh` | Take in a key that is a file: an SSH key, `.pem`, `.p8`, `.p12`, a service account. See [below](#key-files-and-ssh-keys). Humans only |
@@ -140,7 +140,7 @@ secret managers, SSH keys, version managers, scripts and cron, and log tools:
 | `hacked` / `hacked --cancel [NAME…]` | A break-in? Every key, the worst first, and cancel them at once. Humans only. See [below](#after-a-break-in) |
 | `alerts` / `alerts ok` | Did something new use a key, or was anything refused? Humans only. See [below](#when-something-new-uses-a-key) |
 | `logins` / `logins move [gh\|npm\|aws\|docker\|terraform]` | Take over the logins those programs keep themselves. Humans only. See [below](#logins-of-gh-npm-aws-docker-and-terraform) |
-| `rules` / `rules init` / `rules test -- CMD` / `rules apply` / `rules lock` / `rules report` / `rules suggest` | What a key may do: reads go through, secrets and releases ask, at set times or how often. See [below](#rules-what-a-key-may-do) |
+| `rules` / `rules --json` / `rules init` / `rules test -- CMD` / `rules apply` / `rules lock` / `rules report` / `rules suggest` | What a key may do: reads go through, secrets and releases ask, at set times or how often. See [below](#rules-what-a-key-may-do) |
 | `lock` / `lock DIR --every 1h` / `lock DIR --off` / `lock --list` | Every key used in a folder asks for Touch ID, once per window. Alone: close every open window now. See [below](#touch-id-once-an-hour) |
 | `pause --session ID` / `pause --agents` / `pause --list` | Stop giving keys to one agent conversation (its `session` in `ocluso log --json`), or to all agents, new conversations too. Terminals keep working; refusals are logged as `paused` |
 | `resume --session ID` / `resume --agents` / `resume --all` | Give paused agents their keys again. Humans only |
@@ -729,6 +729,7 @@ the client's token. The choice stays on this machine. If that token can't be use
 doesn't run, so your usual account never steps in. It goes by the folder you are in, so
 `tofu -chdir=client-repo` from elsewhere uses your usual token. For AWS, store each account as a
 profile and choose between those. `ocluso use` shows what applies; `--remove NAME` undoes it.
+`ocluso use --all --json` lists the choices of every folder.
 
 ### A key for some projects only
 
@@ -744,6 +745,18 @@ stays `$OPENAI_API_KEY` everywhere else. Anywhere else the key itself is refused
 in its place. With `--elsewhere touch-id` it asks for Touch ID each time instead, and never for
 a while; agents are refused. `--everywhere` makes it a key for every folder again. Only you can
 change this, not an agent.
+
+### Which key does each folder get?
+
+```bash
+ocluso which OPENAI_API_KEY      # per folder: the key, why, and which commands get it
+```
+
+In a folder, the first of these decides: your choice (`ocluso use`), an approved `.env` file (for
+`ocluso run` and commands of `ocluso shims add`), a key kept to the folder (`--only`), the approved
+`.ocluso.toml`, then your key for every project. It goes by the same code as the commands
+themselves, and says what any other folder gets and where a project-only key is refused. `--json`
+is for scripts. Linked config files such as `.npmrc` are not looked at.
 
 ### Keys in MCP server settings
 
@@ -1138,6 +1151,14 @@ do      = "deny"
   is refused all the same (a rule may name one: `tz = "Europe/London"`). The refusal says when the key opens again.
   There is no way round a closed period but changing the rule. A window that would last past the start of one ends
   there. ocluso logs a jump of the clock of more than two minutes, and a change of the system's time zone.
+- **Off without deleting.** `enabled = false` in a `[[rule]]`, or in any table under a key, turns it off: it stays in
+  the file and counts for nothing. In `[key.NAME]` it turns off the tables under that name too. `rules explain` and
+  `rules report` say what is off. Turning a rule off is less strict, so it holds until you sign the change with
+  `rules apply`, which names the rules it turns off; turning one on again counts at once.
+- **As data.** `ocluso rules --json` lists every rule and table in the file's order, with its conditions, its
+  decision, whether it is on, and its place in the file (the lines of its header, its last setting and its `enabled`).
+  `state` says how the file stands: `unsigned`, `signed`, `changed` (counts only where stricter), `missing`, `broken`,
+  `unchecked` or `none`.
 - **A conversation keeps to its project.** An AI agent's conversation belongs to the repository it started in (a git
   worktree counts as its repository). Keys tied to another project (`--only`, a trusted `.ocluso.toml`,
   `ocluso use`) ask for Touch ID there: once, or for that conversation for an hour. `project = "refuse"` refuses

@@ -204,11 +204,7 @@ func (a *App) findLogins(f *store.File, tools []string, read bool) (out []*login
 // The desktop app has no terminal around it (every shell sets SHLVL), so there
 // it counts that new terminals will have them.
 func (a *App) shimsWork(program string) bool {
-	path := os.Getenv("PATH")
-	if os.Getenv("SHLVL") == "" && !a.Agent && !strings.Contains(path, config.ShimDir()) {
-		path = terminalPath()
-	}
-	for _, d := range filepath.SplitList(path) {
+	for _, d := range a.userPath() {
 		if sameDir(d, config.ShimDir()) {
 			return true
 		}
@@ -217,6 +213,15 @@ func (a *App) shimsWork(program string) bool {
 		}
 	}
 	return false
+}
+
+// userPath is the folders of the PATH that shimsWork goes by.
+func (a *App) userPath() []string {
+	path := os.Getenv("PATH")
+	if os.Getenv("SHLVL") == "" && !a.Agent && !strings.Contains(path, config.ShimDir()) {
+		path = terminalPath()
+	}
+	return filepath.SplitList(path)
 }
 
 // terminalPath asks the login shell for the PATH of a new terminal.
@@ -296,9 +301,7 @@ func (a *App) moveLogins(f *store.File, tools []string, p *args) error {
 			a.printf("npm: publish, whoami and the like work as before. An install doesn't get the token, because its scripts could read it.\n" +
 				"     If you install private packages: ocluso run -t NPM_LOGIN -- npm install. pnpm, yarn and bun are signed out.\n")
 		case loginAWS:
-			a.printf("aws: everything that reads the profile gets a temporary key for an hour. AWS doesn't let those use IAM,\n"+
-				"     and regions you have to switch on first (Cape Town, Hong Kong, Bahrain...) may refuse them.\n"+
-				"     For IAM work: ocluso run -e AWS_ACCESS_KEY_ID=%s -e AWS_SECRET_ACCESS_KEY=%s -- COMMAND\n", awsName("AWS_ACCESS_KEY_ID", l.profile), awsName("AWS_SECRET_ACCESS_KEY", l.profile))
+			a.printf("%s", awsMoveNote(l.profile))
 		case loginDocker:
 			a.printf("docker: pull, push and build work as before from a terminal; docker, podman, skopeo and the like ask ocluso. Programs in Python, Node or\n" +
 				"     Java that read docker's file themselves, and apps that don't know your PATH, are signed out of these registries.\n" +
@@ -1318,10 +1321,23 @@ func awsSections(lines []string, fn func(i int, profile, key, value string)) {
 	}
 }
 
-func (a *App) awsLogins(f *store.File) (out []*login) {
+func (a *App) awsLogins(f *store.File) []*login {
+	all := awsProfiles(string(readPlain(awsCredentials(), 1<<20)))
+	for _, l := range all {
+		id, secret := awsName("AWS_ACCESS_KEY_ID", l.profile), awsName("AWS_SECRET_ACCESS_KEY", l.profile)
+		if l.State == "open" && (f.Get(id) != nil || f.Get(secret) != nil) {
+			l.State, l.Why = "left", "ocluso already has "+secret+". If it is the same key: ocluso rm both halves, then move"
+		}
+	}
+	return all
+}
+
+// awsProfiles lists the profiles in a credentials file that hold a key, and
+// says which of them ocluso can't take over.
+func awsProfiles(text string) (out []*login) {
 	by := map[string]*login{}
-	count := map[string]int{}
-	awsSections(strings.Split(string(readPlain(awsCredentials(), 1<<20)), "\n"), func(_ int, profile, key, value string) {
+	count, lines := map[string]int{}, map[string]int{}
+	awsSections(strings.Split(text, "\n"), func(_ int, profile, key, value string) {
 		l := by[profile]
 		if l == nil {
 			l = &login{Tool: loginAWS, What: "profile " + profile, State: "open", profile: profile}
@@ -1333,8 +1349,10 @@ func (a *App) awsLogins(f *store.File) (out []*login) {
 			count[profile]++
 		case "aws_access_key_id":
 			l.id = value
+			lines[profile]++
 		case "aws_secret_access_key":
 			l.value = value
+			lines[profile]++
 		case "aws_session_token", "aws_security_token":
 			l.State, l.Why, l.safe = "left", "a temporary key, which ends by itself", true
 		case "credential_process": // a command of its own, perhaps ours
@@ -1347,17 +1365,15 @@ func (a *App) awsLogins(f *store.File) (out []*login) {
 	var keep []*login
 	names := map[string]bool{}
 	for _, l := range out {
-		id, secret := awsName("AWS_ACCESS_KEY_ID", l.profile), awsName("AWS_SECRET_ACCESS_KEY", l.profile)
+		id := awsName("AWS_ACCESS_KEY_ID", l.profile)
 		switch {
 		case l.id == "" && l.value == "":
 			continue
 		case l.State == "left":
-		case l.id == "" || l.value == "" || count[l.profile] > 1 || !strings.HasPrefix(l.id, "AKIA"):
+		case l.id == "" || l.value == "" || count[l.profile] > 1 || lines[l.profile] != 2 || !strings.HasPrefix(l.id, "AKIA"):
 			l.State, l.Why = "left", "ocluso can't read this profile with certainty"
 		case !awsProfileRe.MatchString(l.profile) || names[id]:
 			l.State, l.Why = "left", "its name has characters ocluso can't use"
-		case f.Get(id) != nil || f.Get(secret) != nil:
-			l.State, l.Why = "left", "ocluso already has "+secret+". If it is the same key: ocluso rm both halves, then move"
 		}
 		names[id] = true
 		keep = append(keep, l)
@@ -1372,16 +1388,59 @@ func awsHelper(self, profile string) string {
 	return "credential_process = " + self + " aws-login " + profile
 }
 
-func (a *App) moveAWS(f *store.File, l *login) error {
+func awsMoveNote(profile string) string {
+	return fmt.Sprintf("aws: everything that reads the profile gets a temporary key for an hour. AWS doesn't let those use IAM,\n"+
+		"     and regions you have to switch on first (Cape Town, Hong Kong, Bahrain...) may refuse them.\n"+
+		"     For IAM work: ocluso run -e AWS_ACCESS_KEY_ID=%s -e AWS_SECRET_ACCESS_KEY=%s -- COMMAND\n", awsName("AWS_ACCESS_KEY_ID", profile), awsName("AWS_SECRET_ACCESS_KEY", profile))
+}
+
+// awsSelf is the program that a profile will ask for its keys.
+func awsSelf() (string, error) {
 	self, err := selfPath()
+	if err == nil && strings.ContainsAny(self, `"'\$`) {
+		err = errors.New("ocluso is installed in a folder whose name AWS tools can't handle")
+	}
+	return self, err
+}
+
+// awsWorks tries the key of a profile. Only one that can make temporary keys
+// is of any use afterwards.
+func (a *App) awsWorks(l *login) error {
+	_, _, err := a.awsTemporary(&store.Token{Provider: "aws"}, checks.AWSCreds{ID: l.id, Secret: l.value}, 15*time.Minute)
+	return err
+}
+
+// askOcluso replaces the two lines of the profile's key with a
+// credential_process that asks ocluso.
+func (l *login) askOcluso(self string, lines []string) ([]string, error) {
+	gone, put := map[int]bool{}, -1
+	awsSections(lines, func(i int, profile, key, value string) {
+		if profile == l.profile && (key == "aws_access_key_id" && value == l.id || key == "aws_secret_access_key" && value == l.value) {
+			if gone[i] = true; put < 0 {
+				put = i
+			}
+		}
+	})
+	if len(gone) != 2 {
+		return nil, errors.New("the profile was changed just now")
+	}
+	var out []string
+	for i, x := range lines {
+		if i == put {
+			out = append(out, awsHelper(self, l.profile))
+		} else if !gone[i] {
+			out = append(out, x)
+		}
+	}
+	return out, nil
+}
+
+func (a *App) moveAWS(f *store.File, l *login) error {
+	self, err := awsSelf()
 	if err != nil {
 		return err
 	}
-	if strings.ContainsAny(self, `"'\$`) {
-		return errors.New("ocluso is installed in a folder whose name AWS tools can't handle")
-	}
-	// Only a key that can make temporary ones is of any use afterwards.
-	if _, _, err := a.awsTemporary(&store.Token{Provider: "aws"}, checks.AWSCreds{ID: l.id, Secret: l.value}, 15*time.Minute); err != nil {
+	if err := a.awsWorks(l); err != nil {
 		return fmt.Errorf("profile %s was left alone: %w", printable(l.profile), err)
 	}
 	idName, name := awsName("AWS_ACCESS_KEY_ID", l.profile), awsName("AWS_SECRET_ACCESS_KEY", l.profile)
@@ -1394,28 +1453,7 @@ func (a *App) moveAWS(f *store.File, l *login) error {
 		_ = a.forgetLogin(idName)
 		return err
 	}
-	err = rewriteLines(awsCredentials(), func(lines []string) ([]string, error) {
-		gone, put := map[int]bool{}, -1
-		awsSections(lines, func(i int, profile, key, value string) {
-			if profile == l.profile && (key == "aws_access_key_id" && value == l.id || key == "aws_secret_access_key" && value == l.value) {
-				if gone[i] = true; put < 0 {
-					put = i
-				}
-			}
-		})
-		if len(gone) != 2 {
-			return nil, errors.New("the profile was changed just now")
-		}
-		var out []string
-		for i, x := range lines {
-			if i == put {
-				out = append(out, awsHelper(self, l.profile))
-			} else if !gone[i] {
-				out = append(out, x)
-			}
-		}
-		return out, nil
-	})
+	err = rewriteLines(awsCredentials(), func(lines []string) ([]string, error) { return l.askOcluso(self, lines) })
 	if err != nil {
 		_ = a.forgetLogin(idName, name)
 	}

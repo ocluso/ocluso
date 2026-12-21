@@ -208,21 +208,32 @@ func canNever(f *store.File, t *store.Token) (ok bool, how string) {
 // canSeal says how t can be at Sealed, or why not: the key holder takes
 // tokens and SSH keys.
 func canSeal(t *store.Token) (ok bool, how string) {
+	why := sealProblem(t)
 	switch {
 	case t.Store == holderStore:
 		return true, "the key holder keeps it"
-	case t.Login != "" || t.ShortLived || t.AWSProfile != "" || t.Kube != nil:
-		return false, "the key holder can't use logins or keys that make short-lived ones"
-	case t.From != "":
-		return false, "ocluso has only a reference to it in " + storeLabel(t.Store) + "; the key holder needs the key itself"
-	case t.KeyFile != nil && !t.SSH():
-		return false, "the key holder doesn't hold key files other than SSH keys"
+	case why != "":
+		return false, why
 	case !holderOn():
 		return false, "the key holder isn't on: turn it on in Ocluso → Settings → Access, then: ocluso holder move " + t.Name
 	case t.SSH():
 		return true, "move it into the key holder: ocluso holder move " + t.Name
 	}
 	return true, "move it into the key holder: ocluso holder move " + t.Name + " --host HOST"
+}
+
+// sealProblem says why the key holder can't take t, whether it is on or not,
+// or "".
+func sealProblem(t *store.Token) string {
+	switch {
+	case t.Login != "" || t.ShortLived || t.AWSProfile != "" || t.Kube != nil:
+		return "the key holder can't use logins or keys that make short-lived ones"
+	case t.From != "":
+		return "ocluso has only a reference to it in " + storeLabel(t.Store) + "; the key holder needs the key itself"
+	case t.KeyFile != nil && !t.SSH():
+		return "the key holder doesn't hold key files other than SSH keys"
+	}
+	return ""
 }
 
 // holderOn says whether the key holder's socket is there.

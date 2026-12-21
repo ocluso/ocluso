@@ -66,6 +66,16 @@ that looks like an AI agent. That check can be fooled (an agent can unset its ma
 **Touch ID** for every change that could widen or reveal: replacing a held key, changing its policy, moving it
 back, removing it. Moving a new key in asks nothing: it can only add.
 
+## Which keys can start Sealed
+
+The first-run plan (`ocluso start --dry-run --json`) says for each key in a shell file that can move, on a Mac,
+whether it can be Sealed from the start without breaking anything: `seal.can` is true when every tool the key is for
+goes through the holder, and no MCP server or `.env` in this folder uses it. `seal.hosts` and `seal.header` are what
+`holder move` takes as `--host` and `--header`; `seal.raw` names the tools that need the key itself, and `seal.why`
+says why not. It goes by the same rules as when a command runs. For an AI provider's key that means any program: one
+that doesn't read the provider's base-URL variable is refused by the provider, not by ocluso. The holder being off is
+no reason against: the app can turn it on.
+
 ## What it does not stop
 
 - **Deleting.** The keychain lets another program of yours delete an item while the keychain is unlocked (tried:
@@ -96,3 +106,13 @@ Sealed (the holder) needs no admin rights; Vault (the broker as its own user) is
 
 `ocluso holder move NAME --host api.github.com` moves a key from your login keychain into the holder, and
 `ocluso holder back NAME` returns it (Touch ID). Both refuse agents. A held key's store is `holder`; `ocluso level` shows it at Sealed.
+
+A key can be limited further, when it moves in or later with `ocluso holder policy NAME` (Touch ID):
+
+- `--method GET,HEAD`: only these HTTP methods. A git fetch counts as GET, a push as POST. `--any-method` lifts it.
+- `--path '/repos/OWNER/*'`: only under these paths, where `*` is any one part. `--any-path` lifts it.
+
+They are the [broker](BROKER.md)'s `methods` and `paths`, checked the same way on every request. They hold for the
+key, at every host it is allowed: a key for `api.github.com` and for git at `github.com` needs a path for each, such as
+`--path '/repos/OWNER/*' --path '/OWNER/*'`. Each option replaces the list it names and leaves the rest of the policy.
+`ocluso holder list --json` shows them as `policy.methods` and `policy.paths`; without a limit they are left out.
