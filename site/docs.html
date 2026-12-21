@@ -109,6 +109,7 @@
       <li><a href="#backends">Where values are stored</a></li>
       <li><a href="#audit">Audit log</a></li>
       <li><a href="#alerts">Alerts</a></li>
+      <li><a href="#new-plain-keys">New keys in plain text</a></li>
       <li><a href="#where-it-goes">Hosts contacted while using a key</a></li>
       <li><a href="#log-to">Send the log elsewhere</a></li>
       <li><a href="#leaked">Investigate a leaked key</a></li>
@@ -375,6 +376,7 @@ ocluso log GITHUB_TOKEN</code></pre>
 <span class="p">$ </span>ocluso run --file secret.yaml -- kubectl apply -f {}</code></pre>
     </figure>
     <p>After <code>kube move</code>, kubectl and Helm ask ocluso for the login when they need it. <code>secret.yaml</code> can hold <code>password: ocluso://DB_PASSWORD</code> under <code>stringData:</code>, so it is safe to commit. A determined agent can still imitate kubectl; give agents a read-only login of their own.</p>
+    <p><strong>AKS without Entra sign-in:</strong> <code>az aks get-credentials</code> writes a certificate and a token, with full rights and valid for years. <code>kube move</code> takes both. <code>az</code> writes them again each time you run it, so run <code>kube move</code> again after that. Better, if the cluster is yours: turn on Entra sign-in, then turn off local accounts. Logins this large are kept encrypted in Ocluso's folder, with the key to them in your keychain.</p>
     <h3 id="kube-secrets">Put a key into a Secret</h3>
     <figure class="code">
 <pre><code><span class="p">$ </span>ocluso send DB_PASSWORD k8s:staging/shop/shop-db     <span class="cm"># context, namespace, Secret</span></code></pre>
@@ -396,6 +398,7 @@ ocluso log GITHUB_TOKEN</code></pre>
     <figure class="code">
 <pre><code><span class="p">$ </span>ocluso logins                  <span class="cm"># what is there</span>
 <span class="p">$ </span>ocluso logins move             <span class="cm"># take them over; asks first</span>
+<span class="p">$ </span>ocluso logins move aws:dev     <span class="cm"># only one profile, registry or host</span>
 <span class="p">$ </span>ocluso logins restore gh       <span class="cm"># undo</span></code></pre>
     </figure>
     <ul>
@@ -404,7 +407,7 @@ ocluso log GITHUB_TOKEN</code></pre>
       <li><strong>aws</strong> tools get a temporary key for an hour. Those can't use IAM, and regions you have to switch on first may refuse them.</li>
       <li><strong>docker</strong>, podman and the like, and <strong>terraform</strong> and tofu, ask ocluso for the login of the registry or host they talk to. Python, Node or Java programs that read docker's file themselves are signed out. Not yet tried with real pushes and builds.</li>
     </ul>
-    <p>Logins of Hugging Face, PyPI, uv, Vercel, Wrangler and gcloud can't be moved without breaking those programs. <code>ocluso logins</code> shows them, with a better way.</p>
+    <p>Logins of Hugging Face, PyPI, uv, Vercel, Wrangler and gcloud can't be moved without breaking those programs. <code>ocluso logins</code> shows them, with a better way. The same goes for the logins of Claude Code, Codex and Gemini CLI, which renew themselves: on a Mac each can keep its login in the keychain instead of a file, and <code>ocluso logins</code> says how. AI agents that use Ocluso's guard can't read these files.</p>
   </section>
 
   <!-- ================= SHORT-LIVED ================= -->
@@ -524,6 +527,13 @@ ocluso log GITHUB_TOKEN</code></pre>
     <p>Programs that relied on the export stop getting it, so bind them first with <code>ocluso edit NAME --for COMMAND</code>. Then rotate the value, because it was in plain text.</p>
     <h3 id="unset">Unset a key in every open terminal</h3>
     <p>If you exported a key by hand and only want it out of your terminals, type <code>ocluso unset NAME</code>, then press Enter in each one. Those that had it say so. Your history and shell files stay as they are, and the key stays in ocluso. Only variables of stored keys can be unset this way.</p>
+  <h3 id="new-plain-keys">When a new key appears in plain text</h3>
+    <p>The Mac app tells you, once, when a key that wasn't there before turns up where any program can read it: shell files and history, commands Claude Code saved, <code>.env</code>, <code>.tfvars</code>, <code>.npmrc</code> and compose files and MCP settings in projects Ocluso or Claude Code knows, your own MCP settings, kubeconfig, <code>~/.netrc</code>, <code>~/.git-credentials</code>, and the logins AWS, Docker, Terraform, npm, gh and others keep in files. What was there at the first look is listed under <strong>Clean up</strong> instead. Switch it off in Settings &gt; Alerts.</p>
+    <p>An open zsh or bash terminal says it itself, at the next prompt after you export a key there, with the command that moves it. <code>export OCLUSO_NO_ENV_NOTE=1</code> in your shell file switches that off.</p>
+    <ul>
+      <li>Left out: temporary AWS keys, clusters on your own computer, keys direnv loads, temporary folders, and projects in Desktop, Documents or Downloads.</li>
+      <li>Only the app watches, and it can take a minute; a project new to Ocluso up to an hour. Ocluso remembers names and places only, never values.</li>
+    </ul>
   </section>
 
   <!-- ================= USE ================= -->
@@ -913,6 +923,17 @@ ocluso: Printing, encoding or saving $GITHUB_TOKEN would expose a token value.</
     <h3 id="alerts">Alerts</h3>
     <p>The Mac app tells you when a program or an AI agent uses a key for the first time, and when one is refused. <code>ocluso alerts</code> shows the same in a terminal, with the command and what started it. <code>ocluso alerts ok</code> says it was you.</p>
     <p>Ocluso learns for three days first. What a package install or a program in a temporary folder starts is always news. An alert comes after the key was used, and only for what goes through ocluso.</p>
+    <p>An alert names the key, the command, the folder it ran in and what started it, such as <code>sh &lt; npm install &lt; zsh &lt; Terminal</code>. The app also names the project and Claude Code's conversation, with a link to the trace. About a host, it says whether it is the provider's own, one you set for the key (<code>--api-url</code>), another provider's, or none Ocluso knows; it compares names with a built-in list and looks nothing up. For a Kubernetes login it names the cluster, which Ocluso checked before it gave the login.</p>
+    <figure class="code">
+<pre><code><span class="p">$ </span>ocluso alerts cloud      <span class="cm"># is the cluster in my own Azure, AWS or Google Cloud account?</span>
+<span class="p">$ </span>ocluso alerts ask        <span class="cm"># Claude Code's opinion on the newest open alert</span>
+<span class="p">$ </span>ocluso alerts ask --show <span class="cm"># what Claude would get; sends nothing</span></code></pre>
+    </figure>
+    <ul>
+      <li><strong>Look in My Azure Account</strong> (or AWS, or Google Cloud), or <code>ocluso alerts cloud</code>, needs no AI. It runs <code>az</code>, <code>aws</code> or <code>gcloud</code> as you are signed in there, with commands that only list. "Not in" means not in the subscription, account or project that program uses now.</li>
+      <li><strong>Ask Claude</strong>, or <code>ocluso alerts ask</code>, gives Claude Code the address, the command, the folder, what started it and what else used keys around then. It gets names of keys, never a key, and can search the web and nothing else. It is an opinion: the command in an alert was written by the program in question, and can try to mislead Claude.</li>
+      <li>Everything else stays on your computer.</li>
+    </ul>
     <h3 id="where-it-goes">Hosts contacted while using a key</h3>
     <p>With <code>--record-hosts</code>, Ocluso records the hostnames that a command connects to through its local proxy while the command has the credential. HTTPS traffic stays encrypted.</p>
     <figure class="code">
@@ -1096,10 +1117,11 @@ ocluso run -- make deploy</code></pre>
           <tr><td class="nw"><code>move --save</code>, <code>move FILE</code></td><td>Set up your keys on a new computer. People only.</td></tr>
           <tr><td class="nw"><code>hacked [--cancel]</code></td><td>After a break-in: what to replace first, or revoke at once. People only.</td></tr>
           <tr><td class="nw"><code>alerts</code> / <code>alerts ok</code></td><td>Did something new use a key, or was anything refused? People only.</td></tr>
+          <tr><td class="nw"><code>alerts cloud</code> / <code>alerts ask</code></td><td>Is an alert's cluster in your own cloud account? Claude Code's opinion on an alert. <a href="#alerts">More</a></td></tr>
           <tr><td class="nw"><code>logins [move|restore]</code></td><td>Take over the logins gh, npm, aws, docker and terraform keep themselves. People only.</td></tr>
           <tr><td class="nw"><code>lock</code> / <code>lock DIR --every 1h</code></td><td>Close what is open now, or make every key used in a folder ask for Touch ID once per window. <a href="#touch-id-window">More</a></td></tr>
           <tr><td class="nw"><code>protect [NAME…]</code></td><td>Make production and admin keys ask before they are used. People only.</td></tr>
-          <tr><td class="nw"><code>doctor</code></td><td>Find what is broken, with the fix to type.</td></tr>
+          <tr><td class="nw"><code>doctor</code></td><td>Find what is broken, with the fix to type. After an update, it names the files that still have the older setup; <code>ocluso setup</code> brings them up to date.</td></tr>
           <tr><td class="nw"><code>keep FILE…</code> / <code>ssh new</code></td><td>Take in an SSH key or another key that is a file, or make a new SSH key.</td></tr>
           <tr><td class="nw"><code>convert [FILE…]</code> / <code>dotenv</code></td><td>Move keys out of <code>.env</code> files, or show what they hold.</td></tr>
           <tr><td class="nw"><code>sources</code></td><td>List the secret managers for <code>--from</code>.</td></tr>
