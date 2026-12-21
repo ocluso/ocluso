@@ -49,7 +49,7 @@ struct ToolMark: View {
         case "windsurf": ActorMark(actor: "windsurf", size: size)
         case "vscode", "vs-code": ActorMark(actor: "vscode", size: size)
         case "jetbrains", "junie": ActorMark(actor: "junie", size: size)
-        case "zed", "cline", "opencode", "amp", "goose": ActorMark(actor: id, size: size)
+        case "zed", "cline", "opencode", "amp", "goose", "devin", "copilot", "grok", "antigravity", "kiro", "augment": ActorMark(actor: id, size: size)
         default: SymbolMark(symbol: "app", size: size)
         }
     }
