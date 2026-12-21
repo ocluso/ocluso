@@ -43,16 +43,19 @@ struct KeyWho: View {
     @State private var working = false
     @State private var error: String?
     @State private var done = false
+    @State private var rules: [RulesSettings.Listing.Rule]? // those about this key, as the CLI reads them
 
     private static let classes = [("read", "Read", "gh pr list, git fetch"), ("write", "Push", "git push, tags, releases"), ("admin", "Admin", "secrets, workflows, settings")]
     private static let rows = [("", "You · Terminal", "your own commands"), ("agents", "AI agents", "every agent conversation"), ("ssh", "Over SSH", "a remote session")]
-    private static let cycle = ["allow", "touch-id 1h", "touch-id each", "deny"]
+    static let cycle = ["allow", "touch-id 1h", "touch-id each", "deny"]
 
     var body: some View {
         let hand = file.handWritten(token.name)
         panel("Who may use it", note: hand ? "Set by hand in rules.toml" : "Click a cell to change it") {
-            Text(sentence).font(.ui(size: 12.5)).foregroundStyle(Palette.soft).fixedSize(horizontal: false, vertical: true)
+            Text(said(hand))
+                .font(.ui(size: 12.5)).foregroundStyle(Palette.soft).fixedSize(horizontal: false, vertical: true)
                 .padding(.horizontal, 14).padding(.vertical, 10)
+            if !hand {
             Palette.separator.frame(height: 1)
             Grid(alignment: .leading, horizontalSpacing: 10, verticalSpacing: 8) {
                 GridRow {
@@ -75,6 +78,7 @@ struct KeyWho: View {
                 }
             }
             .padding(.horizontal, 14).padding(.vertical, 12)
+            }
             if file != saved || error != nil || done {
                 Palette.separator.frame(height: 1)
                 HStack(spacing: 10) {
@@ -92,6 +96,10 @@ struct KeyWho: View {
         HStack(spacing: 6) {
             Text("Agents name themselves, so this isn't a wall.").font(.ui(size: 11.5)).foregroundStyle(Palette.faint)
             InfoDot("The strictest setting wins: an agent is held to the You row too. Over SSH, Touch ID can't be asked, so it counts as Never.")
+        }
+        .task(id: token.name) {
+            let l: RulesSettings.Listing? = await CLI.run(["rules", "explain", token.name, "--json"], timeout: 15).json()
+            rules = l?.rules
         }
     }
 
@@ -127,6 +135,13 @@ struct KeyWho: View {
         }
         .buttonStyle(.plain).disabled(locked || working).opacity(locked ? 0.6 : 1)
         .accessibilityLabel("\(label). Click to change")
+    }
+
+    /// What the cells set, then every other rule about the key in the CLI's words: from Settings, by hand, or an agent's.
+    private func said(_ hand: Bool) -> String {
+        let others = (rules ?? []).filter { r in r.enabled && r.off_by == nil && r.line.map(file.isCell) != true }.map(\.says)
+        if hand { return others.isEmpty ? "Its rules are in rules.toml." : others.joined(separator: " ") }
+        return ((sentence == "No limits." && !others.isEmpty ? [] : [sentence]) + others).joined(separator: " ")
     }
 
     private var sentence: String {

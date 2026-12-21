@@ -98,3 +98,74 @@ func TestWhichAndUseJSON(t *testing.T) {
 		t.Errorf("use --json with no choice: %+v", here)
 	}
 }
+
+// What the app's menu for a project's key runs (gui/check-contract.sh checks
+// that it plans these), however the choice there was stored: afterwards every
+// command gets the key that was picked, or the usual one again.
+func TestChangingAProjectsKey(t *testing.T) {
+	real := func(d string) string { p, _ := filepath.EvalSymlinks(d); return p }
+	for _, c := range []struct {
+		name, stored, above, file string
+		args, want                string
+	}{
+		{"for the variable, back", "GITHUB_TOKEN=work", "", "", "--remove GITHUB_TOKEN", "personal"},
+		{"for the variable, another", "GITHUB_TOKEN=work", "", "", "GITHUB_TOKEN=third", "third"},
+		{"for the key, back", "personal=work", "", "", "--remove personal", "personal"},
+		{"for the key, another", "personal=work", "", "", "personal=third", "third"},
+		{"for the key, the usual one", "personal=work", "", "", "--remove personal GITHUB_TOKEN=personal", "personal"},
+		{"both, another", "GITHUB_TOKEN=work personal=third", "", "", "--remove personal GITHUB_TOKEN=third", "third"},
+		{"both, back", "GITHUB_TOKEN=work personal=third", "", "", "--remove GITHUB_TOKEN --remove personal", "personal"},
+		{"made above, the usual one", "", "GITHUB_TOKEN=work", "", "GITHUB_TOKEN=personal", "personal"},
+		{"a project file names one, the usual one", "", "", "work", "GITHUB_TOKEN=personal", "personal"},
+		{"a project file names one, another", "", "", "work", "GITHUB_TOKEN=third", "third"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			_, run := impactSetup(t, []*store.Token{
+				{Name: "personal", Env: []string{"GITHUB_TOKEN"}, Commands: []string{"gh"}},
+				{Name: "work", Env: []string{"GITHUB_TOKEN"}},
+				{Name: "third", Env: []string{"GITHUB_TOKEN"}},
+			}, nil)
+			above := real(t.TempDir())
+			dir := filepath.Join(above, "p")
+			os.MkdirAll(filepath.Join(dir, ".git"), 0o755)
+			ok := func(in string, args ...string) {
+				t.Helper()
+				t.Chdir(in)
+				if out, code := run(args...); code != 0 {
+					t.Fatalf("%v: %d %s", args, code, out)
+				}
+			}
+			if c.stored != "" {
+				ok(dir, append([]string{"use"}, strings.Fields(c.stored)...)...)
+			}
+			if c.above != "" {
+				ok(above, "use", c.above)
+			}
+			if c.file != "" {
+				os.WriteFile(filepath.Join(dir, ".ocluso.toml"), []byte("[env]\nGITHUB_TOKEN = \""+c.file+"\"\n"), 0o644)
+				ok(dir, "trust", "--yes")
+			}
+			ok(dir, append([]string{"use"}, strings.Fields(c.args)...)...)
+			js, _ := run("which", "GITHUB_TOKEN", "--json")
+			var w whichView
+			if err := json.Unmarshal([]byte(js), &w); err != nil {
+				t.Fatalf("%v: %s", err, js)
+			}
+			gets := w.AnyOther.Gets // a folder nothing is said about any more
+			for _, r := range w.Folders {
+				if r.Folder == dir {
+					gets = r.Gets
+				}
+			}
+			if len(gets) != 1 || gets[0].Key != c.want || len(gets[0].Commands) == 0 || !gets[0].Run && gets[0].Why != "everywhere" {
+				t.Errorf("want %s for every command: %s", c.want, js)
+			}
+		})
+	}
+	// Nothing to change: the usual key is what it gets already.
+	_, run := impactSetup(t, []*store.Token{{Name: "personal", Env: []string{"GITHUB_TOKEN"}, Commands: []string{"gh"}}}, nil)
+	t.Chdir(t.TempDir())
+	if out, code := run("use", "GITHUB_TOKEN=personal"); code == 0 || !strings.Contains(out, "already is personal here") {
+		t.Errorf("already so: %d %s", code, out)
+	}
+}

@@ -13,6 +13,82 @@ unset XDG_CONFIG_HOME CLAUDE_CONFIG_DIR CODEX_HOME KUBECONFIG ZDOTDIR HISTFILE
 "$TW" list --json | "$T/contract"
 "$TW" log --json -n 500 | "$T/contract" log
 "$T/contract" conversations </dev/null
+# Saving Settings > Rules changes no rule the app doesn't know, wherever it is.
+mkdir -p "$OCLUSO_HOME"
+cat >"$OCLUSO_HOME/rules.toml" <<'RULES'
+watch = false
+
+[key.B]
+unknown = "deny"
+[key.C]
+read = "notify"
+write = "touch-id 2h"
+[provider.github]
+admin = "approve"
+[key.E]
+enabled = true # was false
+read = "deny"
+
+# >>> Settings › Rules: edited by the Ocluso app
+[[rule]]
+who = "agents"
+action = "clone"
+rate = "7 repos / 10m"
+decision = "deny"
+then = "pause"
+# rule: Changes with D by AI agents are refused.
+[[rule]]
+keys = ["D"]
+class = "write"
+who = "agents"
+decision = "deny"
+[[rule]]
+keys = ["D"]
+class = "admin"
+who = "codex"
+decision = "deny"
+[[rule]]
+keys = ["D"]
+class = "read"
+decision = "deny" # why
+[key."A"]
+enabled = false
+[key."A".agents]
+write = "deny"
+[key."A".agents.codex]
+write = "deny"
+[key."A".nobody]
+read = "deny"
+[key."D"]
+admin = "touch-id each"
+# <<< Settings › Rules
+RULES
+"$TW" rules --json >"$T/rules" && "$T/contract" rules <"$T/rules"
+"$TW" rules --json | sed 's/"line":[0-9]*,"end":[0-9]*//g; s/"enabled_line":[0-9]*//g; s/"number":[0-9]*//g' | tr '{' '\n' | sort >"$T/after"
+sed 's/"line":[0-9]*,"end":[0-9]*//g; s/"enabled_line":[0-9]*//g; s/"number":[0-9]*//g' "$T/rules" | tr '{' '\n' | sort >"$T/before"
+[ "$(tr -d ',]}\n' <"$T/before")" = "$(tr -d ',]}\n' <"$T/after")" ] || { echo "RULES FAILED: saving changed what the CLI reads"; diff "$T/before" "$T/after"; exit 1; }
+rm "$OCLUSO_HOME/rules.toml"
+# Which choice a project's key menu changes: for the variable, for a key, both, one made above, none.
+mkdir -p "$T/home/above/p/.git" "$T/home/x/.git"
+T1=$(cd "$T/home/x" && pwd -P); T2=$(cd "$T/home/above" && pwd -P)
+uses() { # choices, the folder they are in, the folder asked about, what is planned
+  printf '{"version":1,"settings":{"repos":{"%s":{%s}}},"tokens":[%s]}\n' "$2" "$1" \
+    '{"name":"personal","env":["GITHUB_TOKEN"],"commands":["gh"]},{"name":"work","env":["GITHUB_TOKEN"]},{"name":"third","env":["GITHUB_TOKEN"]}' >"$OCLUSO_HOME/tokens.json"
+  GOT=$(cd "$3" && "$OCLUSO_CLI" use --json | "$T/contract" uses)
+  [ "$GOT" = "$4" ] || { echo "USES FAILED: $1: $GOT"; exit 1; }
+}
+OCLUSO_CLI=$(cd "$(dirname "$TW")" && pwd)/$(basename "$TW")
+uses '"GITHUB_TOKEN":"work"' "$T1" "$T1" 'use GITHUB_TOKEN=third | use GITHUB_TOKEN=personal | use --remove GITHUB_TOKEN'
+uses '"personal":"work"' "$T1" "$T1" 'use personal=third | use --remove personal GITHUB_TOKEN=personal | use --remove personal'
+uses '"GITHUB_TOKEN":"work","personal":"third"' "$T1" "$T1" 'use --remove personal GITHUB_TOKEN=third | use --remove personal GITHUB_TOKEN=personal | use --remove GITHUB_TOKEN --remove personal'
+uses '"GITHUB_TOKEN":"work"' "$T2" "$T2/p" 'use GITHUB_TOKEN=third | use GITHUB_TOKEN=personal | use --remove GITHUB_TOKEN above'
+uses '' "$T1" "$T1" 'use GITHUB_TOKEN=third | use GITHUB_TOKEN=personal | nothing'
+echo "uses: a project's key menu changes the choice that holds there"
+rm "$OCLUSO_HOME/tokens.json"
+mkdir -p "$T/A.app/Contents/Library/LaunchAgents" "$T/A.app/Contents/Resources"
+"$T/contract" holder "$T/A.app" no </dev/null
+touch "$T/A.app/Contents/Library/LaunchAgents/dev.ocluso.holder.plist" "$T/A.app/Contents/Resources/ocluso-holder"
+"$T/contract" holder "$T/A.app" yes </dev/null
 for r in where integrations sources policy providers; do "$TW" $r --json | "$T/contract" $r; done
 # A key for impact to talk about: names only, kept in another manager, so no keychain is touched
 # (and an AI agent running this script, which may not add keys, can still check the contract).
