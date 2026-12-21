@@ -242,11 +242,11 @@ struct FileSheet: View {
     @Environment(\.dismiss) private var dismiss
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            PageHeader(title: (path as NSString).lastPathComponent, text: "Keys show as dots, and nothing here can change the file") { SymbolMark(symbol: "doc.text.fill", size: 40) } action: { EmptyView() }
+            SheetTop(title: (path as NSString).lastPathComponent, same: "ocluso view \(Folder.short(path))", intro: "Keys show as dots. Nothing here changes the file.")
             FileCard(path: path, server: server, tall: true)
-            HStack { Spacer(); Button("Done") { dismiss() }.keyboardShortcut(.cancelAction).buttonStyle(MainButton()) }.controlSize(.large)
+            HStack { Spacer(); Button("Done") { dismiss() }.keyboardShortcut(.cancelAction).buttonStyle(MintButton()) }
         }
-        .padding(22).frame(width: 760).fixedSize(horizontal: false, vertical: true).background(Theme.paper)
+        .padding(.horizontal, 24).padding(.top, 22).padding(.bottom, 18).frame(width: 760).fixedSize(horizontal: false, vertical: true).background(Palette.window)
     }
 }
 

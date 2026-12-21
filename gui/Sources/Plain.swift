@@ -97,7 +97,7 @@ struct PlainPage: View {
                     }
                     Spacer(minLength: 10)
                     if all.contains(where: { $0.id == "rc" || $0.id.hasPrefix("mcp-") }) {
-                        Button("Move All into Ocluso\u{2026}") { store.sheet = .start }.buttonStyle(MintButton()).disabled(store.loadState == .cliMissing)
+                        Button("Move All into Ocluso\u{2026}") { SetupRun.shared.reopen() }.buttonStyle(MintButton()).disabled(store.loadState == .cliMissing)
                             .help("Each key, where it is and who will get it; untick what should stay. The same as ocluso start in a terminal")
                     }
                 }

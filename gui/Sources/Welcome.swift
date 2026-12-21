@@ -42,16 +42,15 @@ struct Seatbelt: View {
 struct InstallCLI: View {
     @EnvironmentObject var store: TokenStore
     var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            SymbolMark(symbol: "terminal.fill", size: 40)
-            Text("One thing to install").font(.ui(size: 20, weight: .semibold)).foregroundStyle(Theme.ink).accessibilityAddTraits(.isHeader)
-            Text("Ocluso works through its command-line tool. Run this in a terminal:").font(.ui(size: 14)).foregroundStyle(Theme.ink)
-            CommandSnippet(command: "brew install deeajayi/tap/ocluso")
-            HStack(spacing: 8) { ProgressView().controlSize(.small); Text("Waiting for it. This page goes on by itself.").font(.ui(size: 13)).foregroundStyle(Theme.soft) }
-            Text("Any keys you have stored are safe.").font(.ui(size: 13)).foregroundStyle(Theme.soft)
+        VStack(spacing: 0) {
+            SymbolMark(symbol: "terminal", tint: Palette.soft, size: 56)
+            Text("One thing to install").font(.ui(size: 20, weight: .bold)).foregroundStyle(Palette.ink).padding(.top, 18).accessibilityAddTraits(.isHeader)
+            Text("Run this in a terminal:").font(.ui(size: 13)).foregroundStyle(Palette.soft).padding(.top, 6)
+            CopyCommand(command: "brew install deeajayi/tap/ocluso").fixedSize().padding(.top, 14)
+            HStack(spacing: 8) { ProgressView().controlSize(.small); Text("Waiting. This page moves on by itself.") }
+                .font(.ui(size: 12.5)).foregroundStyle(Palette.faint).padding(.top, 18)
         }
-        .frame(maxWidth: 440, alignment: .leading).padding(26).card()
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .padding(24).frame(maxWidth: .infinity, maxHeight: .infinity)
         .task {
             while !Task.isCancelled {
                 if CLI.binaryPath != nil { await store.retry(); return }
