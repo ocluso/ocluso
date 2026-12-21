@@ -12,6 +12,7 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/DeeAjayi/ocluso/internal/broker"
 	"github.com/DeeAjayi/ocluso/internal/holder"
 )
 
@@ -65,6 +66,7 @@ type holderBox struct {
 	mu      sync.Mutex
 	decline bool
 	asked   []string
+	status  int // what a test request is answered with
 }
 
 func newHolderBox(t *testing.T) *holderBox {
@@ -86,6 +88,11 @@ func newHolderBox(t *testing.T) *holderBox {
 				return errors.New("the Touch ID prompt was declined")
 			}
 			return nil
+		},
+		Try: func(name string, tp broker.TokenPolicy, value, url string) (int, error) {
+			b.mu.Lock()
+			defer b.mu.Unlock()
+			return b.status, nil
 		},
 		// Where the CLI keeps keys in the sandbox: the test keyring's files.
 		Export: func(name, value string) error {
@@ -227,5 +234,53 @@ func TestHolderMethodsAndPaths(t *testing.T) {
 	limits("", "")
 	out, code = b.do("", "holder", "back", "GITHUB_TOKEN", "--method", "GET")
 	must(t, code != 0 && len(b.store.m) == 1, "back took --method: %s", out)
+	b.assertNoLeak(key)
+}
+
+// --test: a failing request leaves the key where it is, and --json says what
+// was tested and the status, both ways.
+func TestHolderMoveTest(t *testing.T) {
+	b := newHolderBox(t)
+	const key = "ghp_THROWAWAYholderTEST0123456789abcdefABC"
+	_, errb, code := b.tw(key+"\n", nil, "add", "GITHUB_TOKEN")
+	must(t, code == 0, "add: %s", errb)
+	type moved struct {
+		Name        string
+		Moved, Held bool
+		Hosts       []string
+		Test        *holder.Tested
+		Error       string
+	}
+	move := func(args ...string) (moved, string, int) {
+		t.Helper()
+		out, errb, code := b.tw("", []string{"OCLUSO_TEST_HOLDER_SOCKET=" + b.sock}, append([]string{"holder", "move", "GITHUB_TOKEN", "--json"}, args...)...)
+		b.record(out + errb)
+		var m moved
+		must(t, json.Unmarshal([]byte(out), &m) == nil && m.Name == "GITHUB_TOKEN", "not JSON: %s %s", out, errb)
+		return m, errb, code
+	}
+	const url = "https://api.github.com/user"
+	old := filepath.Join(b.krDir, "ocluso", hex.EncodeToString([]byte("GITHUB_TOKEN")))
+
+	b.status = 401
+	m, errb, code := move("--host", "api.github.com", "--test", url)
+	must(t, code != 0 && !m.Moved && !m.Held && strings.Contains(m.Error, "refused the key") && strings.Contains(errb, "still in"), "failed test: %+v %s", m, errb)
+	must(t, m.Test != nil && !m.Test.OK && m.Test.Status == 401 && m.Test.URL == url && m.Test.Method == "GET", "the test: %+v", m.Test)
+	_, err := os.Stat(old)
+	must(t, err == nil && len(b.store.m) == 0, "the key moved after a failed test: %v", err)
+	out, code := b.do("", "run", "-t", "GITHUB_TOKEN", "--", "sh", "-c", "echo got:${#GITHUB_TOKEN}")
+	must(t, code == 0 && strings.Contains(out, fmt.Sprintf("got:%d", len(key))), "it still works from the keychain: %s", out)
+
+	m, _, code = move("--host", "api.github.com", "--test", "")
+	must(t, code != 0 && !m.Moved && m.Error != "", "an empty --test: %+v", m)
+
+	b.status = 200
+	m, errb, code = move("--host", "api.github.com", "--test", url)
+	must(t, code == 0 && m.Moved && m.Held && m.Error == "" && strings.Join(m.Hosts, ",") == "api.github.com" && m.Test.OK && m.Test.Status == 200, "good test: %+v %s", m, errb)
+	_, err = os.Stat(old)
+	must(t, errors.Is(err, os.ErrNotExist) && b.store.m["GITHUB_TOKEN"].Value == key, "not moved: %v", err)
+
+	m, _, code = move("--host", "api.github.com")
+	must(t, code == 0 && !m.Moved && m.Held && m.Test == nil, "moved again: %+v", m)
 	b.assertNoLeak(key)
 }

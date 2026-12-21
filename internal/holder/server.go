@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"net"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -14,6 +15,7 @@ import (
 	"time"
 
 	"github.com/DeeAjayi/ocluso/internal/audit"
+	"github.com/DeeAjayi/ocluso/internal/broker"
 	"github.com/DeeAjayi/ocluso/internal/keyring"
 	"golang.org/x/crypto/ssh"
 	sshagent "golang.org/x/crypto/ssh/agent"
@@ -53,6 +55,10 @@ type Server struct {
 	// Export writes a value into the login keychain where ocluso's CLI keeps
 	// keys: how "back" returns a key without the value crossing the socket.
 	Export func(name, value string) error
+
+	// Try sends a test request with a key that is not in yet and returns the
+	// HTTP status. nil: broker.Try, through the holder's own kind of gateway.
+	Try func(name string, tp broker.TokenPolicy, value, url string) (int, error)
 
 	// Log records what happened, for ocluso's log.
 	Log func(audit.Entry)
@@ -156,7 +162,7 @@ func (s *Server) handle(c *net.UnixConn) {
 	dec := json.NewDecoder(io.LimitReader(c, 1<<16))
 	dec.DisallowUnknownFields()
 	if err := dec.Decode(&req); err != nil {
-		write(c, Reply{Error: "bad request"})
+		write(c, Reply{Error: badRequest})
 		return
 	}
 	c.SetReadDeadline(time.Time{})
@@ -254,6 +260,23 @@ func (s *Server) do(pid int, actor string, req Request) Reply {
 		if err := it.Check(req.Name); err != nil {
 			return Reply{Error: fmt.Sprintf("%s: %v", req.Name, err)}
 		}
+		// Before the key goes in, so that a failed test leaves nothing behind,
+		// and before Touch ID, so that nobody approves for nothing.
+		var tested *Tested
+		into := "into the key holder"
+		if req.Test != "" {
+			if it.Kind != KindToken {
+				return Reply{Error: "only a token can be tested with a request, not an SSH key"}
+			}
+			tested = s.try(req.Name, it, req.Test)
+			if !tested.OK {
+				e := entry("failed", "holder: not taken in: "+tested.logLine()+": "+tested.Error)
+				e.Extra = true
+				s.log(e)
+				return Reply{Test: tested, Error: fmt.Sprintf("the test request failed, so %s was not moved: %s", req.Name, tested.Error)}
+			}
+			into += "; tested first: " + tested.logLine()
+		}
 		s.mu.Lock()
 		defer s.mu.Unlock()
 		_, err := s.Store.Get(req.Name)
@@ -261,6 +284,7 @@ func (s *Server) do(pid int, actor string, req Request) Reply {
 		case err == nil:
 			// Replacing a held key could swap in someone else's.
 			if r := confirm(fmt.Sprintf("replace %s in the key holder", req.Name)); r != nil {
+				r.Test = tested
 				return *r
 			}
 			err = s.Store.Update(req.Name, it)
@@ -268,11 +292,11 @@ func (s *Server) do(pid int, actor string, req Request) Reply {
 			err = s.Store.Add(req.Name, it)
 		}
 		if err != nil {
-			return Reply{Error: err.Error()}
+			return Reply{Error: err.Error(), Test: tested}
 		}
-		s.log(entry("add", "into the key holder"))
+		s.log(entry("add", into))
 		s.changed()
-		return Reply{}
+		return Reply{Test: tested}
 
 	case "policy":
 		if r := peopleOnly(); r != nil {
@@ -382,6 +406,48 @@ func (s *Server) do(pid int, actor string, req Request) Reply {
 		return Reply{Sig: &Signature{Format: sig.Format, Blob: sig.Blob, Rest: sig.Rest}}
 	}
 	return Reply{Error: fmt.Sprintf("unknown op %.20q", req.Op)}
+}
+
+// try sends the test request. Only a 2xx answer says that the host took the
+// key: a 404 can be how a host hides what a key may not see, and a redirect
+// says nothing about the key.
+func (s *Server) try(name string, it Item, address string) *Tested {
+	f := s.Try
+	if f == nil {
+		f = broker.Try
+	}
+	t := &Tested{Method: "GET", URL: address}
+	var err error
+	t.Status, err = f(name, it.Policy, it.Value, address)
+	switch {
+	case err != nil:
+		t.Status, t.Error = 0, err.Error()
+	case t.Status >= 200 && t.Status < 300:
+		t.OK = true
+	case t.Status == 401 || t.Status == 403:
+		t.Error = fmt.Sprintf("the host refused the key (HTTP %d)", t.Status)
+	case t.Status >= 300 && t.Status < 400:
+		t.Error = fmt.Sprintf("the host sent the request elsewhere (HTTP %d); test an address that answers itself", t.Status)
+	default:
+		t.Error = fmt.Sprintf("the host answered HTTP %d", t.Status)
+	}
+	return t
+}
+
+// logLine is the request for ocluso's log: the host and path only. The rest of
+// an address can hold a password or anything else.
+func (t *Tested) logLine() string {
+	at := "an address that can't be used"
+	if u, err := url.Parse(t.URL); err == nil && u.Host != "" {
+		at = u.Host + u.EscapedPath()
+		if len(at) > 200 {
+			at = at[:200] + "…"
+		}
+	}
+	if t.Status == 0 {
+		return t.Method + " " + at
+	}
+	return fmt.Sprintf("%s %s: HTTP %d", t.Method, at, t.Status)
 }
 
 func (s *Server) changed() {

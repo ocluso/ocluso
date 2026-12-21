@@ -12,6 +12,10 @@ import (
 // ErrNotRunning means nothing answers on the holder's socket.
 var ErrNotRunning = errors.New("the key holder isn't running. Turn it on in Ocluso → Settings → Access → Key holder")
 
+// badRequest is the holder's answer to a request it can't read, such as one
+// with a field that came after it.
+const badRequest = "bad request"
+
 // asks says which ops may wait on a person (Touch ID), so get longer.
 var asks = map[string]bool{"put": true, "policy": true, "back": true, "remove": true, "ssh-sign": true}
 
@@ -58,6 +62,9 @@ func (cl Client) Call(req Request) (Reply, error) {
 	var rep Reply
 	if err := json.NewDecoder(io.LimitReader(c, 1<<20)).Decode(&rep); err != nil {
 		return Reply{}, errors.New("the key holder gave no answer: " + err.Error())
+	}
+	if rep.Error == badRequest {
+		return rep, errors.New("the running key holder doesn't know this request: it is from another version than this ocluso. Update both, then turn the key holder off and on in Ocluso → Settings → Access")
 	}
 	if rep.Error != "" {
 		return rep, errors.New(rep.Error)
