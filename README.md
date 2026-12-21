@@ -121,7 +121,7 @@ secret managers, SSH keys, version managers, scripts and cron, and log tools:
 
 | | |
 |---|---|
-| `add NAME` | Store a value: hidden prompt, piped stdin, `--from-env[=VAR]`, or `--from-rc FILE:LINE` (a line `scan-rc` reported). Options: `--env VAR`, `--provider`, `--for cmd,…`, `--expires DATE\|30d`, `--rotate-every 90d`, `--warn 14d`, `--no-agents`, `--check-cmd`, `--check-url`/`--check-header`, `--with OTHER`, `--api-url` |
+| `add NAME` | Store a value: hidden prompt, piped stdin, `--from-env[=VAR]`, or `--from-rc FILE:LINE` (a line `cleanup --dry-run` lists). Options: `--env VAR`, `--provider`, `--for cmd,…`, `--expires DATE\|30d`, `--rotate-every 90d`, `--warn 14d`, `--no-agents`, `--check-cmd`, `--check-url`/`--check-header`, `--with OTHER`, `--api-url` |
 | `edit NAME` | Change metadata (same options, plus `--agents`, `--clear-check`) |
 | `add NAME --aws-profile P` / `login NAME` | Stand for an AWS profile (SSO, assumed role…): each use gets temporary credentials through the `aws` CLI, and nothing is stored. `login` signs in again |
 | `add NAME --from REF` / `sources` | Use a key kept in another secret manager (1Password, Vault, AWS, Google, Azure, Bitwarden, Doppler, Infisical, Keeper, Proton Pass, Dashlane, LastPass). Ocluso keeps only the reference. `sources` lists them with an example |
@@ -156,7 +156,6 @@ secret managers, SSH keys, version managers, scripts and cron, and log tools:
 | `level [NAME…] [--json]` | How careful ocluso is with each key (Standard, Ask, Never handed out, Vault), the highest level it could reach, and why not. See [below](#how-careful-levels) |
 | `level --floor ask` | Every key is at least this; new keys start there. Anyone may raise it; lowering it is for people, with Touch ID from Ask up |
 | `edit NAME --level never-handed-out` | Choose one key's level. AI agents may raise it; lowering is for people, takes Touch ID from Ask up, and is logged |
-| `scan-rc` | Report tokens exported in shell rc files (never edits them) |
 | `cleanup [FILE:LINE…] [--dry-run] [--yes] [--json]` | Remove shell-file lines, history entries and commands saved by Claude Code whose key ocluso already stores. Asks first. Humans only |
 | `unset NAME…` | Unset a key's variable in every open zsh and bash terminal, at its next prompt. For a key you exported by hand. Humans only |
 | `integrations [--json]` | Which tools and MCP servers are connected, and which are missing |
@@ -169,7 +168,6 @@ secret managers, SSH keys, version managers, scripts and cron, and log tools:
 | `commit-check [--install\|--remove] [--json]` | Look for keys in the staged changes, or before every commit in this repository |
 | `completion zsh\|bash\|fish` | Tab completion |
 | `kube` / `kube move` / `kube protect CONTEXT` | Keep the logins in your kubeconfig in ocluso, and agents out of a cluster. See [Kubernetes](#kubernetes) |
-| `guard-ai -t NAME -- claude` | Run Claude Code with a stand-in for your API key; other stored keys are taken out of its requests |
 | `policy [--json]` | Rules your company set on this machine, if any |
 | `mcp add [TOOL]` / `mcp` | Connect one more AI app / the MCP server those apps start |
 
@@ -1368,7 +1366,7 @@ over 16 MB only stored keys are found, not formats. WebSockets are not searched 
 For Claude Code with an Anthropic API key of yours:
 
 ```bash
-ocluso guard-ai -t ANTHROPIC_API_KEY -- claude
+ocluso run --stand-in -t ANTHROPIC_API_KEY -- claude
 ```
 
 This doesn't work with a Claude.ai login, because Anthropic limits what other software may do with those. If

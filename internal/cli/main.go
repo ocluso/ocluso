@@ -150,6 +150,7 @@ func (a *App) Run(argv []string) int {
 	case "sources":
 		err = a.cmdSources(rest)
 	case "guard-ai":
+		a.retired("guard-ai", "ocluso run --stand-in -t KEY -- claude", rest)
 		code, err = a.cmdGuardAI(rest)
 	case "policy":
 		err = a.cmdPolicy(rest)
@@ -160,6 +161,13 @@ func (a *App) Run(argv []string) int {
 	case "convert":
 		err = a.cmdConvert(rest)
 	case "dotenv":
+		if len(rest) > 0 && rest[0] == "move" {
+			a.retired("dotenv move", "ocluso convert", rest)
+		} else {
+			a.retired("dotenv", "ocluso convert --dry-run", rest)
+		}
+		err = a.cmdDotenv(rest)
+	case "_dotenv": // the app's
 		err = a.cmdDotenv(rest)
 	case "project":
 		err = a.cmdProject(rest)
@@ -228,6 +236,9 @@ func (a *App) Run(argv []string) int {
 	case "view":
 		err = a.cmdView(rest)
 	case "scan-rc":
+		a.retired("scan-rc", "ocluso cleanup --dry-run", rest)
+		err = a.cmdScanRC(rest)
+	case "_scan-rc": // the app's
 		err = a.cmdScanRC(rest)
 	case "guard":
 		err = a.cmdGuard(rest)

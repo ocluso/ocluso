@@ -111,7 +111,7 @@ The file then holds a placeholder such as `{{ocluso:GITHUB_PERSONAL_ACCESS_TOKEN
 ## Claude Code with your own Anthropic API key
 
 ```bash
-ocluso guard-ai -t ANTHROPIC_API_KEY -- claude
+ocluso run --stand-in -t ANTHROPIC_API_KEY -- claude
 ```
 
 Claude Code gets a stand-in for your API key, and any other stored key found in what it sends to Anthropic is replaced by `[REDACTED:NAME]` first. This doesn't work with a Claude.ai login. More in [How to use Claude Code without giving it your API keys](../../site/claude-code-api-keys.html).

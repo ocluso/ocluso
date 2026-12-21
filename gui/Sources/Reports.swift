@@ -313,7 +313,7 @@ enum LogProduct: String, CaseIterable, Identifiable {
     static func address(of to: String) -> String { to.range(of: "://").map { String(to[$0.upperBound...]) } ?? to }
 }
 
-/// Mirrors `ocluso dotenv --json`.
+/// Mirrors `ocluso _dotenv --json`.
 struct DotenvResponse: Codable, Equatable {
     struct Ref: Codable, Hashable {
         var `var`: String
