@@ -295,7 +295,11 @@ func exporter(spec string) (func(name, value string) error, error) {
 // only when both are signed by the same team.
 func confirm(pid int, q holder.Question) error {
 	exe, _ := agent.Program(pid)
-	_, _, _, err := (&touchid.Backend{}).OpenAll(nil, "key holder", q.What, askOf(exe, q))
+	a := askOf(exe, q)
+	if a.From = pid; pid <= 0 {
+		a.From = -1 // unknown: no app is shown, rather than the holder's own
+	}
+	_, _, _, err := (&touchid.Backend{}).OpenAll(nil, "key holder", q.What, a)
 	return err
 }
 

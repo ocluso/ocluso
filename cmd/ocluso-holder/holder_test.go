@@ -430,7 +430,8 @@ func TestHolderRawAndItsLog(t *testing.T) {
 	raw, _ := os.ReadFile(filepath.Join(b.mac, "ask"))
 	var got struct{ Ask touchid.Ask }
 	json.Unmarshal(raw, &got)
-	want := touchid.Ask{Who: got.Ask.Who, Keys: []string{"K"}, Itself: true, Program: "terraform", Path: "/tmp/planted/terraform", Command: "terraform apply -chdir=/tmp/other", Folder: "/tmp/infra", Cut: true}
+	want := touchid.Ask{Who: got.Ask.Who, From: os.Getpid(), // this test asked, not the holder
+		Keys: []string{"K"}, Itself: true, Program: "terraform", Path: "/tmp/planted/terraform", Command: "terraform apply -chdir=/tmp/other", Folder: "/tmp/infra", Cut: true}
 	if !reflect.DeepEqual(got.Ask, want) || got.Ask.Who == "" {
 		t.Errorf("the window was told %+v", got.Ask)
 	}

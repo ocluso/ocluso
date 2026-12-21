@@ -16,6 +16,7 @@ struct Ask: Decodable {
     var itself: Bool?    // a held key: the program gets the key itself, not only its use
     var path: String?    // where the program is, in full
     var command, folder: String?
+    var from: Int32?     // the process that asks, if that isn't the program that started this one (the key holder)
     var offers: [Double]? // seconds an approval may last, to choose from; none: this once only
     var usual: Double?   // the one of them shown first
     var preset: Bool?    // the longer one is chosen already, as the user's settings say
@@ -31,9 +32,9 @@ extension Ask {
     }
 }
 
-private func dynamic(_ light: UInt32, _ dark: UInt32) -> Color {
+private func dynamic(_ light: UInt32?, _ dark: UInt32) -> Color { // nil: nothing is drawn
     func ns(_ h: UInt32) -> NSColor { NSColor(srgbRed: CGFloat(h >> 16 & 0xFF) / 255, green: CGFloat(h >> 8 & 0xFF) / 255, blue: CGFloat(h & 0xFF) / 255, alpha: 1) }
-    return Color(nsColor: NSColor(name: nil) { $0.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? ns(dark) : ns(light) })
+    return Color(nsColor: NSColor(name: nil) { $0.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? ns(dark) : light.map(ns) ?? .clear })
 }
 
 /// The app's colours (gui/Sources/Theme.swift).
@@ -41,7 +42,7 @@ private enum Look {
     static let paper = dynamic(0xFFFFFF, 0x111314), field = dynamic(0xF3F5F5, 0x17191B), raised = dynamic(0xFFFFFF, 0x1B1E20)
     static let line = dynamic(0xE1E5E5, 0x25292B), edge = dynamic(0xCFD5D5, 0x33383B)
     static let ink = dynamic(0x0C1011, 0xF1F3F3), soft = dynamic(0x566061, 0xA0A7A8)
-    static let accent = dynamic(0x0A7566, 0x5EEAD4), tile = dynamic(0xE4F4F1, 0x04211D), rim = dynamic(0x0A8F7C, 0x2CC4AE)
+    static let accent = dynamic(0x0A7566, 0x5EEAD4), iconEdge = dynamic(nil, 0x33383B) // or the icon would blend into a dark window
     static let warn = dynamic(0x9A4A00, 0xFFB340)
 }
 
@@ -79,7 +80,7 @@ struct AskWindow: View {
             HStack(spacing: 0) {
                 tile { if let i = icon { Image(nsImage: i).resizable().frame(width: 44, height: 44) } else { symbol("terminal", Look.ink) } }
                 Rectangle().fill(Look.edge).frame(width: 40, height: 1)
-                symbol("key.fill", Look.accent).frame(width: 52, height: 52).background(Look.tile, in: corner(12)).overlay(corner(12).strokeBorder(Look.rim))
+                ocluso
                 if ask.program != nil {
                     Rectangle().fill(Look.edge).frame(width: 40, height: 1)
                     tile { symbol("chevron.left.forwardslash.chevron.right", Look.ink) }
@@ -125,6 +126,12 @@ struct AskWindow: View {
         .padding(22).frame(width: 430).background(Look.paper).clipShape(corner(16)).overlay(corner(16).strokeBorder(Look.edge))
     }
 
+    /// The app's icon, drawn: this program has no bundle to take it from. Proportions of gui/icon/main.swift.
+    private var ocluso: some View {
+        let side: CGFloat = 52, shape = corner(side * 0.225)
+        let mark = NSImage(size: NSSize(width: side * 0.62, height: side * 0.62), flipped: false) { Brand.drawMark(in: $0, color: Brand.paper, accent: Brand.mint); return true }
+        return Image(nsImage: mark).frame(width: side, height: side).background(Color(nsColor: Brand.ink), in: shape).overlay(shape.strokeBorder(Look.iconEdge))
+    }
     private func corner(_ r: CGFloat) -> RoundedRectangle { RoundedRectangle(cornerRadius: r, style: .continuous) }
     private func symbol(_ name: String, _ c: Color) -> some View { Image(systemName: name).font(.system(size: 21)).foregroundColor(c) }
     private func tile<V: View>(@ViewBuilder _ v: () -> V) -> some View { v().frame(width: 52, height: 52).background(Look.raised, in: corner(12)).overlay(corner(12).strokeBorder(Look.edge)) }
@@ -188,9 +195,10 @@ private final class TimeItem: NSMenuItem {
 }
 
 /// The icon of the app this was started from: Claude, Terminal, Cursor. Looked up
-/// from the processes above this one, so an agent can't choose it.
-func startedFrom() -> NSImage? {
-    var pid = getppid()
+/// from the processes above `from`, or above this one, so an agent can't choose it.
+/// nil if no app is found, or the process is gone: better none than a wrong one.
+func startedFrom(_ from: Int32?) -> NSImage? {
+    var pid = from ?? getppid()
     for _ in 0..<40 where pid > 1 {
         if let app = NSRunningApplication(processIdentifier: pid), app.activationPolicy == .regular, let i = app.icon { return i }
         var info = kinfo_proc(), size = MemoryLayout<kinfo_proc>.stride
@@ -250,7 +258,7 @@ func askInWindow(_ ask: Ask, reason: String, evaluate: @escaping (LAContext, _ p
             }
         }
     }
-    let view = AskWindow(ask: ask, icon: startedFrom(), state: state, finger: finger,
+    let view = AskWindow(ask: ask, icon: startedFrom(ask.from), state: state, finger: finger,
                          cancel: { end(current, NSError(domain: LAError.errorDomain, code: LAError.userCancel.rawValue)) }, password: password)
     let host = NSHostingView(rootView: view)
     let p = Panel(contentRect: NSRect(origin: .zero, size: host.fittingSize), styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
