@@ -21,7 +21,7 @@ func TestExampleParses(t *testing.T) {
 		t.Fatalf("watch=%v keys=%d", s.Watch, len(s.Keys))
 	}
 	k := s.Keys[0]
-	if k.Class[Admin].Kind != TouchIDEach || k.Class[Write].Window != 15*time.Minute || k.Agents[Write].Kind != Deny || k.Remote[Read].Kind != TouchIDEach {
+	if k.Table("").Class[Admin].Kind != TouchIDEach || k.Table("").Class[Write].Window != 15*time.Minute || k.Table("agents").Class[Write].Kind != Deny || k.Table("ssh").Class[Read].Kind != TouchIDEach {
 		t.Fatalf("got %+v", k)
 	}
 }
