@@ -2,6 +2,8 @@ package cli
 
 import (
 	"encoding/json"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -104,5 +106,62 @@ func TestLoginProvider(t *testing.T) {
 	gitlab := "glpat-" + strings.Repeat("x", 20)
 	if loginProvider("registry.gitlab.com", gitlab) != "gitlab" || loginProvider("registry.corp.example", gitlab) != "" || loginProvider("ghcr.io", "password") != "" {
 		t.Error("a login may only be checked with the host it is for")
+	}
+}
+
+// Fake files in the shape az writes them: MSAL's cache, az's own list of
+// service principals, and ADAL's file from before az 2.30.
+func TestAzureLogins(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("AZURE_CONFIG_DIR", "")
+	d := filepath.Join(home, ".azure")
+	_ = os.MkdirAll(d, 0o700)
+	write := func(name, text string, mode os.FileMode) {
+		if err := os.WriteFile(filepath.Join(d, name), []byte(text), mode); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if len(azureLogins()) != 0 {
+		t.Fatal("no files, no logins")
+	}
+	const app, cert = "11111111-2222-3333-4444-555555555555", "66666666-7777-8888-9999-000000000000"
+	write("msal_token_cache.json", `{"AccessToken": {"a": {"credential_type": "AccessToken", "secret": "fake-access-1"}},
+		"RefreshToken": {
+			"uid.utid-login.microsoftonline.com-refreshtoken-04b07795-8ddb-461a-bbee-02f9e1bf7b46--": {"credential_type": "RefreshToken", "secret": "fake-refresh-1", "home_account_id": "uid.utid", "environment": "login.microsoftonline.com", "client_id": "04b07795-8ddb-461a-bbee-02f9e1bf7b46", "target": ""},
+			"uid2.utid-login.microsoftonline.com-refreshtoken-04b07795-8ddb-461a-bbee-02f9e1bf7b46--": {"credential_type": "RefreshToken", "secret": "fake-refresh-2"},
+			"gone": {"credential_type": "RefreshToken", "secret": ""}},
+		"IdToken": {}, "Account": {}, "AppMetadata": {}}`, 0o600)
+	write("service_principal_entries.json", `[{"client_id": "`+app+`", "tenant": "t", "client_secret": "fake-secret-1"},
+		{"client_id": "`+cert+`", "tenant": "t", "certificate": "/Users/u/sp.pem"},
+		{"client_id": "x y; rm -rf", "tenant": "t", "client_secret": "fake-secret-2"}]`, 0o644)
+	write("accessTokens.json", `[{"tokenType": "Bearer", "accessToken": "fake-old-access", "refreshToken": "fake-old-refresh", "userId": "u@example.com"},
+		{"servicePrincipalId": "`+app+`", "servicePrincipalTenant": "t", "accessToken": "fake-old-secret"}]`, 0o600)
+
+	if n, s, o := len(azureSignIns()), len(azureSecrets()), azureLeftOver(); n != 2 || s != 2 || strings.Join(o, " ") != "fake-old-refresh fake-old-secret" {
+		t.Errorf("counted %d sign-ins, %d secrets, left over %v", n, s, o)
+	}
+	var got []string
+	for _, l := range azureLogins() {
+		got = append(got, l.What)
+		if l.Tool != loginAzure || l.State != "left" || len(l.Why) > 300 || strings.Contains(l.Why, "fake-") {
+			t.Errorf("%+v", l)
+		}
+		if strings.HasPrefix(l.What, "service principal "+app) && !strings.Contains(l.Why, "az logout --username "+app) {
+			t.Errorf("no command: %s", l.Why)
+		}
+	}
+	if strings.Join(got, "|") != "Azure sign-ins|service principal "+app+"|service principal APP_ID|~/.azure/accessTokens.json" {
+		t.Errorf("found %q", got)
+	}
+	if !othersRead(filepath.Join(d, "service_principal_entries.json")) || othersRead(filepath.Join(d, "msal_token_cache.json")) {
+		t.Error("who can read them")
+	}
+
+	// Somewhere else, and a file that isn't JSON.
+	t.Setenv("AZURE_CONFIG_DIR", t.TempDir())
+	_ = os.WriteFile(azureFiles()[azureCache], []byte(`"RefreshToken": {"secret": "fake-refresh-3"`), 0o600)
+	if len(azureLogins()) != 0 {
+		t.Error("AZURE_CONFIG_DIR")
 	}
 }
