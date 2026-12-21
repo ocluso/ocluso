@@ -12,6 +12,16 @@ struct StartPlan: Codable, Equatable {
         var reason: String?
         var ask: Bool?   // it can move once the user says what uses it
         var plain: Bool? // the file holds the key itself
+        var seal: Seal?  // can it be Sealed from the start; nil: no
+    }
+    /// Everything a key is for goes through the key holder, or why not. The hosts and header are what
+    /// `holder move` takes.
+    struct Seal: Codable, Hashable {
+        var can: Bool
+        var hosts: [String]?
+        var header: String?
+        var raw: [String]? // its tools that need the key itself
+        var why: String?
     }
     struct Server: Codable, Identifiable, Hashable {
         var id: String { "\(file)|\(server)" }

@@ -253,6 +253,9 @@ func (s *Server) Host() string { return s.base.Host }
 // Address is the provider's own API address.
 func (p *Provider) Address() *url.URL { return &url.URL{Scheme: "https", Host: p.host, Path: p.Path} }
 
+// KeyHeader is the header the provider's own SDKs put the key in.
+func (p *Provider) KeyHeader() string { return p.headers[0] }
+
 // ParseBase checks an address for requests. Only https, and nothing in it
 // that could be a secret or change where it leads.
 func ParseBase(s string) (*url.URL, error) {

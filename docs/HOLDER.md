@@ -66,6 +66,16 @@ that looks like an AI agent. That check can be fooled (an agent can unset its ma
 **Touch ID** for every change that could widen or reveal: replacing a held key, changing its policy, moving it
 back, removing it. Moving a new key in asks nothing: it can only add.
 
+## Which keys can start Sealed
+
+The first-run plan (`ocluso start --dry-run --json`) says for each key in a shell file that can move, on a Mac,
+whether it can be Sealed from the start without breaking anything: `seal.can` is true when every tool the key is for
+goes through the holder, and no MCP server or `.env` in this folder uses it. `seal.hosts` and `seal.header` are what
+`holder move` takes as `--host` and `--header`; `seal.raw` names the tools that need the key itself, and `seal.why`
+says why not. It goes by the same rules as when a command runs. For an AI provider's key that means any program: one
+that doesn't read the provider's base-URL variable is refused by the provider, not by ocluso. The holder being off is
+no reason against: the app can turn it on.
+
 ## What it does not stop
 
 - **Deleting.** The keychain lets another program of yours delete an item while the keychain is unlocked (tried:
