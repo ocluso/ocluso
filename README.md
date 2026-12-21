@@ -26,6 +26,13 @@ brew install deeajayi/tap/ocluso     # macOS and Linux
 On Linux, also install `secret-tool` (`apt install libsecret-tools`). Binaries are attached to
 each [GitHub release](https://github.com/DeeAjayi/ocluso/releases).
 
+To check that a downloaded archive was built by this repository's release workflow and not changed since
+(releases after 0.15.0, with the [GitHub CLI](https://cli.github.com)):
+
+```bash
+gh attestation verify ocluso_*.tar.gz --repo DeeAjayi/ocluso
+```
+
 The macOS app, with the CLI (macOS 14 or later):
 
 ```bash
