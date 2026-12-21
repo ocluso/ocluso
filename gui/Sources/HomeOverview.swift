@@ -215,11 +215,11 @@ struct HomeTiles: View {
         let all = seen, bad = all.filter { $0.problem != nil }
         let says = bad.count > 1 ? "\(bad.count) need a look" : bad.first.map { "\($0.name) · \($0.problem!)" } ?? (all.isEmpty ? "None set up yet" : all.map(\.name).formatted(.list(type: .and)))
         let known = store.integrations != nil || store.reportsLoaded
-        return OverviewTile(title: "Agents", number: known ? "\(all.count)" : "", says: known ? says : "Checking\u{2026}", warn: known && !bad.isEmpty) {
-            HStack(spacing: 2) {
+        return OverviewTile(title: "Agents", number: known ? "\(all.count)" : "", says: known ? says : "Checking\u{2026}", warn: known && !bad.isEmpty,
+                            tip: all.map { a in a.problem.map { "\(a.name): \($0)" } ?? a.name }.joined(separator: "\n")) {
+            HStack(spacing: 4) {
                 ForEach(all.prefix(8), id: \.id) { a in
-                    Text(LaneData.badge(a.id)).font(.ui(size: 9.5, weight: .bold)).foregroundStyle(a.problem == nil ? Palette.soft : Palette.amber)
-                        .frame(width: S(22), height: S(18))
+                    ActorMark(actor: a.id, size: S(17)).frame(width: S(24), height: S(20))
                         .background(a.problem == nil ? Palette.field : Palette.amberBg, in: RoundedRectangle(cornerRadius: 5, style: .continuous))
                         .overlay { if a.problem != nil { RoundedRectangle(cornerRadius: 5, style: .continuous).strokeBorder(Palette.amberEdge) } }
                 }
@@ -272,6 +272,7 @@ struct HomeTiles: View {
 struct OverviewTile<Picture: View>: View {
     let title: String, number: String, says: String
     var warn = false
+    var tip = "" // on hover, instead of `says`
     @ViewBuilder let picture: Picture
     let open: () -> Void
     @State private var over = false
@@ -286,7 +287,7 @@ struct OverviewTile<Picture: View>: View {
                 }
                 .lineLimit(1)
                 Spacer(minLength: 2)
-                picture.frame(maxWidth: .infinity, minHeight: 16, maxHeight: S(18), alignment: .leading)
+                picture.frame(maxWidth: .infinity, minHeight: 16, maxHeight: S(20), alignment: .leading)
                 Spacer(minLength: 2)
                 Text(says).font(.ui(size: 12.5)).foregroundStyle(warn ? Palette.amber : Palette.faint).lineLimit(1).truncationMode(.tail)
             }
@@ -295,7 +296,7 @@ struct OverviewTile<Picture: View>: View {
             .overlay(HomeTiles.shape.strokeBorder(over ? Palette.faint.opacity(0.6) : Palette.separator))
             .contentShape(HomeTiles.shape)
         }
-        .buttonStyle(.plain).onHover { over = $0 }.help(says)
+        .buttonStyle(.plain).onHover { over = $0 }.help(tip.isEmpty ? says : tip)
         .accessibilityElement(children: .ignore).accessibilityLabel("\(title), \(number). \(says)").accessibilityAddTraits(.isButton)
         .accessibilityAction(.default, open)
     }

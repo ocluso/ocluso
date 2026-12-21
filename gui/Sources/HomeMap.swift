@@ -406,7 +406,7 @@ struct HomeLanes: View {
             HStack(spacing: 0) {
                 Button { toggle(r) } label: {
                     HStack(spacing: 10) {
-                        Text(r.lane.badge).font(.ui(size: 9.5, weight: .bold)).foregroundStyle(Palette.soft).frame(width: S(22), height: S(22))
+                        LaneBadge(actor: r.lane.actor, size: S(18)).frame(width: S(22), height: S(22))
                             .background(Palette.field, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
                         Text(r.title).font(.ui(size: 13.5, weight: on ? .semibold : .regular)).foregroundStyle(Palette.ink).lineLimit(1).truncationMode(.tail)
                         if !note.isEmpty { Text(note).font(.ui(size: 12, weight: .semibold)).foregroundStyle(bad ? Palette.red : Palette.amber).fixedSize() }
