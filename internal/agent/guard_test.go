@@ -1,9 +1,12 @@
 package agent
 
 import (
+	"strconv"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/DeeAjayi/ocluso/internal/testing/speed"
 )
 
 func TestGuard(t *testing.T) {
@@ -370,11 +373,9 @@ func TestCommandStartsOddText(t *testing.T) {
 	// 30 KB take about 0.2s on a laptop. When the time grew with the square of
 	// the length, 12 KB of "(" took 15s.
 	for _, s := range []string{`sh -c "$(`, `"$(`, `sh -c '`, "<<E\n", "<<E\nE\n", ";a <<E", "eval \"", "`", "(", "{a", "x/(", "(security ", "(X=1 "} {
-		began := time.Now()
-		Evaluate("security "+strings.Repeat(s, 30000/len(s)), GuardContext{})
-		if d := time.Since(began); d > 12*time.Second { // as in fileview's speed test: CI can be slow
-			t.Errorf("%q took %s", s, d)
-		}
+		speed.Check(t, strconv.Quote(s), 5*time.Second, 30000, func(n int) {
+			Evaluate("security "+strings.Repeat(s, n/len(s)), GuardContext{})
+		})
 	}
 }
 

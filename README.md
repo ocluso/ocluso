@@ -26,6 +26,13 @@ brew install deeajayi/tap/ocluso     # macOS and Linux
 On Linux, also install `secret-tool` (`apt install libsecret-tools`). Binaries are attached to
 each [GitHub release](https://github.com/DeeAjayi/ocluso/releases).
 
+To check that a downloaded archive was built by this repository's release workflow and not changed since
+(releases after 0.15.0, with the [GitHub CLI](https://cli.github.com)):
+
+```bash
+gh attestation verify ocluso_*.tar.gz --repo DeeAjayi/ocluso
+```
+
 The macOS app, with the CLI (macOS 14 or later):
 
 ```bash
@@ -458,8 +465,11 @@ ocluso decoy remove --all
 
 - A project's decoy goes only in a file git ignores (`git check-ignore`), never under a name a framework loads (`.env`,
   `.env.local`…), and never in a file that is there already. History gets one line appended. `ocluso decoy plant aws`
-  adds a `[prod-admin-old]` profile to `~/.aws/credentials`, and `files` an `api-keys-old.txt` on the Desktop; each only
-  when you name it.
+  adds a `[prod-admin-old]` profile to `~/.aws/credentials`, `files` an `api-keys-old.txt` on the Desktop, and `keychain`
+  two old-looking keys next to the ones ocluso keeps in your keychain; each only when you name it.
+- The keychain ones are for programs that read the keychain without ocluso, which nothing can see on a Mac without
+  Apple's own monitoring rights. Nobody knows their names, so a command that asks for one, or carries its value, comes from
+  something that listed the keychain. A program that only takes the value away isn't noticed.
 - A decoy used in a command (through the guard, a shim or `ocluso run`), in a request to an AI provider, in a commit or in
   a command's output is refused, logged as `decoy` and alerted, and an agent's conversation is paused. One click in the
   alert resumes it. An agent only opening a decoy file is logged quietly; searching for keys within ten minutes after

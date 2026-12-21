@@ -209,12 +209,16 @@ In increasing order of strength and friction:
    silent reads: `security`, scripts, a detached process, edited settings. It does **not** stop
    - a command you approve from leaking the key (files, network, scrambled output), or another
      program from reading that command's environment while it runs;
-   - a program from showing its own prompt with a reassuring text. The enclave key isn't tied to
-     ocluso's helper, so any program running as you can load the locked copy with code of its own and
-     ask, under a name of its choosing. A helper signed with a Team ID (the app's) answers only the
-     ocluso it came with, signed by the same team, so nothing else can show ocluso's own window with
-     its own words. A helper signed ad hoc (built from source, and the CLI archives today) answers
-     any program, which can then show ocluso's window with made-up text;
+   - a program from showing its own prompt with a reassuring text, unless the key is **tied to ocluso's helper**.
+     An enclave key can be loaded by any program running as you, which could then ask under a name of its choosing.
+     A helper signed by ocluso's developer encrypts it with a secret of its own, in the login keychain item
+     `ocluso-touch-id-helper`. macOS gives that item only to a program with the helper's signature; others are
+     refused, or macOS asks you: **never allow another program there.** Keys made before this are tied the next time you
+     use them, without another prompt. A program that copied the locked key before that can still ask with its copy:
+     replace the key if you suspect one. Nothing is tied while this copy of ocluso, or another one on this Mac, is
+     signed ad hoc (built from source) or older, because that copy couldn't open the key; `ocluso doctor` says so.
+     The signed helper also answers only the ocluso it came with, signed by the same team, so nothing else can show
+     ocluso's own window with its own words. A helper signed ad hoc answers any program;
    - someone who replaced `ocluso`, its helper or your shell files, and waits for your next approval;
    - a program running as you from deleting the key.
 

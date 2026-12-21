@@ -1,7 +1,9 @@
 // Command faketouchid stands in for the Secure Enclave helper in tests. Its
 // keys live in $FAKE_TOUCHID_DIR ("this Mac"). The file "answer" there says
 // what the person does: yes (default), cancelled, timeout, locked or away.
-// Every prompt's text is added to "prompts".
+// Every prompt's text is added to "prompts". The file "tie" there names the
+// helper's own secret: without it the helper is one that ties no keys. A tied
+// blob starts with that name, and opens only while the file still holds it.
 package main
 
 import (
@@ -40,9 +42,33 @@ func main() {
 	b, _ := os.ReadFile(filepath.Join(dir, "answer"))
 	say := strings.TrimSpace(string(b))
 	person := map[string]string{"locked": "locked", "away": "away"}[say]
+	tb, _ := os.ReadFile(filepath.Join(dir, "tie"))
+	mark, tie := "ocluso-tied-1:", strings.TrimSpace(string(tb))
+	untie := func(b []byte) []byte {
+		rest, ok := strings.CutPrefix(string(b), mark)
+		if !ok {
+			return b
+		}
+		if tie == "" {
+			out(map[string]any{"error": "tied"})
+		}
+		if rest, ok = strings.CutPrefix(rest, tie+":"); !ok {
+			out(map[string]any{"error": "tie-secret", "detail": "damaged"})
+		}
+		return []byte(rest)
+	}
+	r.Blob = untie(r.Blob)
+	for i := range r.Items {
+		r.Items[i].Blob = untie(r.Items[i].Blob)
+	}
 	switch r.Do {
 	case "status":
-		out(map[string]any{"enclave": say != "no-enclave", "person": person})
+		out(map[string]any{"enclave": say != "no-enclave", "person": person, "tie": tie})
+	case "tie":
+		if tie == "" {
+			out(map[string]any{"error": "tied"})
+		}
+		out(map[string]any{"blob": append([]byte(mark+tie+":"), r.Blob...)})
 	case "new":
 		k, _ := ecdh.P256().GenerateKey(rand.Reader)
 		id := make([]byte, 140)

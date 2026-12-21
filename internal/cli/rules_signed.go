@@ -207,7 +207,7 @@ func (a *App) rulesApplyWith(reason string) error {
 	case pinned != nil:
 		return errors.New("the rules are locked to a signing key whose record is gone. Remove the lock (ocluso rules lock --off, with your admin password), then apply and lock again")
 	default:
-		if blob, pub, err = touchid.NewSigner(); err != nil {
+		if blob, pub, err = touchid.NewSigner(a.otherCopies()); err != nil {
 			return fmt.Errorf("applying rules needs Touch ID or your login password: %w", err)
 		}
 	}

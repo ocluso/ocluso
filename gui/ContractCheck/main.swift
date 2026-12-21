@@ -36,6 +36,8 @@ do {
         let n = HomeTiles.refusals(AuditEntry.joined(log.entries))
         guard n == (1, 2) else { print("REFUSALS FAILED: \(n)"); exit(1) }
         print("conversations: uses without a session id join the right row")
+    } else if args.count > 1 && args[1] == "sealed" {
+        checkSealed()
     } else if args.count > 1 && args[1] == "home" {
         await checkHome()
     } else if args.count > 1 && args[1] == "rules" {

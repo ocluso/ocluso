@@ -97,7 +97,9 @@ no reason against: the app can turn it on.
 
 terraform and tofu providers read a key from the environment and make their own requests, so no gateway can serve
 them. By default a held key is refused to them. `ocluso holder policy NAME --raw terraform,tofu` (Touch ID) allows it
-for that key and those tools, `--no-raw` ends it, and `ocluso holder move NAME --raw …` sets it from the start.
+for that key and those tools, `--no-raw` ends it, and `ocluso holder move NAME --raw …` sets it from the start. Each
+refusal is in the log as `denied`, "tofu needs the key itself". In the app, a key's page has Allow and Refuse on each
+command.
 
 - The holder asks for Touch ID **each time**; no approval lasts. The window says that the tool gets the key itself, and
   shows the AI agent, if one asks, the full path of the program, the command and the folder. A command too long to

@@ -9,6 +9,7 @@ import SwiftUI
     struct Held: Decodable, Identifiable {
         struct Policy: Decodable { var hosts: [String]?; var agent_allowed: Bool?; var methods: [String]?; var paths: [String]? }
         var name: String; var kind: String?; var policy: Policy?; var added: Date?; var error: String?
+        var raw: [String]? // tools that get the key itself, with Touch ID each time: weaker than Sealed
         var id: String { name }
     }
     struct Level: Decodable { var name: String; var level: String; var enforced: String? }
@@ -25,6 +26,7 @@ import SwiftUI
     @Published private(set) var levelsKnown = false
 
     func refresh() async {
+        if KeyHolder.inPreview, !held.isEmpty { return } // a render's made-up keys stay
         if KeyHolder.on {
             status = await CLI.run(["holder", "status", "--json"], timeout: 10).json()
             struct List: Decodable { var keys: [Held]? }
@@ -39,6 +41,11 @@ import SwiftUI
         loaded = true
     }
 
+    /// For renders: what the holder would say.
+    func show(held: [Held], levels: [Level]) { (self.held, self.levels, loaded, levelsKnown) = (held, levels, true, true) }
+
+    /// The tools that get this key itself.
+    func raw(_ name: String) -> [String] { held(name)?.raw ?? [] }
     func held(_ name: String) -> Held? { held.first { $0.name == name } }
     func level(_ name: String) -> Level? { levels.first { $0.name == name } }
     /// "sealed" or "vault" for a key that is out of the keychain, so nothing can copy it.
@@ -71,7 +78,7 @@ struct SealedVaultPage: View {
                 if state.loaded {
                     VStack(alignment: .leading, spacing: 4) {
                         (Text(out.isEmpty ? "No key is out of your keychain yet." : "\(Fmt.count(out.count, "key")) out of your keychain. ").foregroundColor(Palette.ink)
-                         + Text(out.isEmpty ? "" : "Commands never hold them.").foregroundColor(Palette.soft))
+                         + Text(out.isEmpty ? "" : out.contains { !state.raw($0.name).isEmpty } ? "Tools you named can hold one." : "Commands never hold them.").foregroundColor(Palette.soft))
                             .font(.ui(size: 24, weight: .semibold)).accessibilityAddTraits(.isHeader)
                         Text(rows.count > out.count ? (rows.count - out.count == 1 ? "1 key chosen for it can't move yet, so it asks with Touch ID." : "\(rows.count - out.count) keys chosen for it can't move yet, so they ask with Touch ID.") : out.isEmpty ? "Seal a key from its page: How careful ocluso is with it › Sealed." : "")
                             .font(.ui(size: 13)).foregroundStyle(rows.count > out.count ? Palette.amber : Palette.faint)
@@ -183,9 +190,9 @@ struct SealedVaultPage: View {
         let today = store.activity.filter { Calendar.current.isDateInToday($0.time) }
         return VStack(spacing: 0) {
             HStack(spacing: 12) {
-                Text("KEY").frame(width: 210, alignment: .leading)
-                Text("LEVEL").frame(width: 120, alignment: .leading)
-                Text("ALLOWED").frame(maxWidth: .infinity, alignment: .leading)
+                Text("KEY").frame(width: 190, alignment: .leading)
+                Text("LEVEL").frame(width: 172, alignment: .leading)
+                Text("ALLOWED").lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
                 Text("TODAY").frame(width: 80, alignment: .trailing)
                 Text("REFUSED").frame(width: 80, alignment: .trailing)
             }
@@ -196,9 +203,14 @@ struct SealedVaultPage: View {
                 let hosts = state.held(l.name)?.policy?.hosts ?? state.broker?.keys.first { $0.name == l.name }?.hosts ?? []
                 Button { nav.open(.key(l.name)) } label: {
                     HStack(spacing: 12) {
-                        Text(l.name).font(.system(size: 12.5, weight: .medium, design: .monospaced)).foregroundStyle(Palette.ink).lineLimit(1).truncationMode(.middle).frame(width: 210, alignment: .leading)
-                        Text(LevelPicker.title(l.level) + (l.enforced != nil && l.enforced != l.level ? " → \(LevelPicker.title(l.enforced!))" : ""))
-                            .font(.ui(size: 12.5)).foregroundStyle(l.enforced != nil && l.enforced != l.level ? Palette.amber : Palette.soft).frame(width: 120, alignment: .leading)
+                        Text(l.name).font(.system(size: 12.5, weight: .medium, design: .monospaced)).foregroundStyle(Palette.ink).lineLimit(1).truncationMode(.middle).frame(width: 190, alignment: .leading)
+                        VStack(alignment: .leading, spacing: 1) {
+                            let raw = state.raw(l.name), falls = l.enforced != nil && l.enforced != l.level
+                            Text(LevelPicker.title(l.level) + (falls ? " → \(LevelPicker.title(l.enforced!))" : raw.isEmpty ? "" : ", weaker"))
+                                .font(.ui(size: 12.5)).foregroundStyle(falls || !raw.isEmpty ? Palette.amber : Palette.soft)
+                            if !raw.isEmpty { Text("\(AgentPage.names(raw, max: 2)) can have the key").font(.ui(size: 11.5)).foregroundStyle(Palette.amber).lineLimit(1).help(raw.joined(separator: ", ")) }
+                        }
+                        .frame(width: 172, alignment: .leading)
                         Text(hosts.isEmpty ? "—" : hosts.joined(separator: " · ")).font(.system(size: 12, design: .monospaced)).foregroundStyle(hosts.contains { $0.hasPrefix("*.") } ? Palette.amber : Palette.soft)
                             .lineLimit(1).truncationMode(.tail).frame(maxWidth: .infinity, alignment: .leading)
                         Text(Fmt.count(uses, "use")).font(.ui(size: 12.5)).foregroundStyle(Palette.soft).frame(width: 80, alignment: .trailing)
@@ -250,7 +262,7 @@ struct SealSheet: View {
                                 "stripe": "https://api.stripe.com/v1/balance", "vercel": "https://api.vercel.com/v2/user"]
     /// These read the key from a header of their own; sealed without it, their requests are refused.
     static let headers = ["anthropic": "X-Api-Key", "gemini": "X-Goog-Api-Key"]
-    private static let throughApp: Set<String> = ["gh", "git", "curl", "python", "python3", "node", "npm", "npx"]
+    static let throughApp: Set<String> = ["gh", "git", "curl", "python", "python3", "node", "npm", "npx"]
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
@@ -410,32 +422,51 @@ struct SealSheet: View {
 
 // MARK: - On the key page
 
-/// For a sealed key: how commands get it, where it lives, and the ways out (Unseal, Raise to Vault).
+/// For a sealed key: how each command gets it, with the choice to let one have the key itself, where it lives, and
+/// the ways out (Unseal, Raise to Vault).
 struct SealedOnKey: View {
     let token: Token
     @EnvironmentObject var store: TokenStore
     @ObservedObject private var state = SealedState.shared
     @State private var working = false
     @State private var error: String?
+    @State private var adding = false
+    @State private var tool = ""
+    @State private var asking: String? // the tool to allow, until it is confirmed
+    @FocusState private var typing: Bool
+
+    enum Way { case app, itself, refused }
+    /// Every command of the key, and tools named for it that aren't among them. A tool named for it gets the key
+    /// itself, also one that could go through the app, such as curl.
+    static func ways(commands: [String], raw: [String]) -> [(String, Way)] {
+        (commands + raw.filter { !commands.contains($0) }).map { c in (c, raw.contains(c) ? .itself : SealSheet.throughApp.contains(c) ? .app : .refused) }
+    }
+    /// What sets the tools that get the key itself: `--raw` takes the whole list.
+    static func policy(_ name: String, raw: [String]) -> [String] { ["holder", "policy", name] + (raw.isEmpty ? ["--no-raw"] : ["--raw", raw.joined(separator: ",")]) }
+    /// What is said before a tool may have the key itself.
+    static func warning(_ tool: String) -> String {
+        "Weaker than Sealed: the key is in \(tool) while it runs, where \(tool), what it starts and other programs of yours can read it. Allowed hosts don\u{2019}t bind it there. Touch ID each time."
+    }
+    /// Today's uses of the key by a command, and how often it was refused because it needs the key itself: ocluso logs
+    /// each such refusal with the tool's name. Refusals for another reason (a pause, a rule) are not among them.
+    static func count(_ c: String, key: String, in log: [AuditEntry]) -> (uses: Int, refused: Int) {
+        let mine = log.filter { e in (e.tokens ?? []).contains(key) && (e.command ?? "").split(separator: " ").first.map { ($0 as NSString).lastPathComponent } == c }
+        return (mine.filter { $0.event == "access" }.count, log.filter { $0.event == "denied" && $0.result == "\(c) needs the key itself" && ($0.tokens ?? []).contains(key) }.count)
+    }
 
     var body: some View {
         if let h = state.held(token.name) {
+            let raw = h.raw ?? [], ssh = h.kind == "ssh"
+            let today = store.activity.filter { Calendar.current.isDateInToday($0.time) }
             VStack(alignment: .leading, spacing: 10) {
                 Text("How commands get it").font(.ui(size: 13, weight: .semibold)).foregroundStyle(Palette.ink)
                 VStack(spacing: 0) {
-                    ForEach(Array((token.commands ?? []).enumerated()), id: \.offset) { i, c in
-                        let ok = ["gh", "git", "curl", "python", "python3", "node", "npm", "npx"].contains(c)
-                        HStack(spacing: 10) {
-                            Circle().fill(ok ? Palette.green : Palette.red).frame(width: 7, height: 7)
-                            Text(c).font(.system(size: 12.5, design: .monospaced)).foregroundStyle(Palette.ink).frame(width: 110, alignment: .leading)
-                            Text(ok ? "Through the app" : "Refused if it needs the key itself").font(.ui(size: 12.5)).foregroundStyle(ok ? Palette.soft : Palette.red)
-                            Spacer()
-                        }
-                        .padding(.horizontal, 14).padding(.vertical, 9)
-                        .overlay(alignment: .top) { if i > 0 { Palette.separator.frame(height: 1) } }
+                    ForEach(Array(Self.ways(commands: token.commands ?? [], raw: raw).enumerated()), id: \.element.0) { i, w in
+                        row(w.0, w.1, raw: raw, ssh: ssh, today: today).overlay(alignment: .top) { if i > 0 { Palette.separator.frame(height: 1) } }
                     }
+                    if !ssh { foot(raw).overlay(alignment: .top) { Palette.separator.frame(height: 1) } }
                     HStack(spacing: 10) {
-                        Text("Allowed").font(.ui(size: 12)).foregroundStyle(Palette.faint).frame(width: 127, alignment: .leading)
+                        Text("Allowed").font(.ui(size: 12)).foregroundStyle(Palette.faint).frame(width: 107, alignment: .leading)
                         Text(((h.policy?.hosts ?? []) + [(h.policy?.methods ?? []).joined(separator: ", "), (h.policy?.paths ?? []).joined(separator: ", ")]).filter { !$0.isEmpty }.joined(separator: " · "))
                             .font(.system(size: 12, design: .monospaced)).foregroundStyle(Palette.soft).lineLimit(3)
                         Spacer()
@@ -444,6 +475,10 @@ struct SealedOnKey: View {
                 }
                 .background(Palette.card.fill(Palette.box))
                 .overlay(Palette.card.strokeBorder(Palette.separator))
+                .confirmationDialog("Let \(asking ?? "it") have \(token.name) itself?", isPresented: Binding(get: { asking != nil }, set: { if !$0 { asking = nil } }), presenting: asking) { t in
+                    Button("Allow \(t)") { allow(t, raw: raw) }
+                } message: { t in Text(Self.warning(t)) }
+                if let e = error { InlineError(text: e) }
                 HStack(spacing: 10) {
                     Text("Sealed" + (h.added.map { " since \($0.formatted(.dateTime.day().month()))" } ?? "") + ". Not in your keychain.")
                         .font(.ui(size: 12.5)).foregroundStyle(Palette.soft)
@@ -454,16 +489,71 @@ struct SealedOnKey: View {
                     Button("Unseal…") { Task { await run(["holder", "back", token.name]) } }.buttonStyle(PillButton()).disabled(working)
                         .help("Back into your login keychain, with Touch ID")
                 }
-                if let e = error { InlineError(text: e) }
             }
         }
     }
 
-    private func run(_ args: [String]) async {
+    private func row(_ c: String, _ way: Way, raw: [String], ssh: Bool, today: [AuditEntry]) -> some View {
+        let n = Self.count(c, key: token.name, in: today)
+        let (tone, says, detail): (Color, String, String) = switch way {
+        case .app: (Palette.green, "Through the app", n.uses > 0 ? "\(n.uses) today" : "")
+        case .itself: (Palette.amber, "Gets the key \u{00B7} Touch ID", "Weaker than Sealed. Each time")
+        case .refused: (Palette.red, "Refused", "Needs the key itself" + (n.refused > 0 ? " \u{00B7} refused \(n.refused)\u{00D7} today" : ""))
+        }
+        return HStack(spacing: 10) {
+            Circle().fill(tone).frame(width: 7, height: 7)
+            Text(c).font(.mono(size: 12.5, weight: .semibold)).foregroundStyle(Palette.ink).lineLimit(1).truncationMode(.middle).frame(width: S(96), alignment: .leading).help(c)
+            Text(says).font(.ui(size: 12.5)).foregroundStyle(way == .app ? Palette.soft : tone).lineLimit(1).frame(width: S(162), alignment: .leading)
+            Text(detail).font(.ui(size: 12.5)).foregroundStyle(Palette.faint).lineLimit(1).help(detail)
+            Spacer(minLength: 8)
+            if !ssh {
+                switch way {
+                case .app: EmptyView()
+                case .itself:
+                    Button("Refuse") { Task { await run(Self.policy(token.name, raw: raw.filter { $0 != c })) } }.buttonStyle(PillButton()).disabled(working)
+                        .help("It can\u{2019}t have the key itself any more. Asks for Touch ID").accessibilityLabel("Refuse \(c)")
+                case .refused:
+                    Button("Allow\u{2026}") { asking = c }.buttonStyle(PillButton()).disabled(working)
+                        .help("\(c) gets the key itself, with Touch ID each time. Asks for Touch ID now").accessibilityLabel("Allow \(c)")
+                }
+            }
+        }
+        .padding(.horizontal, 14).frame(minHeight: S(42))
+    }
+
+    private func foot(_ raw: [String]) -> some View {
+        HStack(spacing: 8) {
+            if adding {
+                TextField("terraform", text: $tool).textFieldStyle(.plain).font(.mono(size: 12)).focused($typing)
+                    .padding(.horizontal, 10).frame(width: 200, height: S(26)).background(Palette.field, in: RoundedRectangle(cornerRadius: 6))
+                    .onSubmit { add() }.accessibilityLabel("Tool that may have the key itself")
+                Button("Allow\u{2026}") { add() }.buttonStyle(PillButton()).disabled(working || name.isEmpty)
+                Button("Cancel") { (adding, tool) = (false, "") }.buttonStyle(LinkButton(quiet: true))
+            } else {
+                Button("+ Another tool\u{2026}") { adding = true; typing = true }.buttonStyle(LinkButton())
+            }
+            InfoDot("A tool like terraform needs the key itself. Allowed, it gets it with Touch ID each time. That is weaker than Sealed: the key is in the tool while it runs, and the hosts below don\u{2019}t bind it there.")
+            Spacer()
+            if !raw.isEmpty { Button("Refuse all") { Task { await run(Self.policy(token.name, raw: [])) } }.buttonStyle(LinkButton()).disabled(working) }
+        }
+        .padding(.horizontal, 14).frame(minHeight: S(38))
+    }
+
+    private var name: String { tool.trimmingCharacters(in: .whitespaces) }
+    private func add() {
+        if !name.isEmpty, !working { asking = name }
+    }
+    private func allow(_ t: String, raw: [String]) {
+        Task { if await run(Self.policy(token.name, raw: raw.contains(t) ? raw : raw + [t])), t == name { (adding, tool) = (false, "") } }
+    }
+
+    /// The CLI says why it won't: a shell or an interpreter would hand the key to anything.
+    @discardableResult private func run(_ args: [String]) async -> Bool {
         working = true
         defer { working = false }
         let r = await store.perform(args)
         error = r.ok ? nil : r.message
         await state.refresh()
+        return r.ok
     }
 }
