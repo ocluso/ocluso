@@ -99,6 +99,8 @@ type MCPEntry struct {
 	Bin  string
 	Args []string
 	Env  map[string]string
+	// The whole command as written, also for a server ocluso doesn't start.
+	Argv []string
 	// Placeholders used anywhere. They only work through `ocluso mcp-run`.
 	Placeholders []string
 	Off          bool // switched off in the file
@@ -668,6 +670,12 @@ func look(d *jdoc, root, n *jnode) MCPEntry {
 	}
 	if c, ok := text(d, child(n, "cmd")); ok && cmd == "" { // goose
 		cmd = c
+	}
+	if cmd != "" {
+		e.Argv = append([]string{cmd}, argTexts(d, child(n, "args"))...)
+		if list != nil {
+			e.Argv = append([]string{cmd}, argTexts(d, &jnode{kind: '[', elems: list.elems[1:]})...)
+		}
 	}
 	ours := filepath.Base(cmd) == "ocluso"
 	for _, m := range n.members {

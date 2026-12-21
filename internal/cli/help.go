@@ -415,7 +415,7 @@ func noToken(f *store.File, name string) error {
 }
 
 // subcommands are the first words of commands that have them.
-var subcommands = map[string][]string{"backend": {"set"}, "mcp-keys": {"move", "approve"}, "kube": {"move", "restore", "approve", "protect", "unprotect", "allow"}, "project": {"init", "check", "show"}, "decoy": {"plant", "list", "ls", "remove", "rm", "test"}, "shims": {"list", "sync", "add", "rm"}}
+var subcommands = map[string][]string{"backend": {"set"}, "mcp-keys": {"move", "pin", "approve"}, "kube": {"move", "restore", "approve", "protect", "unprotect", "allow"}, "project": {"init", "check", "show"}, "decoy": {"plant", "list", "ls", "remove", "rm", "test"}, "shims": {"list", "sync", "add", "rm"}}
 
 func badSub(c *command, rest []string) error {
 	subs := subcommands[c.name]

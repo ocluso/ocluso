@@ -61,6 +61,17 @@ type doctor struct {
 	shell  bool // started from a shell, whose PATH and variables can be judged
 	wait   time.Duration
 	status map[string]string // setup.Status
+
+	kr      *keyring.Router // nil if there is none; the next three are what keychain found in it
+	locked  []string        // tokens behind Touch ID
+	inOP    int
+	managed map[string][]string // secret manager -> tokens kept there
+}
+
+// doctorStep is one group of checks. The title is for --progress.
+type doctorStep struct {
+	title string
+	run   func()
 }
 
 func (d *doctor) add(id, title, status, detail, fix string) {
@@ -71,12 +82,15 @@ func (d *doctor) warn(id, title, detail, fix string) { d.add(id, title, "warn", 
 func (d *doctor) fail(id, title, detail, fix string) { d.add(id, title, "fail", detail, fix) }
 
 func (a *App) cmdDoctor(in []string) error {
-	p, err := parse(in, []spec{{"json", "", kBool}, {"quiet", "q", kBool}}, false)
+	p, err := parse(in, []spec{{"json", "", kBool}, {"quiet", "q", kBool}, {"progress", "", kBool}}, false)
 	if err != nil {
 		return err
 	}
 	if len(p.pos) > 0 {
 		return usagef("usage: ocluso doctor [--json]")
+	}
+	if p.has("progress") && !p.has("json") {
+		return usagef("--progress needs --json")
 	}
 	d := &doctor{a: a, wait: time.Second}
 	// The desktop app and launchd have no shell around them; every shell sets SHLVL.
@@ -84,33 +98,42 @@ func (a *App) cmdDoctor(in []string) error {
 	if d.opts, err = a.setupOptions(&args{}); err != nil {
 		return err
 	}
-	d.permissions()
-	if d.f, err = a.load(); err != nil && strings.Contains(err.Error(), store.ExtraFile) {
-		p := d.path(filepath.Join(config.Dir(), store.ExtraFile))
-		d.fail("settings", "Your list of keys", "its second file can't be read: "+err.Error(),
-			"bring "+p+" back from a backup. Without one: mv "+p+" "+p+".damaged; then keys for your company's gateway and Kubernetes logins need their details again (ocluso doctor lists them)")
-	} else if err != nil {
-		d.fail("settings", "Your list of keys", "it can't be read: "+err.Error(),
-			"repair "+d.path(config.TokensFile())+" in a text editor. It holds names and dates only; the values are safe in the keychain")
+	steps := []doctorStep{{"File permissions", d.permissions}}
+	if d.f, err = a.load(); err != nil {
+		steps = append(steps, doctorStep{"Your list of keys", func() { d.unreadable(err) }})
 	} else {
-		d.status = setup.Status(d.opts)
-		d.keychain()
-		d.keys()
-		d.shims()
-		d.onPath()
-		if d.f.Settings.KubeLost {
-			d.fail("kube", "Kubernetes", "the list of contexts that are off-limits to AI agents is missing, so agents can't use any", "ocluso kube protect CONTEXT, for each of them   (none: ocluso kube unprotect CONTEXT)")
-		}
-		d.setup()
-		d.starts()
-		d.variables()
-		d.tokenward()
+		steps = append(steps, []doctorStep{
+			{"Keychain", func() { d.status = setup.Status(d.opts); d.keychain() }},
+			{"Touch ID helper", d.touchID},
+			{"Key files and SSH", d.keyFiles},
+			{"Secret managers", d.managers},
+			{"Keys", d.keys},
+			{"Commands that get keys", d.shims},
+			{"This terminal", d.onPath},
+			{"Kubernetes", d.kube},
+			{"Shell and AI agents", d.setup},
+			{"MCP servers and git hooks", d.starts},
+			{"Variables in this terminal", d.variables},
+			{"Leftovers of tokenward", d.tokenward},
+		}...)
 	}
-	d.logTo()
-	d.copies()
-	d.approvals()
-	d.policy()
-	d.broker()
+	steps = append(steps, []doctorStep{
+		{"Where activity is sent", d.logTo},
+		{"Installed ocluso", d.copies},
+		{"Approved folders", d.approvals},
+		{"Company policy", d.policy},
+		{"The broker", d.broker},
+	}...)
+	enc := json.NewEncoder(a.Stdout)
+	enc.SetEscapeHTML(false) // fixes contain &&
+	for i, s := range steps {
+		if p.has("progress") {
+			if err := enc.Encode(doctorProgress{i, len(steps), s.title}); err != nil {
+				return err
+			}
+		}
+		s.run()
+	}
 
 	code := exitOK
 	for _, c := range d.out {
@@ -122,9 +145,9 @@ func (a *App) cmdDoctor(in []string) error {
 		}
 	}
 	if p.has("json") {
-		enc := json.NewEncoder(a.Stdout)
-		enc.SetIndent("", "  ")
-		enc.SetEscapeHTML(false) // fixes contain &&
+		if !p.has("progress") { // there, each object is one line
+			enc.SetIndent("", "  ")
+		}
 		if err := enc.Encode(map[string]any{"ok": code == exitOK, "checks": d.out}); err != nil {
 			return err
 		}
@@ -135,6 +158,30 @@ func (a *App) cmdDoctor(in []string) error {
 		return exitError{code, ""}
 	}
 	return nil
+}
+
+// doctorProgress is a line of --progress, printed when a group of checks starts.
+type doctorProgress struct {
+	Done  int    `json:"done"` // groups finished
+	Of    int    `json:"of"`
+	Title string `json:"title"`
+}
+
+func (d *doctor) unreadable(err error) {
+	if strings.Contains(err.Error(), store.ExtraFile) {
+		p := d.path(filepath.Join(config.Dir(), store.ExtraFile))
+		d.fail("settings", "Your list of keys", "its second file can't be read: "+err.Error(),
+			"bring "+p+" back from a backup. Without one: mv "+p+" "+p+".damaged; then keys for your company's gateway and Kubernetes logins need their details again (ocluso doctor lists them)")
+		return
+	}
+	d.fail("settings", "Your list of keys", "it can't be read: "+err.Error(),
+		"repair "+d.path(config.TokensFile())+" in a text editor. It holds names and dates only; the values are safe in the keychain")
+}
+
+func (d *doctor) kube() {
+	if d.f.Settings.KubeLost {
+		d.fail("kube", "Kubernetes", "the list of contexts that are off-limits to AI agents is missing, so agents can't use any", "ocluso kube protect CONTEXT, for each of them   (none: ocluso kube unprotect CONTEXT)")
+	}
 }
 
 func (d *doctor) print(quiet bool) {
@@ -256,9 +303,9 @@ func (d *doctor) keychain() {
 		d.fail(id, title, err.Error(), "ocluso backend")
 		return
 	}
-	var ask, locked []string
-	inOP, elsewhere := 0, 0
-	managed := map[string][]string{} // secret manager -> tokens kept there
+	d.kr, d.managed = kr, map[string][]string{}
+	var ask []string
+	elsewhere := 0
 	for _, t := range d.f.Tokens {
 		switch s := kr.StoreName(t.Name); {
 		case t.AWSProfile != "":
@@ -266,12 +313,12 @@ func (d *doctor) keychain() {
 			d.fail("values", t.Name, "its details are missing from "+store.ExtraFile+", so it is not used",
 				"bring that file back from a backup, or: ocluso edit "+t.Name+" --base-url URL for a company gateway's key, ocluso kube for a Kubernetes login")
 		case s == touchid.StoreName:
-			locked = append(locked, t.Name)
+			d.locked = append(d.locked, t.Name)
 		case s == keyring.OnePasswordName:
-			inOP++
+			d.inOP++
 		case !keyring.Quiet(s):
 			elsewhere++
-			managed[s] = append(managed[s], t.Name)
+			d.managed[s] = append(d.managed[s], t.Name)
 		default:
 			ask = append(ask, t.Name)
 		}
@@ -304,11 +351,11 @@ func (d *doctor) keychain() {
 		d.fail(id, title, "it is locked, as usual over SSH, so commands get no keys here", "security unlock-keychain")
 	default:
 		detail := plural(stored, "key") + " stored"
-		if inOP > 0 {
-			detail += fmt.Sprintf(", %d in 1Password (not checked: it would ask for Touch ID)", inOP)
+		if d.inOP > 0 {
+			detail += fmt.Sprintf(", %d in 1Password (not checked: it would ask for Touch ID)", d.inOP)
 		}
-		if len(locked) > 0 {
-			detail += fmt.Sprintf(", %d behind Touch ID", len(locked))
+		if len(d.locked) > 0 {
+			detail += fmt.Sprintf(", %d behind Touch ID", len(d.locked))
 		}
 		if elsewhere > 0 {
 			detail += fmt.Sprintf(", %d in another secret manager (not checked)", elsewhere)
@@ -318,26 +365,31 @@ func (d *doctor) keychain() {
 	for _, n := range missing {
 		d.fail("values", n, "it has no stored value", "ocluso rotate "+n+"   (or, if you no longer need it: ocluso rm "+n+")")
 	}
-	d.touchID(locked)
-	d.keyFiles()
-	for _, m := range sortedStores(managed) {
+}
+
+// managers looks at the other places keys are kept in.
+func (d *doctor) managers() {
+	for _, m := range sortedStores(d.managed) {
 		src := sources.ByID(m)
 		if src == nil {
-			d.fail("sources", m, "this ocluso does not know the place where "+shorten(managed[m], 4)+" is kept", "update ocluso")
+			d.fail("sources", m, "this ocluso does not know the place where "+shorten(d.managed[m], 4)+" is kept", "update ocluso")
 		} else if !src.Installed(d.a.sourceOptions()) {
-			d.fail("sources", src.Name, "its command-line tool is not installed, so "+shorten(managed[m], 4)+" can't be used",
+			d.fail("sources", src.Name, "its command-line tool is not installed, so "+shorten(d.managed[m], 4)+" can't be used",
 				sources.Ready(m, true, d.a.sourceOptions()).Fix)
 		}
 	}
-	if inOP > 0 {
+	if d.inOP > 0 {
 		if _, err := keyring.OnePasswordBinary(); err != nil {
-			d.fail("1password", "1Password", "its command line tool (op) is not installed, so "+plural(inOP, "key")+" can't be used", "brew install 1password-cli")
+			d.fail("1password", "1Password", "its command line tool (op) is not installed, so "+plural(d.inOP, "key")+" can't be used", "brew install 1password-cli")
 		}
 	}
 }
 
 // keyFiles looks at what belongs to key files: their boxes, and ssh's settings.
 func (d *doctor) keyFiles() {
+	if d.kr == nil { // nothing can be used, which keychain said
+		return
+	}
 	ssh := 0
 	for _, t := range d.f.Tokens {
 		if t.Kube != nil && t.Kube.Box != "" {
@@ -367,8 +419,9 @@ func (d *doctor) keyFiles() {
 func currentLines() string { l, _ := sshLines(); return l }
 
 // touchID looks at the keys behind Touch ID without asking for any.
-func (d *doctor) touchID(names []string) {
+func (d *doctor) touchID() {
 	const id, title = "touch-id", "Touch ID"
+	names := d.locked
 	if len(names) == 0 {
 		return
 	}

@@ -103,9 +103,10 @@ Many MCP servers are set up with a key pasted into a settings file such as `~/.c
 ```bash
 ocluso mcp-keys                  # list them: Cursor, Claude Code, Claude Desktop, Windsurf, Gemini, Junie, Zed, Cline, Amp
 ocluso mcp-keys move             # quit the apps first
+ocluso mcp-keys pin github       # write the exact version npx has now, so that each start runs the same code
 ```
 
-The file then holds a placeholder such as `{{ocluso:GITHUB_PERSONAL_ACCESS_TOKEN}}`, and the server starts through `ocluso mcp-run`, which fills it in and becomes the server. Remote servers are only listed, since the app sends that key itself. If you edit a moved server by hand, run `ocluso mcp-keys approve`.
+The file then holds a placeholder such as `{{ocluso:GITHUB_PERSONAL_ACCESS_TOKEN}}`, and the server starts through `ocluso mcp-run`, which fills it in and becomes the server. Remote servers are only listed, since the app sends that key itself. If you edit a moved server by hand or with `pin`, run `ocluso mcp-keys approve`.
 
 ## Claude Code with your own Anthropic API key
 
