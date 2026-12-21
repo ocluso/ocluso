@@ -356,6 +356,10 @@ ocluso keep --back ssh-ed25519                        # undo: write the file aga
 a shell file, `~/.gitconfig` or `~/.aws/config` still points at it, the file stays. Time Machine, iCloud and your
 browser may keep a copy that ocluso can't reach.
 
+**PGP private keys** are not kept: gpg guards them better. `keep` says how instead: in gpg's own keyring with a
+passphrase (`gpg --import`, then `passwd` in `gpg --edit-key`), on a drive you keep unplugged, or on a hardware key such
+as a YubiKey (`keytocard` in `gpg --edit-key`). `commit-check` stops a PGP private key, not a public key or a signature.
+
 **Key files.** A command gets the path of a temporary copy that only you can read, in place of `{}` and in the key's
 variable. It goes when the command ends. While the command runs, other programs of yours could read it. In
 the output, the key and the file as base64 are hidden; other forms are not. Key files are
