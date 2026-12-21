@@ -24,6 +24,8 @@ import SwiftUI
         await run([sessions.contains(session) ? "resume" : "pause", "--session", session])
     }
 
+    func toggleAll() async { await run(all == nil ? ["pause", "--agents"] : ["resume", "--agents"]) }
+
     private func run(_ args: [String]) async {
         working = true
         defer { working = false }

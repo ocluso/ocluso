@@ -11,7 +11,7 @@ struct KeyAccess: View {
                 KeyWhere(token: token).frame(maxWidth: .infinity, alignment: .topLeading)
                 KeyWhen(token: token).frame(maxWidth: .infinity, alignment: .topLeading)
             }
-            KeyLevelControl(token: token)
+            KeyLevelControl(token: token).id("level")
             SealedOnKey(token: token)
         }
         .task { await SealedState.shared.refresh() }
@@ -275,7 +275,7 @@ struct LevelPicker: View {
 
     /// The CLI's why-not, said in a few words.
     static func short(_ level: String, _ why: String) -> String {
-        if level == "sealed", why.contains("holder isn't on") { return "Turn the key holder on in Settings › Access." }
+        if level == "sealed", why.contains("holder isn't on") { return "Turn it on in Keys › Sealed and Vault." }
         if level == "sealed", why.contains("holder") { return "Not in the key holder yet." }
         if level == "vault", why.contains("broker") { return "Not set up on this Mac." }
         if level == "never-handed-out", why.contains("stand-in") || why.contains("short-lived") { return "Not for this kind of key." }

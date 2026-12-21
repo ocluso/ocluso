@@ -50,6 +50,8 @@ final class Nav: ObservableObject {
     @Published private var chosen: [Page: Item] = [:]
     /// Rises to ask the search field to take the keyboard.
     @Published var focusSearch = 0
+    /// Rises to bring the open key's level into view (Key › Level…).
+    @Published var showLevel = 0
     /// The page that is open on top of the one the rail shows: a key, a folder, an agent. nil is that page itself.
     /// It opens where you are, so Back leads to where you came from.
     @Published var opened: Item?
@@ -363,15 +365,15 @@ final class Nav: ObservableObject {
             MenuEntry(title: title, key: key, enabled: ok && enabled) { [store] in store.show(sheet: s) }
         }
         return [
-            sheet("Add a Key…", .add, key: "n"),
+            sheet("Add Key…", .add, key: "n"),
             sheet("New SSH Key…", .newSSH(old: nil, name: nil, resume: nil)),
             MenuEntry(title: "Check All Keys", key: "k", modifiers: [.command, .shift], enabled: ok && !store.busy && !store.tokens.isEmpty) { [store] in Task { await store.check() } },
-            store.canConvert ? MenuEntry(title: "Convert a .env File…", key: "o", enabled: ok) { [store] in if let url = AppCommands.chooseFile("Choose a .env file") { store.show(sheet: .convert(url)) } } : nil,
+            store.canConvert ? MenuEntry(title: "Import a .env File…", key: "o", enabled: ok) { [store] in if let url = AppCommands.chooseFile("Choose a .env file") { store.show(sheet: .convert(url)) } } : nil,
             MenuEntry(title: "Import from a File…", enabled: ok) { [store] in if let url = AppCommands.chooseFile() { store.show(sheet: .importFile(url)) } },
-            MenuEntry(title: "Store a Key File…", enabled: ok) { [store] in if let url = AppCommands.chooseFile("Choose an SSH key, .pem, .p8, .p12 or service account") { store.show(sheet: .keep(path: url.path, replacing: nil)) } },
+            MenuEntry(title: "Import a Key File…", enabled: ok) { [store] in if let url = AppCommands.chooseFile("Choose an SSH key, .pem, .p8, .p12 or service account") { store.show(sheet: .keep(path: url.path, replacing: nil)) } },
             sheet("Import from Shell Files…", .importRC),
-            sheet("Add an AWS Profile…", .awsProfile, enabled: !store.awsProfiles.isEmpty),
-            sheet("Connect Terminal & AI Agents…", .agents),
+            sheet("Add AWS Profile…", .awsProfile, enabled: !store.awsProfiles.isEmpty),
+            sheet("Connect Agents…", .agents),
             sheet("Send Activity to a Log Tool…", .sendLog, enabled: store.logTo != nil),
             sheet("Set Up This Mac…", .start),
             MenuEntry(title: "Break-In: Revoke Keys…", enabled: ok) { [weak self] in self?.store.show(); self?.go(.breakIn) },
