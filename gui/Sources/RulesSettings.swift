@@ -279,12 +279,8 @@ struct RulesSettings: View {
             var kind: String; var table: String; var line: Int?; var enabled: Bool; var off_by: String?
             var keys: [String]?; var who: String?; var decisions: [String: String]?; var sentence: String?
             var id: String { "\(table)|\(line ?? 0)" }
-            @MainActor var says: String {
-                if let s = sentence { return s }
-                let who = ["agents": " by AI agents", "ssh": " over SSH"][who ?? ""] ?? ""
-                let what = ["read", "write", "admin"].compactMap { c in decisions?[c].map { "\(["read": "reading", "write": "changes", "admin": "admin actions"][c]!) \(["deny": "never", "allow": "allowed", "touch-id each": "with Touch ID every time"][$0] ?? "after Touch ID")" } }
-                return "\((keys ?? []).joined(separator: ", "))\(who): \(what.joined(separator: ", "))."
-            }
+            /// The CLI's own words. An older one has none for a table: then only where it is, never a guess at what it does.
+            var says: String { sentence ?? "[\(table)]" }
         }
         var state: String; var note: String?; var error: String?; var rules: [Rule]
     }
@@ -339,6 +335,9 @@ struct RulesFile: Equatable {
     private var rest: [Line] = []
     private struct Line: Equatable { var n: Int; var text: String }
     private var agentLines: ClosedRange<Int>? // the block of rules AI agents added
+    private var cells: Set<Int> = [] // the lines of the tables in `keys`
+    /// Whether line `n` is in a table a key's page shows as cells.
+    func isCell(_ n: Int) -> Bool { cells.contains(n) }
 
     struct Mine: Equatable {
         var key: String
@@ -370,20 +369,25 @@ struct RulesFile: Equatable {
         var ssh: [String: String] = [:]
         /// Tables that are off ("", "agents", "ssh"): as good as deleted, but kept.
         var off: Set<String> = []
-        var isEmpty: Bool { all.isEmpty && agents.isEmpty && ssh.isEmpty }
+        var isEmpty: Bool { all.isEmpty && agents.isEmpty && ssh.isEmpty && off.isEmpty }
         func toml(_ name: String) -> String {
             var s = ""
             let q = "\"\(name.replacingOccurrences(of: "\"", with: ""))\""
-            for (part, m) in [("", all), (".agents", agents), (".ssh", ssh)] where !m.isEmpty {
-                s += "[key.\(q)\(part)]\n" + (off.contains(String(part.dropFirst())) ? "enabled = false\n" : "")
+            for (part, m) in [("", all), (".agents", agents), (".ssh", ssh)] {
+                let isOff = off.contains(String(part.dropFirst())) // written even when empty: it turns off what is under it
+                guard !m.isEmpty || isOff else { continue }
+                s += "[key.\(q)\(part)]\n" + (isOff ? "enabled = false\n" : "")
                 for c in ["read", "write", "admin"] { if let d = m[c] { s += "\(c) = \"\(d)\"\n" } }
             }
             return s
         }
     }
 
-    /// Whether rules.toml has a table for this key written by hand, which the key page leaves alone.
-    func handWritten(_ name: String) -> Bool { rest.contains { $0.text.contains("[key.\(name)") || $0.text.contains("[key.\"\(name)\"") } }
+    /// Whether rules.toml has a table written by hand that the key page would write too. It leaves them alone.
+    func handWritten(_ name: String) -> Bool {
+        let heads = Set([name, "\"\(name)\""].flatMap { n in ["", ".agents", ".ssh"].map { "[key.\(n)\($0)]" } })
+        return rest.contains { l in heads.contains(l.text.components(separatedBy: "#")[0].filter { !$0.isWhitespace }) }
+    }
 
     // MARK: Switching a rule written by hand
 
@@ -398,12 +402,12 @@ struct RulesFile: Equatable {
         return (at, nil)
     }
     func isByHand(_ n: Int) -> Bool { rest.contains { $0.n == n } && agentLines?.contains(n) != true }
-    func isOn(line n: Int) -> Bool { table(n)?.enabled.map { !rest[$0].text.contains("false") } ?? true }
+    func isOn(line n: Int) -> Bool { table(n)?.enabled.map { Self.pair(rest[$0].text.trimmingCharacters(in: .whitespaces))?.1 != "false" } ?? true }
     /// Changes that table's `enabled` line and nothing else: on takes it out, off puts one in under the header.
     mutating func set(line n: Int, on: Bool) {
         guard let t = table(n) else { return }
         if let e = t.enabled { rest.remove(at: e) }
-        if !on { rest.insert(Line(n: 0, text: "enabled = false"), at: t.at + 1) }
+        if !on { rest.insert(Line(n: -1, text: "enabled = false"), at: t.at + 1) }
     }
 
     struct Report: Decodable { var asks: Int; var refusals: Int; var days: Int }
@@ -429,11 +433,11 @@ struct RulesFile: Equatable {
     static func read() -> RulesFile {
         var f = RulesFile()
         let text = (try? String(contentsOfFile: path, encoding: .utf8)) ?? ""
-        var rest: [Line] = [], inside = false, block: [String] = []
+        var rest: [Line] = [], inside = false, block: [Line] = []
         for (i, line) in text.components(separatedBy: "\n").enumerated() {
             if line == begin { inside = true; continue }
             if line == end { inside = false; continue }
-            if inside { block.append(line) } else { rest.append(Line(n: i + 1, text: line)) }
+            if inside { block.append(Line(n: i + 1, text: line)) } else { rest.append(Line(n: i + 1, text: line)) }
         }
         // Top-level watch and project, before the first table. Rules agents added sit in a block of their own (#96).
         var top = true, agentBlock = false, agentFrom = 0, gone = Set<Int>()
@@ -451,52 +455,100 @@ struct RulesFile: Equatable {
         while rest.first.map(blank) == true { rest.removeFirst() }
         while rest.last.map(blank) == true { rest.removeLast() }
         f.rest = rest
-        // The block: rules, each after its comment.
-        var cur: [String: String] = [:]
-        func flush() {
-            defer { cur = [:] }
-            guard let d = cur["decision"] else { return }
-            // A ready-made rule that is off is as good as not there: its choice says Off.
-            let on = cur["enabled"] != "false"
-            if !on, ["clone", "workflow", "read-secret"].contains(cur["action"] ?? "") { return }
-            switch cur["action"] {
-            case "clone":
-                f.clone = d
-                if let r = cur["rate"], let n = Int(r.split(separator: " ").first ?? "") { f.cloneN = n }
-            case "workflow": f.workflow = d
-            case "read-secret": f.readSecret = d
-            default:
-                guard let k = cur["keys"]?.trimmingCharacters(in: CharacterSet(charactersIn: "[]\" ")), let c = cur["class"] else { return }
-                f.mine.append(Mine(key: k, who: cur["who"] ?? "", cls: c, when: cur["when"] ?? "", then: d, on: on))
-            }
+        // The block, a table at a time. What the editor would not write back the same (a table it doesn't know, a
+        // comment, another setting) is not its to change: it joins the lines written by hand, as it stands.
+        for t in Self.tables(block) where !f.take(t) {
+            if !f.rest.isEmpty { f.rest.append(Line(n: -1, text: "")) }
+            f.rest += t
+            f.others += 1
         }
-        var table: (key: String, part: String)? // inside [key."X"] or [key."X".agents]
-        for line in block {
-            let l = line.trimmingCharacters(in: .whitespaces)
-            if l == "[[rule]]" { flush(); table = nil }
-            else if l.hasPrefix("[key.") {
-                flush()
-                var inner = String(l.dropFirst(5).dropLast()) // "X".agents
-                var part = ""
-                for p in [".agents", ".ssh"] where inner.hasSuffix(p) { part = String(p.dropFirst()); inner = String(inner.dropLast(p.count)) }
-                table = (inner.trimmingCharacters(in: CharacterSet(charactersIn: "\"")), part)
-            } else if let (k, v) = Self.pair(l) {
-                if let t = table {
-                    var kt = f.keys[t.key] ?? KeyTable()
-                    if k == "enabled" { if v == "false" { kt.off.insert(t.part) }; f.keys[t.key] = kt; continue }
-                    switch t.part { case "agents": kt.agents[k] = v; case "ssh": kt.ssh[k] = v; default: kt.all[k] = v }
-                    f.keys[t.key] = kt
-                } else { cur[k] = v }
-            }
-        }
-        flush()
         if text.isEmpty { f.watch = false } // a new file acts on its rules
         return f
     }
 
+    /// Splits the app's block into its tables, each with the comments right above its header.
+    private static func tables(_ block: [Line]) -> [[Line]] {
+        var out: [[Line]] = [], above: [Line] = []
+        for l in block {
+            let t = l.text.trimmingCharacters(in: .whitespaces)
+            if t.hasPrefix("[") { out.append(above + [l]); above = [] }
+            else if t.isEmpty || t.hasPrefix("#") { above.append(l) }
+            else if out.isEmpty { above.append(l) }
+            else { out[out.count - 1] += above + [l]; above = [] }
+        }
+        if above.contains(where: { !$0.text.trimmingCharacters(in: .whitespaces).isEmpty }) { if out.isEmpty { out = [above] } else { out[out.count - 1] += above } }
+        return out
+    }
+
+    /// Takes a table from the app's block into what this edits. False if writing it back would change it.
+    private mutating func take(_ table: [Line]) -> Bool {
+        /// What counts in a table: its lines without the comment the app puts above a rule.
+        func bare(_ lines: [String]) -> [String] { lines.map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty && !$0.hasPrefix("# rule: ") } }
+        let lines = bare(table.map(\.text))
+        guard let head = lines.first else { return true }
+        var set: [String: String] = [:]
+        for l in lines.dropFirst() { guard let (k, v) = Self.pair(l), set[k] == nil else { return false }; set[k] = v }
+        let off = set["enabled"] == "false"
+        func same(_ toml: String) -> Bool { bare(toml.components(separatedBy: "\n")) == lines }
+        if head == "[[rule]]" {
+            guard let d = set["decision"] else { return false }
+            var one = RulesFile()
+            switch set["action"] {
+            case "clone":
+                one.clone = d
+                if let n = set["rate"]?.split(separator: " ").first.flatMap({ Int($0) }) { one.cloneN = n }
+            case "workflow": one.workflow = d
+            case "read-secret": one.readSecret = d
+            case nil:
+                guard let k = set["keys"].map({ $0.trimmingCharacters(in: CharacterSet(charactersIn: "[]\" ")) }), let c = set["class"] else { return false }
+                let m = Mine(key: k, who: set["who"] ?? "", cls: c, when: set["when"] ?? "", then: d, on: !off)
+                // Only what the app has words for: any other agent, class, time or decision is the CLI's to say.
+                guard ["", "agents", "ssh"].contains(m.who), ["read", "write", "admin"].contains(c), ["", "weekends", "19:00-08:00"].contains(m.when), ["allow", "touch-id each", "deny"].contains(d), same(m.toml) else { return false }
+                mine.append(m)
+                return true
+            default: return false
+            }
+            // A ready-made rule: its switch is its choice, so one that is off by `enabled` stays as written.
+            guard same(one.presets) else { return false }
+            if one.clone != "off" { guard clone == "off" else { return false }; (clone, cloneN) = (one.clone, one.cloneN) }
+            if one.workflow != "off" { guard workflow == "off" else { return false }; workflow = one.workflow }
+            if let r = one.readSecret { guard readSecret == nil else { return false }; readSecret = r }
+            return true
+        }
+        // [key."X"], [key."X".agents] or [key."X".ssh]
+        guard head.hasPrefix("[key.\""), head.hasSuffix("]") else { return false }
+        var name = String(head.dropFirst(6).dropLast()), part = ""
+        for p in ["agents", "ssh"] where name.hasSuffix("\"." + p) { part = p; name = String(name.dropLast(p.count + 1)) }
+        guard name.hasSuffix("\"") else { return false }
+        name = String(name.dropLast())
+        let d = set.filter { $0.key != "enabled" }
+        let one = KeyTable(all: part.isEmpty ? d : [:], agents: part == "agents" ? d : [:], ssh: part == "ssh" ? d : [:], off: off ? [part] : [])
+        guard !name.contains("\""), d.values.allSatisfy(KeyWho.cycle.contains), same(one.toml(name)) else { return false }
+        var t = keys[name] ?? KeyTable()
+        if !one.all.isEmpty { t.all = d }
+        if !one.agents.isEmpty { t.agents = d }
+        if !one.ssh.isEmpty { t.ssh = d }
+        t.off.formUnion(one.off)
+        keys[name] = t
+        cells.formUnion(table.map(\.n))
+        return true
+    }
+
     private static func pair(_ l: String) -> (String, String)? {
         guard !l.hasPrefix("#"), let (k, v) = l.split(separator: "=", maxSplits: 1).map({ $0.trimmingCharacters(in: .whitespaces) }).twoParts else { return nil }
-        return (k, v.trimmingCharacters(in: CharacterSet(charactersIn: "\"")))
+        // Without a comment after the value; a # inside quotes is part of it.
+        var quoted = false, end = v.endIndex
+        for i in v.indices { if v[i] == "\"" { quoted.toggle() } else if v[i] == "#", !quoted { end = i; break } }
+        return (k, v[..<end].trimmingCharacters(in: .whitespaces).trimmingCharacters(in: CharacterSet(charactersIn: "\"")))
+    }
+
+    /// The ready-made rules, as this writes them.
+    private var presets: String {
+        var block = ""
+        if clone != "off" { block += "[[rule]]\nwho = \"agents\"\naction = \"clone\"\nrate = \"\(cloneN) repos / 10m\"\ndecision = \"\(clone)\"\n" + (clone == "deny" ? "then = \"pause\"\n" : "") }
+        if let r = readSecret { block += "[[rule]]\nwho = \"agents\"\naction = \"read-secret\"\ndecision = \"\(r)\"\n" }
+        if workflow != "off" { block += "[[rule]]\nwho = \"agents\"\naction = \"workflow\"\ndecision = \"\(workflow)\"\n" + (workflow == "deny" ? "then = \"notify\"\n" : "") }
+        return block
     }
 
     /// The file with this editor's part written again: watch off (the rules act), the project
@@ -505,9 +557,7 @@ struct RulesFile: Equatable {
         var head = "watch = false\n"
         if project != "ask" { head += "project = \"\(project)\"\n" }
         var block = ""
-        if clone != "off" { block += "[[rule]]\nwho = \"agents\"\naction = \"clone\"\nrate = \"\(cloneN) repos / 10m\"\ndecision = \"\(clone)\"\n" + (clone == "deny" ? "then = \"pause\"\n" : "") }
-        if let r = readSecret { block += "[[rule]]\nwho = \"agents\"\naction = \"read-secret\"\ndecision = \"\(r)\"\n" }
-        if workflow != "off" { block += "[[rule]]\nwho = \"agents\"\naction = \"workflow\"\ndecision = \"\(workflow)\"\n" + (workflow == "deny" ? "then = \"notify\"\n" : "") }
+        block += presets
         for m in mine { block += m.toml }
         for (k, t) in keys.sorted(by: { $0.key < $1.key }) where !t.isEmpty { block += t.toml(k) }
         var out = head + (rest.isEmpty ? "" : "\n" + rest.map(\.text).joined(separator: "\n") + "\n")

@@ -8,8 +8,13 @@ enum KeyHolder {
     static let service = SMAppService.agent(plistName: "dev.ocluso.holder.plist")
 
     static var on: Bool { service.status == .enabled }
-    /// This copy of the app has it: one built from source or run by Xcode may not.
-    static var available: Bool { inPreview || service.status != .notFound }
+    /// This copy of the app has it: one built without it may not. Looked up in the bundle, because macOS says "not found"
+    /// also of a login item that was never turned on.
+    static let inBundle = has(Bundle.main.bundleURL)
+    static func has(_ app: URL) -> Bool {
+        ["Contents/Library/LaunchAgents/dev.ocluso.holder.plist", "Contents/Resources/ocluso-holder"].allSatisfy { FileManager.default.fileExists(atPath: app.appendingPathComponent($0).path) }
+    }
+    static var available: Bool { inPreview || inBundle }
     nonisolated(unsafe) static var inPreview = false // renders show its states without the signed app
 
     static func set(_ on: Bool) throws {
@@ -17,10 +22,10 @@ enum KeyHolder {
     }
 
     static var statusLine: String {
+        guard available else { return "Not in this copy of the app. Ocluso.app from the website has it." }
         switch service.status {
         case .enabled: return "On. Keys you move into it can\u{2019}t be read by other programs, only used for their allowed hosts."
         case .requiresApproval: return "Waiting for you to allow it in System Settings \u{2192} General \u{2192} Login Items."
-        case .notFound: return "Not in this copy of the app. Ocluso.app from the website has it."
         default: return "Off. Keys stay in your login keychain, where shims hand them to commands."
         }
     }

@@ -19,6 +19,37 @@ struct WhichResponse: Codable, Equatable {
     var any_other: Folder
 }
 
+/// Mirrors `ocluso use --json`: the choices that hold in a folder.
+struct UsesResponse: Codable, Equatable {
+    struct Choice: Codable, Hashable {
+        var usual: String // the variable or key it was made for
+        var key: String
+        var variables: [String]
+        var set_in: String? // the folder it was made in, if that is one above
+    }
+    struct Folder: Codable, Hashable { var folder: String; var choices: [Choice] }
+    var folders: [Folder]
+}
+
+/// What to run so that a folder gets another key for a variable. A choice can be stored for the variable
+/// (GITHUB_TOKEN=work) or for a key that gives it (personal=work), and here or in a folder above.
+enum UseChange {
+    /// `usual` is the key other folders get: AWS accounts are chosen by key, not by variable.
+    static func pick(_ key: String, for variable: String, usual: String, choices: [UsesResponse.Choice]) -> [String] {
+        let here = choices.filter { $0.set_in == nil && $0.variables.contains(variable) }.map(\.usual)
+        // The choice there is changed. One choice is left: two for the same variable would each win for some commands.
+        let from = here.first { $0 == variable } ?? here.first { $0 != key } ?? (variable.hasPrefix("AWS_") ? usual : variable)
+        return ["use"] + here.filter { $0 != from }.flatMap { ["--remove", $0] } + ["\(from)=\(key)"]
+    }
+
+    /// Taking the choice back, in the folder it was made in: nil is this one. No choice: nothing to run.
+    static func back(for variable: String, choices: [UsesResponse.Choice]) -> (args: [String], in: String?)? {
+        let mine = choices.filter { $0.variables.contains(variable) }
+        guard let first = mine.first(where: { $0.set_in == nil }) ?? mine.first else { return nil }
+        return (["use"] + mine.filter { $0.set_in == first.set_in }.flatMap { ["--remove", $0.usual] }, first.set_in)
+    }
+}
+
 /// One variable (canvas "Scopes · variable"): the keys that give it, which one each project gets, and why.
 /// Changing it is `ocluso use` in that folder, on this Mac only.
 struct VariablePage: View {
@@ -92,7 +123,7 @@ struct VariablePage: View {
             }
             .lineLimit(1).foregroundStyle(Palette.ink).frame(width: S(230), alignment: .leading)
             Group {
-                if let p = f.folder, w.keys.count > 1, f.gets.count == 1 { choose(f.gets[0], in: p, f, w) }
+                if let p = f.folder, w.keys.count > 1, let g = f.gets.first { choose(g, in: p, f, w) }
                 else if f.gets.isEmpty { Text("Nothing").font(.ui(size: 12.5)).foregroundStyle(Palette.faint) }
                 else { VStack(alignment: .leading, spacing: 2) { ForEach(f.gets, id: \.self) { g in Text(g.key).font(.mono(size: 12, weight: .semibold)).foregroundStyle(Palette.ink).lineLimit(1).truncationMode(.middle) } } }
             }
@@ -106,17 +137,18 @@ struct VariablePage: View {
 
     /// The key as a menu: another one for this folder, or back to the usual. A key kept to other folders can't be chosen.
     private func choose(_ g: WhichResponse.Get, in folder: String, _ f: WhichResponse.Folder, _ w: WhichResponse) -> some View {
-        Menu {
+        let one = f.gets.count == 1 // more: commands get different keys here
+        return Menu {
             ForEach(w.keys, id: \.name) { k in
                 let out = (f.kept_out ?? []).contains(k.name)
                 Button { Task { await use(k.name, usual: usual(w), in: folder) } } label: {
-                    if k.name == g.key { Label(k.name, systemImage: "checkmark") } else { Text(out ? "\(k.name) (kept to other projects)" : k.name) }
+                    if k.name == g.key, one { Label(k.name, systemImage: "checkmark") } else { Text(out ? "\(k.name) (kept to other projects)" : k.name) }
                 }
-                .disabled(out || k.name == g.key)
+                .disabled(out || k.name == g.key && one)
             }
-            if g.why == "use" { Divider(); Button("Back to the Usual Key") { Task { await use(nil, usual: usual(w), in: folder) } } }
+            if let made = f.gets.first(where: { $0.why == "use" }) { Divider(); Button(made.at == nil || made.at == folder ? "Back to the Usual Key" : "Take Back the Choice in \(Folder.short(made.at!))") { Task { await use(nil, usual: usual(w), in: folder) } } }
         } label: {
-            Text(g.key).font(.mono(size: 12, weight: .semibold)).lineLimit(1).truncationMode(.middle)
+            Text(one ? g.key : f.gets.map(\.key).joined(separator: ", ")).font(.mono(size: 12, weight: .semibold)).lineLimit(1).truncationMode(.middle)
         }
         .menuStyle(.borderlessButton).fixedSize(horizontal: false, vertical: true).disabled(working)
         .accessibilityLabel("\(g.key) for \(Folder.name(folder)). Change it")
@@ -150,14 +182,25 @@ struct VariablePage: View {
         if let w = r.json(WhichResponse.self) { which = w; error = nil } else { error = r.message }
     }
 
+    /// Gives the folder `key`, or takes your choice back (nil). What it says afterwards is what `which` says.
     private func use(_ key: String?, usual: String, in folder: String) async {
         working = true
         defer { working = false }
         (note, error) = ("", nil)
-        // Choosing the usual key again is taking the choice back.
-        let args = key == nil || key == usual ? ["use", "--remove", usual] : ["use", "\(usual)=\(key!)"]
-        let r = await store.perform(args, cwd: folder)
-        if r.ok { note = "\(Folder.name(folder)) now gets \(key ?? usual). In a terminal: ocluso \(args.joined(separator: " "))" } else { error = r.message }
+        let r = await CLI.run(["use", "--json"], cwd: folder, timeout: 20)
+        guard let choices = r.json(UsesResponse.self)?.folders.first?.choices else { error = r.message; return }
+        var args: [String], place = folder
+        if let key { args = UseChange.pick(key, for: variable, usual: usual, choices: choices) } else {
+            guard let b = UseChange.back(for: variable, choices: choices) else { await load(); return }
+            (args, place) = (b.args, b.in ?? folder)
+        }
+        let done = await store.perform(args, cwd: place)
         await load()
+        guard done.ok else { error = done.message; return }
+        guard let w = which else { return }
+        let now = w.folders.first { $0.folder == folder } ?? w.any_other
+        let gets = now.gets.map(\.key), name = Folder.name(folder)
+        if let key, gets != [key] { error = "\(name) still gets \(gets.isEmpty ? "nothing" : AgentPage.names(gets)). \(because(now))"; return }
+        note = "\(name) now gets \(gets.isEmpty ? "nothing" : AgentPage.names(gets)). In a terminal: \(place == folder ? "" : "in \(Folder.short(place)), ")ocluso \(args.joined(separator: " "))"
     }
 }

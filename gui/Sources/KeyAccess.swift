@@ -43,16 +43,19 @@ struct KeyWho: View {
     @State private var working = false
     @State private var error: String?
     @State private var done = false
+    @State private var rules: [RulesSettings.Listing.Rule]? // those about this key, as the CLI reads them
 
     private static let classes = [("read", "Read", "gh pr list, git fetch"), ("write", "Push", "git push, tags, releases"), ("admin", "Admin", "secrets, workflows, settings")]
     private static let rows = [("", "You · Terminal", "your own commands"), ("agents", "AI agents", "every agent conversation"), ("ssh", "Over SSH", "a remote session")]
-    private static let cycle = ["allow", "touch-id 1h", "touch-id each", "deny"]
+    static let cycle = ["allow", "touch-id 1h", "touch-id each", "deny"]
 
     var body: some View {
         let hand = file.handWritten(token.name)
         panel("Who may use it", note: hand ? "Set by hand in rules.toml" : "Click a cell to change it") {
-            Text(sentence).font(.ui(size: 12.5)).foregroundStyle(Palette.soft).fixedSize(horizontal: false, vertical: true)
+            Text(said(hand))
+                .font(.ui(size: 12.5)).foregroundStyle(Palette.soft).fixedSize(horizontal: false, vertical: true)
                 .padding(.horizontal, 14).padding(.vertical, 10)
+            if !hand {
             Palette.separator.frame(height: 1)
             Grid(alignment: .leading, horizontalSpacing: 10, verticalSpacing: 8) {
                 GridRow {
@@ -75,6 +78,7 @@ struct KeyWho: View {
                 }
             }
             .padding(.horizontal, 14).padding(.vertical, 12)
+            }
             if file != saved || error != nil || done {
                 Palette.separator.frame(height: 1)
                 HStack(spacing: 10) {
@@ -93,6 +97,7 @@ struct KeyWho: View {
             Text("Agents name themselves, so this isn't a wall.").font(.ui(size: 11.5)).foregroundStyle(Palette.faint)
             InfoDot("The strictest setting wins: an agent is held to the You row too. Over SSH, Touch ID can't be asked, so it counts as Never.")
         }
+        .task(id: token.name) { await loadRules() }
     }
 
     private func value(_ row: String, _ cls: String) -> String {
@@ -129,6 +134,20 @@ struct KeyWho: View {
         .accessibilityLabel("\(label). Click to change")
     }
 
+    /// The CLI's reading of the file. Its line numbers go with the file they were read from, so both are read again together.
+    private func loadRules() async {
+        let l: RulesSettings.Listing? = await CLI.run(["rules", "explain", token.name, "--json"], timeout: 15).json()
+        rules = l?.rules
+    }
+
+    /// What the cells set, then every other rule about the key in the CLI's words: from Settings, by hand, or an agent's.
+    private func said(_ hand: Bool) -> String {
+        let others = (rules ?? []).filter { r in r.enabled && r.off_by == nil && r.line.map(file.isCell) != true }.map(\.says)
+        if rules == nil, !hand, sentence == "No limits.", file.others > 0 { return "Rules written by hand hold too." } // not read yet
+        if hand { return others.isEmpty ? "Its rules are in rules.toml." : others.joined(separator: " ") }
+        return ((sentence == "No limits." && !others.isEmpty ? [] : [sentence]) + others).joined(separator: " ")
+    }
+
     private var sentence: String {
         func how(_ v: String) -> String { ["allow": "freely", "deny": "never", "touch-id each": "with Touch ID every time"][v] ?? "after Touch ID, an hour at a time" }
         if Self.classes.allSatisfy({ value("", $0.0) == "allow" && value("agents", $0.0) == "allow" && value("ssh", $0.0) == "allow" }) { return "No limits." }
@@ -150,7 +169,7 @@ struct KeyWho: View {
         let before = try? String(contentsOfFile: RulesFile.path, encoding: .utf8)
         do { try file.write() } catch { self.error = "Couldn't write rules.toml: \(error.localizedDescription)"; return }
         let r = await store.perform(["rules", "apply"])
-        if r.ok { saved = RulesFile.read(); file = saved; done = true }
+        if r.ok { await loadRules(); saved = RulesFile.read(); file = saved; done = true }
         else {
             if let before { try? before.write(toFile: RulesFile.path, atomically: true, encoding: .utf8) } else { try? FileManager.default.removeItem(atPath: RulesFile.path) }
             error = r.message

@@ -296,8 +296,8 @@ struct ImportFileView: View {
                     .frame(maxHeight: 380).fixedSize(horizontal: false, vertical: items.count < 9)
                 }
             } else if error == nil { ProgressView().controlSize(.small).frame(maxWidth: .infinity).padding(.vertical, 24) }
-            if isHomeNPM, canClean, clean, done.isEmpty, items?.contains(where: { $0.action == "import" && $0.kept == nil }) == true {
-                Text("npm stays signed in to publish. pnpm, yarn and bun are signed out of npmjs, and installing a private package takes: ocluso run -t NPM_TOKEN -- npm install")
+            if isHomeNPM, canClean, clean, done.isEmpty, let key = items?.first(where: { $0.action == "import" && $0.kept == nil && chosen.contains($0.name) })?.name {
+                Text("npm stays signed in to publish. pnpm, yarn and bun are signed out of npmjs, and installing a private package takes: ocluso run -t \(key) -- npm install")
                     .font(.ui(size: 12.5)).foregroundStyle(Palette.amber).fixedSize(horizontal: false, vertical: true)
             }
             if let e = error { InlineError(text: e) }
