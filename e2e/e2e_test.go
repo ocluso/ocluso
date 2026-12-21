@@ -62,12 +62,19 @@ type sandbox struct {
 }
 
 func randomToken(prefix string, n int) string {
-	const alnum = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789"
+	// Ocluso takes a key with "fake", "test", "xxxx" or "123456" in it, or with
+	// one letter case, for a placeholder. By chance that is one key in 10,000 to
+	// 100,000, and a run makes hundreds. So: no vowels, x or 1, and both cases.
+	const upper, lower = "BCDFGHJKLMNPQRSTVWYZ", "bcdfghjklmnpqrstvwyz"
+	pick := func(from string) byte {
+		x, _ := rand.Int(rand.Reader, big.NewInt(int64(len(from))))
+		return from[x.Int64()]
+	}
 	b := make([]byte, n)
 	for i := range b {
-		x, _ := rand.Int(rand.Reader, big.NewInt(int64(len(alnum))))
-		b[i] = alnum[x.Int64()]
+		b[i] = pick(upper + lower + "023456789")
 	}
+	b[1], b[2] = pick(upper), pick(lower)
 	b[n/2], b[n-1] = '4', '7' // letters with one number at the end would be treated as a word
 	return prefix + string(b)
 }

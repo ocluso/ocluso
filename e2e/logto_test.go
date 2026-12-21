@@ -9,6 +9,7 @@ import (
 	"crypto/x509/pkix"
 	"encoding/json"
 	"encoding/pem"
+	"errors"
 	"math/big"
 	"net"
 	"net/http"
@@ -183,8 +184,18 @@ func TestLogToByPolicy(t *testing.T) {
 	_, errb, code := s.tw("", api, "trust", filepath.Join(s.home, ".env"), "--yes")
 	must(t, code == 0, "trust: %s", errb)
 	q := filepath.Join(s.home, ".config", "ocluso", "ship")
-	os.RemoveAll(q)
-	os.WriteFile(q, nil, 0o600)
+	instead := func(put func() error) { // a sender still at work after the last command can make the folder again
+		t.Helper()
+		var err error
+		for range 100 {
+			if err = errors.Join(os.RemoveAll(q), put()); err == nil {
+				return
+			}
+			time.Sleep(20 * time.Millisecond)
+		}
+		t.Fatalf("the queue's folder: %v", err)
+	}
+	instead(func() error { return os.WriteFile(q, nil, 0o600) })
 	_, errb, code = s.tw("", api, "run", "-t", "GITHUB_TOKEN", "--", "true")
 	must(t, code != 0 && strings.Contains(errb, "no key was used") && strings.Contains(errb, "log --to --send"), "blocked: %s", errb)
 	blocked := func(why string) { // every way to a key
@@ -195,8 +206,7 @@ func TestLogToByPolicy(t *testing.T) {
 		}
 	}
 	blocked("no folder")
-	os.Remove(q)
-	os.Mkdir(q, 0o500)
+	instead(func() error { return os.Mkdir(q, 0o500) })
 	blocked("not writable")
 	os.Remove(q)
 	_, errb, code = s.tw("", api, "run", "-t", "GITHUB_TOKEN", "--", "true")

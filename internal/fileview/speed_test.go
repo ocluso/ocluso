@@ -5,33 +5,38 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/DeeAjayi/ocluso/internal/testing/speed"
 )
 
 // A settings file can have megabytes, and be written to slow us down.
 func TestBlankSpeed(t *testing.T) {
-	var big strings.Builder
-	big.WriteString("{\n \"projects\": {\n")
-	for i := 0; big.Len() < 3<<20; i++ {
-		fmt.Fprintf(&big, "  \"/Users/me/p%d\": {\n   \"allowedTools\": [],\n   \"history\": [{\"display\": \"it's a \\\"test\\\" number %d\"}],\n   \"mcpServers\": {\"a\": {\"command\": \"npx\", \"env\": {\"A\": \"b%dXyZ12\"}}},\n   \"hasTrust\": true\n  },\n", i, i, i)
+	large := func(n int) string {
+		var big strings.Builder
+		big.WriteString("{\n \"projects\": {\n")
+		for i := 0; big.Len() < n; i++ {
+			fmt.Fprintf(&big, "  \"/Users/me/p%d\": {\n   \"allowedTools\": [],\n   \"history\": [{\"display\": \"it's a \\\"test\\\" number %d\"}],\n   \"mcpServers\": {\"a\": {\"command\": \"npx\", \"env\": {\"A\": \"b%dXyZ12\"}}},\n   \"hasTrust\": true\n  },\n", i, i, i)
+		}
+		big.WriteString("  \"x\": {}\n }\n}\n")
+		return big.String()
 	}
-	big.WriteString("  \"x\": {}\n }\n}\n")
-	n := 200 << 10
-	const limit = 12 * time.Second // a busy CI machine is 8 times slower than a laptop, and needs over 4s
-	for name, src := range map[string]string{
-		"large": big.String(), "quotes": strings.Repeat("a=\"", n/3), "apostrophes": strings.Repeat("a='b ", n/5), "brackets": strings.Repeat("env:{", n/5), "triple": strings.Repeat("a=\"\"\"b", n/6),
-		"pem": strings.Repeat("-----BEGIN A-----", n/17), "words": strings.Repeat("a", n), "pairs": strings.Repeat("a=", n/2), "yaml": strings.Repeat("env:\n", n/5), "toml": strings.Repeat("[a.env]\n", n/8), "flags": strings.Repeat("--a ", n/4),
+	texts := map[string]func(n int) string{"large": large}
+	for name, s := range map[string]string{
+		"quotes": "a=\"", "apostrophes": "a='b ", "brackets": "env:{", "triple": "a=\"\"\"b", "pem": "-----BEGIN A-----", "words": "a", "pairs": "a=", "yaml": "env:\n", "toml": "[a.env]\n", "flags": "--a ",
 	} {
+		texts[name] = func(n int) string { return strings.Repeat(s, n/len(s)) }
+	}
+	for name, text := range texts {
+		n := 200 << 10
+		if name == "large" {
+			n = 3 << 20
+		}
 		for _, k := range []Kind{Env, Shell, Config} {
-			at := time.Now()
-			got := Blank(k, src, nil)
-			if name == "large" && k == Config && !strings.Contains(got, "hasTrust") {
-				t.Errorf("a large ordinary file is hidden as a whole")
-			}
-			if d := time.Since(at); d > limit {
-				t.Errorf("%s as %s: %s for %d KB", name, k, d.Round(time.Millisecond), len(src)>>10)
-			} else if d > 300*time.Millisecond {
-				t.Logf("%s as %s: %s for %d KB", name, k, d.Round(time.Millisecond), len(src)>>10)
-			}
+			speed.Check(t, fmt.Sprintf("%s as %s", name, k), 5*time.Second, n, func(n int) {
+				if got := Blank(k, text(n), nil); name == "large" && k == Config && !strings.Contains(got, "hasTrust") {
+					t.Errorf("a large ordinary file is hidden as a whole")
+				}
+			})
 		}
 	}
 }
