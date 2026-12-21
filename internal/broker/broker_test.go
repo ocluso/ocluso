@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -625,14 +626,14 @@ func TestHolderHooks(t *testing.T) {
 	var logged []audit.Entry
 	d.audit = func(e audit.Entry) { mu.Lock(); defer mu.Unlock(); logged = append(logged, e) }
 	policies := map[string]TokenPolicy{"GH": {Hosts: []string{"api.github.com"}, AgentAllowed: true, Methods: []string{"get"}}}
-	d.Lookup = func(n string) (TokenPolicy, bool) { tp, ok := policies[n]; return tp, ok }
+	d.Lookup = func(n string) (TokenPolicy, bool) { mu.Lock(); defer mu.Unlock(); tp, ok := policies[n]; return tp, ok }
 	d.Names = func() []string { return []string{"GH", "GONE"} }
-	refuse := false
+	var refuse atomic.Bool
 	d.Check = func(_ *net.UnixConn, pid int) error {
 		if pid <= 0 {
 			t.Errorf("Check got pid %d", pid)
 		}
-		if refuse {
+		if refuse.Load() {
 			return errors.New("not signed by ocluso's team")
 		}
 		return nil
@@ -660,11 +661,13 @@ func TestHolderHooks(t *testing.T) {
 		t.Fatalf("a policy from Lookup: %v", err)
 	}
 	c.Close()
+	mu.Lock()
 	policies["GH"] = TokenPolicy{Hosts: []string{"*"}} // a bad one is not used
+	mu.Unlock()
 	if _, _, err := src.Open(Request{Op: "http", Token: "GH", Host: "api.github.com"}); err == nil {
 		t.Error("an invalid policy from Lookup was used")
 	}
-	refuse = true
+	refuse.Store(true)
 	if _, _, err := src.Open(Request{Op: "http", Token: "GH", Host: "api.github.com"}); err == nil || err.Error() != "not allowed" {
 		t.Errorf("Check refused, yet: %v", err)
 	}
