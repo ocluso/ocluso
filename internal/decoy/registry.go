@@ -35,8 +35,9 @@ type Print struct {
 // Placement is one decoy that was put somewhere.
 type Placement struct {
 	ID    string    `json:"id"`
-	Place string    `json:"place"` // projects | history | aws | files
+	Place string    `json:"place"` // one of Places
 	File  string    `json:"file"`
+	Item  string    `json:"item,omitempty"` // the keychain item's name; then File only says so
 	At    time.Time `json:"at"`
 	// Created: ocluso made the file. FileSum is its content then; removing
 	// deletes it only while it is still exactly that.

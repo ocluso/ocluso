@@ -64,12 +64,13 @@ enum Decoys {
         case 3: return "A decoy key was in a request to an AI provider. Ocluso replaced it before it went out."
         case 4: return "Something tried to commit a decoy key. The commit was stopped."
         case 5: return "A decoy key showed in what a command printed" + (cmd.isEmpty ? "." : ": \(cmd)")
+        case 7: return "\(Lanes.who(e)) asked the keychain for a decoy key" + (cmd.isEmpty ? "." : ": \(cmd).") + " It was refused before it ran."
         default: return "A decoy was touched."
         }
     }
 
     static func placeName(_ p: String) -> String {
-        ["projects": "Project", "history": "Shell history", "aws": "AWS profile", "files": "File"][p] ?? p
+        ["projects": "Project", "history": "Shell history", "aws": "AWS profile", "files": "File", "keychain": "Keychain"][p] ?? p
     }
 }
 
@@ -170,7 +171,7 @@ struct DecoysCard: View {
                 } else if d.state == "gone" {
                     Text("not there any more").foregroundStyle(Palette.faint)
                 } else if d.state == "changed" {
-                    Text("the file changed since").foregroundStyle(Palette.faint)
+                    Text(d.place == "keychain" ? "another value is there now" : "the file changed since").foregroundStyle(Palette.faint)
                 } else {
                     Text("untouched").foregroundStyle(Palette.green)
                 }

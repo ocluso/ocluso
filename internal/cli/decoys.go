@@ -19,6 +19,7 @@ import (
 	"github.com/DeeAjayi/ocluso/internal/audit"
 	"github.com/DeeAjayi/ocluso/internal/config"
 	"github.com/DeeAjayi/ocluso/internal/decoy"
+	"github.com/DeeAjayi/ocluso/internal/keyring"
 	"github.com/DeeAjayi/ocluso/internal/project"
 	"github.com/DeeAjayi/ocluso/internal/store"
 )
@@ -32,6 +33,8 @@ import (
 //	3 a decoy value in a request to an AI provider (stand-ins, guard-ai)
 //	4 a decoy value in a commit (commit-check)
 //	5 a decoy value in a command's output (masked runs)
+//	7 a command that asks the keychain for a decoy by name (guard); 6 is kept for
+//	  a provider's own canary
 //
 // An agent that sets one off has its conversation paused; one click resumes
 // it. Ocluso never revokes real keys by itself: a false alarm must not break
@@ -117,7 +120,47 @@ func (a *App) decoyPlan(places []string, named []string) ([]decoy.Step, error) {
 	if contains(places, "projects") {
 		projects = a.decoyProjects(named)
 	}
-	return decoy.Plan(places, decoy.Options{Home: config.Home(), Projects: projects, Now: a.Now(), Have: r.Placements}), nil
+	f, err := a.load()
+	if err != nil {
+		return nil, err
+	}
+	o := decoy.Options{Home: config.Home(), Projects: projects, Now: a.Now(), Have: r.Placements,
+		Taken: func(n string) bool { return f.Get(n) != nil }}
+	if contains(places, "keychain") {
+		o.Keys = decoyKeys()
+	}
+	return decoy.Plan(places, o), nil
+}
+
+// decoyKeychain is where decoys in the keychain go: the system's own, next to
+// the keys ocluso keeps there, wherever new keys go.
+type decoyKeychain struct{ b keyring.Backend }
+
+// decoyKeys is a variable so that a unit test never reaches a real keychain.
+var decoyKeys = func() decoy.Keys {
+	b, err := keyring.Open(config.KeychainService())
+	if err != nil || !keyring.Quiet(keyring.PlatformDefault()) { // not a 1Password vault
+		return nil
+	}
+	return decoyKeychain{b}
+}
+
+func (k decoyKeychain) Get(n string) (string, error) {
+	v, err := keyring.GetWithin(k.b, n, 10*time.Second)
+	if errors.Is(err, keyring.ErrNotFound) {
+		return "", decoy.ErrNoKey
+	}
+	return v, err
+}
+func (k decoyKeychain) Set(n, v string) error { return k.b.Set(n, v) }
+func (k decoyKeychain) Delete(n string) error { return k.b.Delete(n) }
+
+// decoyKeysFor opens the keychain only if one of the decoys is there.
+func decoyKeysFor(ps []decoy.Placement) decoy.Keys {
+	if slices.ContainsFunc(ps, func(p decoy.Placement) bool { return p.Item != "" }) {
+		return decoyKeys()
+	}
+	return nil
 }
 
 func (a *App) printDecoySteps(steps []decoy.Step) (todo int) {
@@ -135,6 +178,10 @@ func (a *App) printDecoySteps(steps []decoy.Step) (todo int) {
 		if s.Line == 1 && strings.HasPrefix(s.Shown, "#") || s.Place == "files" {
 			verb = "create"
 		}
+		if s.Place == "keychain" {
+			a.printf("  %-6s %s\n", "add", printable(strings.TrimSpace(s.Shown))+", in your keychain")
+			continue
+		}
 		a.printf("  %-6s %s, line %d:\n", verb, printable(tilde(s.File)), s.Line)
 		for _, l := range strings.Split(strings.TrimSuffix(s.Shown, "\n"), "\n") {
 			a.printf("           %s\n", printable(l))
@@ -150,7 +197,7 @@ func (a *App) decoyPlant(p *args) error {
 	}
 	for _, pl := range places {
 		if !contains(decoy.Places, pl) {
-			return usagef("%q is not a place for decoys: projects, history, aws or files", printable(pl))
+			return usagef("%q is not a place for decoys: %s", printable(pl), decoy.PlaceNames())
 		}
 	}
 	if len(p.multi("in")) > 0 && !contains(places, "projects") {
@@ -239,8 +286,9 @@ type decoyRow struct {
 
 func decoyRows(r *decoy.Registry) []decoyRow {
 	rows := []decoyRow{}
+	kc := decoyKeysFor(r.Placements)
 	for _, p := range r.Placements {
-		row := decoyRow{ID: p.ID, Place: p.Place, File: tilde(p.File), At: p.At, State: decoy.State(p), Touched: p.Touched, LastTouched: p.LastTouched, Names: []string{}, Kinds: []string{}}
+		row := decoyRow{ID: p.ID, Place: p.Place, File: tilde(p.File), At: p.At, State: decoy.State(p, kc), Touched: p.Touched, LastTouched: p.LastTouched, Names: []string{}, Kinds: []string{}}
 		for _, x := range p.Prints {
 			row.Names = append(row.Names, x.Name)
 			if !contains(row.Kinds, x.Kind) {
@@ -283,6 +331,11 @@ func (a *App) decoyList(asJSON bool) error {
 			state = "  (not there any more)"
 		case decoy.Changed:
 			state = "  (the file changed since)"
+			if x.Place == "keychain" {
+				state = "  (another value is stored there now)"
+			}
+		case decoy.Unknown:
+			state = "  (the keychain can't be read now)"
 		}
 		hit := ""
 		if x.LastTouched != nil {
@@ -296,14 +349,14 @@ func (a *App) decoyList(asJSON bool) error {
 
 func (a *App) decoyRemove(p *args) error {
 	if len(p.pos) == 0 && !p.has("all") {
-		return usagef("name what to remove: ocluso decoy remove history (projects, history, aws, files) or --all")
+		return usagef("name what to remove: ocluso decoy remove history (%s) or --all", strings.Join(decoy.Places, ", "))
 	}
 	if len(p.pos) > 0 && p.has("all") {
 		return usagef("--all goes alone: ocluso decoy remove --all")
 	}
 	for _, pl := range p.pos {
 		if !contains(decoy.Places, pl) {
-			return usagef("%q is not a place for decoys: projects, history, aws or files", printable(pl))
+			return usagef("%q is not a place for decoys: %s", printable(pl), decoy.PlaceNames())
 		}
 	}
 	type outcome struct {
@@ -312,17 +365,18 @@ func (a *App) decoyRemove(p *args) error {
 	var done []outcome
 	err := decoy.Update(func(r *decoy.Registry) error {
 		var keep []decoy.Placement
+		kc := decoyKeysFor(r.Placements)
 		for _, pl := range r.Placements {
 			if !p.has("all") && !contains(p.pos, pl.Place) {
 				keep = append(keep, pl)
 				continue
 			}
 			if p.has("dry-run") {
-				done = append(done, outcome{File: tilde(pl.File), Place: pl.Place, State: decoy.State(pl)})
+				done = append(done, outcome{File: tilde(pl.File), Place: pl.Place, State: decoy.State(pl, kc)})
 				keep = append(keep, pl)
 				continue
 			}
-			st, err := decoy.Remove(pl)
+			st, err := decoy.Remove(pl, kc)
 			o := outcome{File: tilde(pl.File), Place: pl.Place, State: st}
 			if err != nil {
 				o.Error = err.Error()
@@ -443,6 +497,7 @@ var decoyWhat = map[int]string{
 	3: "sent a decoy key to an AI provider",
 	4: "tried to commit a decoy key",
 	5: "printed a decoy key",
+	7: "asked the keychain for a decoy key",
 }
 
 // decoySearchWindow: a search for keys this soon after opening a decoy file
@@ -595,6 +650,10 @@ func (a *App) decoyInCommand(cmd, cwd, via string) (deny bool) {
 		a.decoySignal(2, ids, names, via, cmd, cwd, false)
 		return true
 	}
+	if ids, names := a.decoyItems(cmd); len(ids) > 0 {
+		a.decoySignal(7, ids, names, via, cmd, cwd, false)
+		return true
+	}
 	a.decoySearched(cmd, cwd, via, keySearchCmd(cmd))
 	var paths []string
 	for _, w := range strings.Fields(cmd) {
@@ -605,6 +664,25 @@ func (a *App) decoyInCommand(cmd, cwd, via string) (deny bool) {
 	}
 	a.decoyFiles(paths, cwd, via, cmd)
 	return false
+}
+
+// decoyItems are the keychain decoys a command names. Nobody was told their
+// names, so whoever has one listed the keychain.
+func (a *App) decoyItems(cmd string) (ids, names []string) {
+	r, err := decoy.Load()
+	if err != nil {
+		return nil, nil
+	}
+	f, _ := a.load()
+	words := strings.FieldsFunc(cmd, func(r rune) bool {
+		return r != '_' && (r < '0' || r > '9') && (r < 'A' || r > 'Z') && (r < 'a' || r > 'z')
+	})
+	for _, p := range r.Placements {
+		if p.Item != "" && contains(words, p.Item) && (f == nil || f.Get(p.Item) == nil) { // not a key the user stored under it since
+			ids, names = append(ids, p.ID), append(names, p.Item)
+		}
+	}
+	return ids, names
 }
 
 // decoyRule is the guard rule a decoy's refusal is logged under. It does not
