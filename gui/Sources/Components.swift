@@ -284,25 +284,6 @@ struct CommandSnippet: View {
     }
 }
 
-/// A `fix` from the CLI, only ever shown: a command gets a copy button, with any
-/// remark after three spaces below it. Anything else is a sentence.
-struct FixText: View {
-    let fix: String
-    var body: some View {
-        let parts = fix.components(separatedBy: "   ")
-        let first = parts[0].trimmingCharacters(in: .whitespaces)
-        let remark = parts.dropFirst().joined(separator: " ").trimmingCharacters(in: CharacterSet(charactersIn: " ()"))
-        let known = ["ocluso", "sudo", "chmod", "rm", "security", "export", "brew", "cd", "tokenward", "claude", "codex", "gemini", "code"]
-        let isCommand = known.contains(first.prefix { $0 != " " }.description) && !first.contains(", ")
-        VStack(alignment: .leading, spacing: 6) {
-            if isCommand { CommandSnippet(command: first.replacingOccurrences(of: " \(NSHomeDirectory())/", with: " ~/")) } else { sentence(first) }
-            if !remark.isEmpty { sentence(remark) }
-        }
-    }
-    private func sentence(_ s: String) -> some View {
-        Text(KeyWords.sentence(s)).font(.ui(size: 13)).foregroundStyle(Theme.soft).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
-    }
-}
 
 /// "GITHUB_TOKEN is on the clipboard. Clears in 0:23"
 struct ClipboardCountdown: View {

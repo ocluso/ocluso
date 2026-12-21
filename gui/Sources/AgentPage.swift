@@ -4,7 +4,6 @@ import SwiftUI
 /// protected, its conversations over a day flowing into the keys they used, and the keys it may use.
 struct AgentPage: View {
     let tool: IntegrationsResponse.Tool
-    var older: () -> Void // the page it replaces
     @EnvironmentObject var store: TokenStore
     @ObservedObject private var nav = Nav.shared
     @ObservedObject private var names = SessionNames.shared
@@ -79,8 +78,6 @@ struct AgentPage: View {
                     if let a = nav.toolAction(tool) { Button(a.title) { a.run() } }
                     Button("Connect or Disconnect…") { store.sheet = .connect(tool) }
                     Button("Show in History") { nav.showHistory(actor: actor) }
-                    Divider()
-                    Button("Older page") { older() }
                 } label: { Image(systemName: "ellipsis") }
                 .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().buttonStyle(IconButton()).help("More")
             }
