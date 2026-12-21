@@ -138,8 +138,14 @@ type Ask struct {
 	Keys    []string `json:"keys,omitempty"`
 	Title   string   `json:"title,omitempty"`   // instead of "WHO wants to give KEY to PROGRAM"
 	Program string   `json:"program,omitempty"` // what gets the key
+	Itself  bool     `json:"itself,omitempty"`  // a held key: PROGRAM gets the key itself, and the window says so
+	Path    string   `json:"path,omitempty"`    // where PROGRAM is, in full
 	Command string   `json:"command,omitempty"`
 	Folder  string   `json:"folder,omitempty"`
+	// From is the process that asks, when that isn't this one: the key holder
+	// asks for whoever is at its socket. The window shows that process's app,
+	// or none if it finds none. 0: this process.
+	From int `json:"from,omitempty"`
 	// How long an approval may last, in seconds, for the person to choose
 	// from. None: only this once.
 	Offers []float64 `json:"offers,omitempty"`

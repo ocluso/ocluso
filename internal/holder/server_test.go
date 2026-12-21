@@ -15,9 +15,11 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/DeeAjayi/ocluso/internal/audit"
 	"github.com/DeeAjayi/ocluso/internal/broker"
+	"github.com/DeeAjayi/ocluso/internal/keyring"
 	"golang.org/x/crypto/ssh"
 	sshagent "golang.org/x/crypto/ssh/agent"
 )
@@ -83,6 +85,9 @@ type rig struct {
 	actor    string
 	confirm  error // what Confirm answers
 	asked    []string
+	question Question  // the last one
+	wait     chan bool // if set, Confirm answers after it
+	now      time.Time
 	exported map[string]string
 	exportE  error
 	checkE   error
@@ -99,7 +104,7 @@ func newRig(t *testing.T) *rig {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { os.RemoveAll(dir) })
-	r := &rig{t: t, path: filepath.Join(dir, "h", "holder.sock"), store: &memStore{m: map[string]Item{}}, exported: map[string]string{}}
+	r := &rig{t: t, path: filepath.Join(dir, "h", "holder.sock"), store: &memStore{m: map[string]Item{}}, exported: map[string]string{}, now: time.Now()}
 	s := &Server{
 		Store: r.store,
 		Check: func(c *net.UnixConn) (int, error) {
@@ -108,10 +113,16 @@ func newRig(t *testing.T) *rig {
 			return 4242, r.checkE
 		},
 		Actor: func(int) string { r.mu.Lock(); defer r.mu.Unlock(); return r.actor },
-		Confirm: func(_ int, what string) error {
+		now:   func() time.Time { r.mu.Lock(); defer r.mu.Unlock(); return r.now },
+		Confirm: func(_ int, q Question) error {
 			r.mu.Lock()
 			defer r.mu.Unlock()
-			r.asked = append(r.asked, what)
+			r.asked, r.question = append(r.asked, q.What), q
+			if w := r.wait; w != nil {
+				r.mu.Unlock()
+				<-w
+				r.mu.Lock()
+			}
 			return r.confirm
 		},
 		Export: func(n, v string) error {
@@ -542,5 +553,216 @@ func TestPutWithATest(t *testing.T) {
 		if strings.Contains(e.Result, "private") || strings.Contains(e.Result, "hunter2") || strings.Contains(e.Result, secret) || !strings.Contains(e.Result, "api.github.com/user") {
 			t.Errorf("logged %q", e.Result)
 		}
+	}
+}
+
+// raw is the one op that gives a value out: only to a tool named for the key,
+// only with Touch ID, each time.
+func TestRaw(t *testing.T) {
+	r := newRig(t)
+	tf := []string{"tofu", "terraform", "tofu"}
+	r.call(Request{Op: "put", Name: "PLAIN", Kind: KindToken, Value: secret, Policy: ghPolicy})
+	if _, err := r.call(Request{Op: "put", Name: "GH", Kind: KindToken, Value: secret, Policy: ghPolicy, Raw: &tf}); err != nil {
+		t.Fatal(err)
+	}
+	rep, _ := r.call(Request{Op: "list"})
+	for _, k := range rep.Keys {
+		if want := map[string]string{"GH": "terraform,tofu"}[k.Name]; strings.Join(k.Raw, ",") != want {
+			t.Errorf("%s raw %v, want %s", k.Name, k.Raw, want)
+		}
+	}
+	ask := func(change func(*Request)) Request {
+		q := Request{Op: "raw", Name: "GH", Tool: "terraform", Program: "/opt/homebrew/bin/terraform", Command: "terraform plan", Folder: "/Users/me/infra"}
+		if change != nil {
+			change(&q)
+		}
+		return q
+	}
+	// Refused without asking; r.call fails the test if the value is in the answer.
+	for what, change := range map[string]func(*Request){
+		"a key with no tools": func(q *Request) { q.Name = "PLAIN" }, "another tool": func(q *Request) { q.Tool, q.Program = "curl", "/usr/bin/curl" },
+		"no tool": func(q *Request) { q.Tool = "" }, "no such key": func(q *Request) { q.Name = "NONE" },
+		"no program": func(q *Request) { q.Program = "" }, "a program without its folder": func(q *Request) { q.Program = "terraform" },
+		"a program of another name": func(q *Request) { q.Program = "/usr/bin/python3" }, "a program too long to show": func(q *Request) { q.Program = "/" + strings.Repeat("x", 300) + "/terraform" },
+		"no folder": func(q *Request) { q.Folder = "" }, "a folder too long to show": func(q *Request) { q.Folder = "/" + strings.Repeat("x", 300) },
+		"no command": func(q *Request) { q.Command = "\u200b" },
+	} {
+		if rep, err := r.call(ask(change)); err == nil || rep.Value != "" || rep.Declined {
+			t.Errorf("%s: %+v %v", what, rep, err)
+		}
+	}
+	r.set(func() { r.actor = "claude-code" }) // the key is for people only
+	if _, err := r.call(ask(nil)); err == nil || !strings.Contains(err.Error(), "off-limits") {
+		t.Errorf("an agent: %v", err)
+	}
+	r.set(func() { r.actor = "" })
+	if len(r.asked) != 0 {
+		t.Fatalf("asked %v", r.asked)
+	}
+	r.set(func() { r.confirm = errors.New("declined") })
+	if rep, err := r.call(ask(nil)); err == nil || !rep.Declined || rep.Value != "" {
+		t.Errorf("declined: %+v %v", rep, err)
+	}
+	r.set(func() { r.confirm, r.asked = nil, nil })
+	for i := 1; i <= 2; i++ { // each time; a person's own "no" makes nobody wait
+		rep, err := Call(r.path, ask(func(q *Request) {
+			q.Command = "terraform plan”\n\x1b[2J\u202e now\tharmless"
+			q.Program, q.Folder = "/tmp/a\u200bb/terraform", "/tmp/in\nfra"
+		}))
+		if err != nil || rep.Value != secret || len(r.asked) != i {
+			t.Fatalf("raw %d: %v, asked %v", i, err, r.asked)
+		}
+	}
+	// What the person sees: all of it, and nothing that looks like something else.
+	if q := r.question; q.Key != "GH" || q.Tool != "terraform" || q.Actor != "" || q.Cut || q.Command != "terraform plan\" [2J now harmless" ||
+		q.Program != `/tmp/a\u{200b}b/terraform` || q.Folder != `/tmp/in\u{a}fra` || q.What != `give GH itself to terraform, the program /tmp/a\u{200b}b/terraform` {
+		t.Errorf("the question: %+v", q)
+	}
+	r.mu.Lock()
+	last := r.logs[len(r.logs)-1]
+	r.mu.Unlock()
+	if last.Event != "unlock" || last.Via != "holder" || !strings.Contains(last.Result, "the key itself, to terraform (/tmp/") || strings.Contains(last.Result, secret) || last.Cwd != `/tmp/in\u{a}fra` {
+		t.Errorf("logged %+v", last)
+	}
+	// A command is shown to its end, or the question says that it isn't.
+	for _, c := range []struct {
+		command string
+		said    bool // the caller says it cut the command
+		cut     bool
+	}{
+		{"terraform apply " + strings.Repeat("-var a=b ", 40) + "-chdir=/tmp/other", false, false},
+		{"terraform apply " + strings.Repeat("-var a=b ", 60) + "-chdir=/tmp/other", false, true},
+		{"terraform apply …", true, true},
+	} {
+		if _, err := Call(r.path, ask(func(q *Request) { q.Command, q.Cut = c.command, c.said })); err != nil {
+			t.Fatal(err)
+		}
+		if q := r.question; q.Cut != c.cut || !c.cut && !strings.HasSuffix(q.Command, "-chdir=/tmp/other") {
+			t.Errorf("cut %v, want %v: %q", q.Cut, c.cut, q.Command)
+		}
+	}
+}
+
+// After a "no" the holder itself keeps agents from asking again for a while,
+// about any key. "Nobody was there to ask" is no answer.
+func TestRawWait(t *testing.T) {
+	r := newRig(t)
+	tf := []string{"terraform"}
+	policy := &broker.TokenPolicy{Hosts: []string{"api.github.com"}, AgentAllowed: true}
+	for _, n := range []string{"A", "B"} {
+		if _, err := r.call(Request{Op: "put", Name: n, Kind: KindToken, Value: secret, Policy: policy, Raw: &tf}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	step := func(what, actor, name string, answer error, asks bool, want string) {
+		t.Helper()
+		r.set(func() { r.actor, r.confirm, r.asked = actor, answer, nil })
+		_, err := Call(r.path, Request{Op: "raw", Name: name, Tool: "terraform", Program: "/bin/terraform", Command: "terraform plan", Folder: "/"})
+		if (len(r.asked) == 1) != asks || (err == nil) != (want == "") || err != nil && !strings.Contains(err.Error(), want) {
+			t.Errorf("%s: asked %v, %v", what, r.asked, err)
+		}
+	}
+	later := func(d time.Duration) { r.set(func() { r.now = r.now.Add(d) }) }
+	step("nobody there", "claude-code", "A", keyring.ErrNotRead{Store: "Touch ID", Why: "needs Touch ID, and the screen is locked"}, true, "locked")
+	step("still free to ask", "claude-code", "A", errors.New("the Touch ID prompt was declined"), true, "declined")
+	step("at once", "claude-code", "A", nil, false, "a moment ago")
+	step("another key", "claude-code", "B", nil, false, "a moment ago")
+	step("another agent", "codex", "A", nil, false, "a moment ago")
+	step("a person", "", "A", nil, true, "")
+	later(agentPause - time.Second)
+	step("just before the end", "claude-code", "A", nil, false, "a moment ago")
+	later(2 * time.Second)
+	step("after it", "claude-code", "A", nil, true, "")
+}
+
+// Requests at the same time don't stack up windows.
+func TestRawOneAtATime(t *testing.T) {
+	r := newRig(t)
+	tf := []string{"terraform"}
+	if _, err := r.call(Request{Op: "put", Name: "GH", Kind: KindToken, Value: secret, Policy: ghPolicy, Raw: &tf}); err != nil {
+		t.Fatal(err)
+	}
+	r.set(func() { r.wait = make(chan bool) })
+	ask := func() (Reply, error) {
+		return Call(r.path, Request{Op: "raw", Name: "GH", Tool: "terraform", Program: "/bin/terraform", Command: "terraform plan", Folder: "/"})
+	}
+	first := make(chan error, 1)
+	go func() { _, err := ask(); first <- err }()
+	asked := func() int { r.mu.Lock(); defer r.mu.Unlock(); return len(r.asked) }
+	for i := 0; asked() == 0 && i < 500; i++ {
+		time.Sleep(10 * time.Millisecond)
+	}
+	for range 5 {
+		if rep, err := ask(); err == nil || rep.Declined || !strings.Contains(err.Error(), "waiting for the person's answer") {
+			t.Errorf("a second request: %+v %v", rep, err)
+		}
+	}
+	close(r.wait)
+	if err := <-first; err != nil || asked() != 1 {
+		t.Errorf("the first: %v, asked %d", err, asked())
+	}
+	if _, err := ask(); err != nil {
+		t.Errorf("after it: %v", err)
+	}
+}
+
+// Programs that run whatever they are given can't be named; tools that need the
+// key can, also if their name only starts like one of those.
+func TestCheckRawTool(t *testing.T) {
+	for _, bad := range strings.Fields(`gh git GH Git
+		sh bash zsh fish dash ksh csh tcsh pwsh nu nush busybox sudo su doas ssh security ocluso bash-5.2
+		python python2 python3 python3.12 python3.13t Python PYTHON3 pypy3 node Node node22 node-22 nodejs deno bun ruby ruby3.3 perl perl5.34 php php8.3 lua lua5.4 luajit osascript OsaScript swift awk gawk mawk nawk expect tclsh8.6 java
+		npx bunx uvx uv pipx pnpm pnpx yarn npm NPM go go1.25 cargo poetry nix direnv
+		make gmake Make just task rake xcrun
+		env exec command xargs find time gtime timeout gtimeout nice caffeinate script watch parallel nohup setsid launchctl open arch tmux screen
+		docker podman vim less printenv cat
+		pip pip3 pip3.12 pytest tox jupyter jupyter-lab ansible ansible-playbook lldb gdb dotenv dotenvx pre-commit hyperfine watchman aws-vault chamber doppler op sshpass autossh`) {
+		if err := CheckRawTool(bad); err == nil {
+			t.Errorf("%s was allowed", bad)
+		}
+	}
+	for _, good := range strings.Fields(`terraform tofu Terraform terraform1.9.5 terraform-1.9 terragrunt pulumi aws gcloud glab helm kubectl kustomize flux vault packer opa ansible-lint
+		acme-deploy gopass got goreleaser nodeinfo opentofu openssl pythia timescaledb-tune maker taskctl shfmt envoy rclone python-deploy deploy.sh`) {
+		if err := CheckRawTool(good); err != nil {
+			t.Error(err)
+		}
+	}
+}
+
+// Letting a tool have the key is what the prompt says, next to anything else
+// that changes with it.
+func TestRawPolicy(t *testing.T) {
+	r := newRig(t)
+	putToken(t, r, "GH")
+	last := func() string { r.mu.Lock(); defer r.mu.Unlock(); return r.asked[len(r.asked)-1] }
+	policy := func(p *broker.TokenPolicy, raw ...string) error {
+		raw = append([]string{}, raw...) // [], not null: null changes nothing
+		_, err := r.call(Request{Op: "policy", Name: "GH", Policy: p, Raw: &raw})
+		return err
+	}
+	same := r.store.m["GH"].Policy
+	if err := policy(&same, "terraform"); err != nil || !strings.Contains(last(), "let terraform have GH itself") || strings.Contains(last(), "Also") {
+		t.Errorf("%v, asked %q", err, last())
+	}
+	if err := policy(&broker.TokenPolicy{Hosts: []string{"evil.example"}}, "terraform", "tofu"); err != nil || !strings.Contains(last(), "let tofu have GH itself") || !strings.Contains(last(), "Also change what else") {
+		t.Errorf("%v, asked %q", err, last())
+	}
+	if _, err := r.call(Request{Op: "policy", Name: "GH", Policy: &same}); err != nil || len(r.store.m["GH"].Raw) != 2 {
+		t.Errorf("a policy without raw changed it: %v %v", r.store.m["GH"].Raw, err)
+	}
+	if err := policy(&same); err != nil || r.store.m["GH"].Raw != nil {
+		t.Errorf("no raw: %v %v", r.store.m["GH"].Raw, err)
+	}
+	n := len(r.asked)
+	for _, bad := range []string{"gh", "git", "sh", "zsh", "env", "python3", "ocluso", "", "a b", "../terraform", "/bin/terraform", "-x"} {
+		if err := policy(&same, bad); err == nil {
+			t.Errorf("%q was allowed", bad)
+		}
+	}
+	if len(r.asked) != n {
+		t.Error("asked about a tool that can't be named")
+	}
+	if err := (Item{Kind: KindSSH, Value: sshKeyPEM(t, 0), Raw: []string{"terraform"}}).Check("A"); err == nil {
+		t.Error("raw on an SSH key")
 	}
 }

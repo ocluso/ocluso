@@ -115,7 +115,7 @@ func (a *App) cmdRun(in []string) (int, error) {
 	if err != nil {
 		return exitErr, err
 	}
-	a.askFor = strings.Join(argv, " ")
+	a.askFor, a.starts = strings.Join(argv, " "), programAt(argv[0])
 	a.use.program, a.use.via = argv[0], "run"
 	a.ruleCmd = argv
 	if err := a.decoyArgs(argv, "run"); err != nil {
@@ -271,6 +271,7 @@ func (a *App) cmdRun(in []string) (int, error) {
 	} else if r.standIn {
 		res = "stand-in: " + r.env[standInEnv]
 	}
+	res = a.notePinned(res)
 	a.audit(audit.Entry{ID: id, Event: "access", Via: "run", Tokens: used, Command: strings.Join(argv, " "), Result: res}, r.secrets...)
 	var hidden atomic.Int64
 	var base []string
@@ -283,7 +284,7 @@ func (a *App) cmdRun(in []string) (int, error) {
 		r.env[k] = v
 	}
 	code, err := runner.Run(argv, runner.Options{Hidden: &hidden, Base: base, Env: r.env, Secrets: r.secrets, Mask: !p.has("no-mask"),
-		PTY: pty, ExcludePathDir: config.ShimDir(), Stdin: a.Stdin, Stdout: a.Stdout, Stderr: a.Stderr, Pipes: files.pipes, Tap: a.decoyTap("run", argv)})
+		PTY: pty, ExcludePathDir: config.ShimDir(), Path: a.pin, Stdin: a.Stdin, Stdout: a.Stdout, Stderr: a.Stderr, Pipes: files.pipes, Tap: a.decoyTap("run", argv)})
 	if err == nil {
 		files.explain(a, code)
 	}
@@ -336,6 +337,31 @@ func shimKeys(f *store.File, proj *project.Project, dir, cmd string, args []stri
 	return applyUses(f, dir, filepath.Base(cmd), names, aliases, false, false)
 }
 
+// notePinned adds to a use's result that the key holder gave a key itself. The
+// holder's own entry says which key and tool; this one also reaches a log receiver.
+func (a *App) notePinned(res string) string {
+	if a.pin == "" {
+		return res
+	}
+	return strings.TrimPrefix(res+"; ", "; ") + "the key itself, from the key holder"
+}
+
+// programAt is the full path of the program that will be started for a name, as
+// the runner finds it, or "" if there is none.
+func programAt(name string) string {
+	p, err := runner.LookPath(name, config.ShimDir())
+	if err != nil {
+		return ""
+	}
+	if p, err = filepath.Abs(p); err != nil {
+		return ""
+	}
+	if fi, err := os.Stat(p); err != nil || fi.IsDir() {
+		return ""
+	}
+	return p
+}
+
 // runKeys is shimKeys for `ocluso run -- cmd` without -t or -e.
 func runKeys(f *store.File, proj *project.Project, dir, cmd string, args []string) selection {
 	names, aliases := implicitTokens(f, proj, cmd, args)
@@ -380,6 +406,7 @@ func (a *App) cmdShimExec(in []string) (int, error) {
 	if os.Getenv(awsprofile.NoInjectEnv) != "" {
 		return runner.Run(in, runner.Options{ExcludePathDir: config.ShimDir(), PTY: "auto", Stdin: a.Stdin, Stdout: a.Stdout, Stderr: a.Stderr})
 	}
+	a.starts = programAt(cmd)
 	f, err := a.load()
 	if err != nil {
 		a.eprintf("ocluso: warning: %v\n", err)
@@ -569,9 +596,10 @@ func (a *App) cmdShimExec(in []string) (int, error) {
 	}
 	id, start := audit.NewID(), time.Now()
 	a.useID = id
+	res = a.notePinned(res)
 	a.audit(audit.Entry{ID: id, Event: "access", Via: "shim", Tokens: injected, Command: strings.Join(in, " "), Result: res}, opts.Secrets...)
 	var hidden atomic.Int64
-	opts.Hidden = &hidden
+	opts.Hidden, opts.Path = &hidden, a.pin
 	penv, stopRec := a.recorder(f, injected, opts.Base)
 	for k, v := range penv {
 		opts.Env[k] = v

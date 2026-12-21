@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -153,9 +154,12 @@ type levelGap struct {
 type brokerState struct {
 	installed bool
 	holds     map[string]bool // names in the installed broker's policy
+	// raw: for keys in the app's holder, the tools that may have the key
+	// itself. Empty if the holder doesn't answer.
+	raw map[string][]string
 }
 
-func readBrokerState() brokerState {
+func readBrokerState(f *store.File) brokerState {
 	s := brokerState{holds: map[string]bool{}}
 	if fi, err := os.Lstat(broker.SystemSocket); err == nil && fi.Mode()&os.ModeSocket != 0 {
 		s.installed = true
@@ -164,6 +168,9 @@ func readBrokerState() brokerState {
 				s.holds[n] = true
 			}
 		}
+	}
+	if slices.ContainsFunc(f.Tokens, func(t *store.Token) bool { return t.Store == holderStore }) {
+		s.raw, _ = heldRaw()
 	}
 	return s
 }
@@ -274,7 +281,8 @@ type levelKey struct {
 	WhyNot   []levelGap `json:"why_not,omitempty"` // for each level above Reach
 	Lowering string     `json:"lowering"`          // what lowering it takes: touch-id | person | nothing (at Standard)
 	Raising  string     `json:"raising,omitempty"` // what raising it would change
-	Weaker   string     `json:"weaker,omitempty"`  // what makes it weaker than its level promises (ocluso broker raw)
+	Weaker   string     `json:"weaker,omitempty"`  // what makes it weaker than its level promises (ocluso broker raw, holder policy --raw)
+	Raw      []string   `json:"raw,omitempty"`     // at Sealed: the tools that get the key itself, with Touch ID each time
 	// LockedOnly: agents get it only while locked down, and what that holds against.
 	LockedOnly string `json:"locked_only,omitempty"`
 }
@@ -334,6 +342,10 @@ func (a *App) describeLevel(f *store.File, t *store.Token, bs brokerState) level
 	if t.VaultRaw && rank(level) >= rankVault && t.Store != brokerStore {
 		k.Weaker = "tools that need the key itself get it from this Mac's keychain, with Touch ID (ocluso broker raw " + t.Name + " off)"
 	}
+	if raw := bs.raw[t.Name]; len(raw) > 0 && t.Store == holderStore {
+		k.Raw = raw
+		k.Weaker = strings.Join(raw, ", ") + " can have the key itself, with Touch ID each time (ocluso holder policy " + t.Name + " --no-raw)"
+	}
 	k.WhyNot = append(k.WhyNot, levelGap{store.LevelVault, vaultWhy})
 	var above []levelGap // only what is above the reach matters
 	for _, g := range k.WhyNot {
@@ -371,7 +383,7 @@ var levelMeans = map[string][2]string{ // what it stops, what it costs
 	store.LevelStandard: {"keys in plain files and in every process's environment, leaks in output, naive reads by agents", "nothing; works with every tool"},
 	store.LevelAsk:      {"silent reads: nobody gets the key without your finger", "a touch per use, or per window (15 min to 8 h, ends when the screen locks)"},
 	store.LevelNever:    {"an approved command sending the key anywhere; the key in a command's environment", "only for providers and tools that have a stand-in or a 1-hour key; others fall back to Ask"},
-	store.LevelSealed:   {"everything above, plus reading the keychain: the key holder in the app keeps it, as you", "turn the key holder on in the app; tools that need the raw key can't use it"},
+	store.LevelSealed:   {"everything above, plus reading the keychain: the key holder in the app keeps it, as you", "turn the key holder on in the app; tools that need the raw key can't use it, unless you name them (weaker)"},
 	store.LevelVault:    {"everything above, plus reading memory, changing ocluso's files, editing the log", "the broker, installed with your admin password; tools that need the raw key can't use it"},
 }
 
@@ -401,7 +413,7 @@ func (a *App) cmdLevel(in []string) error {
 			toks = append(toks, t)
 		}
 	}
-	bs := readBrokerState()
+	bs := readBrokerState(f)
 	keys := []levelKey{}
 	for _, t := range toks {
 		keys = append(keys, a.describeLevel(f, t, bs))
@@ -461,6 +473,9 @@ func (a *App) cmdLevel(in []string) error {
 			a.printf("  %-*s  * %s get it after Touch ID instead: %s\n", wide, "", tools, k.Why)
 		} else if k.Falls && k.Enforced != "refused" {
 			a.printf("  %-*s  * %s instead: %s\n", wide, "", store.LevelTitle(k.Enforced), k.Why)
+		}
+		if k.Weaker != "" {
+			a.printf("  %-*s    weaker: %s\n", wide, "", k.Weaker)
 		}
 		for _, g := range k.WhyNot {
 			if rank(g.Level) > rank(k.Level) && rank(g.Level) <= rankNever {
@@ -709,7 +724,7 @@ func (a *App) raiseLevel(f *store.File, t *store.Token, before, want string) err
 	if err != nil {
 		return err
 	}
-	k := a.describeLevel(f2, f2.Get(name), readBrokerState())
+	k := a.describeLevel(f2, f2.Get(name), readBrokerState(f2))
 	a.printf("%s is at %s now: %s.\n", name, store.LevelTitle(want), k.How)
 	switch {
 	case standIn:

@@ -17,7 +17,7 @@ var ErrNotRunning = errors.New("the key holder isn't running. Turn it on in Oclu
 const badRequest = "bad request"
 
 // asks says which ops may wait on a person (Touch ID), so get longer.
-var asks = map[string]bool{"put": true, "policy": true, "back": true, "remove": true, "ssh-sign": true}
+var asks = map[string]bool{"put": true, "policy": true, "back": true, "remove": true, "raw": true, "ssh-sign": true}
 
 // Client talks to the holder at Path. Check, if set, looks at the program at
 // the other end before anything is sent (CheckServer).
