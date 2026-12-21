@@ -14,6 +14,7 @@ import (
 	"github.com/DeeAjayi/ocluso/internal/checks"
 	"github.com/DeeAjayi/ocluso/internal/config"
 	"github.com/DeeAjayi/ocluso/internal/keyring"
+	"github.com/DeeAjayi/ocluso/internal/shims"
 	"github.com/DeeAjayi/ocluso/internal/store"
 	"github.com/DeeAjayi/ocluso/internal/touchid"
 	"github.com/DeeAjayi/ocluso/internal/unlock"
@@ -31,6 +32,19 @@ const agentPause = 2 * time.Minute
 
 func (a *App) declinedFile() string { return filepath.Join(config.Dir(), "touch-id-declined") }
 
+// otherCopies are the other copies of ocluso that may open the same keys.
+func (a *App) otherCopies() []string {
+	var shim []string
+	if f, err := a.load(); err == nil {
+		for _, c := range f.Commands() {
+			if bin := shims.Target(config.ShimDir(), c); bin != "" && !contains(shim, bin) {
+				shim = append(shim, bin)
+			}
+		}
+	}
+	return touchid.Copies(config.Home(), shim...)
+}
+
 func (a *App) touchBackend() (keyring.Backend, error) {
 	if err := config.EnsureDir(); err != nil {
 		return nil, err
@@ -39,7 +53,7 @@ func (a *App) touchBackend() (keyring.Backend, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &touchid.Backend{Inner: inner, Locks: filepath.Join(config.Dir(), "touch-id.lock"), Reason: a.touchReason, Ask: a.touchAsk, Kept: a.keepOpenKey,
+	return &touchid.Backend{Inner: inner, Locks: filepath.Join(config.Dir(), "touch-id.lock"), Reason: a.touchReason, Ask: a.touchAsk, Kept: a.keepOpenKey, Others: a.otherCopies,
 		Before: func(name string) error {
 			if fi, err := os.Stat(a.declinedFile()); a.Agent && err == nil && a.Now().Sub(fi.ModTime()) < agentPause {
 				return keyring.ErrNotRead{Store: "Touch ID", Why: "needs Touch ID, and the user declined a moment ago. Don't retry; ask them first"}

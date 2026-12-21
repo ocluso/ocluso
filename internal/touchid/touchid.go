@@ -60,10 +60,14 @@ type Backend struct {
 	Asking func(name string)            // the prompt is about to appear
 	After  func(name string, err error) // told how a prompt ended
 	Locks  string                       // a file that makes prompts wait for each other
+	Others func() []string              // the other copies of ocluso on this Mac: see Tieable
 	ready  map[string]*Lock
 	opened map[string]string // sealed texts this process saw open or made in a proven lock
 	given  map[string]given  // values opened earlier, in a window that is still open
 	mu     sync.Mutex        // the MCP server runs several commands at once
+
+	tieOnce sync.Once
+	tieErr  error
 }
 
 // given is a value opened earlier, and the sealed copy it came from.
@@ -117,13 +121,21 @@ func Helper() (string, error) {
 	if r, err := filepath.EvalSymlinks(self); err == nil {
 		self = r
 	}
+	if p := helperOf(self); p != "" {
+		return p, nil
+	}
+	return "", errors.New("the Touch ID helper (ocluso-touch-id) is missing next to ocluso; reinstall ocluso. Your Touch ID keys are still there")
+}
+
+// helperOf is the helper that belongs to the ocluso at self, or "".
+func helperOf(self string) string {
 	dir := filepath.Dir(self)
 	for _, p := range []string{filepath.Join(dir, "ocluso-touch-id"), filepath.Join(filepath.Dir(dir), "libexec", "ocluso-touch-id")} {
 		if fi, err := os.Stat(p); err == nil && fi.Mode().IsRegular() && fi.Mode()&0o111 != 0 {
-			return p, nil
+			return p
 		}
 	}
-	return "", errors.New("the Touch ID helper (ocluso-touch-id) is missing next to ocluso; reinstall ocluso. Your Touch ID keys are still there")
+	return ""
 }
 
 type item struct {
@@ -163,6 +175,7 @@ type request struct {
 	Wait   float64 `json:"wait,omitempty"`
 	Quiet  bool    `json:"quiet,omitempty"`
 	Plain  bool    `json:"plain,omitempty"`
+	Tie    bool    `json:"tie,omitempty"` // "status": name the helper's own secret
 }
 
 type reply struct {
@@ -176,6 +189,7 @@ type reply struct {
 	OK      bool     `json:"ok"`
 	For     float64  `json:"for"` // seconds the approval lasts; 0: this once
 	Event   string   `json:"event"`
+	Tie     string   `json:"tie"` // names the helper's own secret; "": it can't tie keys to itself
 	Error   string   `json:"error"`
 	Detail  string   `json:"detail"`
 }
@@ -185,6 +199,10 @@ func call(r request, limit time.Duration) (*reply, error) {
 	if err != nil {
 		return nil, err
 	}
+	return callHelper(bin, r, limit)
+}
+
+func callHelper(bin string, r request, limit time.Duration) (*reply, error) {
 	in, _ := json.Marshal(r)
 	ctx, cancel := context.WithTimeout(context.Background(), limit)
 	defer cancel()
@@ -214,6 +232,10 @@ func call(r request, limit time.Duration) (*reply, error) {
 		return nil, ErrGone
 	case "not-ocluso":
 		return nil, ErrNotOcluso
+	case "tied":
+		return nil, ErrTied
+	case "tie-secret":
+		return nil, fmt.Errorf("%w (%s)", ErrTieSecret, o.Detail)
 	case "refused":
 		return nil, fmt.Errorf("this Mac did not open the key (%s). If it came from another Mac or from before this one was erased, it can't be opened here", o.Detail)
 	}
@@ -267,8 +289,9 @@ func derive(shared, eph []byte) ([]byte, error) {
 	return hkdf.Key(sha256.New, shared, eph, "ocluso-touch-id-1", 32)
 }
 
-// newLock makes a lock without trying it.
-func newLock(plain bool) (*Lock, error) {
+// newLock makes a lock without trying it. With tie, only ocluso's signed
+// helper can load its key.
+func newLock(plain, tie bool) (*Lock, error) {
 	k, err := call(request{Do: "new", Plain: plain}, 15*time.Second)
 	if err != nil {
 		return nil, err
@@ -285,6 +308,16 @@ func newLock(plain bool) (*Lock, error) {
 	if err != nil {
 		return nil, err
 	}
+	if tie {
+		t, err := call(request{Do: "tie", Blob: k.Blob}, 15*time.Second)
+		if err != nil {
+			return nil, err
+		}
+		if !tied(t.Blob) {
+			return nil, errors.New("the Touch ID helper gave an unusable key")
+		}
+		k.Blob = t.Blob
+	}
 	l := &Lock{blob: k.Blob, eph: e.PublicKey().Bytes()}
 	l.secret, err = derive(shared, l.eph)
 	return l, err
@@ -299,7 +332,7 @@ func (b *Backend) Prepare(name string) error {
 	if err := Ready(); err != nil {
 		return err
 	}
-	l, err := newLock(false)
+	l, err := newLock(false, b.tieable())
 	if err != nil {
 		return err
 	}
@@ -427,6 +460,7 @@ func (b *Backend) OpenAll(names []string, label, reason string, q *Ask) (values,
 		if err != nil {
 			return nil, nil, 0, err
 		}
+		sealed[i] = b.tieOpened(n, sealed[i])
 		b.note(n, sealed[i])
 		b.Give(n, Sum(sealed[i]), v)
 		values[n], sums[n] = v, Sum(sealed[i])
@@ -498,8 +532,12 @@ func (l *Lock) seal(name, value string) (string, error) {
 	if _, err := rand.Read(nonce); err != nil {
 		return "", err
 	}
+	return join(l.blob, l.eph, g.Seal(nonce, nonce, []byte(value), []byte(name))), nil
+}
+
+func join(blob, eph, box []byte) string {
 	e := base64.RawStdEncoding.EncodeToString
-	return prefix + e(l.blob) + ":" + e(l.eph) + ":" + e(g.Seal(nonce, nonce, []byte(value), []byte(name))), nil
+	return prefix + e(blob) + ":" + e(eph) + ":" + e(box)
 }
 
 func split(s string) (blob, eph, box []byte, err error) {
@@ -543,6 +581,11 @@ func (b *Backend) Set(name, value string) error {
 	if err != nil {
 		return err
 	}
+	unlock, err := b.writing(Wait)
+	if err != nil {
+		return err
+	}
+	defer unlock()
 	before, berr := b.Inner.Get(name)
 	if err := b.Inner.Set(name, s); err != nil {
 		return err
@@ -612,6 +655,7 @@ func (b *Backend) Get(name string) (string, error) {
 	}
 	v, err := unseal(secret, name, box)
 	if err == nil {
+		s = b.tieOpened(name, s)
 		b.note(name, s)
 		if lasts > 0 && b.Kept != nil {
 			b.Give(name, Sum(s), v)
@@ -629,8 +673,9 @@ func (b *Backend) Delete(name string) error { return b.Inner.Delete(name) }
 // after Touch ID or the login password. Checking a signature needs only the
 // public key, so the rules are checked at every command without a prompt.
 
-// NewSigner makes a signing key. It asks nothing.
-func NewSigner() (blob, pub []byte, err error) {
+// NewSigner makes a signing key, tied to ocluso's helper where Tieable allows
+// it. It asks nothing.
+func NewSigner(others []string) (blob, pub []byte, err error) {
 	if err := Ready(); err != nil {
 		return nil, nil, err
 	}
@@ -640,6 +685,11 @@ func NewSigner() (blob, pub []byte, err error) {
 	}
 	if len(r.Blob) == 0 || len(r.Pub) != 65 {
 		return nil, nil, errors.New("the Touch ID helper made no signing key; see: ocluso doctor")
+	}
+	if Tieable(others) == nil {
+		if t, err := call(request{Do: "tie", Blob: r.Blob}, 15*time.Second); err == nil && tied(t.Blob) {
+			return t.Blob, r.Pub, nil
+		}
 	}
 	return r.Blob, r.Pub, nil
 }
