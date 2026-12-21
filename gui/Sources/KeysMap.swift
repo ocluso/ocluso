@@ -63,6 +63,8 @@ struct KeysMap: View {
     @ObservedObject private var alerts = AlertWatch.shared
     @State private var focus: String?
     @State private var focusLane: String?
+    /// Only the keys nothing used for a month: Review on that card.
+    @State private var quietOnly = false
     @AppStorage(ViewMode.key) private var mode = ViewMode.standard
 
     var body: some View {
@@ -73,13 +75,13 @@ struct KeysMap: View {
 
     @ViewBuilder private func page(now: Date) -> some View {
         let lanes = Lanes.keys(store.activity, span: .day, now: now, newHosts: HomeMap.newHosts(alerts.items))
-        let keys = sorted(lanes)
+        let keys = sorted(lanes).filter { !quietOnly || Self.state($0, uses: lanes[$0.name]?.total ?? 0, usual: usual).0 == "Quiet 30+ days" }
         Scroll {
             VStack(alignment: .leading, spacing: 16) {
                 top
                 let cards = needs(lanes)
                 if !cards.isEmpty {
-                    NeedGrid(count: cards.count, cards: { ForEach(cards.prefix(3)) { $0.view } }, more: { nav.classic = true })
+                    NeedGrid(count: cards.count) { all in ForEach(all ? Array(cards) : Array(cards.prefix(3))) { $0.view } }
                 }
                 if mode == .simple {
                     CardGrid { ForEach(keys) { card($0, lanes[$0.name], now: now) } }
@@ -95,9 +97,9 @@ struct KeysMap: View {
                     LegendItem(look: .refused, text: "stopped or refused")
                     LegendItem(look: .newPlace, text: "new place")
                     Spacer(minLength: 8)
-                    MapLink(title: "Key cards") { nav.classic = true }
                 }
                 }
+                SnoozedLine()
                 DecoysCard()
             }
             .page()
@@ -113,7 +115,6 @@ struct KeysMap: View {
             MapHeadline(text: "\(Fmt.count(store.tokens.count, "key")).", warn: waiting == 0 ? nil : waiting == 1 ? "1 needs you." : "\(waiting) need you.")
             HStack(spacing: 16) {
                 if loose > 0 { MapLink(title: "Clean up · \(loose) in plain text") { nav.go(.clean) } }
-                MapLink(title: "Who may use them") { nav.go(.access) }
                 MapLink(title: "Sealed and Vault") { nav.go(.sealed) }
                 MapLink(title: "Think someone got in?") { nav.go(.breakIn) }
             }
@@ -198,15 +199,15 @@ struct KeysMap: View {
             let act: () -> Void = { if t.canReplace { store.show(.key(t.name), sheet: .rotate(t)) } else { nav.open(.key(t.name)) } }
             out.append(Card(id: t.name, view: NeedCard(title: "\(t.name): \(KeyWords.short(t).lowercased())", detail: detail,
                                                       button: t.canReplace ? "Replace" : "Open", tone: t.rank == 0 ? .bad : .warn, act: act,
-                                                      show: { focus = nil; focusLane = t.name; mode = .detailed })))
+                                                      show: { focus = nil; focusLane = t.name; mode = .detailed }, later: t)))
         }
         out.sort { a, b in (store.tokens.first { $0.name == a.id }?.rank ?? 9) < (store.tokens.first { $0.name == b.id }?.rank ?? 9) }
         if usual.loaded {
             let quiet = store.tokens.filter { Self.state($0, uses: lanes[$0.name]?.total ?? 0, usual: usual).0 == "Quiet 30+ days" }
             if !quiet.isEmpty {
                 out.append(Card(id: "quiet", view: NeedCard(title: quiet.count == 1 ? "1 key quiet for a month" : "\(quiet.count) keys quiet for a month",
-                                                           detail: quiet.map(\.name).joined(separator: ", "), button: "Review", tone: .warn,
-                                                           act: { nav.classic = true })))
+                                                           detail: quiet.map(\.name).joined(separator: ", "), button: quietOnly ? "Show All" : "Review", tone: .warn,
+                                                           act: { quietOnly.toggle() })))
             }
         }
         return out

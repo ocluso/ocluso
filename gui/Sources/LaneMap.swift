@@ -289,6 +289,8 @@ struct NeedCard: View {
     var tone: Node.Tone = .warn
     let act: () -> Void
     var show: (() -> Void)?
+    /// The key it is about, when it can wait: adds Later.
+    var later: Token?
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             Text(title).font(.ui(size: 12.5, weight: .semibold)).foregroundStyle(Palette.ink).lineLimit(2).fixedSize(horizontal: false, vertical: true)
@@ -296,6 +298,7 @@ struct NeedCard: View {
             HStack(spacing: 8) {
                 Button(button, action: act).buttonStyle(MintButton())
                 if let show { Button("Show me", action: show).buttonStyle(PillButton()) }
+                if let later { Spacer(minLength: 0); LaterMenu(token: later) }
             }
             .padding(.top, 4)
         }
@@ -310,12 +313,13 @@ struct NeedCard: View {
 /// Need cards, three to a row; the rest behind "N more".
 struct NeedGrid<Card: View>: View {
     let count: Int
-    @ViewBuilder var cards: Card
-    var more: (() -> Void)?
+    /// The cards; told whether all are shown or the first three.
+    @ViewBuilder var cards: (Bool) -> Card
+    @State private var all = false
     var body: some View {
         VStack(alignment: .trailing, spacing: 6) {
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 230), spacing: 12, alignment: .top)], spacing: 12) { cards }
-            if count > 3, let more { MapLink(title: "\(count - 3) more", run: more) }
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 230), spacing: 12, alignment: .top)], spacing: 12) { cards(all) }
+            if count > 3 { MapLink(title: all ? "Show fewer" : "\(count - 3) more") { all.toggle() } }
         }
     }
 }

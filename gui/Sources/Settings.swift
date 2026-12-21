@@ -438,18 +438,10 @@ struct LogSettings: View {
         VStack(alignment: .leading, spacing: 0) {
             SettingsGroup(title: "Where activity goes") {
                 SettingsRow(label: "On this Mac", help: "Always, in ocluso\u{2019}s own log.")
-                if let l = store.logTo, l.on {
-                    SettingsRow(label: l.by == "company" ? "Your company\u{2019}s tool" : "Your own tool",
-                                help: [l.backlog > 0 ? "\(Fmt.count(l.backlog, "line")) waiting to be sent." : nil, l.last_success.map { "Last sent \(Fmt.ago($0))." }].compactMap { $0 }.joined(separator: " ")) {
-                        VStack(alignment: .trailing, spacing: 2) {
-                            Text(Outside.name(LogProduct.address(of: l.to), max: 40)).font(.mono(size: 12)).foregroundStyle(Palette.soft)
-                            Text(l.level.capitalized).font(.system(size: 11.5)).foregroundStyle(Palette.faint)
-                        }
-                    }
-                } else {
-                    SettingsRow(label: "Another tool", help: "Not sending.")
-                }
+                if store.logTo?.on != true { SettingsRow(label: "Another tool", help: "Not sending.") }
             }
+            // Where it goes, what is waiting or refused, Send now and Switch off.
+            if let l = store.logTo, !l.places.isEmpty { LogCard(log: l).padding(.bottom, 18) }
             SettingsGroup(title: "Send to a log tool") {
                 SettingsRow(label: "Send activity to a log tool", help: "Splunk, Datadog, Grafana Loki, Elasticsearch or OTLP, with its key kept in ocluso. The same as ocluso log --to URL --level LEVEL.") {
                     Button(store.logTo?.on == true && store.logTo?.by != "company" ? "Change\u{2026}" : "Set Up\u{2026}") { store.show(sheet: .sendLog) }

@@ -330,6 +330,7 @@ struct AlertsResponse: Codable {
 /// An alert opened in its row: what happened, then That's Fine or Not Me.
 struct AlertDetail: View {
     let item: AlertsResponse.Item
+    @State private var tracing = false
     @ObservedObject private var watch = AlertWatch.shared
     @ObservedObject private var names = SessionNames.shared // a conversation's title comes a moment later
     /// Not while it thinks or once it has answered; again after a failure.
@@ -362,11 +363,12 @@ struct AlertDetail: View {
                 }
                 Spacer(minLength: 8)
                 if let u = item.use, !u.isEmpty {
-                    Button("Trace") { Nav.shared.open(.trace(u)) }.buttonStyle(LinkButton())
+                    Button(tracing ? "Hide Trace" : "Trace") { tracing.toggle() }.buttonStyle(LinkButton())
                         .help("What happened around it: the rest of the conversation, and why Ocluso let it through")
                 }
                 Button("Decide Later") { watch.opened = nil; if case .alert = Nav.shared.opened { Nav.shared.close() } }.buttonStyle(LinkButton()).keyboardShortcut(.cancelAction)
             }
+            if tracing, let u = item.use { InlineTrace(ref: u) }
         }
         .padding(.leading, 40).padding(.trailing, 14).padding(.top, 2).padding(.bottom, 12)
     }
@@ -431,6 +433,7 @@ struct ClaudeSays: View {
 /// one answer for all of them, or tick some. Claude can tick the ones it expects; the user still answers.
 struct AlertGroupDetail: View {
     let items: [AlertsResponse.Item] // newest first
+    @State private var tracing = false
     @ObservedObject private var watch = AlertWatch.shared
     @ObservedObject private var names = SessionNames.shared
     @State private var picked: Set<String> = []
@@ -500,11 +503,12 @@ struct AlertGroupDetail: View {
                 }
                 Spacer(minLength: 8)
                 if let u = lead.use, !u.isEmpty {
-                    Button("Trace") { Nav.shared.open(.trace(u)) }.buttonStyle(LinkButton())
+                    Button(tracing ? "Hide Trace" : "Trace") { tracing.toggle() }.buttonStyle(LinkButton())
                         .help("What happened around the newest one: the rest of the conversation, and why Ocluso let it through")
                 }
                 Button("Decide Later") { watch.opened = nil; if case .alert = Nav.shared.opened { Nav.shared.close() } }.buttonStyle(LinkButton()).keyboardShortcut(.cancelAction)
             }
+            if tracing, let u = lead.use { InlineTrace(ref: u) }
         }
         .padding(.leading, 40).padding(.trailing, 14).padding(.top, 2).padding(.bottom, 12)
     }

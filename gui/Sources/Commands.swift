@@ -4,7 +4,6 @@ struct AppCommands: Commands {
     @ObservedObject var store: TokenStore
 
     @ObservedObject private var nav = Nav.shared
-    @AppStorage("keysView") private var keysView = "cards" // as the Keys page shows them
     @AppStorage(ViewMode.key) private var viewMode = ViewMode.standard
     @AppStorage(ViewMode.hintKey) private var simpleHintDone = false
 
@@ -34,16 +33,13 @@ struct AppCommands: Commands {
             ForEach(Nav.Section.allCases) { sec in
                 Button(sec.rawValue) { store.show(); nav.go(section: sec) }.keyboardShortcut(sec.shortcut).disabled(inSheet)
             }
-            // The older pages, until each is replaced by the new screens.
             Button("History") { store.show(); nav.go(.activity) }.keyboardShortcut("5").disabled(inSheet)
             Button("Alerts") { store.show(); nav.go(.alerts) }.disabled(inSheet)
-            Button("Access") { store.show(); nav.go(.access) }.keyboardShortcut("6").disabled(inSheet)
             Button("Clean Up") { store.show(); nav.go(.clean) }.keyboardShortcut("7").disabled(inSheet)
             Button("Break-In") { store.show(); nav.go(.breakIn) }.keyboardShortcut("8").disabled(inSheet)
             Divider()
             Button(viewMode == .simple ? "Show Detailed View" : "Show Simple View") { viewMode = viewMode == .simple ? .detailed : .simple; simpleHintDone = true }
                 .keyboardShortcut("s", modifiers: [.command, .shift]).disabled(inSheet)
-            Button(keysView == "table" ? "Show Keys as Cards" : "Show Keys as Table") { keysView = keysView == "table" ? "cards" : "table"; store.show(); nav.go(.vault) }.disabled(inSheet)
             Divider()
             Button("Larger Text") { store.textSize = min(store.textSize + 1, Theme.textSizes.count - 1) }.keyboardShortcut("+").disabled(inSheet || store.textSize == Theme.textSizes.count - 1)
             Button("Smaller Text") { store.textSize = max(store.textSize - 1, 0) }.keyboardShortcut("-").disabled(inSheet || store.textSize == 0)

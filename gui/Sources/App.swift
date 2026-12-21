@@ -13,6 +13,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         nc.addObserver(self, selector: #selector(windowsChanged), name: NSWindow.willCloseNotification, object: nil)
         nc.addObserver(self, selector: #selector(windowsChanged), name: NSWindow.didBecomeMainNotification, object: nil)
         nc.addObserver(self, selector: #selector(sheetOpens), name: NSWindow.willBeginSheetNotification, object: nil)
+        watchRightClicks()
         let menuBarOnly = TokenStore.shared.menuBarOnly
         // Started by macOS at login: stay out of the way.
         let atLogin = NSAppleEventManager.shared().currentAppleEvent?.paramDescriptor(forKeyword: keyAEPropData)?.enumCodeValue == keyAELaunchedAsLogInItem
@@ -106,6 +107,33 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
     func applicationWillTerminate(_ notification: Notification) { TokenStore.shared.clearClipboard(); AskListener.shared.stop() }
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
     /// The Dock icon's menu: agents waiting for you, adding a key, and checking them all. All are in the window too.
+    /// A right click on the menu bar icon: the short menu, as before the panel. SwiftUI's window style has none.
+    @MainActor private func watchRightClicks() {
+        NSEvent.addLocalMonitorForEvents(matching: .rightMouseDown) { e in
+            guard let w = e.window, "\(type(of: w))".contains("StatusBar"), let v = w.contentView else { return e }
+            NSMenu.popUpContextMenu(self.shortMenu(), with: e, for: v)
+            return nil
+        }
+    }
+
+    @MainActor private func shortMenu() -> NSMenu {
+        let store = TokenStore.shared, m = NSMenu()
+        m.autoenablesItems = false
+        m.addItem(DockItem("Open Ocluso") { store.show() })
+        m.addItem(DockItem("Find or Add a Key…") { HotKey.shared.pressed() })
+        let lock = DockItem("Lock Open Keys Now") { Task { _ = await CLI.run(["lock"]) } }
+        lock.isEnabled = store.loadState != .cliMissing
+        m.addItem(lock)
+        m.addItem(.separator())
+        m.addItem(DockItem("Settings…") {
+            // Without a Dock icon the app is not active, and Settings would open behind other windows.
+            NSApp.setActivationPolicy(.regular); NSApp.activate(ignoringOtherApps: true)
+            NSApp.sendAction(Selector(("showSettingsWindow:")), to: nil, from: nil)
+        })
+        m.addItem(DockItem("Quit Ocluso") { NSApp.terminate(nil) })
+        return m
+    }
+
     func applicationDockMenu(_ sender: NSApplication) -> NSMenu? {
         let store = TokenStore.shared
         let m = NSMenu()
@@ -147,12 +175,13 @@ struct OclusoApp: App {
         .defaultSize(width: 1000, height: 640)
         .commands { AppCommands(store: store) }
 
+        // The designed panel on a click; a right click opens the short menu (AppDelegate.watchRightClicks).
         MenuBarExtra {
-            MenuBarMenu().environmentObject(store)
+            MenuBarPanel().environmentObject(store)
         } label: {
             MenuBarLabel(store: store)
         }
-        .menuBarExtraStyle(.menu)
+        .menuBarExtraStyle(.window)
 
         Settings {
             SettingsView().environmentObject(store)

@@ -29,7 +29,7 @@ struct ProjectsMap: View {
                             warn: waiting == 0 ? nil : waiting == 1 ? "1 needs you." : "\(waiting) need you.")
                 let cards = needs
                 if !cards.isEmpty {
-                    NeedGrid(count: cards.count, cards: { ForEach(cards.prefix(3)) { $0.view } }, more: { nav.classic = true })
+                    NeedGrid(count: cards.count) { all in ForEach(all ? Array(cards) : Array(cards.prefix(3))) { $0.view } }
                 }
                 if mode == .simple {
                     CardGrid { ForEach(folders) { card($0, lanes: lanes, talks: talks, now: now) } }
@@ -54,7 +54,6 @@ struct ProjectsMap: View {
                         Text("listed, not used today")
                     }
                     Spacer(minLength: 8)
-                    MapLink(title: "Folder list") { nav.classic = true }
                 }
                 }
             }

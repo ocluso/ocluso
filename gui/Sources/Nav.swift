@@ -32,9 +32,9 @@ final class Nav: ObservableObject {
     static let shared = Nav()
 
     /// `keys` is what needs you. `vault` is every key. The first five are the main places; the rest sit lower in the sidebar.
-    enum Page: String, CaseIterable { case keys = "Needs you", vault = "Keys", activity = "History", alerts = "Alerts", access = "Access", projects = "Projects", integrations = "Agents", mcp = "MCP servers", sealed = "Sealed and Vault", clean = "Clean up", breakIn = "Break-in" }
+    enum Page: String, CaseIterable { case keys = "Needs you", vault = "Keys", activity = "History", alerts = "Alerts", projects = "Projects", integrations = "Agents", mcp = "MCP servers", sealed = "Sealed and Vault", clean = "Clean up", breakIn = "Break-in" }
     enum Item: Hashable {
-        case ask(String), key(String), tip(String), folder(String), task(String), command(String), tool(String), server(String), health, plain, trace(String), alert(String), conversation(String)
+        case ask(String), key(String), tip(String), folder(String), task(String), command(String), tool(String), server(String), health, plain, alert(String), conversation(String)
     }
     struct Group: Identifiable {
         var id: String { title }
@@ -46,18 +46,13 @@ final class Nav: ObservableObject {
 
     @Published var page = Page.keys { didSet { if page != oldValue { query = ""; opened = nil } } }
     @Published var query = "" { didSet { if query != oldValue { chosen[page] = nil } } } // typing starts again at the first row
-    /// What the Keys page shows. It stays while you look at other pages.
-    @Published var keyFilter = KeyFilter() { didSet { if keyFilter != oldValue { chosen[.vault] = nil } } }
     /// The row last chosen on each page. The first row counts if it is gone.
     @Published private var chosen: [Page: Item] = [:]
-    @Published var expanded: Set<String> = []
     /// Rises to ask the search field to take the keyboard.
     @Published var focusSearch = 0
     /// The page that is open on top of the one the rail shows: a key, a folder, an agent. nil is that page itself.
     /// It opens where you are, so Back leads to where you came from.
     @Published var opened: Item?
-    /// The section's older page, shown under its new one until step 4 replaces it ("Key cards", "Folder list").
-    @Published var classic = false
     /// The window's width, so the toolbar can drop the section names before it overflows.
     @Published var width: CGFloat = 1000
     /// Opened with the global shortcut, so Escape puts it away again.
@@ -65,36 +60,20 @@ final class Nav: ObservableObject {
     /// The first-run page's one button.
     @Published var firstStep: MenuEntry?
 
-    // Activity page
-    @Published var who = "all" // all | human | an agent's name
-    @Published var kind = "all" // all | access | denied | other
-    @Published var project = "" // a folder as ActivityTask.folder spells it; "" is every folder; Nav.scratch all temporary ones
-    /// Every temporary folder (/tmp, an agent's scratch space), as one project.
-    static let scratch = "scratch:"
-    @Published var session = "" // an agent's own session id
-    @Published var keyName = ""
-    @Published var range = "24h"
-    /// What the chart's bars are split by: who | session | key | project.
-    @Published var split = UserDefaults.standard.string(forKey: "activitySplit") ?? "who" { didSet { UserDefaults.standard.set(split, forKey: "activitySplit") } }
-    /// The hour or day picked in the chart: only what happened then is listed.
-    @Published var slot: Date?
-    @Published private(set) var older: [ActivityTask]? // beyond the 24 hours the store keeps
-    @Published private(set) var olderFailed = false
+    /// What History shows. A link sets it with `showHistory`; opening History itself starts afresh.
+    struct HistoryFilter: Equatable { var who = "All", event = "All", range = "24h", search = "" }
+    @Published var history = HistoryFilter()
+    /// The lines whose trace is open there.
+    @Published var historyOpen: Set<String> = []
 
     var q: String { query.trimmingCharacters(in: .whitespaces) }
 
     // MARK: Rows
 
+    /// What the search found. Nothing is chosen while the search is empty, so no key acts on a row nobody sees.
     var groups: [Group] {
-        let all: [Group]
-        switch page {
-        case .keys: all = q.isEmpty ? keyGroups : results
-        case .vault: all = q.isEmpty ? [Group(title: "Keys", items: (store.tokens.filter(\.needsAttention) + working).filter { keyFilter.keeps($0, store) }.map { .key($0.name) })] : Array(results.prefix(1))
-        case .activity: all = [Group(title: "Activity", items: shownTasks.map { .task($0.id) })]
-        case .integrations: all = integrationGroups
-        case .clean, .breakIn, .access, .projects, .alerts, .mcp, .sealed: all = q.isEmpty ? [] : results
-        }
-        return all.filter { !$0.items.isEmpty }
+        guard !q.isEmpty else { return [] }
+        return ((section == .agents ? integrationGroups : []) + results).filter { !$0.items.isEmpty }
     }
 
     var selected: Item? {
@@ -107,7 +86,7 @@ final class Nav: ObservableObject {
     var current: Item? { opened ?? selected }
 
     var selectedToken: Token? {
-        guard opened != nil || page == .keys || page == .vault, case .key(let n) = current else { return nil }
+        guard case .key(let n) = current else { return nil }
         return store.tokens.first { $0.name == n }
     }
 
@@ -151,16 +130,6 @@ final class Nav: ObservableObject {
         }
     }
 
-    /// The home page from top to bottom, which is also the way the arrow keys go.
-    private var keyGroups: [Group] {
-        let n = needs.map(\.item)
-        return [
-            Group(title: "Waiting for you", items: n.filter { if case .ask = $0 { return true }; return false }),
-            Group(title: "Needs you", items: n.filter { if case .ask = $0 { return false }; return true }),
-            Group(title: "Working", items: working.map { .key($0.name) }),
-        ]
-    }
-
     private var results: [Group] {
         func hit(_ s: String?) -> Bool { s?.localizedCaseInsensitiveContains(q) == true }
         let keys = store.tokens.filter { t in
@@ -192,58 +161,6 @@ final class Nav: ObservableObject {
         ]
     }
 
-    // MARK: Activity
-
-    var loadedTasks: [ActivityTask]? { range == "24h" ? store.tasks : older }
-    private func inKind(_ t: ActivityTask, _ kind: String) -> Bool {
-        switch kind {
-        case "access": return !t.used.isEmpty
-        case "denied": return !t.blocked.isEmpty
-        case "other": return !t.isUse
-        default: return true
-        }
-    }
-    /// How many tasks a filter would leave, given the other one.
-    /// "agents" stands for every actor but you.
-    private func inWho(_ t: ActivityTask, _ w: String) -> Bool { w == "all" || (w == "agents" ? t.isAgent : t.actor == w) }
-    private func keeps(_ t: ActivityTask, who w: String, kind k: String, project p: String, session s: String, key y: String) -> Bool {
-        inWho(t, w) && inKind(t, k) && (p.isEmpty || t.folder == p || p == Self.scratch && t.folder.map(Folder.isScratch) == true) && (s.isEmpty || t.session == s) && (y.isEmpty || t.tokens.contains(y))
-    }
-    func count(who w: String? = nil, kind k: String? = nil, project p: String? = nil, session s: String? = nil, key y: String? = nil) -> Int {
-        (loadedTasks ?? []).filter { keeps($0, who: w ?? who, kind: k ?? kind, project: p ?? project, session: s ?? session, key: y ?? keyName) }.count
-    }
-    /// The chart's bars are an hour wide for a day, and a day wide for longer.
-    var slotEnd: Date? { slot.flatMap { Calendar.current.date(byAdding: range == "24h" ? .hour : .day, value: 1, to: $0) } }
-    func pick(slot s: Date) { slot = slot == s ? nil : s }
-    /// Everything the other filters leave: what the chart draws.
-    var chartTasks: [ActivityTask] { (loadedTasks ?? []).filter { keeps($0, who: who, kind: kind, project: project, session: session, key: keyName) && $0.matches(q) } }
-    var actors: [String] { Set((loadedTasks ?? []).map(\.actor)).sorted { ($0 != "human" ? 1 : 0, $0) < ($1 != "human" ? 1 : 0, $1) } }
-    var shownTasks: [ActivityTask] {
-        guard let from = slot, let to = slotEnd else { return chartTasks }
-        return chartTasks.filter { t in t.entries.contains { $0.time >= from && $0.time < to } }
-    }
-    var filtering: Bool { who != "all" || kind != "all" || !project.isEmpty || !session.isEmpty || !keyName.isEmpty || !q.isEmpty || slot != nil }
-    func clearFilters() { who = "all"; kind = "all"; project = ""; session = ""; keyName = ""; query = ""; slot = nil }
-
-    func loadOlder() async {
-        guard range != "24h" else { return }
-        let wanted = range
-        let log = await store.log(["--since", wanted, "-n", "0"])
-        guard !Task.isCancelled, wanted == range else { return }
-        olderFailed = log == nil
-        let roots = store.roots
-        let tasks = await Task.detached { ActivityTask.group(log ?? [], roots: roots) }.value
-        guard wanted == range else { return }
-        older = tasks
-    }
-    func pick(range r: String) {
-        guard r != range else { return }
-        older = nil
-        olderFailed = false
-        slot = nil
-        range = r
-    }
-
     // MARK: Moving around
 
     func select(_ i: Item) { chosen[page] = i }
@@ -254,17 +171,16 @@ final class Nav: ObservableObject {
         if i == .plain { return go(.clean) }
         switch i {
         case .task(let id):
-            clearFilters()
-            page = .activity
-            if !store.tasks.contains(where: { $0.id == id }), older == nil { range = "24h" }
-            expanded.insert(id)
+            let t = store.tasks.first { $0.id == id }
+            let e = t?.entries.first { $0.ref != nil } ?? t?.entries.first
+            return showHistory(actor: t?.actor, search: e?.command ?? "", open: e?.id)
         case .ask, .tip, .command: page = .keys
         default: break
         }
         query = ""
         chosen[page] = i
         switch i {
-        case .key, .folder, .tool, .server, .health, .trace, .alert, .conversation: opened = i
+        case .key, .folder, .tool, .server, .health, .alert, .conversation: opened = i
         default: opened = nil
         }
     }
@@ -272,11 +188,20 @@ final class Nav: ObservableObject {
 
     /// The rail: to a page itself, also from something open on top of it.
     func go(_ p: Page) {
-        classic = false
         page = p
         opened = nil
+        if p == .activity { history = HistoryFilter(); historyOpen = [] }
         focusSearch += 1
     }
+
+    /// History, showing only what a link is about; `open` is the line whose trace is open.
+    func showHistory(actor: String? = nil, event: String = "All", search: String = "", open line: String? = nil) {
+        go(.activity)
+        history = HistoryFilter(who: actor.map(Self.historyName) ?? "All", event: event, search: search)
+        historyOpen = line.map { [$0] } ?? []
+    }
+    /// An actor as History's filter spells it.
+    static func historyName(_ actor: String) -> String { actor == "human" ? "You" : Agents.label(actor) }
 
     func move(_ step: Int) {
         let rows = groups.flatMap(\.items)
@@ -288,7 +213,7 @@ final class Nav: ObservableObject {
     /// Escape: clear the search, then close what is open, then back to the section an older page sits in,
     /// then Home, then put a summoned window away.
     func escape() {
-        if !query.isEmpty { query = "" } else if opened != nil { close() } else if classic { classic = false } else if isSubpage { go(section: section) } else if page != .keys { go(section: .home) } else if summoned { NSApp.hide(nil) }
+        if !query.isEmpty { query = "" } else if opened != nil { close() } else if isSubpage { go(section: section) } else if page != .keys { go(section: .home) } else if summoned { NSApp.hide(nil) }
     }
 
     /// The setup has the window to itself until the user leaves it.
@@ -339,12 +264,11 @@ final class Nav: ObservableObject {
         case .command(let title): return commands.first { $0.title == title }.map { c in MenuEntry(title: "Go", enabled: c.enabled) { [weak self] in self?.query = ""; c.run() } }
         case .folder(let f): return opened == nil ? MenuEntry(title: "Open") { [weak self] in self?.open(.folder(f)) } : MenuEntry(title: "Show in Finder") { Self.reveal(f) }
         case .task(let id):
-            if page != .activity { return MenuEntry(title: "Show in Activity") { [weak self] in self?.open(.task(id)) } }
-            return MenuEntry(title: expanded.contains(id) ? "Close" : "Open") { [weak self] in self?.toggle(id) }
+            return MenuEntry(title: "Show in History") { [weak self] in self?.open(.task(id)) }
         case .tool(let id): return store.tools.first { $0.id == id }.flatMap { toolAction($0) } ?? (opened == nil ? MenuEntry(title: "Open") { [weak self] in self?.open(.tool(id)) } : nil)
         case .server(let id): return store.integrations?.mcp_servers?.first { $0.id == id }.flatMap { serverAction($0) }
         case .health: return MenuEntry(title: "Check again", enabled: !store.busy) { [store] in Task { await store.retry() } }
-        case .plain, .trace, .alert, .conversation: return nil
+        case .plain, .alert, .conversation: return nil
         case nil: return page == .keys && store.tokens.isEmpty && store.loadState == .loaded && q.isEmpty ? firstStep : nil
         }
     }
@@ -379,8 +303,6 @@ final class Nav: ObservableObject {
         guard !store.presenting, let a = mainAction, a.enabled else { return }
         a.run()
     }
-
-    func toggle(_ id: String) { if expanded.remove(id) == nil { expanded.insert(id) } }
 
     static func replaceFile(_ t: Token) {
         guard let u = AppCommands.chooseFile("Choose the new key file for \(t.name)") else { return }
@@ -429,7 +351,7 @@ final class Nav: ObservableObject {
         if let page = ProviderStyle.tokenPage(t) {
             out.append(MenuEntry(title: "Open \(page.host() ?? "Provider's Page")", divider: true) { NSWorkspace.shared.open(page) })
         }
-        out.append(MenuEntry(title: "Show Activity", divider: ProviderStyle.tokenPage(t) == nil) { [weak self] in self?.go(.activity); self?.query = t.name })
+        out.append(MenuEntry(title: "Show in History", divider: ProviderStyle.tokenPage(t) == nil) { [weak self] in self?.showHistory(search: t.name) })
         out.append(MenuEntry(title: "Delete…", enabled: !noCLI, destructive: true, divider: true) { [store] in store.show(.key(t.name)); store.deleting = t })
         return out
     }
