@@ -94,36 +94,36 @@ type user struct {
 	fields []field
 }
 
-// find returns the fields of the named user.
-func find(ls []line, name string) (*user, error) {
+// list finds the entries of a list at the top of the file, such as users:
+// where each one starts, where the last one ends, and how deep the "- " is.
+func list(ls []line, key string) (starts []int, end, depth int, err error) {
 	start := -1
 	for i, l := range ls {
 		if strings.Contains(l.text, "\t") && !blank(l.text) {
-			return nil, ErrLayout
+			return nil, 0, 0, ErrLayout
 		}
-		if strings.TrimRight(l.text, " ") == "users:" {
+		if strings.TrimRight(l.text, " ") == key+":" {
 			if start >= 0 {
-				return nil, ErrLayout
+				return nil, 0, 0, ErrLayout
 			}
 			start = i + 1
 		}
 		if strings.HasPrefix(l.text, "---") && i > 0 {
-			return nil, ErrLayout
+			return nil, 0, 0, ErrLayout
 		}
 	}
 	if start < 0 {
-		return nil, ErrLayout
+		return nil, 0, 0, ErrLayout
 	}
-	end := len(ls)
+	end = len(ls)
 	for i := start; i < len(ls); i++ {
 		if !blank(ls[i].text) && indent(ls[i].text) == 0 && ls[i].text[0] != '-' {
 			end = i
 			break
 		}
 	}
-	// Each "- " at the first one's depth starts a user.
-	depth := -1
-	var starts []int
+	// Each "- " at the first one's depth starts an entry.
+	depth = -1
 	for i := start; i < end; i++ {
 		t := ls[i].text
 		if blank(t) {
@@ -134,10 +134,19 @@ func find(ls []line, name string) (*user, error) {
 		}
 		if indent(t) == depth {
 			if !strings.HasPrefix(t[depth:], "- ") {
-				return nil, ErrLayout
+				return nil, 0, 0, ErrLayout
 			}
 			starts = append(starts, i)
 		}
+	}
+	return starts, end, depth, nil
+}
+
+// find returns the fields of the named user.
+func find(ls []line, name string) (*user, error) {
+	starts, end, depth, err := list(ls, "users")
+	if err != nil {
+		return nil, err
 	}
 	var found *user
 	for k, from := range starts {
@@ -158,6 +167,72 @@ func find(ls []line, name string) (*user, error) {
 		return nil, ErrLayout
 	}
 	return found, nil
+}
+
+// Remove takes the named entries out of a list at the top of the file:
+// clusters, contexts or users. Every other line stays as it is.
+func Remove(text, key string, names []string) (string, error) {
+	ls := split(text)
+	starts, end, depth, err := list(ls, key)
+	if err != nil {
+		return "", err
+	}
+	want := map[string]bool{}
+	for _, n := range names {
+		want[n] = true
+	}
+	gone := map[int]bool{}
+	found := map[string]bool{}
+	for k, from := range starts {
+		to := end
+		if k+1 < len(starts) {
+			to = starts[k+1]
+		}
+		n, ok := entryName(ls, from, to, depth)
+		if !ok || !want[n] {
+			continue
+		}
+		if found[n] {
+			return "", ErrLayout
+		}
+		found[n] = true
+		for i := from; i < to; i++ {
+			gone[i] = true
+		}
+	}
+	if len(found) != len(want) {
+		return "", ErrLayout
+	}
+	var out []line
+	for i, l := range ls {
+		if !gone[i] {
+			out = append(out, l)
+		}
+	}
+	return join(out), nil
+}
+
+// entryName reads the name of the entry in lines [from, to). Only the keys
+// right below the "- " count; a deeper name belongs to something else.
+func entryName(ls []line, from, to, depth int) (string, bool) {
+	name, n := "", 0
+	for i := from; i < to; i++ {
+		t := ls[i].text
+		if i == from {
+			t = t[:depth] + " " + t[depth+1:]
+		}
+		if blank(t) || indent(t) != depth+2 {
+			continue
+		}
+		if k, v, ok := strings.Cut(t[depth+2:], ":"); ok && k == "name" && (v == "" || v[0] == ' ') {
+			name, ok = scalar(v)
+			if !ok {
+				return "", false
+			}
+			n++
+		}
+	}
+	return name, n == 1
 }
 
 func readUser(ls []line, from, to, depth int) (*user, string, error) {

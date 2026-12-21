@@ -443,6 +443,18 @@ func (a *App) kubeMove(p *args) error {
 			a.printf("%s was left alone: %v\n", printable(tilde(k.path)), k.err)
 		}
 	}
+	changed := false
+	if !p.has("context") {
+		var err error
+		changed, err = a.offerForget(files, a.kubeUsers(files), a.stdinTTY() && !p.has("dry-run") && !p.has("yes"))
+		if err != nil {
+			return err
+		}
+		if changed {
+			files = kubeFiles()
+		}
+	}
+	var local []*kubeUser
 	for _, u := range a.kubeUsers(files) {
 		if p.has("context") && !contains(u.Contexts, p.str("context")) {
 			continue
@@ -454,13 +466,22 @@ func (a *App) kubeMove(p *args) error {
 				u.Status, u.Reason = "check", err.Error()
 			}
 		}
-		switch u.Status {
-		case "exposed":
+		switch {
+		case u.Status == "exposed" && localLogin(u):
+			todo, local = append(todo, u), append(local, u)
+		case u.Status == "exposed":
 			todo = append(todo, u)
 			a.printf("  %-28s for %s\n", printable(u.User), printable(strings.Join(u.Contexts, ", ")))
-		case "check":
+		case u.Status == "check":
 			a.printf("  %-28s left alone: %s\n", printable(u.User), u.Reason)
 		}
+	}
+	if len(local) > 0 { // test clusters: one line, however many
+		var names []string
+		for _, u := range local {
+			names = append(names, u.Contexts...)
+		}
+		a.printf("  %-28s %s, for %s\n", "test clusters", plural(len(local), "login"), shortenText(printable(strings.Join(names, ", ")), 70))
 	}
 	if p.has("context") && !known {
 		return fmt.Errorf("no context %s in your kubeconfig; see: kubectl config get-contexts", printable(p.str("context")))
@@ -482,6 +503,9 @@ func (a *App) kubeMove(p *args) error {
 			return errors.New("nothing changed: re-run with --yes")
 		}
 		if !a.confirm("Go ahead?") {
+			if changed {
+				return errors.New("aborted; no login was moved")
+			}
 			return errors.New("aborted; nothing changed")
 		}
 	}
@@ -731,15 +755,16 @@ func hasCluster(l []store.KubeCluster, c store.KubeCluster) bool {
 
 // editKube changes one user in a file. Nothing is saved unless kubectl then
 // sees the change that was meant, and no other.
-func editKube(k *kubeFile, user string, change func(string) (string, error), right func(map[string]any) bool) error {
-	// kubectl takes the same lock while it writes.
+// lockKube takes the lock kubectl takes while it writes the file. Hold
+// writing while the file is replaced; unlock when done.
+func lockKube(k *kubeFile) (writing *sync.Mutex, unlock func(), err error) {
 	lock, err := os.OpenFile(k.real+".lock", os.O_CREATE|os.O_EXCL, 0o600)
 	if err != nil {
-		return fmt.Errorf("the file is locked; if nothing is changing it, delete %s.lock", tilde(k.real))
+		return nil, nil, fmt.Errorf("the file is locked; if nothing is changing it, delete %s.lock", tilde(k.real))
 	}
 	lock.Close()
 	// Ctrl-C must not leave the lock behind, or kubectl can't write any more.
-	var writing sync.Mutex
+	writing = &sync.Mutex{}
 	sigs, done := make(chan os.Signal, 1), make(chan struct{})
 	signal.Notify(sigs, os.Interrupt, syscall.SIGTERM, syscall.SIGHUP)
 	go func() {
@@ -751,11 +776,19 @@ func editKube(k *kubeFile, user string, change func(string) (string, error), rig
 		case <-done:
 		}
 	}()
-	defer func() {
+	return writing, func() {
 		signal.Stop(sigs)
 		close(done)
 		os.Remove(k.real + ".lock")
-	}()
+	}, nil
+}
+
+func editKube(k *kubeFile, user string, change func(string) (string, error), right func(map[string]any) bool) error {
+	writing, unlock, err := lockKube(k)
+	if err != nil {
+		return err
+	}
+	defer unlock()
 	text, err := change(k.text)
 	if err != nil {
 		return err
