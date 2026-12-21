@@ -335,10 +335,6 @@ func MoveMCP(src, bin string, launch []string, servers []MCPServer, tokens map[s
 	if err != nil {
 		return "", err
 	}
-	type edit struct {
-		start, end int
-		text       string
-	}
 	var edits []edit
 	for _, s := range servers {
 		e := d.at(s.path...)
@@ -382,6 +378,18 @@ func MoveMCP(src, bin string, launch []string, servers []MCPServer, tokens map[s
 			edits = append(edits, edit{first, first, list + ", "})
 		}
 	}
+	return applyEdits(d, edits)
+}
+
+// edit replaces the bytes from start to end.
+type edit struct {
+	start, end int
+	text       string
+}
+
+// applyEdits changes only those bytes of a settings file, which must still be
+// valid JSON afterwards.
+func applyEdits(d *jdoc, edits []edit) (string, error) {
 	sort.SliceStable(edits, func(i, j int) bool { return edits[i].start < edits[j].start })
 	var b strings.Builder
 	pos := 0

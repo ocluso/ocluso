@@ -35,6 +35,18 @@ import SwiftUI
     /// The page stays until the user leaves it, also once there are keys.
     @Published var active = false
     @Published var skipped = false
+    /// Opened again from the menu: it starts at step 2, and leaving is Close.
+    @Published private(set) var again = false
+
+    /// Set Up This Mac: the first run once more, from the keys it finds.
+    func reopen() {
+        guard !TokenStore.shared.settingUp else { return }
+        reset()
+        again = true
+        TokenStore.shared.show()
+        Nav.shared.go(.keys)
+        active = true
+    }
 
     var chosen: [Row] { rows.filter(\.on) }
     /// Keys any program can read: those that can move, and the rest the files hold.
@@ -165,7 +177,8 @@ import SwiftUI
     func leave() {
         active = false
         skipped = true
-        if phase == .moved || phase == .proof { reset() }
+        if phase == .moved || phase == .proof || again { reset() }
+        again = false
     }
 }
 
@@ -328,40 +341,6 @@ struct Staying: View {
     }
 }
 
-/// The tools that get connected, and where keys are kept.
-struct SetupFacts: View {
-    @ObservedObject private var run = SetupRun.shared
-    @EnvironmentObject var store: TokenStore
-    @State private var busy = false
-    @State private var error: String?
-    var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            if !run.tools.isEmpty {
-                FlowLayout(spacing: 6) {
-                    Text(run.phase == .moved ? "Connected" : "Also connects").font(.ui(size: 12.5)).foregroundStyle(Theme.soft).padding(.vertical, 2)
-                    ForEach(run.tools, id: \.self) { t in
-                        HStack(spacing: 4) { ToolMark(id: t, size: 14); Text(SetupRun.tool(t)).font(.ui(size: 12.5)).foregroundStyle(Theme.ink) }.padding(.horizontal, 7).padding(.vertical, 2).overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(Theme.line))
-                    }
-                }
-            }
-            if run.phase == .plan, store.sources.contains(where: { $0.id == "op" && $0.installed == true }) {
-                FlowLayout(spacing: 6) {
-                    Text("Keep keys in").font(.ui(size: 12.5)).foregroundStyle(Theme.soft).padding(.vertical, 2)
-                    ForEach(["keychain", "1password"], id: \.self) { v in PickChip(text: Token.storeLabel(v), on: store.defaultStore == v, mono: false) { Task { await keep(v) } } }
-                }
-                .disabled(busy || store.settingUp)
-                if let e = error { InlineError(text: e) }
-            }
-        }
-    }
-    private func keep(_ v: String) async {
-        guard v != store.defaultStore else { return }
-        busy = true
-        defer { busy = false }
-        let r = await CLI.run(["backend", "set", v])
-        if r.ok { store.defaultStore = v; error = nil } else { error = r.message }
-    }
-}
 
 // MARK: - The window, until there is something to navigate
 
@@ -439,38 +418,5 @@ struct Proof: View {
             content()
         }
         .padding(16).frame(maxWidth: .infinity, alignment: .leading).card()
-    }
-}
-
-/// The same setup later, when there is something new to move.
-struct StartSheet: View {
-    @Environment(\.dismiss) private var dismiss
-    @EnvironmentObject var store: TokenStore
-    @ObservedObject private var run = SetupRun.shared
-    var body: some View {
-        let nothing = run.phase == .plan && run.rows.isEmpty && run.tools.isEmpty
-        VStack(alignment: .leading, spacing: 16) {
-            PageHeader(title: "Set up this Mac", text: nothing ? "Everything is set up already." : "") { SymbolMark(symbol: "laptopcomputer", size: 40) } action: { EmptyView() }
-            if run.phase == .looking, run.error == nil { HStack(spacing: 8) { ProgressView().controlSize(.small); Text("Looking for keys and tools on this Mac…").foregroundStyle(Theme.soft) } }
-            if !run.rows.isEmpty { ScrollView { SetupRows(wide: false) }.frame(maxHeight: 320).fixedSize(horizontal: false, vertical: run.rows.count < 6) }
-            SetupFacts()
-            if let p = run.plan, p.staying > 0 { Staying(plan: p) }
-            ForEach(run.warnings, id: \.self) { InlineError(text: $0) }
-            if let e = run.error { InlineError(text: e) }
-            if !nothing, run.phase != .moved { Seatbelt() }
-            HStack(spacing: 8) {
-                if run.phase == .plan, !nothing {
-                    Button(run.chosen.isEmpty ? "Connect" : "Move \(Fmt.count(Set(run.chosen.map(\.name)).count, "key"))") { Task { await run.move(store) } }.buttonStyle(MainButton()).keyboardShortcut(.defaultAction).disabled(run.chosen.isEmpty && run.tools.isEmpty)
-                }
-                if run.phase == .moving { Text("Moving…").foregroundStyle(Theme.soft) }
-                Button(run.phase == .moved || nothing ? "Done" : "Cancel") { dismiss() }.buttonStyle(MainButton(strong: run.phase == .moved)).keyboardShortcut(.cancelAction).disabled(store.settingUp)
-                if run.phase == .plan, !run.apps.isEmpty { Text("Quit \(run.apps.formatted(.list(type: .and))) first.").font(.ui(size: 12.5)).foregroundStyle(Theme.warn) }
-            }
-        }
-        .font(.ui(size: 13)).foregroundStyle(Theme.ink)
-        .padding(22).frame(width: 560).fixedSize(horizontal: false, vertical: true).background(Theme.paper)
-        .interactiveDismissDisabled(store.settingUp)
-        .task { if !store.settingUp { run.reset(); await run.load() } }
-        .onDisappear { if !store.settingUp { run.reset() } }
     }
 }

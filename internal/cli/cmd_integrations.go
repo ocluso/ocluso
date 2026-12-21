@@ -117,6 +117,8 @@ type mcpView struct {
 	Reason string   `json:"reason"`
 	InGit  bool     `json:"in_git"`
 	Fix    string   `json:"fix"`
+	// The package its command downloads at start, if it does.
+	Package *pkgView `json:"package,omitempty"`
 }
 
 const wholeFile = "(whole file)"
@@ -147,7 +149,7 @@ func moveCommand(e setup.MCPEntry) string {
 // judge decides what to say about one server. "protected" needs proof:
 // anything left open makes it "check".
 func judge(f *store.File, e setup.MCPEntry) mcpView {
-	v := mcpView{Server: e.Name, App: e.App, File: e.Path, Folder: firstNonEmpty(e.For, e.Folder), Status: "check", Keys: []string{}, Tokens: []string{}}
+	v := mcpView{Server: e.Name, App: e.App, File: e.Path, Folder: firstNonEmpty(e.For, e.Folder), Status: "check", Keys: []string{}, Tokens: []string{}, Package: packageOf(e)}
 	if v.Server == "" {
 		v.Server = wholeFile
 	}

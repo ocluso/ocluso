@@ -458,7 +458,7 @@ final class Nav: ObservableObject {
             sheet("Add AWS Profile…", .awsProfile, enabled: !store.awsProfiles.isEmpty),
             sheet("Connect Agents…", .agents),
             sheet("Send Activity to a Log Tool…", .sendLog, enabled: store.logTo != nil),
-            sheet("Set Up This Mac…", .start),
+            MenuEntry(title: "Set Up This Mac…", enabled: ok) { SetupRun.shared.reopen() },
             MenuEntry(title: PauseState.shared.all == nil ? "Pause All Agents" : "Resume All Agents", symbol: "pause", enabled: ok && !store.tokens.isEmpty) { Task { await PauseState.shared.toggleAll() } },
             MenuEntry(title: "Break-In: Revoke Keys…", enabled: ok) { [weak self] in self?.store.show(); self?.go(.breakIn) },
         ].compactMap { $0 }

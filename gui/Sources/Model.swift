@@ -394,6 +394,8 @@ struct ImportResponse: Codable {
         var provider: String?
         var action: String // import | skip | imported
         var reason: String?
+        var cleaned: Bool? // with --clean: its value left the file, or would
+        var kept: String?  // or why it stays
     }
     var items: [Item]
 }
@@ -402,7 +404,7 @@ struct ImportResponse: Codable {
 struct BackendResponse: Codable { var `default`: String }
 
 enum SheetKind: Identifiable {
-    case add, addNamed(String), setUpProject(URL), edit(Token), rotate(Token), agents, connect(IntegrationsResponse.Tool), disconnect(IntegrationsResponse.Tool), importRC, awsProfile, importFile(URL), start, moveMCP(IntegrationsResponse.Server), convert(URL), addFor(name: String, file: URL), keep(path: String, replacing: Token?), cleanUp(trash: Bool), newSSH(old: String?, name: String?, resume: String?), sendKube(Token), file(path: String, server: String?), sendLog, seal(Token), lockdown(String)
+    case add, addNamed(String), setUpProject(URL), edit(Token), rotate(Token), agents, connect(IntegrationsResponse.Tool), disconnect(IntegrationsResponse.Tool), importRC, awsProfile, importFile(URL), moveMCP(IntegrationsResponse.Server), convert(URL), addFor(name: String, file: URL), keep(path: String, replacing: Token?), cleanUp(trash: Bool), newSSH(old: String?, name: String?, resume: String?), sendKube(Token), file(path: String, server: String?), sendLog, seal(Token), lockdown(String)
     var id: String {
         switch self {
         case .add: return "add"
@@ -416,7 +418,6 @@ enum SheetKind: Identifiable {
         case .importRC: return "import"
         case .awsProfile: return "aws-profile"
         case .importFile(let u): return "import-\(u.path)"
-        case .start: return "start"
         case .convert(let u): return "convert-\(u.path)"
         case .addFor(let n, _): return "add-\(n)"
         case .moveMCP(let s): return "mcp-\(s.id)"

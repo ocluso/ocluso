@@ -461,7 +461,7 @@ ocluso log GITHUB_TOKEN</code></pre>
     <p>There is no command that prints a value. <code>ocluso get</code>, <code>show</code> and similar names exist only to explain that.</p>
     <h3 id="import">Import from credential files</h3>
     <p><code>ocluso import</code> copies credentials from <code>.env</code>, <code>.npmrc</code> and <code>~/.aws/credentials</code> into the store. Preview with <code>--dry-run</code>, or pick some with <code>--only NAME</code>. The files are not changed, so the plain-text copies stay until you remove them. People only.</p>
-    <p>With <code>--clean</code> the values also leave the files, once ocluso has read each one back. <code>~/.npmrc</code> keeps <code>${NAME}</code>, and npm gets the key, for installs too; a project's own <code>.npmrc</code> can name the same variable, so look at it before you install code you don't know. <code>~/.aws/credentials</code> asks ocluso for temporary keys, as after <code>ocluso logins move aws</code>. <code>.env</code> keeps <code>ocluso://NAME</code>, as with <code>ocluso convert</code>. What can't be taken out safely stays, and <code>import</code> says why. A copy of the file is kept in ocluso's folder with the keys blanked out.</p>
+    <p>With <code>--clean</code> the values also leave the files, once ocluso has read each one back. npm's token leaves <code>~/.npmrc</code> as after <code>ocluso logins move npm</code>: <code>npm publish</code>, <code>npm whoami</code> and the like get it, an install doesn't, and pnpm, yarn and bun are signed out. Tokens for other registries stay there. <code>~/.aws/credentials</code> asks ocluso for temporary keys, as after <code>ocluso logins move aws</code>. <code>ocluso logins restore npm</code> or <code>aws</code> puts them back. A project's <code>.npmrc</code> keeps <code>${NAME}</code>, and npm gets the key in that folder only. <code>.env</code> keeps <code>ocluso://NAME</code>, as with <code>ocluso convert</code>. What can't be taken out safely stays, and <code>import</code> says why. A copy of the file is kept in ocluso's folder with the keys blanked out.</p>
     <h3 id="aws">AWS profiles</h3>
     <p>For SSO, an assumed role or <code>credential_process</code>, let a token stand for an AWS profile. Each use gets temporary credentials through the <code>aws</code> CLI, and ocluso stores nothing.</p>
     <figure class="code">
@@ -478,6 +478,7 @@ ocluso log GITHUB_TOKEN</code></pre>
     <p>In that repo, everything that would get <code>GITHUB_TOKEN</code> or <code>GH_TOKEN</code> gets the client's token. The choice stays on your machine. If that token can't be used, the command doesn't run, so your usual account never steps in. It goes by the folder you are in.</p>
     <h3 id="mcp-keys">Keys in MCP server settings</h3>
     <p><code>ocluso mcp-keys</code> lists keys written in the MCP settings of Cursor, Claude, Windsurf and Gemini. <code>ocluso mcp-keys move</code> stores them and leaves a placeholder in the file; each server then gets its key when it starts. Quit the app first. Remote servers are only listed, because the app sends that key itself.</p>
+    <p>A server started with <code>npx</code> and no exact version runs whatever the registry has that day. <code>ocluso mcp-keys pin SERVER</code> writes the version npx has now into the file, and changes nothing else in it. It never asks the network: if no version is known here, write one by hand. A server that gets keys from ocluso then needs <code>ocluso mcp-keys approve</code> again.</p>
     <h3 id="seen">Has an AI agent already seen a key?</h3>
     <p><code>ocluso seen</code> searches the conversations Claude Code, Codex, Cursor and Gemini CLI save on your machine for your stored keys, without showing any. A key found there was most likely sent to the AI provider too, so replace it. "Not found" is no proof: deleted conversations, other machines and scrambled values can't be checked.</p>
     <h3 id="where">Where is a key used?</h3>
@@ -1106,7 +1107,7 @@ ocluso run -- make deploy</code></pre>
           <tr><td class="nw"><code>integrations</code></td><td>Tools and MCP servers: connected or still missing.</td></tr>
           <tr><td class="nw"><code>seen [NAME…]</code></td><td>Search saved AI conversations for your keys. People only.</td></tr>
           <tr><td class="nw"><code>use NAME=OTHER</code></td><td>Use another key in this folder.</td></tr>
-          <tr><td class="nw"><code>mcp-keys [move]</code></td><td>Find keys in MCP server settings and move them.</td></tr>
+          <tr><td class="nw"><code>mcp-keys [move|pin]</code></td><td>Find keys in MCP server settings and move them, or fix the version a server starts.</td></tr>
           <tr><td class="nw"><code>commit-check [--install]</code></td><td>Stop a commit that contains a key.</td></tr>
           <tr><td class="nw"><code>completion zsh|bash|fish</code></td><td>Tab completion.</td></tr>
           <tr><td class="nw"><code>kube</code></td><td>Cluster logins: what is in plain text, move, restore, protect.</td></tr>
