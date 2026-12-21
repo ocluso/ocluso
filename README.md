@@ -140,7 +140,7 @@ secret managers, SSH keys, version managers, scripts and cron, and log tools:
 | `hacked` / `hacked --cancel [NAME…]` | A break-in? Every key, the worst first, and cancel them at once. Humans only. See [below](#after-a-break-in) |
 | `alerts` / `alerts ok` | Did something new use a key, or was anything refused? Humans only. See [below](#when-something-new-uses-a-key) |
 | `logins` / `logins move [gh\|npm\|aws\|docker\|terraform]` | Take over the logins those programs keep themselves. Humans only. See [below](#logins-of-gh-npm-aws-docker-and-terraform) |
-| `rules` / `rules init` / `rules test -- CMD` / `rules apply` / `rules lock` / `rules report` / `rules suggest` | What a key may do: reads go through, secrets and releases ask, at set times or how often. See [below](#rules-what-a-key-may-do) |
+| `rules` / `rules --json` / `rules init` / `rules test -- CMD` / `rules apply` / `rules lock` / `rules report` / `rules suggest` | What a key may do: reads go through, secrets and releases ask, at set times or how often. See [below](#rules-what-a-key-may-do) |
 | `lock` / `lock DIR --every 1h` / `lock DIR --off` / `lock --list` | Every key used in a folder asks for Touch ID, once per window. Alone: close every open window now. See [below](#touch-id-once-an-hour) |
 | `pause --session ID` / `pause --agents` / `pause --list` | Stop giving keys to one agent conversation (its `session` in `ocluso log --json`), or to all agents, new conversations too. Terminals keep working; refusals are logged as `paused` |
 | `resume --session ID` / `resume --agents` / `resume --all` | Give paused agents their keys again. Humans only |
@@ -1138,6 +1138,14 @@ do      = "deny"
   is refused all the same (a rule may name one: `tz = "Europe/London"`). The refusal says when the key opens again.
   There is no way round a closed period but changing the rule. A window that would last past the start of one ends
   there. ocluso logs a jump of the clock of more than two minutes, and a change of the system's time zone.
+- **Off without deleting.** `enabled = false` in a `[[rule]]`, or in any table under a key, turns it off: it stays in
+  the file and counts for nothing. In `[key.NAME]` it turns off the tables under that name too. `rules explain` and
+  `rules report` say what is off. Turning a rule off is less strict, so it holds until you sign the change with
+  `rules apply`, which names the rules it turns off; turning one on again counts at once.
+- **As data.** `ocluso rules --json` lists every rule and table in the file's order, with its conditions, its
+  decision, whether it is on, and its place in the file (the lines of its header, its last setting and its `enabled`).
+  `state` says how the file stands: `unsigned`, `signed`, `changed` (counts only where stricter), `missing`, `broken`,
+  `unchecked` or `none`.
 - **A conversation keeps to its project.** An AI agent's conversation belongs to the repository it started in (a git
   worktree counts as its repository). Keys tied to another project (`--only`, a trusted `.ocluso.toml`,
   `ocluso use`) ask for Touch ID there: once, or for that conversation for an hour. `project = "refuse"` refuses

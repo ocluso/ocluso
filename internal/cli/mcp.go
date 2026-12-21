@@ -368,6 +368,7 @@ func mcpTools() []map[string]any {
 				"rate":     jstr("How often: \"5 repos / 10m\" or \"30 uses / 1h\""),
 				"decision": map[string]any{"type": "string", "enum": []string{"notify", "touch-id", "touch-id 15m", "touch-id 1h", "touch-id each", "deny"}},
 				"then":     map[string]any{"type": "string", "enum": []string{"pause", "notify"}},
+				"enabled":  map[string]any{"type": "boolean", "description": "false, with replaces: keep the rule but turn it off"},
 				"replaces": map[string]any{"type": "integer", "minimum": 1, "description": "Replace this [[rule]] (its number in `ocluso rules explain`)"},
 				"remove":   map[string]any{"type": "integer", "minimum": 1, "description": "Remove this [[rule]] instead of adding one"},
 				"why":      jstr("Your explanation for the user; shown apart, as your words"),
