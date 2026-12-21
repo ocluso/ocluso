@@ -7,6 +7,8 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+
+	"github.com/DeeAjayi/ocluso/internal/agent"
 )
 
 // FileName is the user's rules file in ocluso's config folder.
@@ -38,6 +40,12 @@ write = "deny"
 [key.GITHUB_TOKEN.ssh]        # stricter over SSH
 read = "touch-id each"
 
+# [key.GITHUB_TOKEN.agents.codex]  # stricter still for one of them
+# read = "touch-id 15m"
+
+# [key.GITHUB_TOKEN.nobody]     # cron, launchd: no terminal and no app behind it
+# write = "deny"
+
 # [[key.GITHUB_TOKEN.rule]]
 # command = "gh release *"
 # do      = "deny"
@@ -58,6 +66,10 @@ read = "touch-id each"
 # decision = "deny"
 # then     = "pause"
 `
+
+// agentsKnown says which names of agents a rule can have. Any other would be a
+// rule that never holds.
+const agentsKnown = "Agents are claude-code, codex, cursor, gemini-cli, copilot and the others ocluso recognises, or mcp:NAME for a program that only gives its name over MCP, as ocluso log shows it"
 
 // Parse reads a rules file. Anything it doesn't know is an error, with its
 // line: a limit someone wrote down and ocluso skipped would be a limit that
@@ -163,13 +175,21 @@ func (p *parser) header(s string) error {
 		return nil
 	}
 	if len(parts) < 2 || parts[0] != "key" && parts[0] != "provider" {
-		return fmt.Errorf("unknown table [%s]: tables are [[rule]], [key.NAME] or [provider.NAME], with .agents, .ssh or [[….rule]]", inner)
+		return fmt.Errorf("unknown table [%s]: tables are [[rule]], [key.NAME] or [provider.NAME], with .agents, .agents.NAME, .ssh, .nobody or [[….rule]]", inner)
 	}
 	kr := p.keyRules(parts[0] == "provider", parts[1])
 	p.key, p.entry.Key = kr, kr
 	who, decisions := "", len(parts) == 2 && !list
-	if len(parts) == 3 && !list && (parts[2] == "agents" || parts[2] == "ssh") {
+	switch {
+	case list || len(parts) < 3:
+	case len(parts) == 3 && (parts[2] == "agents" || parts[2] == "ssh" || parts[2] == "nobody"):
 		who, decisions = parts[2], true
+	case len(parts) == 4 && parts[2] == "agents":
+		name, ok := agent.Canonical(parts[3])
+		if !ok {
+			return fmt.Errorf("[%s]: %q isn't an agent ocluso knows: %s", inner, parts[3], agentsKnown)
+		}
+		who, decisions = name, true
 	}
 	switch {
 	case decisions:
@@ -184,7 +204,7 @@ func (p *parser) header(s string) error {
 	case len(parts) == 3 && parts[2] == "rule":
 		return fmt.Errorf("rules are [[%s]], with two brackets: there can be several", inner)
 	default:
-		return fmt.Errorf("unknown table [%s]: under a key there are .agents, .ssh and [[….rule]]", inner)
+		return fmt.Errorf("unknown table [%s]: under a key there are .agents, .agents.NAME, .ssh, .nobody and [[….rule]]", inner)
 	}
 	p.set.Entries = append(p.set.Entries, p.entry)
 	return nil
@@ -313,10 +333,11 @@ func (p *parser) ruleSetting(name, v string) error {
 		}
 		r.Do, p.seen["#do"] = d, true
 	case "who":
-		if s != "agents" && s != "people" && s != "ssh" {
-			return fmt.Errorf("who = %q: say agents, people or ssh, or leave it out", s)
+		who, ok := ParseWho(s)
+		if !ok {
+			return fmt.Errorf("who = %q: say agents, people, ssh, nobody or one agent's name, or leave it out. %s", s, agentsKnown)
 		}
-		r.Who = s
+		r.Who = who
 	case "folder":
 		if strings.HasPrefix(s, "~/") && p.home != "" {
 			s = filepath.Join(p.home, s[2:])
@@ -379,8 +400,8 @@ func (p *parser) endRule() error {
 		return fmt.Errorf("%s would hold for every key, for everyone: say keys, provider, who or folder", p.ruleAt)
 	case r.TZ != nil && r.When == nil:
 		return fmt.Errorf("%s: tz goes with when", p.ruleAt)
-	case r.Then == "pause" && r.Who != "agents":
-		return fmt.Errorf("%s: then = \"pause\" pauses an AI agent's conversation, so it needs who = \"agents\"", p.ruleAt)
+	case r.Then == "pause" && !r.AgentsOnly():
+		return fmt.Errorf("%s: then = \"pause\" pauses an AI agent's conversation, so it needs who = \"agents\" or one agent's name", p.ruleAt)
 	case r.Rate != nil && r.Rate.Repos && r.Action != "clone":
 		return fmt.Errorf("%s: a rate of repos counts clones and fetches, so it needs action = \"clone\"", p.ruleAt)
 	}

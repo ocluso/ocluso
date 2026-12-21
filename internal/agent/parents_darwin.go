@@ -12,7 +12,7 @@ func inspect(pid int) (process, bool) {
 	if err != nil {
 		return process{}, false
 	}
-	p := process{parent: int(kp.Eproc.Ppid), exe: unix.ByteSliceToString(kp.Proc.P_comm[:])}
+	p := process{parent: int(kp.Eproc.Ppid), exe: unix.ByteSliceToString(kp.Proc.P_comm[:]), tty: kp.Eproc.Tdev != 0 && kp.Eproc.Tdev != -1}
 	// Another user's process (login, sshd) shows only its name.
 	b, err := unix.SysctlRaw("kern.procargs2", pid)
 	if err != nil || len(b) < 4 {

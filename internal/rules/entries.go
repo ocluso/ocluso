@@ -29,10 +29,18 @@ func (e *Entry) Enabled() bool {
 
 // OffBy names the table above e that is off and so turns e off too, "" if none.
 func (e *Entry) OffBy() string {
-	if e.Key == nil || !e.Key.off() || e.Table != nil && e.Table.Who == "" {
+	switch {
+	case e.Key == nil:
+		return ""
+	case e.Table == nil && e.Key.off():
+		return e.Key.Label()
+	case e.Table == nil:
 		return ""
 	}
-	return e.Key.Label()
+	if by := e.Key.tableOff(e.Table); by != e.Key.Label()+e.Table.suffix() {
+		return by
+	}
+	return ""
 }
 
 // About reports whether e is about the key.
