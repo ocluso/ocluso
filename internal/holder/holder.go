@@ -9,9 +9,10 @@
 // The holder has two sockets:
 //
 //   - holder.sock speaks this package's Request/Reply: moving a key in and
-//     back, its policy, listing, and SSH signing. Nothing on it gives a value
-//     out: "back" writes the key into the login keychain from inside the
-//     holder, after Touch ID.
+//     back, its policy, listing, and SSH signing. One operation gives a value
+//     out: "raw", for a tool the person named for that key, after Touch ID
+//     each time. "back" writes the key into the login keychain from inside
+//     the holder, after Touch ID.
 //   - gateway.sock speaks internal/broker's protocol exactly (broker.Open),
 //     so a caller can't tell holder from broker: "http" and "git" open a
 //     loopback gateway with the key's allowed hosts.
@@ -29,6 +30,8 @@ import (
 	"errors"
 	"fmt"
 	"path/filepath"
+	"regexp"
+	"slices"
 	"strings"
 	"time"
 
@@ -56,7 +59,10 @@ type Item struct {
 	Policy broker.TokenPolicy `json:"policy"`
 	// Touch: Touch ID for every use. For SSH keys now; tokens refuse it until
 	// the gateway can ask.
-	Touch bool      `json:"touch,omitempty"`
+	Touch bool `json:"touch,omitempty"`
+	// Raw names the tools that may have the value itself, each time with
+	// Touch ID: tools no gateway can serve, such as terraform. Empty: none.
+	Raw   []string  `json:"raw,omitempty"`
 	Added time.Time `json:"added"`
 }
 
@@ -91,8 +97,16 @@ func (it Item) Check(name string) error {
 		if it.Touch {
 			return errors.New("Touch ID for each use of a token in the holder isn't built yet; keep the key at Ask instead")
 		}
+		for _, tool := range it.Raw {
+			if err := CheckRawTool(tool); err != nil {
+				return err
+			}
+		}
 		return checkPolicy(name, it.Policy)
 	case KindSSH:
+		if len(it.Raw) > 0 {
+			return errors.New("an SSH key is never handed out, to any tool")
+		}
 		if _, err := ssh.ParseRawPrivateKey([]byte(it.Value)); err != nil {
 			return fmt.Errorf("not an SSH private key the holder can use (a key with a passphrase can't be held): %v", err)
 		}
@@ -102,6 +116,28 @@ func (it Item) Check(name string) error {
 		return nil
 	}
 	return fmt.Errorf("unknown kind %q (token or ssh)", it.Kind)
+}
+
+var toolRe = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._+-]{0,62}$`)
+
+// servedTools go through the gateway. notTools run whatever they are given,
+// so naming one would give the key to any program.
+var (
+	servedTools = []string{"gh", "git"}
+	notTools    = []string{"sh", "bash", "zsh", "fish", "dash", "ksh", "csh", "tcsh", "env", "sudo", "su", "doas", "xargs", "nohup", "exec", "command", "ssh", "security", "ocluso"}
+)
+
+// CheckRawTool refuses a name that can't be in Item.Raw.
+func CheckRawTool(tool string) error {
+	switch {
+	case !toolRe.MatchString(tool):
+		return fmt.Errorf("%.40q is not the name of a tool, such as terraform", tool)
+	case slices.Contains(servedTools, tool):
+		return fmt.Errorf("%s goes through the holder, so it needs no key itself", tool)
+	case slices.Contains(notTools, tool):
+		return fmt.Errorf("%s runs any program, so it can't be given the key itself; name the tool that needs it", tool)
+	}
+	return nil
 }
 
 // checkPolicy has internal/broker judge a token's policy, so the holder
@@ -138,10 +174,10 @@ func KeychainPath(home string) string { return filepath.Join(Dir(home), "holder.
 
 // Request is one JSON line on holder.sock.
 type Request struct {
-	Op     string              `json:"op"` // status | list | put | policy | back | remove | ssh-pub | ssh-sign
+	Op     string              `json:"op"` // status | list | put | policy | raw | back | remove | ssh-pub | ssh-sign
 	Name   string              `json:"name,omitempty"`
 	Kind   string              `json:"kind,omitempty"`
-	Value  string              `json:"value,omitempty"` // put only: values go in, never out
+	Value  string              `json:"value,omitempty"` // put only
 	Policy *broker.TokenPolicy `json:"policy,omitempty"`
 	Touch  *bool               `json:"touch,omitempty"`
 	Data   []byte              `json:"data,omitempty"`  // ssh-sign: what to sign
@@ -150,6 +186,13 @@ type Request struct {
 	// goes in only if a GET there, through the holder's gateway, is answered
 	// with a 2xx status. See Reply.Test.
 	Test string `json:"test,omitempty"`
+	// Raw (put, policy): the tools that may have the value itself (Item.Raw).
+	// nil: no change; empty: none.
+	Raw *[]string `json:"raw,omitempty"`
+	// Tool and Command (raw): the tool that gets the value, and the command
+	// line it is for, which only the person sees. The caller says both.
+	Tool    string `json:"tool,omitempty"`
+	Command string `json:"command,omitempty"`
 }
 
 // Reply is the one-line answer.
@@ -160,6 +203,10 @@ type Reply struct {
 	Pub    string     `json:"pub,omitempty"` // ssh-pub: an authorized_keys line
 	Sig    *Signature `json:"sig,omitempty"`
 	Test   *Tested    `json:"test,omitempty"` // put with Test: what came of it, also next to Error
+	// Value answers "raw", and nothing else ever.
+	Value string `json:"value,omitempty"`
+	// Declined: a person was asked, and did not say yes.
+	Declined bool `json:"declined,omitempty"`
 }
 
 // Tested is a test request made before a key went in.
@@ -187,6 +234,7 @@ type KeyInfo struct {
 	Kind   string             `json:"kind"`
 	Policy broker.TokenPolicy `json:"policy"`
 	Touch  bool               `json:"touch,omitempty"`
+	Raw    []string           `json:"raw,omitempty"` // tools that may have the value itself, with Touch ID each time
 	Added  time.Time          `json:"added"`
 	Pub    string             `json:"pub,omitempty"` // SSH keys: the public half
 	Error  string             `json:"error,omitempty"`

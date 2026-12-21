@@ -544,3 +544,93 @@ func TestPutWithATest(t *testing.T) {
 		}
 	}
 }
+
+// raw is the one op that gives a value out: only to a tool named for the key,
+// only with Touch ID, each time.
+func TestRaw(t *testing.T) {
+	r := newRig(t)
+	tf := []string{"tofu", "terraform", "tofu"}
+	r.call(Request{Op: "put", Name: "PLAIN", Kind: KindToken, Value: secret, Policy: ghPolicy})
+	if _, err := r.call(Request{Op: "put", Name: "GH", Kind: KindToken, Value: secret, Policy: ghPolicy, Raw: &tf}); err != nil {
+		t.Fatal(err)
+	}
+	rep, _ := r.call(Request{Op: "list"})
+	for _, k := range rep.Keys {
+		if want := map[string]string{"GH": "terraform,tofu"}[k.Name]; strings.Join(k.Raw, ",") != want {
+			t.Errorf("%s raw %v, want %s", k.Name, k.Raw, want)
+		}
+	}
+	// Refused without asking; r.call fails the test if the value is in the answer.
+	for _, req := range []Request{{Name: "PLAIN", Tool: "terraform"}, {Name: "GH", Tool: "curl"}, {Name: "GH"}, {Name: "NONE", Tool: "terraform"}} {
+		req.Op = "raw"
+		if rep, err := r.call(req); err == nil || rep.Value != "" || rep.Declined {
+			t.Errorf("%+v: %+v %v", req, rep, err)
+		}
+	}
+	r.set(func() { r.actor = "claude-code" }) // the key is for people only
+	if _, err := r.call(Request{Op: "raw", Name: "GH", Tool: "terraform"}); err == nil || !strings.Contains(err.Error(), "off-limits") {
+		t.Errorf("an agent: %v", err)
+	}
+	r.set(func() { r.actor = "" })
+	if len(r.asked) != 0 {
+		t.Fatalf("asked %v", r.asked)
+	}
+	r.set(func() { r.confirm = errors.New("declined") })
+	if rep, err := r.call(Request{Op: "raw", Name: "GH", Tool: "terraform"}); err == nil || !rep.Declined || rep.Value != "" {
+		t.Errorf("declined: %+v %v", rep, err)
+	}
+	r.set(func() { r.confirm, r.asked = nil, nil })
+	for i := 1; i <= 2; i++ { // each time
+		rep, err := Call(r.path, Request{Op: "raw", Name: "GH", Tool: "terraform", Command: "terraform plan”\n\x1b[2J\u202e now\tharmless " + strings.Repeat("x", 300)})
+		if err != nil || rep.Value != secret || len(r.asked) != i {
+			t.Fatalf("raw %d: %v, asked %v", i, err, r.asked)
+		}
+	}
+	if q := r.asked[0]; !strings.Contains(q, "give GH itself to terraform, to run “terraform plan\"") || strings.ContainsAny(q, "\n\t\x1b\u202e") || strings.Count(q, "”") != 1 || !strings.Contains(q, "…") || strings.Contains(q, secret) {
+		t.Errorf("the prompt: %q", q)
+	}
+	r.mu.Lock()
+	last := r.logs[len(r.logs)-1]
+	r.mu.Unlock()
+	if last.Event != "access" || !strings.Contains(last.Result, "the key itself, to terraform") || strings.Contains(last.Result, secret) {
+		t.Errorf("logged %+v", last)
+	}
+}
+
+// Letting a tool have the key is what the prompt says, next to anything else
+// that changes with it.
+func TestRawPolicy(t *testing.T) {
+	r := newRig(t)
+	putToken(t, r, "GH")
+	last := func() string { r.mu.Lock(); defer r.mu.Unlock(); return r.asked[len(r.asked)-1] }
+	policy := func(p *broker.TokenPolicy, raw ...string) error {
+		raw = append([]string{}, raw...) // [], not null: null changes nothing
+		_, err := r.call(Request{Op: "policy", Name: "GH", Policy: p, Raw: &raw})
+		return err
+	}
+	same := r.store.m["GH"].Policy
+	if err := policy(&same, "terraform"); err != nil || !strings.Contains(last(), "let terraform have GH itself") || strings.Contains(last(), "Also") {
+		t.Errorf("%v, asked %q", err, last())
+	}
+	if err := policy(&broker.TokenPolicy{Hosts: []string{"evil.example"}}, "terraform", "tofu"); err != nil || !strings.Contains(last(), "let tofu have GH itself") || !strings.Contains(last(), "Also change what else") {
+		t.Errorf("%v, asked %q", err, last())
+	}
+	if _, err := r.call(Request{Op: "policy", Name: "GH", Policy: &same}); err != nil || len(r.store.m["GH"].Raw) != 2 {
+		t.Errorf("a policy without raw changed it: %v %v", r.store.m["GH"].Raw, err)
+	}
+	if err := policy(&same); err != nil || r.store.m["GH"].Raw != nil {
+		t.Errorf("no raw: %v %v", r.store.m["GH"].Raw, err)
+	}
+	n := len(r.asked)
+	for _, bad := range []string{"gh", "git", "sh", "zsh", "env", "ocluso", "", "a b", "../terraform", "/bin/terraform", "-x"} {
+		if err := policy(&same, bad); err == nil {
+			t.Errorf("%q was allowed", bad)
+		}
+	}
+	if len(r.asked) != n {
+		t.Error("asked about a tool that can't be named")
+	}
+	if err := (Item{Kind: KindSSH, Value: sshKeyPEM(t, 0), Raw: []string{"terraform"}}).Check("A"); err == nil {
+		t.Error("raw on an SSH key")
+	}
+}

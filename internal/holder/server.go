@@ -10,9 +10,12 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"reflect"
+	"slices"
 	"strings"
 	"sync"
 	"time"
+	"unicode"
 
 	"github.com/DeeAjayi/ocluso/internal/audit"
 	"github.com/DeeAjayi/ocluso/internal/broker"
@@ -178,6 +181,37 @@ func (s *Server) handle(c *net.UnixConn) {
 	write(c, rep)
 }
 
+// tools is a list of tools as it is stored: sorted, each once, nil when empty.
+func tools(in []string) []string {
+	out := slices.Clone(in)
+	slices.Sort(out)
+	if out = slices.Compact(out); len(out) == 0 {
+		return nil
+	}
+	return out
+}
+
+// shown is a caller's text for a prompt: on one line, without characters that
+// don't print or that would end the quotes around it, and cut.
+func shown(text string, most int) string {
+	text = strings.Map(func(r rune) rune {
+		switch {
+		case r == '“' || r == '”':
+			return '"'
+		case unicode.IsSpace(r):
+			return ' '
+		case !unicode.IsPrint(r):
+			return -1
+		}
+		return r
+	}, text)
+	r := []rune(strings.Join(strings.Fields(text), " "))
+	if len(r) > most {
+		r = append(r[:most], '…')
+	}
+	return string(r)
+}
+
 func who(actor string) string {
 	if actor == "" {
 		return "human"
@@ -237,7 +271,7 @@ func (s *Server) do(pid int, actor string, req Request) Reply {
 			if err != nil {
 				ki.Error = err.Error()
 			} else {
-				ki.Kind, ki.Policy, ki.Touch, ki.Added = it.Kind, it.Policy, it.Touch, it.Added
+				ki.Kind, ki.Policy, ki.Touch, ki.Raw, ki.Added = it.Kind, it.Policy, it.Touch, it.Raw, it.Added
 				if it.Kind == KindSSH {
 					ki.Pub, _ = publicLine(it.Value, n)
 				}
@@ -256,6 +290,9 @@ func (s *Server) do(pid int, actor string, req Request) Reply {
 		}
 		if req.Touch != nil {
 			it.Touch = *req.Touch
+		}
+		if req.Raw != nil {
+			it.Raw = tools(*req.Raw)
 		}
 		if err := it.Check(req.Name); err != nil {
 			return Reply{Error: fmt.Sprintf("%s: %v", req.Name, err)}
@@ -308,16 +345,29 @@ func (s *Server) do(pid int, actor string, req Request) Reply {
 		if err != nil {
 			return Reply{Error: err.Error()}
 		}
+		other := req.Touch != nil && *req.Touch != it.Touch
 		if req.Policy != nil {
+			other = other || !reflect.DeepEqual(it.Policy, *req.Policy)
 			it.Policy = *req.Policy
 		}
 		if req.Touch != nil {
 			it.Touch = *req.Touch
 		}
+		had := it.Raw
+		if req.Raw != nil {
+			it.Raw = tools(*req.Raw)
+		}
 		if err := it.Check(req.Name); err != nil {
 			return Reply{Error: fmt.Sprintf("%s: %v", req.Name, err)}
 		}
-		if r := confirm(fmt.Sprintf("change what %s may do in the key holder", req.Name)); r != nil {
+		what := fmt.Sprintf("change what %s may do in the key holder", req.Name)
+		if more := slices.DeleteFunc(slices.Clone(it.Raw), func(t string) bool { return slices.Contains(had, t) }); len(more) > 0 {
+			what = fmt.Sprintf("let %s have %s itself, not only its use. You are asked each time", strings.Join(more, " and "), req.Name)
+			if other {
+				what += ". Also change what else it may do in the key holder"
+			}
+		}
+		if r := confirm(what); r != nil {
 			return *r
 		}
 		if err := s.Store.Update(req.Name, it); err != nil {
@@ -366,6 +416,34 @@ func (s *Server) do(pid int, actor string, req Request) Reply {
 		s.log(entry("remove", res))
 		s.changed()
 		return Reply{}
+
+	case "raw":
+		it, err := s.Store.Get(req.Name)
+		if err != nil {
+			return Reply{Error: err.Error()}
+		}
+		if it.Kind != KindToken {
+			return refuse("an SSH key is never handed out, to any tool")
+		}
+		if !slices.Contains(it.Raw, req.Tool) {
+			return refuse(fmt.Sprintf("%s may not be given to %.40q itself: the person has not allowed that tool", req.Name, req.Tool))
+		}
+		if actor != "" && !it.Policy.AgentAllowed {
+			return refuse(fmt.Sprintf("%s is off-limits to agents (%s)", req.Name, actor))
+		}
+		what := fmt.Sprintf("give %s itself to %s", req.Name, req.Tool)
+		if actor != "" {
+			what += ", for the AI agent " + shown(actor, 40)
+		}
+		if req.Command != "" {
+			what += ", to run “" + shown(req.Command, 200) + "”"
+		}
+		if r := confirm(what); r != nil {
+			r.Declined = true
+			return *r
+		}
+		s.log(entry("access", "the key itself, to "+req.Tool+", approved with Touch ID"))
+		return Reply{Value: it.Value}
 
 	case "ssh-pub":
 		it, err := s.Store.Get(req.Name)

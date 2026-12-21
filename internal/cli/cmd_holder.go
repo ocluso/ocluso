@@ -16,6 +16,7 @@ import (
 	keyholder "github.com/DeeAjayi/ocluso/internal/holder"
 	"github.com/DeeAjayi/ocluso/internal/keyring"
 	"github.com/DeeAjayi/ocluso/internal/store"
+	"golang.org/x/term"
 )
 
 func holderSocket() string {
@@ -44,11 +45,12 @@ func init() {
 }
 
 // holderBackend stands for the key holder in the keyring router. It never
-// gives a value: that is the point of the holder.
+// gives a value: that is the point of the holder. A tool the person allowed to
+// have one gets it from holderRaw.
 type holderBackend struct{}
 
 func (holderBackend) Get(name string) (string, error) {
-	return "", keyring.ErrNotRead{Store: "the key holder", Why: name + " is in ocluso's key holder, which never hands a key out. " +
+	return "", keyring.ErrNotRead{Store: "the key holder", Why: name + " is in ocluso's key holder, which doesn't hand it out here. " +
 		"Commands reach it through the holder's gateway. To give commands the key itself again: ocluso holder back " + name}
 }
 
@@ -68,15 +70,15 @@ func (holderBackend) Description() string { return "ocluso's key holder" }
 //
 //	ocluso holder [status] [--json]
 //	ocluso holder list [--json]
-//	ocluso holder move NAME [--host HOST]... [--method METHOD]... [--path PATH]... [--header NAME] [--git-user USER] [--agents] [--touch-id] [--test URL] [--json]
+//	ocluso holder move NAME [--host HOST]... [--method METHOD]... [--path PATH]... [--header NAME] [--git-user USER] [--agents] [--touch-id] [--raw TOOL]... [--test URL] [--json]
 //	ocluso holder back NAME
-//	ocluso holder policy NAME [--host HOST]... [--method METHOD]...|--any-method [--path PATH]...|--any-path [--header NAME] [--git-user USER] [--agents|--no-agents] [--touch-id|--no-touch-id]
+//	ocluso holder policy NAME [--host HOST]... [--method METHOD]...|--any-method [--path PATH]...|--any-path [--header NAME] [--git-user USER] [--agents|--no-agents] [--touch-id|--no-touch-id] [--raw TOOL]...|--no-raw
 var holderSpecs = []spec{{"json", "", kBool}, {"host", "", kMulti}, {"method", "", kMulti}, {"any-method", "", kBool}, {"path", "", kMulti}, {"any-path", "", kBool},
 	{"header", "", kString}, {"git-user", "", kString}, {"agents", "", kBool}, {"no-agents", "", kBool}, {"touch-id", "", kBool}, {"no-touch-id", "", kBool},
-	{"test", "", kString}}
+	{"raw", "", kMulti}, {"no-raw", "", kBool}, {"test", "", kString}}
 
 // holderChanges are the options that say what a key may do.
-var holderChanges = []string{"host", "method", "any-method", "path", "any-path", "header", "git-user", "agents", "no-agents", "touch-id", "no-touch-id"}
+var holderChanges = []string{"host", "method", "any-method", "path", "any-path", "header", "git-user", "agents", "no-agents", "touch-id", "no-touch-id", "raw", "no-raw"}
 
 func (a *App) cmdHolder(in []string) error {
 	sub := "status"
@@ -88,12 +90,12 @@ func (a *App) cmdHolder(in []string) error {
 		return err
 	}
 	changes := slices.ContainsFunc(holderChanges, p.has)
-	for _, o := range []string{"method", "path"} {
+	for o, off := range map[string]string{"method": "any-method", "path": "any-path", "raw": "no-raw"} {
 		if p.has(o) && len(p.multi(o)) == 0 { // --path , would be a limit that isn't there
 			return usagef("--%s needs a value", o)
 		}
-		if p.has(o) && p.has("any-"+o) {
-			return usagef("--%s and --any-%s can't be combined", o, o)
+		if p.has(o) && p.has(off) {
+			return usagef("--%s and --%s can't be combined", o, off)
 		}
 	}
 	switch sub {
@@ -173,6 +175,9 @@ func (a *App) holderShow(what string, asJSON bool) error {
 			if len(k.Policy.Paths) > 0 {
 				limits += "; only under " + strings.Join(k.Policy.Paths, ", ")
 			}
+			if len(k.Raw) > 0 {
+				agents += "; " + strings.Join(k.Raw, ", ") + " can have the key itself, with Touch ID each time"
+			}
 			a.printf("%-28s %s%s; %s\n", k.Name, strings.Join(k.Policy.Hosts, ", "), limits, agents)
 		}
 	}
@@ -226,8 +231,22 @@ type holderMoved struct {
 	Moved bool              `json:"moved"`           // this command moved it: into the holder, and out of where it was
 	Held  bool              `json:"held"`            // the holder has it now. Without moved: it had it before, or a copy is left behind (see error)
 	Hosts []string          `json:"hosts,omitempty"` // where it may go
+	Raw   []string          `json:"raw,omitempty"`   // tools that may have the key itself, with Touch ID each time
 	Test  *keyholder.Tested `json:"test,omitempty"`  // with --test, once the holder was asked
 	Error string            `json:"error,omitempty"` // why it was not moved
+}
+
+// rawFrom is what the options say about tools that need the key itself: nil,
+// nothing.
+func rawFrom(p *args) *[]string {
+	switch {
+	case p.has("raw"):
+		tools := p.multi("raw")
+		return &tools
+	case p.has("no-raw"):
+		return &[]string{}
+	}
+	return nil
 }
 
 func (a *App) holderMove(name string, p *args) error {
@@ -276,10 +295,13 @@ func (a *App) holderMoveIn(m *holderMoved, p *args) error {
 		return fmt.Errorf("%s is kept behind Touch ID. Move it back to the keychain first (ocluso edit %s --no-touch-id), then into the holder", name, name)
 	}
 	tp, touch := policyFrom(broker.TokenPolicy{}, p)
-	req := keyholder.Request{Op: "put", Name: name, Kind: keyholder.KindToken, Policy: &tp, Touch: touch, Test: p.str("test")}
+	req := keyholder.Request{Op: "put", Name: name, Kind: keyholder.KindToken, Policy: &tp, Touch: touch, Raw: rawFrom(p), Test: p.str("test")}
 	if t.SSH() {
 		if len(tp.Hosts) > 0 || len(tp.Methods) > 0 || len(tp.Paths) > 0 || tp.Header != "" || tp.GitUser != "" {
 			return usagef("an SSH key takes no --host, --method, --path, --header or --git-user: ssh and git ask ocluso's SSH agent, which asks the holder to sign")
+		}
+		if p.has("raw") {
+			return usagef("an SSH key is never handed out, so it takes no --raw")
 		}
 		if p.has("test") {
 			return usagef("--test sends a request, so it is for tokens, not for an SSH key")
@@ -315,7 +337,7 @@ func (a *App) holderMoveIn(m *holderMoved, p *args) error {
 	if !holderClient().Has(name) {
 		return fmt.Errorf("the key holder took %s but doesn't list it; it is still in %s", name, storeLabel(t.RealStore()))
 	}
-	m.Held, m.Hosts = true, tp.Hosts
+	m.Held, m.Hosts, m.Raw = true, tp.Hosts, p.multi("raw")
 	// Out of the old place, or it was copied, not moved.
 	kr, err := a.keyring()
 	if err != nil {
@@ -345,8 +367,65 @@ func (a *App) holderMoveIn(m *holderMoved, p *args) error {
 		say("Moved %s into the key holder. ocluso's SSH agent signs with it there; the key file is gone from this Mac's disk.\n", name)
 	} else {
 		say("Moved %s into the key holder. It may go to %s only. Other programs can't read it from the keychain any more.\n", name, strings.Join(tp.Hosts, ", "))
+		if len(m.Raw) > 0 {
+			say("%s can have the key itself, with Touch ID each time. That is weaker than Sealed, and its level says so.\n", strings.Join(m.Raw, ", "))
+		}
 	}
 	return nil
+}
+
+// heldRaw is, for each key in the holder, the tools that may have the key
+// itself.
+func heldRaw() (map[string][]string, error) {
+	rep, err := holderClient().Call(keyholder.Request{Op: "list"})
+	if err != nil {
+		return nil, err
+	}
+	out := map[string][]string{}
+	for _, k := range rep.Keys {
+		if len(k.Raw) > 0 {
+			out[k.Name] = k.Raw
+		}
+	}
+	return out, nil
+}
+
+// holderRaw asks the holder for t itself, for cmd: a tool the person allowed
+// for this key (holder policy --raw). The holder asks for Touch ID, each time.
+// ok is false if cmd is not such a tool.
+func (a *App) holderRaw(t *store.Token, cmd string) (value string, ok bool, _ error) {
+	tool := filepath.Base(cmd)
+	if cmd == "" {
+		return "", false, nil
+	}
+	raw, err := heldRaw()
+	if err != nil {
+		return "", false, fmt.Errorf("%w. (The key holder could not be asked whether %s may have it: %v)", rawRefused(t, cmd, "holder"), tool, err)
+	}
+	if !contains(raw[t.Name], tool) {
+		return "", false, nil
+	}
+	if a.declinedNow() {
+		return "", true, fmt.Errorf("%s was not used: it needs Touch ID, and the user declined a moment ago. Don't retry; ask them first", t.Name)
+	}
+	if err := a.allow(t.Name); err != nil {
+		return "", true, err
+	}
+	line, _, _ := a.promptParts(200)
+	if f, isFile := a.Stderr.(*os.File); isFile && term.IsTerminal(int(f.Fd())) {
+		a.eprintf("ocluso: waiting for Touch ID or your password (%s, for %s)…\n", t.Name, tool)
+	}
+	rep, err := holderClient().Call(keyholder.Request{Op: "raw", Name: t.Name, Tool: tool, Command: line})
+	if err != nil {
+		if rep.Declined {
+			a.noteDeclined()
+		}
+		return "", true, fmt.Errorf("%s was not given to %s: %w", t.Name, tool, err)
+	}
+	if rep.Value == "" {
+		return "", true, fmt.Errorf("%s was not given to %s: the key holder gave no key", t.Name, tool)
+	}
+	return rep.Value, true, nil
 }
 
 func (a *App) holderPolicy(name string, p *args) error {
@@ -359,7 +438,7 @@ func (a *App) holderPolicy(name string, p *args) error {
 			continue
 		}
 		tp, touch := policyFrom(k.Policy, p)
-		if _, err := holderClient().Call(keyholder.Request{Op: "policy", Name: name, Policy: &tp, Touch: touch}); err != nil {
+		if _, err := holderClient().Call(keyholder.Request{Op: "policy", Name: name, Policy: &tp, Touch: touch, Raw: rawFrom(p)}); err != nil {
 			return err
 		}
 		a.printf("Changed what %s may do in the key holder.\n", name)

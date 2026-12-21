@@ -11,9 +11,12 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
+	"github.com/DeeAjayi/ocluso/internal/audit"
 	"github.com/DeeAjayi/ocluso/internal/broker"
 	"github.com/DeeAjayi/ocluso/internal/holder"
+	"github.com/DeeAjayi/ocluso/internal/keyring"
 )
 
 // ocluso holder move / back / list against a stand-in key holder: the real
@@ -111,8 +114,41 @@ func newHolderBox(t *testing.T) *holderBox {
 	}
 	go srv.Serve(ln)
 	t.Cleanup(func() { srv.Close() })
-	return b
+	// And its gateway, as cmd/ocluso-holder makes it.
+	d := broker.New(heldValues{b.store}, &broker.Policy{}, os.Getuid())
+	d.Lookup = func(n string) (broker.TokenPolicy, bool) {
+		it, err := b.store.Get(n)
+		return it.Policy, err == nil && it.Kind == holder.KindToken
+	}
+	d.Names = func() []string { n, _ := b.store.Names(); return n }
+	d.Log(func(audit.Entry) {})
+	gw := filepath.Join(dir, "gateway.sock")
+	go d.Serve(gw)
+	t.Cleanup(func() { d.Close() })
+	for i := 0; i < 500; i++ {
+		if c, err := net.Dial("unix", gw); err == nil {
+			c.Close()
+			return b
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	t.Fatal("the test gateway did not start")
+	return nil
 }
+
+// heldValues gives the gateway the stand-in holder's values.
+type heldValues struct{ s *mapStore }
+
+func (h heldValues) Get(n string) (string, error) {
+	it, err := h.s.Get(n)
+	if err != nil {
+		return "", keyring.ErrNotFound
+	}
+	return it.Value, nil
+}
+func (heldValues) Set(string, string) error { return errors.New("read only") }
+func (heldValues) Delete(string) error      { return errors.New("read only") }
+func (heldValues) Description() string      { return "the stand-in holder" }
 
 func (b *holderBox) do(stdin string, args ...string) (string, int) {
 	b.t.Helper()
@@ -282,5 +318,79 @@ func TestHolderMoveTest(t *testing.T) {
 
 	m, _, code = move("--host", "api.github.com")
 	must(t, code == 0 && !m.Moved && m.Held && m.Test == nil, "moved again: %+v", m)
+	b.assertNoLeak(key)
+}
+
+// --raw: a named tool gets the key itself, with Touch ID each time; others
+// don't, and the key's level says it is weaker.
+func TestHolderRaw(t *testing.T) {
+	b := newHolderBox(t)
+	key := randomToken("ghp_", 36)
+	for _, tool := range []string{"terraform", "tofu"} {
+		os.WriteFile(filepath.Join(b.fakebin, tool), []byte("#!/bin/sh\necho got:${#GITHUB_TOKEN} key:$GITHUB_TOKEN\n"), 0o755)
+	}
+	_, errb, code := b.tw(key+"\n", nil, "add", "GITHUB_TOKEN")
+	must(t, code == 0, "add: %s", errb)
+	got := fmt.Sprintf("got:%d", len(key))
+	run := func(tool string) (string, int) { return b.do("", "run", "-t", "GITHUB_TOKEN", "--", tool, "plan") }
+	asked := func() int { b.mu.Lock(); defer b.mu.Unlock(); return len(b.asked) }
+
+	out, code := b.do("", "holder", "move", "GITHUB_TOKEN", "--host", "api.github.com", "--raw", "gh")
+	must(t, code != 0 && len(b.store.m) == 0, "--raw gh: %s", out)
+	out, code = b.do("", "holder", "move", "GITHUB_TOKEN", "--host", "api.github.com")
+	must(t, code == 0, "move: %s", out)
+	out, code = run("terraform")
+	must(t, code != 0 && strings.Contains(out, "--raw terraform") && asked() == 0, "before --raw: %s", out)
+	out, _ = b.do("", "level", "GITHUB_TOKEN", "--json")
+	must(t, !strings.Contains(out, `"weaker"`), "weaker already: %s", out)
+
+	out, code = b.do("", "holder", "policy", "GITHUB_TOKEN", "--raw", "terraform")
+	must(t, code == 0 && asked() == 1, "policy: %s", out)
+	for i := 2; i <= 3; i++ {
+		out, code = run("terraform")
+		must(t, code == 0 && strings.Contains(out, got) && asked() == i, "raw run, asked %d: %s", asked(), out)
+	}
+	must(t, strings.Contains(b.asked[2], "give GITHUB_TOKEN itself to terraform, to run “terraform plan”"), "asked %q", b.asked)
+	out, code = run("tofu")
+	must(t, code != 0 && !strings.Contains(out, "got:") && asked() == 3, "a tool not named: %s", out)
+
+	// A reference in .env gets the same.
+	proj := filepath.Join(b.home, "infra")
+	os.MkdirAll(proj, 0o755)
+	os.WriteFile(filepath.Join(proj, ".env"), []byte("GITHUB_TOKEN=ocluso://GITHUB_TOKEN\n"), 0o600)
+	env := append(b.env(), "OCLUSO_TEST_HOLDER_SOCKET="+b.sock)
+	_, se, code := b.run(proj, "", env, twBin, "trust", "--yes", filepath.Join(proj, ".env"))
+	must(t, code == 0, "trust: %s", se)
+	for tool, ok := range map[string]bool{"terraform": true, "tofu": false} {
+		so, se, code := b.run(proj, "", env, twBin, "run", "--env-file", ".env", "--", tool, "plan")
+		b.record(so + se)
+		must(t, (code == 0) == ok && strings.Contains(so, got) == ok, "%s through .env: %d %s %s", tool, code, so, se)
+	}
+	must(t, asked() == 4, "asked %q", b.asked)
+
+	out, _ = b.do("", "level", "GITHUB_TOKEN", "--json")
+	must(t, strings.Contains(out, `"weaker":"terraform can have the key itself`) && strings.Contains(out, `"raw":["terraform"]`) && strings.Contains(out, `"enforced":"sealed"`), "level: %s", out)
+	out, _ = b.do("", "level", "GITHUB_TOKEN")
+	must(t, strings.Contains(out, "weaker: terraform"), "level in words: %s", out)
+	out, _ = b.do("", "holder", "list", "--json")
+	must(t, strings.Contains(out, `"raw":["terraform"]`), "list: %s", out)
+
+	// An agent: only if the key allows it, and a "no" holds for a while.
+	agentRun := func() (string, int) { return b.agentDo("run", "-t", "GITHUB_TOKEN", "--", "terraform", "plan") }
+	b.mu.Lock()
+	b.decline = true
+	b.mu.Unlock()
+	out, code = agentRun()
+	must(t, code != 0 && strings.Contains(out, "declined") && asked() == 5, "declined: %s", out)
+	b.mu.Lock()
+	b.decline = false
+	b.mu.Unlock()
+	out, code = agentRun()
+	must(t, code != 0 && strings.Contains(out, "a moment ago") && asked() == 5, "asked again at once: %s", out)
+
+	out, code = b.do("", "holder", "policy", "GITHUB_TOKEN", "--no-raw")
+	must(t, code == 0, "no-raw: %s", out)
+	out, code = run("terraform")
+	must(t, code != 0 && !strings.Contains(out, "got:"), "after --no-raw: %s", out)
 	b.assertNoLeak(key)
 }

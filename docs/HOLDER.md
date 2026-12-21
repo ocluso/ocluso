@@ -7,7 +7,7 @@ administrator password. It backs the **Sealed** level, one below Vault (the sepa
 **Status: preview.** The holder, its keychain, its caller checks, moving keys in and back, SSH signing and the
 gateway are built and tested with throwaway keychains. Shims and `ocluso run` reach a held key through the
 holder's gateway ([key sources](BROKER.md)): gh, git and AI SDKs get gateways; a tool that needs the key itself
-is refused.
+is refused, unless you [name it for that key](#tools-that-need-the-key-itself).
 
 ## Why it works
 
@@ -38,7 +38,8 @@ in `internal/holder/mac` and `cmd/ocluso-holder`):
 Two sockets in its folder, both mode 0600:
 
 - `holder.sock` (`internal/holder`): `status`, `list`, `put` (a value goes in), `policy`, `back`, `remove`,
-  `ssh-pub`, `ssh-sign`. **No operation gives a value out.** `back` writes the key into your login keychain from
+  `ssh-pub`, `ssh-sign`, `raw`. **Only `raw` gives a value out**, and only for a tool you named for that key, after
+  Touch ID each time. No key allows it until you say so. `back` writes the key into your login keychain from
   inside the holder, exactly as ocluso stores keys, after Touch ID; the value never crosses the socket.
 - `gateway.sock` speaks the broker's protocol (`broker.Open`): `http` and `git` open a loopback gateway that
   adds the key to requests for the key's allowed hosts only, the same rules as the broker's.
@@ -64,7 +65,7 @@ Any program can start the holder binary, so the holder checks every caller:
 Moving a key in, back, or out, and changing what it may do, are **for people only**: the holder refuses a caller
 that looks like an AI agent. That check can be fooled (an agent can unset its markers), so the real gate is
 **Touch ID** for every change that could widen or reveal: replacing a held key, changing its policy, moving it
-back, removing it. Moving a new key in asks nothing: it can only add.
+back, removing it, giving it to a tool. Moving a new key in asks nothing: it can only add.
 
 ## What it does not stop
 
@@ -79,6 +80,30 @@ back, removing it. Moving a new key in asks nothing: it can only add.
   Developer ID signed ocluso refuses it; one built from source can't tell. Even then it gets nothing it couldn't
   read already (a key you move in is in your login keychain until the move finishes), but it could see the
   requests a command sends through the gateway.
+
+- **A tool you let have the key itself.** See below.
+
+## Tools that need the key itself
+
+terraform and tofu providers read a key from the environment and make their own requests, so no gateway can serve
+them. By default a held key is refused to them. `ocluso holder policy NAME --raw terraform,tofu` (Touch ID) allows it
+for that key and those tools, `--no-raw` ends it, and `ocluso holder move NAME --raw …` sets it from the start.
+
+- The holder asks for Touch ID **each time**. The prompt names the key, the tool, the command and the AI agent, if one
+  asks. No approval lasts. After a "no", agents can't ask again for two minutes.
+- A tool the gateway can serve (gh, git, an AI SDK) keeps going through it, whatever `--raw` says. gh and git can't be
+  named; nor can shells, `env` and others that run any program.
+- An agent gets it only if the key allows agents, and an SSH key is never handed out. An agent that is
+  [locked down](LOCKDOWN.md) can't reach `holder.sock`, so it can't get the key itself at all.
+
+This is **weaker than Sealed** for those tools: the key is in the tool's environment while it runs, where the tool,
+what it starts, and any program running as you can read it. Allowed hosts, methods and paths don't bind it there. The
+holder knows the tool by the name ocluso gives, so it can't tell your terraform from another program of that name: read
+the command before you approve. A holder without a Developer ID signature can't check that ocluso is asking, only
+that you approve. `ocluso level` says "weaker" for such a key, and `ocluso holder list --json` lists its tools as `raw`.
+
+An older holder can't read a key that has `raw` set, and says so. Update the app, or use a new enough one, before you
+set it.
 
 ## Compared with the separate-user broker
 

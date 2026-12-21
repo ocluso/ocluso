@@ -438,7 +438,7 @@ func (a *App) addEnvRefs(f *store.File, r *resolved, g envGate, typed, shim bool
 	}
 	values := map[string]string{}
 	for _, s := range r.secrets { // don't ask twice for one command
-		if t := f.Get(s.Name); isTouch(t) && !shortLived(f, t) {
+		if t := f.Get(s.Name); (isTouch(t) || t != nil && t.Store == holderStore) && !shortLived(f, t) {
 			values[s.Name] = s.Value
 		}
 	}
@@ -466,6 +466,13 @@ func (a *App) addEnvRefs(f *store.File, r *resolved, g envGate, typed, shim bool
 				err = fmt.Errorf("token %s is %s; ask the user to run this command", t.Name, why)
 				a.audit(audit.Entry{Event: "denied", Via: "cli", Tokens: []string{t.Name}, Command: cmdline(), Result: why})
 			default:
+				raw := false
+				if t.Store == holderStore {
+					val, raw, err = a.holderRaw(t, cmd)
+				}
+				if raw || err != nil {
+					break
+				}
 				if val, err = kr.Fetch(t.Name); err != nil {
 					err = firstErr(approvalErr(err), fmt.Errorf("cannot read %s from %s: %v", t.Name, storeLabel(kr.StoreName(t.Name)), err))
 				} else if val == "" || dotenv.IsRef(val) {

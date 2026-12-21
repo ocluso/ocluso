@@ -10,7 +10,9 @@ import (
 	"strings"
 
 	"github.com/DeeAjayi/ocluso/internal/broker"
+	keyholder "github.com/DeeAjayi/ocluso/internal/holder"
 	"github.com/DeeAjayi/ocluso/internal/keyring"
+	"github.com/DeeAjayi/ocluso/internal/redact"
 	"github.com/DeeAjayi/ocluso/internal/standin"
 	"github.com/DeeAjayi/ocluso/internal/store"
 	"github.com/DeeAjayi/ocluso/internal/touchid"
@@ -215,8 +217,9 @@ func gatewayPlan(t *store.Token, cmd string, h broker.Held) []gateOp {
 // value, where t's source or level calls for it:
 //
 //   - its source is the broker (or the holder): always; a tool that needs the
-//     raw key is refused, unless the key may be handed out at Vault and a copy
-//     is still here (then it is read here, with Touch ID, as at Ask);
+//     raw key is refused, unless the person allowed it for this key: at Vault
+//     while a copy is still here (it is read here, with Touch ID, as at Ask),
+//     in the holder for the tools they named (holderRaw);
 //   - it is at Never handed out with no stand-in or 1-hour key of its own,
 //     and a gateway can serve this tool: in this process, instead of falling
 //     back to Ask.
@@ -230,6 +233,12 @@ func (a *App) throughGateway(f *store.File, t *store.Token, cmd string, aliases 
 	level, _ := keyLevel(f, t)
 	m, _ := keyMech(t)
 	h, held := src.Holds(t)
+	vars := t.EnvFor(cmd)
+	for e, n := range aliases {
+		if n == t.Name || f.ByEnv(n) == t {
+			vars = append(vars, e)
+		}
+	}
 	var plan []gateOp
 	if held {
 		plan = gatewayPlan(t, cmd, h)
@@ -238,6 +247,19 @@ func (a *App) throughGateway(f *store.File, t *store.Token, cmd string, aliases 
 	case src.Name() != "keychain":
 		if !held {
 			return true, fmt.Errorf("%s is kept by the %s, which does not have it or is not running", t.Name, src.Name())
+		}
+		if len(plan) == 0 && src.Name() == "holder" {
+			v, ok, err := a.holderRaw(t, cmd)
+			if err != nil {
+				return true, err
+			}
+			if ok {
+				for _, e := range vars {
+					r.env[e] = v
+				}
+				r.add([]string{t.Name}, []redact.Secret{{Name: t.Name, Value: v}})
+				return true, nil
+			}
 		}
 		if len(plan) == 0 {
 			if t.VaultRaw && t.Store != brokerStore {
@@ -251,12 +273,6 @@ func (a *App) throughGateway(f *store.File, t *store.Token, cmd string, aliases 
 	case rank(level) >= rankNever && rank(m) < rankNever && len(plan) > 0:
 	default:
 		return false, nil
-	}
-	vars := t.EnvFor(cmd)
-	for e, n := range aliases {
-		if n == t.Name || f.ByEnv(n) == t {
-			vars = append(vars, e)
-		}
 	}
 	env := map[string]string{}
 	var gitN int
@@ -329,7 +345,11 @@ func rawRefused(t *store.Token, cmd, src string) error {
 		tool = "this command"
 	}
 	if t.Store == holderStore {
-		return fmt.Errorf("%s was not given to %s: the holder keeps it and never hands the key itself out, and %s can only work with the key. Use a tool the holder can serve (gh, git, an AI SDK), or put the key back in the keychain: ocluso holder back %s", t.Name, tool, tool, t.Name)
+		let := ""
+		if keyholder.CheckRawTool(tool) == nil && cmd != "" {
+			let = fmt.Sprintf(", let %s have the key itself with Touch ID each time (the person runs: ocluso holder policy %s --raw %s)", tool, t.Name, tool)
+		}
+		return fmt.Errorf("%s was not given to %s: the holder keeps it, and %s can only work with the key itself. Use a tool the holder can serve (gh, git, an AI SDK)%s, or put the key back in the keychain: ocluso holder back %s", t.Name, tool, tool, let, t.Name)
 	}
 	if t.Store == brokerStore {
 		return fmt.Errorf("%s was not given to %s: the %s holds it and never hands the key itself out, and %s can only work with the key. Use a tool the broker can serve (gh, git, an AI SDK). A key that moved to the broker comes back to this Mac only with ocluso broker uninstall", t.Name, tool, src, tool)
