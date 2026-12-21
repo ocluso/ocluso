@@ -8,14 +8,14 @@ struct HistoryPage: View {
     @ObservedObject private var nav = Nav.shared
     @ObservedObject private var names = SessionNames.shared
     @ObservedObject private var alerts = AlertWatch.shared
-    @State private var who = "All"
-    @State private var event = "All"
-    @State private var range = "24h"
-    @State private var search = ""
     @State private var older: [AuditEntry]?
     @State private var loading = false
-    @State private var open: Set<String> = []
     @State private var shown = 200
+
+    private var who: String { nav.history.who }
+    private var event: String { nav.history.event }
+    private var range: String { nav.history.range }
+    private var search: String { nav.history.search }
 
     enum Kind { case use, stopped, newPlace, asked, touch, change }
 
@@ -46,7 +46,6 @@ struct HistoryPage: View {
                 HStack(spacing: 14) {
                     Text("Each line is one command, never a key itself.").foregroundStyle(Palette.faint)
                     Spacer()
-                    MapLink(title: "Older view") { nav.classic = true }
                 }
                 .font(.ui(size: 12)).padding(.top, 14)
             }
@@ -102,7 +101,7 @@ struct HistoryPage: View {
             }
             if let want, Self.kind(e, newHosts: hosts) != want { return false }
             if !q.isEmpty {
-                let hay = [e.command, e.cwd, (e.tokens ?? []).joined(separator: " "), e.result, Agents.label(e.actor)].compactMap { $0 }.joined(separator: " ")
+                let hay = [e.command, e.cwd, e.session, (e.tokens ?? []).joined(separator: " "), e.result, Agents.label(e.actor)].compactMap { $0 }.joined(separator: " ")
                 if !hay.localizedCaseInsensitiveContains(q) { return false }
             }
             return true
@@ -123,17 +122,19 @@ struct HistoryPage: View {
     // MARK: Parts
 
     private func controls(_ all: [AuditEntry]) -> some View {
-        let agents = Array(Set(all.filter { $0.actor != "human" }.map { Agents.label($0.client?.lowercased() ?? $0.actor) })).sorted().prefix(4)
+        let agents = Array(Set(all.filter { $0.actor != "human" }.map { Agents.label($0.client?.lowercased() ?? $0.actor) })).sorted()
+        // The first four, and the one a link chose.
+        let shownAgents = Array(agents.prefix(4)) + (who == "All" || who == "You" || agents.prefix(4).contains(who) ? [] : [who])
         return FlowRow(spacing: 12) {
             HStack(spacing: 6) {
                 Image(systemName: "magnifyingglass").font(.system(size: 11, weight: .semibold)).foregroundStyle(Palette.faint)
-                TextField("Search commands, keys, folders", text: $search).textFieldStyle(.plain).font(.ui(size: 12.5))
+                TextField("Search commands, keys, folders", text: $nav.history.search).textFieldStyle(.plain).font(.ui(size: 12.5))
             }
             .padding(.horizontal, 8).frame(width: 280, height: 28)
             .background(Palette.field, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
-            SettingsChoice(options: (["All"] + agents + ["You"]).map { ($0, $0) }, value: $who)
-            SettingsChoice(options: ["All", "Used", "Touch ID", "Stopped", "New place", "Asked"].map { ($0, $0) }, value: $event)
-            SettingsChoice(options: ["1h", "24h", "7d", "30d"].map { ($0, $0) }, value: $range)
+            SettingsChoice(options: (["All"] + shownAgents + ["You"]).map { ($0, $0) }, value: $nav.history.who)
+            SettingsChoice(options: ["All", "Used", "Touch ID", "Stopped", "New place", "Asked"].map { ($0, $0) }, value: $nav.history.event)
+            SettingsChoice(options: ["1h", "24h", "7d", "30d"].map { ($0, $0) }, value: $nav.history.range)
             if let l = store.logTo, l.on {
                 HStack(spacing: 4) {
                     Text("Sent to \(Outside.name(LogProduct.address(of: l.to), max: 30)) ·").foregroundStyle(Palette.faint)
@@ -149,12 +150,12 @@ struct HistoryPage: View {
         let k = Self.kind(e, newHosts: HomeMap.newHosts(alerts.items))
         let (result, tone) = Self.result(e, kind: k)
         let ref = e.ref ?? ""
-        let isOpen = open.contains(e.id)
+        let isOpen = nav.historyOpen.contains(e.id)
         let f = DateFormatter()
         f.dateFormat = "HH:mm"
         return VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 12) {
-                Text(f.string(from: e.time)).font(.mono(size: 11.5)).foregroundStyle(Palette.faint).frame(width: 40, alignment: .leading)
+                Text(f.string(from: e.time)).font(.mono(size: 11.5)).foregroundStyle(Palette.faint).fixedSize().frame(width: S(38), alignment: .leading)
                 HistoryMark(kind: k)
                 Text(who(e)).font(.ui(size: 12.5, weight: .semibold)).foregroundStyle(Palette.ink).lineLimit(1).frame(width: 190, alignment: .leading)
                 Text(command(e)).font(.mono(size: 12)).foregroundStyle(Palette.ink).lineLimit(1).truncationMode(.middle).frame(maxWidth: .infinity, alignment: .leading)
@@ -165,7 +166,7 @@ struct HistoryPage: View {
                 }
                 Text(result).font(.ui(size: 12)).foregroundStyle(tone).lineLimit(1).frame(width: 170, alignment: .trailing)
                 if !ref.isEmpty {
-                    Button(isOpen ? "Close" : "Trace") { if isOpen { open.remove(e.id) } else { open.insert(e.id) } }.buttonStyle(PillButton())
+                    Button(isOpen ? "Close" : "Trace") { if isOpen { nav.historyOpen.remove(e.id) } else { nav.historyOpen.insert(e.id) } }.buttonStyle(PillButton())
                 }
             }
             .padding(.horizontal, 14).padding(.vertical, 9)

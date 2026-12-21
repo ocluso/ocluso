@@ -75,7 +75,7 @@ func (keychainSource) Holds(t *store.Token) (broker.Held, bool) {
 		}
 	}
 	if t.Provider == "github" && t.APIURL == "" && t.Login == "" {
-		return broker.Held{Name: t.Name, Hosts: []string{"api.github.com", "uploads.github.com", "github.com"}, Stored: true}, true
+		return broker.Held{Name: t.Name, Hosts: githubHosts, Stored: true}, true
 	}
 	return broker.Held{}, false
 }

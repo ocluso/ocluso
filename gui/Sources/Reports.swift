@@ -145,6 +145,15 @@ struct IntegrationsResponse: Codable, Equatable {
         var in_git: Bool?
         var fix: String?
         var folder: String? // the project it belongs to
+        /// The package its command downloads at each start, if it does.
+        struct Package: Codable, Hashable {
+            var spec: String
+            var pinned: Bool
+            var pin: String? // the exact version npx has now
+            /// "0.6.2" of "@acme/mcp@0.6.2".
+            var version: String? { pin.flatMap { $0.range(of: "@", options: .backwards) }.map { String(pin![$0.upperBound...]) } }
+        }
+        var package: Package?
     }
     var tools: [Tool]
     var mcp_servers: [Server]?

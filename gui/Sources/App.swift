@@ -13,6 +13,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         nc.addObserver(self, selector: #selector(windowsChanged), name: NSWindow.willCloseNotification, object: nil)
         nc.addObserver(self, selector: #selector(windowsChanged), name: NSWindow.didBecomeMainNotification, object: nil)
         nc.addObserver(self, selector: #selector(sheetOpens), name: NSWindow.willBeginSheetNotification, object: nil)
+        watchRightClicks()
         let menuBarOnly = TokenStore.shared.menuBarOnly
         // Started by macOS at login: stay out of the way.
         let atLogin = NSAppleEventManager.shared().currentAppleEvent?.paramDescriptor(forKeyword: keyAEPropData)?.enumCodeValue == keyAELaunchedAsLogInItem
@@ -44,8 +45,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         if await Moments.answer(info, action: response.actionIdentifier) { return }
         if let ask = info["ask"] as? String { return await MainActor.run { TokenStore.shared.show(.ask(ask)) } }
         if let page = info["page"] as? String {
-            return await MainActor.run { TokenStore.shared.show(); Nav.shared.go(page == "projects" ? .projects : .vault) }
+            return await MainActor.run { TokenStore.shared.show(); Nav.shared.go(page == "projects" ? .projects : page == "home" ? .keys : .vault) }
         }
+        if let folder = info["folder"] as? String { return await MainActor.run { TokenStore.shared.show(.folder(folder)) } }
         if let plain = info["plain"] as? String { return await MainActor.run { PlainWatch.shared.open(plain) } }
         if let alert = info["alert"] as? String {
             let action = response.actionIdentifier
@@ -105,25 +107,53 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
     /// Quitting must not leave a token behind on the clipboard.
     func applicationWillTerminate(_ notification: Notification) { TokenStore.shared.clearClipboard(); AskListener.shared.stop() }
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
-    /// The Dock icon's menu: agents waiting for you, adding a key, and checking them all. All are in the window too.
-    func applicationDockMenu(_ sender: NSApplication) -> NSMenu? {
-        let store = TokenStore.shared
-        let m = NSMenu()
-        if !store.asks.isEmpty {
-            m.addItem(DockItem(store.asks.count == 1 ? "\(store.asks[0].who) Is Waiting for You" : "\(store.asks.count) Agents Are Waiting for You") { store.show(); Nav.shared.go(.keys) })
-            m.addItem(.separator())
+    /// A right click on the menu bar icon: the short menu, as before the panel. SwiftUI's window style has none.
+    @MainActor private func watchRightClicks() {
+        NSEvent.addLocalMonitorForEvents(matching: .rightMouseDown) { e in
+            guard let w = e.window, "\(type(of: w))".contains("StatusBar"), let v = w.contentView else { return e }
+            NSMenu.popUpContextMenu(self.shortMenu(), with: e, for: v)
+            return nil
         }
+    }
+
+    @MainActor private func shortMenu() -> NSMenu {
+        let store = TokenStore.shared, m = NSMenu()
+        m.autoenablesItems = false
+        m.addItem(DockItem("Open Ocluso") { store.show() })
+        m.addItem(DockItem("Find or Add a Key…") { HotKey.shared.pressed() })
+        let lock = DockItem("Lock Open Keys Now") { Task { _ = await CLI.run(["lock"]) } }
+        lock.isEnabled = store.loadState != .cliMissing
+        m.addItem(lock)
+        m.addItem(.separator())
+        m.addItem(DockItem("Settings…") {
+            SettingsOpener.open()
+        })
+        m.addItem(DockItem("Quit Ocluso") { NSApp.terminate(nil) })
+        return m
+    }
+
+    /// The Dock icon's menu: who is waiting, what needs you, pausing all agents, adding and checking keys.
+    func applicationDockMenu(_ sender: NSApplication) -> NSMenu? {
+        let store = TokenStore.shared, pause = PauseState.shared
+        let m = NSMenu()
+        m.autoenablesItems = false
+        if !store.asks.isEmpty {
+            m.addItem(DockItem(store.asks.count == 1 ? "\(store.asks[0].who) is waiting for you" : "\(store.asks.count) agents are waiting for you") { store.show(); Nav.shared.go(.keys) })
+        }
+        let n = Nav.shared.needs.filter { if case .ask = $0 { return false }; return true }.count
+        if n > 0 { m.addItem(DockItem(n == 1 ? "1 thing needs you" : "\(n) things need you") { store.show(); Nav.shared.go(.keys) }) }
+        if !m.items.isEmpty { m.addItem(.separator()) }
         let ready = store.loadState != .cliMissing && !store.presenting
-        let add = DockItem("Add a Key…") { store.show(sheet: .add) }
+        let all = DockItem(pause.all == nil ? "Pause All Agents" : "Resume All Agents") { Task { await pause.toggleAll() } }
+        all.isEnabled = store.loadState != .cliMissing && !store.tokens.isEmpty && !pause.working
+        m.addItem(all)
+        m.addItem(.separator())
+        let add = DockItem("Add Key…") { store.show(sheet: .add) }
         add.isEnabled = ready
+        m.addItem(add)
         let check = DockItem("Check All Keys") { if !store.busy { Task { await store.check() } } }
         check.isEnabled = ready && !store.tokens.isEmpty
-        m.autoenablesItems = false
-        m.addItem(add)
         m.addItem(check)
-        if store.attentionCount > 0 {
-            m.addItem(DockItem(store.attentionCount == 1 ? "1 Thing Needs You" : "\(store.attentionCount) Things Need You") { store.show(); Nav.shared.go(.keys) })
-        }
         return m
     }
 
@@ -137,6 +167,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
 struct OclusoApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
     @StateObject private var store = TokenStore.shared
+    @StateObject private var nav = Nav.shared
+    @StateObject private var sealed = SealedState.shared
 
     var body: some Scene {
         Window("Ocluso", id: "main") {
@@ -145,14 +177,15 @@ struct OclusoApp: App {
         }
         .windowToolbarStyle(.unified(showsTitle: false))
         .defaultSize(width: 1000, height: 640)
-        .commands { AppCommands(store: store) }
+        .commands { AppCommands(store: store, outLevel: nav.selectedToken.flatMap { sealed.outLevel($0.name) }) }
 
+        // The designed panel on a click; a right click opens the short menu (AppDelegate.watchRightClicks).
         MenuBarExtra {
-            MenuBarMenu().environmentObject(store)
+            MenuBarPanel().environmentObject(store)
         } label: {
             MenuBarLabel(store: store)
         }
-        .menuBarExtraStyle(.menu)
+        .menuBarExtraStyle(.window)
 
         Settings {
             SettingsView().environmentObject(store)

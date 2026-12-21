@@ -25,11 +25,11 @@ struct ProjectsMap: View {
         let folders = folders(lanes)
         Scroll {
             VStack(alignment: .leading, spacing: 16) {
-                MapHeadline(text: folders.count == 1 ? "1 folder uses keys." : "\(folders.count) folders use keys.",
-                            warn: waiting == 0 ? nil : waiting == 1 ? "1 needs you." : "\(waiting) need you.")
+                MapHeadline(text: waiting > 0 ? "" : folders.count == 1 ? "1 folder uses keys." : "\(folders.count) folders use keys.",
+                            warn: waiting == 0 ? nil : waiting == 1 ? "1 project needs you." : "\(waiting) projects need you.")
                 let cards = needs
                 if !cards.isEmpty {
-                    NeedGrid(count: cards.count, cards: { ForEach(cards.prefix(3)) { $0.view } }, more: { nav.classic = true })
+                    NeedGrid(count: cards.count) { all in ForEach(all ? Array(cards) : Array(cards.prefix(3))) { $0.view } }
                 }
                 if mode == .simple {
                     CardGrid { ForEach(folders) { card($0, lanes: lanes, talks: talks, now: now) } }
@@ -38,11 +38,12 @@ struct ProjectsMap: View {
                 } else {
                 MapBox {
                     if folders.isEmpty {
-                        Text("No folder used a key today, and none asks for one.").font(.ui(size: 12)).foregroundStyle(Palette.faint)
-                            .frame(maxWidth: .infinity).padding(.vertical, 40)
+                        Blank(title: "No folder uses a key yet") {
+                            Button("Set Up a Project") { if let url = AppCommands.chooseProject() { store.show(sheet: .setUpProject(url)) } }.buttonStyle(MintButton())
+                        }
                     } else {
                         LaneMap(rows: rows(folders, lanes: lanes, talks: talks, now: now), nodes: keys(folders, lanes: lanes),
-                                axis: axisLabels(.day, now: now), nodesTitle: "Keys it uses or asks for", labelWidth: 272, now: now,
+                                axis: axisLabels(.day, now: now), nodesTitle: "Keys", labelWidth: 272, now: now,
                                 focus: $focus, focusLane: $focusLane) { n in nav.open(.key(n.id)) }
                     }
                 } foot: {
@@ -54,7 +55,6 @@ struct ProjectsMap: View {
                         Text("listed, not used today")
                     }
                     Spacer(minLength: 8)
-                    MapLink(title: "Folder list") { nav.classic = true }
                 }
                 }
             }

@@ -1,16 +1,5 @@
 import SwiftUI
 
-/// Beside the range above Activity, until the log goes somewhere: then `LogCard` says where.
-struct SendLogButton: View {
-    @EnvironmentObject var store: TokenStore
-    var body: some View {
-        if let l = store.logTo, l.places.isEmpty {
-            Button { store.sheet = .sendLog } label: { Label("Send to…", systemImage: "paperplane") }.buttonStyle(MainButton(strong: false))
-                .help("Send a copy of this log to Grafana, Splunk, Datadog or another log tool. It stays on this Mac until you do")
-        }
-    }
-}
-
 /// Where your activity goes: one tile for your company's log tool, one for your own.
 struct LogCard: View {
     let log: LogToResponse
@@ -22,12 +11,11 @@ struct LogCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .firstTextBaseline, spacing: 10) {
-                Heading(text: "Where your activity goes")
                 Spacer(minLength: 8)
                 if log.places.contains(where: \.stuck) {
                     Button { Task { await sendNow() } } label: { Text(sending ? "Sending…" : "Send now") }.buttonStyle(PillButton()).disabled(sending)
                 }
-                Button(log.own == nil ? "Send to your own too…" : "Change yours…") { store.sheet = .sendLog }.buttonStyle(PillButton())
+                Button(log.own == nil ? "Send to your own too…" : "Change yours…") { store.show(sheet: .sendLog) }.buttonStyle(PillButton())
             }
             ViewThatFits(in: .horizontal) {
                 HStack(alignment: .top, spacing: 10) { tiles }.fixedSize(horizontal: false, vertical: true)

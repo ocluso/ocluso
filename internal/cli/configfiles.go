@@ -64,6 +64,7 @@ type configDoc struct {
 	file *dotenv.File
 	conf *conffile.File
 	app  *App
+	vars map[int]string // by line: the variable to prefer for a value, if the caller has one
 }
 
 // configKind tells what a file is, by its name or else by its content.

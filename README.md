@@ -118,7 +118,7 @@ secret managers, SSH keys, version managers, scripts and cron, and log tools:
 | `edit NAME` | Change metadata (same options, plus `--agents`, `--clear-check`) |
 | `add NAME --aws-profile P` / `login NAME` | Stand for an AWS profile (SSO, assumed role…): each use gets temporary credentials through the `aws` CLI, and nothing is stored. `login` signs in again |
 | `add NAME --from REF` / `sources` | Use a key kept in another secret manager (1Password, Vault, AWS, Google, Azure, Bitwarden, Doppler, Infisical, Keeper, Proton Pass, Dashlane, LastPass). Ocluso keeps only the reference. `sources` lists them with an example |
-| `import [FILE…] [--only NAME,…]` | Copy credentials from `.env`, `.npmrc` or `~/.aws/credentials` into the store. The files are not changed. Humans only |
+| `import [FILE…] [--only NAME,…] [--clean]` | Copy credentials from `.env`, `.npmrc` or `~/.aws/credentials` into the store. The files are not changed, unless you add `--clean`: then the values ocluso holds leave them, and npm, AWS tools and your app get the keys from ocluso. What can't be taken out safely stays, with the reason. Humans only |
 | `convert [FILE…]` | Move the keys in `.env` into ocluso; the file keeps `VAR=ocluso://NAME`. `--example` writes `.env.example`. Humans only. See [below](#keys-in-env-files) |
 | `convert FILE` / `run --file FILE -- CMD {}` | The same for `.tfvars`, `.npmrc`, `.yarnrc.yml`, Compose and [any other config file](#keys-in-other-config-files) |
 | `keep FILE…` / `ssh` | Take in a key that is a file: an SSH key, `.pem`, `.p8`, `.p12`, a service account. See [below](#key-files-and-ssh-keys). Humans only |
@@ -729,6 +729,7 @@ the client's token. The choice stays on this machine. If that token can't be use
 doesn't run, so your usual account never steps in. It goes by the folder you are in, so
 `tofu -chdir=client-repo` from elsewhere uses your usual token. For AWS, store each account as a
 profile and choose between those. `ocluso use` shows what applies; `--remove NAME` undoes it.
+`ocluso use --all --json` lists the choices of every folder.
 
 ### A key for some projects only
 
@@ -744,6 +745,18 @@ stays `$OPENAI_API_KEY` everywhere else. Anywhere else the key itself is refused
 in its place. With `--elsewhere touch-id` it asks for Touch ID each time instead, and never for
 a while; agents are refused. `--everywhere` makes it a key for every folder again. Only you can
 change this, not an agent.
+
+### Which key does each folder get?
+
+```bash
+ocluso which OPENAI_API_KEY      # per folder: the key, why, and which commands get it
+```
+
+In a folder, the first of these decides: your choice (`ocluso use`), an approved `.env` file (for
+`ocluso run` and commands of `ocluso shims add`), a key kept to the folder (`--only`), the approved
+`.ocluso.toml`, then your key for every project. It goes by the same code as the commands
+themselves, and says what any other folder gets and where a project-only key is refused. `--json`
+is for scripts. Linked config files such as `.npmrc` are not looked at.
 
 ### Keys in MCP server settings
 
@@ -1635,7 +1648,7 @@ configure is called `mcp:` plus the name it gives itself. Names are self-reporte
 well-behaved agents apart; it is not a security boundary. See
 [docs/THREAT_MODEL.md](docs/THREAT_MODEL.md) for how far this goes.
 
-**Break-in** (⌘6) shows every key that could still be used, the most dangerous first. One button revokes the ones ocluso can
+**Break-in** (⌘8) shows every key that could still be used, the most dangerous first. One button revokes the ones ocluso can
 revoke, after asking once more, and each row says when its key is dead. For the rest it opens the provider's page. **Clean up**
 also takes over the logins of gh, npm, aws, docker and terraform, and puts them back. A key's page has Touch ID and, for AWS, one-hour keys.
 

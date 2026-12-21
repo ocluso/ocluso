@@ -3,6 +3,9 @@ import SwiftUI
 /// Home in Detailed (APP_DESIGN.md §6, canvas "Combo"): one lane per agent conversation over the last hour,
 /// flowing into the keys it reached. Clicking a key lights its bars in every lane.
 struct HomeMap: View {
+    @State private var showNeeds = false
+    private static let shown = 10
+    @State private var allLanes = false
     @EnvironmentObject var store: TokenStore
     @ObservedObject private var nav = Nav.shared
     @ObservedObject private var usual = Usual.shared
@@ -25,15 +28,23 @@ struct HomeMap: View {
     @ViewBuilder private func page(now: Date) -> some View {
         let lanes = Lanes.conversations(store.activity, span: .hour, now: now, newHosts: Self.newHosts(alerts.items))
         let hot = hotKeys(lanes, now: now)
+        // What needs a look comes first: asking now, then far above its usual rate, then the latest.
+        let order = lanes.filter { asking($0) } + lanes.filter { !asking($0) && hot[$0.id] != nil } + lanes.filter { !asking($0) && hot[$0.id] == nil }
+        let few = allLanes ? order : Array(order.prefix(Self.shown))
         Scroll {
             VStack(alignment: .leading, spacing: 16) {
                 top(lanes, hot: hot)
+                if needCount > 0 {
+                    MapLink(title: showNeeds ? "Hide" : needCount == 1 ? "1 thing needs you" : "\(needCount) things need you") { showNeeds.toggle() }
+                    if showNeeds { AllNeeds() }
+                }
                 if SimpleHint.shows(mode: mode, done: hintDone, newHome: true) { SimpleHint() }
                 ForEach(asks) { AskCard(need: $0) }
+                if let a = store.justAnswered { AskDone(done: a) }
                 if mode == .simple {
                     VStack(spacing: 0) {
                         if lanes.isEmpty { quiet }
-                        ForEach(Array(rows(lanes, hot: hot).enumerated()), id: \.element.id) { i, r in
+                        ForEach(Array(rows(few, hot: hot).enumerated()), id: \.element.id) { i, r in
                             if i > 0 { Divider() }
                             SimpleRow(lane: r.lane, note: hot[r.id].map { "That\u{2019}s \(Int($0.times.rounded()))× its usual rate." }, session: r.lane.actor == "human" ? nil : r.lane.session) {
                                 focus = nil
@@ -48,8 +59,8 @@ struct HomeMap: View {
                     HStack {
                         BackToDetailed()
                         Spacer()
+                        more(order.count)
                         MapLink(title: "History") { nav.go(.activity) }
-                        if needCount > 0 { MapLink(title: needCount == 1 ? "1 thing needs you" : "\(needCount) things need you") { nav.classic = true } }
                     }
                 } else {
                 MapBox {
@@ -60,10 +71,10 @@ struct HomeMap: View {
                         let hosts = Self.newHosts(alerts.items)
                         TimeMachineBar(at: $at, events: events(lanes),
                                        note: window?.sentence(store.activity, lanes: lanes, now: now, newHosts: hosts)
-                                           ?? "Showing now. Drag back to see which keys were in use at any minute.")
+                                           ?? "")
                             .padding(.top, 6)
-                        LaneMap(rows: rows(lanes, hot: hot, window: window, now: now), nodes: nodes(lanes, hot: hot), axis: axisLabels(.hour, now: now),
-                                nodesTitle: at == nil ? "Keys it reached · this hour" : "Keys it reached · those 10 minutes", now: now,
+                        LaneMap(rows: rows(few, hot: hot, window: window, now: now), nodes: nodes(few, hot: hot), axis: axisLabels(.hour, now: now),
+                                nodesTitle: at == nil ? "Keys · this hour" : "Keys · 10 minutes", now: now,
                                 focus: $focus, focusLane: $focusLane, open: { n in nav.open(.key(n.id)) }, openLane: { nav.open(.conversation($0)) },
                                 window: window?.slots, picked: $picked, popover: { p in AnyView(minute(p, lanes: lanes, now: now)) })
                     }
@@ -74,9 +85,9 @@ struct HomeMap: View {
                     LegendItem(look: .asking, text: "asking now")
                     if lanes.contains(where: { $0.marks.contains { $0.kind == .decoy || $0.kind == .decoyQuiet } }) { LegendItem(look: .decoy, text: "touched a decoy") }
                     Spacer(minLength: 8)
+                    more(order.count)
                     MapLink(title: "History") { nav.go(.activity) }
                     if !alerts.items.isEmpty { MapLink(title: "Alerts · \(alerts.items.count) open") { nav.go(.alerts) } }
-                    if needCount > 0 { MapLink(title: needCount == 1 ? "1 thing needs you" : "\(needCount) things need you") { nav.classic = true } }
                     MapLink(title: "All \(Fmt.count(store.tokens.count, "key"))") { nav.go(section: .keys) }
                 }
                 }
@@ -85,14 +96,19 @@ struct HomeMap: View {
         }
     }
 
+    private func asking(_ l: LaneData) -> Bool { l.marks.contains { $0.kind == .asking } }
+
+    @ViewBuilder private func more(_ n: Int) -> some View {
+        if n > Self.shown { MapLink(title: allLanes ? "Show fewer" : "\(n - Self.shown) more") { allLanes.toggle() } }
+    }
+
     // MARK: Words
 
     private func top(_ lanes: [LaneData], hot: [String: (key: String, times: Double)]) -> some View {
         let agents = lanes.filter { $0.actor != "human" }
         let text = agents.isEmpty ? "No agent used a key this hour." : agents.count == 1 ? "1 agent conversation at work." : "\(agents.count) agent conversations at work."
-        let warn = hot.isEmpty ? nil : hot.count == 1 ? "1 is far above its usual rate." : "\(hot.count) are far above their usual rate."
         return HStack(alignment: .bottom, spacing: 16) {
-            MapHeadline(eyebrow: "Right now", text: text, warn: warn)
+            MapHeadline(eyebrow: "Right now", text: text)
             Spacer(minLength: 0)
             if let (id, h) = hot.first, let lane = lanes.first(where: { $0.id == id }) {
                 Button {
@@ -103,7 +119,7 @@ struct HomeMap: View {
                 } label: {
                     HStack(spacing: 8) {
                         Circle().fill(Palette.amberFill).frame(width: 8, height: 8)
-                        Text("One \(Agents.label(lane.actor)) conversation uses \(h.key) \(Int(h.times.rounded()))× more than usual")
+                        Text("\(h.key) \(Int(h.times.rounded()))× usual" + (hot.count > 1 ? " · \(hot.count - 1) more" : ""))
                             .font(.ui(size: 12)).foregroundStyle(Palette.ink).lineLimit(1)
                     }
                     .padding(.horizontal, 12).frame(height: 32)
@@ -118,7 +134,7 @@ struct HomeMap: View {
     private var quiet: some View {
         VStack(spacing: 6) {
             Text("Nothing used a key in the last hour").font(.ui(size: 13, weight: .semibold)).foregroundStyle(Palette.ink)
-            Text("Conversations show up here, minute by minute, as soon as they use one.").font(.ui(size: 12)).foregroundStyle(Palette.faint)
+            Button("Show History") { nav.go(.activity) }.buttonStyle(PillButton())
         }
         .frame(maxWidth: .infinity).padding(.vertical, 40)
     }
@@ -174,12 +190,12 @@ struct HomeMap: View {
             var lane = l
             if let s = l.session, let n = names.name(s) { lane.title = "\(Agents.label(l.actor)) · \(Outside.name(n, max: 40))" }
             let h = hot[l.id]
-            let note = h.map { h in "\(l.reach[h.key]?.uses ?? 0) uses of \(h.key) · usually ~\(Int((usual.usual(h.key, at: Date()) ?? 0).rounded()))" }
+            let note = h.map { h in "\(l.reach[h.key]?.uses ?? 0) uses of \(h.key) · usually \(Usual.said(usual.usual(h.key, at: Date()) ?? 0))" }
             let label = Button { focus = nil; focusLane = focusLane == l.id ? nil : l.id } label: {
                 LaneLabel(lane: lane, note: note, noteTone: Palette.amber)
             }
             .buttonStyle(.plain)
-            .accessibilityLabel(LaneLabel.spoken(lane, note: note))
+            .modifier(SpeaksLane(note: note))
             .accessibilityHint("Shows only this conversation's lines")
             return MapRow(lane: lane, height: 64, hot: h.map { [$0.key] } ?? [], windowReach: inWindow.map { $0[l.id] ?? [:] }, label: AnyView(label))
         }
@@ -203,5 +219,27 @@ struct HomeMap: View {
         return total.map { node($0.key, $0.value) }
             .sorted { ($0.1, -(total[$0.0.id]?.uses ?? 0), $0.0.id) < ($1.1, -(total[$1.0.id]?.uses ?? 0), $1.0.id) }
             .map(\.0)
+    }
+}
+
+/// Everything that needs you, as cards: what "N things need you" opens under Home's headline.
+struct AllNeeds: View {
+    @EnvironmentObject var store: TokenStore
+    @ObservedObject private var nav = Nav.shared
+    var body: some View {
+        let needs = nav.needs
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: 230), spacing: 12, alignment: .top)], spacing: 12) {
+            ForEach(needs.filter { if case .ask = $0 { return false }; return true }) { n in
+                switch n {
+                case .ask: EmptyView()
+                case .key(let t):
+                    let a = nav.mainAction(t)
+                    NeedCard(title: "\(t.name): \(KeyWords.short(t))", detail: KeyWords.lastUsed(t), button: a.title, tone: t.rank == 0 ? .bad : .warn,
+                             act: { if a.title == "Open" { nav.open(.key(t.name)) } else { a.run() } }, show: { nav.open(.key(t.name)) }, later: t)
+                case .tip(let t):
+                    NeedCard(title: t.title, detail: t.short, button: t.button, act: { t.run() })
+                }
+            }
+        }
     }
 }

@@ -166,23 +166,18 @@ struct PlainResponse: Codable {
     }
 
     private func tell(_ all: [PlainResponse.Spot]) {
-        let new = all.filter(wanted)
-        if new.count > 3 { // a burst, such as a new checkout, is one notification
-            Notifier.post(id: "plain", title: "\(new.reduce(0) { $0 + $1.count }) new keys in plain text", body: "In \(new.prefix(3).map(\.at).joined(separator: ", ")) and \(new.count - 3) more. Any program can read them, AI agents included.", plain: "")
-            return
-        }
-        for s in new {
+        for s in all.filter(wanted) {
             let t = Self.text(s)
-            Notifier.post(id: "plain-\(s.id)", title: t.title, body: t.body, plain: s.place == "env_files" ? s.file : s.place)
+            Notifier.tell(.init(id: "plain-\(s.id)", title: t.title, body: t.body, act: s.isLogin ? "" : "plain", info: ["plain": s.place == "env_files" ? s.file : s.place]))
         }
     }
 
+    /// "A key in plain text", "OPENAI_API_KEY in ~/.zshrc."
     static func text(_ s: PlainResponse.Spot) -> (title: String, body: String) {
         let names = (s.names ?? []).map { Outside.name($0, max: 50) }
-        let list = names.prefix(3).joined(separator: ", ") + (names.count > 3 ? " and \(names.count - 3) more" : "")
-        let it = s.count == 1 ? "it" : "them"
-        let lead = s.place == "programs" ? "\(s.file): \(list)" : list.isEmpty ? "In \(s.at)" : "\(list) in \(s.at)"
-        return ("\(s.count == 1 ? "A new" : "\(s.count) new") \(s.isLogin ? "login" : "key")\(s.count == 1 ? "" : "s") in plain text", "\(lead). Any program can read \(it), AI agents included.")
+        let list = names.prefix(2).joined(separator: ", ") + (names.count > 2 ? " and \(names.count - 2) more" : "")
+        let what = s.isLogin ? "login" : "key"
+        return (s.count == 1 ? "A \(what) in plain text" : "\(s.count) \(what)s in plain text", s.place == "programs" ? "\(s.file): \(list)." : list.isEmpty ? "In \(s.at)." : "\(list) in \(s.at).")
     }
 
     /// The notification was clicked.
