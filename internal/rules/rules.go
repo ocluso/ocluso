@@ -20,6 +20,8 @@ import (
 	"sort"
 	"strings"
 	"time"
+
+	"github.com/DeeAjayi/ocluso/internal/agent"
 )
 
 // Class is how much power an action needs.
@@ -144,35 +146,67 @@ func ParseDecision(s string) (Decision, error) {
 type Who struct {
 	// Agent is the AI agent's name (claude-code, codex…), "" for a person.
 	Agent string
-	// Remote: over SSH, or with nobody at the Mac. Touch ID can't be asked
-	// there, so a decision that asks becomes a refusal.
+	// Tree is the agent the running programs show, which a variable can't
+	// change, if there is one: a rule for it holds whatever Agent says.
+	Tree string
+	// Remote: over SSH. Touch ID can't be asked there, so a decision that asks
+	// becomes a refusal.
 	Remote bool
+	// Nobody: started without a person: by launchd or cron, with no terminal
+	// and no app behind it (agent.Attended).
+	Nobody bool
 }
 
 func (w Who) String() string {
 	var p []string
-	if w.Agent != "" {
+	switch {
+	case w.Agent != "":
 		p = append(p, "AI agent "+w.Agent)
-	} else {
+	case w.Nobody:
+		p = append(p, "a background job")
+	default:
 		p = append(p, "a person")
 	}
 	if w.Remote {
 		p = append(p, "over SSH")
 	}
+	if w.Nobody {
+		p = append(p, "nobody at the Mac")
+	}
 	return strings.Join(p, ", ")
 }
 
-// is reports whether a rule or a table for who is about w.
-func (w Who) is(who string) bool {
+// ParseWho reads whom a rule is for: agents, people, ssh, nobody, or one
+// agent's name.
+func ParseWho(s string) (string, bool) {
+	switch s {
+	case "agents", "people", "ssh", "nobody":
+		return s, true
+	}
+	return agent.Canonical(s)
+}
+
+// isAgent reports whether who, as ParseWho gives it, is one agent's name.
+func isAgent(who string) bool {
+	return who != "" && who != "agents" && who != "people" && who != "ssh" && who != "nobody"
+}
+
+// Is reports whether a rule or a table for who is about w.
+func (w Who) Is(who string) bool {
 	switch who {
+	case "":
+		return true
 	case "agents":
 		return w.Agent != ""
 	case "people":
 		return w.Agent == ""
 	case "ssh":
 		return w.Remote
+	case "nobody":
+		return w.Nobody
 	}
-	return who == ""
+	name, _ := agent.Canonical(w.Agent)
+	return w.Agent != "" && name == who || w.Tree != "" && w.Tree == who
 }
 
 // Use is one use of a key: which key, for what, by whom, where, when.
@@ -275,7 +309,7 @@ func Decide(sets []*Set, u Use) Result {
 				continue
 			}
 			for _, t := range k.Tables {
-				if t.Off || !u.Who.is(t.Who) {
+				if k.tableOff(t) != "" || !u.Who.Is(t.Who) {
 					continue
 				}
 				if d, ok := t.Class[c]; ok {
@@ -363,7 +397,7 @@ type KeyRules struct {
 // Table is one table of decisions by class: [key.NAME] for everyone, and
 // stricter ones for some, like [key.NAME.agents].
 type Table struct {
-	Who   string // "" for everyone, "agents" or "ssh"
+	Who   string // "" for everyone, "agents", one agent's name, "ssh" or "nobody"
 	Class map[Class]Decision
 	Off   bool // enabled = false
 }
@@ -372,8 +406,11 @@ func (t *Table) sets(c Class) bool { _, ok := t.Class[c]; return ok }
 
 // suffix is the table's name after its key's.
 func (t *Table) suffix() string {
-	if t.Who == "" {
+	switch {
+	case t.Who == "":
 		return ""
+	case isAgent(t.Who):
+		return ".agents." + quoteKey(t.Who)
 	}
 	return "." + t.Who
 }
@@ -395,10 +432,25 @@ func (k *KeyRules) off() bool {
 	return own != nil && own.Off
 }
 
+// tableOff names the table whose switch turns t off, "" if t is on: its own,
+// or one it is under.
+func (k *KeyRules) tableOff(t *Table) string {
+	all := k.Table("agents")
+	switch {
+	case k.off():
+		return k.Label()
+	case t.Off:
+		return k.Label() + t.suffix()
+	case isAgent(t.Who) && all != nil && all.Off:
+		return k.Label() + all.suffix()
+	}
+	return ""
+}
+
 // on reports whether any of the key's tables counts. If none does, the key
 // behaves as if the file didn't have them.
 func (k *KeyRules) on() bool {
-	return !k.off() && (slices.ContainsFunc(k.Tables, func(t *Table) bool { return !t.Off }) ||
+	return !k.off() && (slices.ContainsFunc(k.Tables, func(t *Table) bool { return k.tableOff(t) == "" }) ||
 		slices.ContainsFunc(k.Rules, func(x Rule) bool { return !x.Off }))
 }
 
@@ -424,7 +476,7 @@ func (k *KeyRules) Covers(name, provider string) bool {
 type Rule struct {
 	Command string   // words, * matching a word or (last) the rest: "gh release *"
 	Do      Decision // what to do
-	Who     string   // "" for anyone, or "agents", "people", "ssh"
+	Who     string   // "" for anyone, "agents", one agent's name, "people", "ssh" or "nobody"
 	Folder  string   // "" for anywhere, or a folder and what is under it
 	// Only at the top ([[rule]]): the keys, by name with *, and a provider.
 	// Neither: every key.
@@ -440,6 +492,10 @@ type Rule struct {
 	Index    int    // its place in the file, from 1
 	Off      bool   // enabled = false: written down, and not in force
 }
+
+// AgentsOnly reports whether the rule holds for AI agents, or one of them, and
+// never for a person.
+func (x *Rule) AgentsOnly() bool { return x.Who == "agents" || isAgent(x.Who) }
 
 // Summary says the rule's conditions in a few words, for the log.
 func (x *Rule) Summary() string {
@@ -493,7 +549,7 @@ func (x *Rule) coversKey(name, provider string) bool {
 // Matches reports whether the rule is on and its conditions, apart from its
 // times and its rate, are about u.
 func (x *Rule) Matches(u Use) bool {
-	if x.Off || !u.Who.is(x.Who) {
+	if x.Off || !u.Who.Is(x.Who) {
 		return false
 	}
 	if x.Folder != "" && !under(u.Folder, x.Folder) {
@@ -628,14 +684,14 @@ func Explain(sets []*Set, key, provider string) []string {
 				continue
 			}
 			src := s.Source + ": [" + k.Label() + "]"
-			off := func(self bool, own bool) string {
-				switch {
+			off := func(self, by string) string {
+				switch by {
+				case "":
+					return ""
 				case self:
 					return " (off)"
-				case k.off() && !own:
-					return " (off, as [" + k.Label() + "] is)"
 				}
-				return ""
+				return " (off, as [" + by + "] is)"
 			}
 			for _, t := range k.Tables {
 				name := ""
@@ -648,11 +704,18 @@ func Explain(sets []*Set, key, provider string) []string {
 				}
 				sort.Slice(cs, func(i, j int) bool { return cs[i] < cs[j] })
 				for _, c := range cs {
-					out = append(out, fmt.Sprintf("%s %s%s = %s%s", src, name, c, t.Class[c], off(t.Off, t.Who == "")))
+					out = append(out, fmt.Sprintf("%s %s%s = %s%s", src, name, c, t.Class[c], off(k.Label()+t.suffix(), k.tableOff(t))))
 				}
 			}
 			for _, x := range k.Rules {
-				out = append(out, fmt.Sprintf("%s rule %q = %s%s", src, x.Summary(), x.Do, off(x.Off, false)))
+				by := ""
+				if k.off() {
+					by = k.Label()
+				}
+				if x.Off {
+					by = "rule"
+				}
+				out = append(out, fmt.Sprintf("%s rule %q = %s%s", src, x.Summary(), x.Do, off("rule", by)))
 			}
 		}
 		for _, x := range s.Rules {

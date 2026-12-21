@@ -353,7 +353,7 @@ func mcpTools() []map[string]any {
 			"name":  "propose_rule",
 			"title": "Propose a rule for what keys may do",
 			"description": "When the user asks for a rule in words (\"no GITHUB_TOKEN for agents at weekends\"), draft it here; never edit rules.toml. " +
-				"The fields are those of a [[rule]] in ocluso's rules. A rule that holds only for AI agents (who = \"agents\") and names keys or a folder is added at once, and the user can undo it. " +
+				"The fields are those of a [[rule]] in ocluso's rules. A rule that holds only for AI agents (who = \"agents\", or one agent's name) and names keys or a folder is added at once, and the user can undo it. " +
 				"Anything else (a rule that holds for the user too, over every key, or replacing or removing a rule by its number) waits for the user's Touch ID. At most 3 an hour.",
 			"inputSchema": schemaObj(map[string]any{
 				"keys":     jstrs("Key names, with * as wildcard"),
@@ -361,7 +361,7 @@ func mcpTools() []map[string]any {
 				"class":    map[string]any{"type": "array", "items": map[string]any{"type": "string", "enum": []string{"read", "write", "admin", "unknown"}}},
 				"command":  jstr("Command words, * matching a word or (last) the rest: \"gh release *\""),
 				"action":   map[string]any{"type": "string", "enum": []string{"clone", "workflow", "read-secret"}},
-				"who":      map[string]any{"type": "string", "enum": []string{"agents", "people", "ssh"}},
+				"who":      jstr("agents, people, ssh, nobody (started by launchd or cron, with no person behind it), or one agent's name: claude-code, codex, cursor…"),
 				"folder":   jstr("A folder (absolute or ~/…) and what is under it"),
 				"when":     jstrs("Times: weekends, weekdays, \"Mon-Fri 08:00-19:00\", \"outside …\", \"2026-12-22..2027-01-04\""),
 				"tz":       jstr("Optional zone for when, e.g. Europe/London (default: this Mac's)"),
