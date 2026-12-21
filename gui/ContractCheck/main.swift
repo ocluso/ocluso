@@ -15,6 +15,16 @@ do {
             let new = all.filter { $0.time >= since.addingTimeInterval(-30) }
             guard AuditEntry.joined(LogDay.join(Array(all[...i]), new, at: since)) == whole else { print("LOG JOIN FAILED at \(i)"); exit(1) }
         }
+    } else if args.count > 1 && args[1] == "agents" {
+        // The filter in History: the four with the most commands, the chosen one, and none that is hidden.
+        let who = ["claude-code": 5, "codex": 4, "grok": 4, "newagent": 3, "cursor": 2, "zed": 1]
+        let rows = who.flatMap { a, n in (0..<n).map { ["time": "2026-12-21T10:0\($0):00Z", "event": "access", "actor": a, "tokens": ["K"]] as [String: Any] } } + [["time": "2026-12-21T11:00:00Z", "event": "access", "actor": "human", "tokens": ["K"]]]
+        let log = try Fmt.decoder().decode(LogResponse.self, from: JSONSerialization.data(withJSONObject: ["entries": rows])).entries
+        let (a, b) = MainActor.assumeIsolated { (HistoryPage.tools(log, chosen: "All"), HistoryPage.tools(log, chosen: "Zed")) }
+        guard a.shown == ["Claude Code", "Codex", "Grok", "newagent"], a.more.map(\.0) == ["Cursor", "Zed"], b.shown.last == "Zed", b.more.map(\.0) == ["Cursor"] else { print("AGENTS FAILED: \(a) \(b)"); exit(1) }
+        let t = try Fmt.decoder().decode(TraceResponse.self, from: data)
+        guard let s = t.started_by, !s.isEmpty else { print("AGENTS FAILED: a trace without started_by"); exit(1) }
+        print("agents: none is hidden, and a trace says what started it")
     } else if args.count > 1 && args[1] == "conversations" {
         // Uses logged without a session id join the one identified conversation of the same agent in that folder.
         func use(_ s: String?, _ folder: String, agent: String = "claude-code", event: String = "access", result: String? = nil) -> [String: Any] {
@@ -36,16 +46,6 @@ do {
         let n = HomeTiles.refusals(AuditEntry.joined(log.entries))
         guard n == (1, 2) else { print("REFUSALS FAILED: \(n)"); exit(1) }
         print("conversations: uses without a session id join the right row")
-    } else if args.count > 1 && args[1] == "agents" {
-        // The filter in History: the four with the most commands, the chosen one, and none that is hidden.
-        let who = ["claude-code": 5, "codex": 4, "grok": 4, "newagent": 3, "cursor": 2, "zed": 1]
-        let rows = who.flatMap { a, n in (0..<n).map { ["time": "2026-12-21T10:0\($0):00Z", "event": "access", "actor": a, "tokens": ["K"]] as [String: Any] } } + [["time": "2026-12-21T11:00:00Z", "event": "access", "actor": "human", "tokens": ["K"]]]
-        let log = try Fmt.decoder().decode(LogResponse.self, from: JSONSerialization.data(withJSONObject: ["entries": rows])).entries
-        let (a, b) = MainActor.assumeIsolated { (HistoryPage.tools(log, chosen: "All"), HistoryPage.tools(log, chosen: "Zed")) }
-        guard a.shown == ["Claude Code", "Codex", "Grok", "newagent"], a.more.map(\.0) == ["Cursor", "Zed"], b.shown.last == "Zed", b.more.map(\.0) == ["Cursor"] else { print("AGENTS FAILED: \(a) \(b)"); exit(1) }
-        let t = try Fmt.decoder().decode(TraceResponse.self, from: data)
-        guard let s = t.started_by, !s.isEmpty else { print("AGENTS FAILED: a trace without started_by"); exit(1) }
-        print("agents: none is hidden, and a trace says what started it")
     } else if args.count > 1 && args[1] == "home" {
         MainActor.assumeIsolated { checkHome() }
     } else if args.count > 1 && args[1] == "rules" {
