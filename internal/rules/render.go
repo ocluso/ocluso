@@ -71,21 +71,25 @@ func (x *Rule) Describe() string {
 	if x.Off {
 		b.WriteString("Off, so it holds for nothing: ")
 	}
+	need := "needs"
 	switch x.Who {
 	case "agents":
 		b.WriteString("AI agents")
+		need = "need"
 	case "people":
 		b.WriteString("People")
+		need = "need"
 	case "ssh":
 		b.WriteString("Anyone over SSH")
 	case "nobody":
 		b.WriteString("Commands with nobody at the Mac")
+		need = "need"
 	case "":
 		b.WriteString("Everyone, you included,")
 	default:
 		b.WriteString(agent.Label(x.Who))
 	}
-	verb := map[Kind]string{Allow: "may", Notify: "may, with an alert,", TouchID: "need Touch ID (" + shortDur(x.Do.Window) + " at a time) to", TouchIDEach: "need Touch ID every time to", Approve: "need the company's approval to", Deny: "may not"}[x.Do.Kind]
+	verb := map[Kind]string{Allow: "may", Notify: "may, with an alert,", TouchID: need + " Touch ID (" + shortDur(x.Do.Window) + " at a time) to", TouchIDEach: need + " Touch ID every time to", Approve: need + " the company's approval to", Deny: "may not"}[x.Do.Kind]
 	fmt.Fprintf(&b, " %s ", verb)
 	switch x.Action {
 	case "clone":

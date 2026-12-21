@@ -157,8 +157,8 @@ enabled = false
 		"key.A.agents.codex": "Codex may not use A for write or admin actions.",
 		"key.A.nobody":       "Commands with nobody at the Mac may not use A for read actions.",
 		"key.B":              "Everyone, you included, may not use B for unknown actions.",
-		"key.C.ssh":          "Anyone over SSH may, with an alert, use C for read actions. Anyone over SSH need Touch ID (2h at a time) to use C for write actions. Anyone over SSH need Touch ID every time to use C for admin actions.",
-		"provider.github":    "Everyone, you included, need the company's approval to use any github key for admin actions.",
+		"key.C.ssh":          "Anyone over SSH may, with an alert, use C for read actions. Anyone over SSH needs Touch ID (2h at a time) to use C for write actions. Anyone over SSH needs Touch ID every time to use C for admin actions.",
+		"provider.github":    "Everyone, you included, needs the company's approval to use any github key for admin actions.",
 		"key.D":              "No decisions about D.",
 	}
 	for _, e := range s.Entries {
