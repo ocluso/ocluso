@@ -39,6 +39,6 @@ final class HotKey: ObservableObject {
         let nav = Nav.shared
         nav.summoned = true
         TokenStore.shared.show()
-        nav.focusSearch += 1
+        nav.openSearch()
     }
 }

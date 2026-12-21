@@ -80,6 +80,10 @@ struct ReplaceFlow: View {
         case .started: opened = true; pasting = true
         case .none: pasting = page == nil
         }
+        guard !store.caught.isEmpty, !isStored else { return } // pasted into the search field
+        pasted.changed(from: "", to: store.caught)
+        value = store.caught
+        store.caught = ""
     }
 
     private var header: some View {

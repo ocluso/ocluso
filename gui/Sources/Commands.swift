@@ -34,7 +34,7 @@ struct AppCommands: Commands {
             Button("Set Up This Mac…") { store.show(sheet: .start) }.disabled(noCLI || inSheet)
         }
         CommandGroup(after: .textEditing) {
-            Button("Find") { store.show(); nav.focusSearch += 1 }.keyboardShortcut("f").disabled(inSheet)
+            Button("Find") { store.show(); nav.openSearch() }.keyboardShortcut("f").disabled(inSheet)
         }
         CommandGroup(before: .sidebar) {
             ForEach(Nav.Section.allCases) { sec in

@@ -34,6 +34,8 @@ enum Palette {
     /// The accent: the main button, links, ticks, selection, the current step, what is in use now.
     static let mint = dynamic(0x0A7566, 0x5EEAD4, strong: (0x054F45, 0x8AF5E3))
     static let mintFill = dynamic(0x14B8A6, 0x5EEAD4)
+    /// A panel over the page.
+    static let raised = dynamic(0xFFFFFF, 0x2C2C2E)
     static let mintBg = dynamic(0xE8FAF6, 0x0F2E2A)
     static let mintEdge = dynamic(0x8FDCCF, 0x1F5C54)
     /// Text on the mint fill: 6.9:1 light, 11.6:1 dark.
