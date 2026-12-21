@@ -84,6 +84,8 @@ struct Token: Codable, Identifiable, Hashable {
 
     var lastRotated: Date? { rotated_at ?? created_at }
     var inOnePassword: Bool { store == "1password" }
+    /// Its value is in the login keychain. The CLI writes "macos-keychain"; older entries say nothing.
+    var inLoginKeychain: Bool { hasValue && from == nil && [nil, "", "keychain", "macos-keychain"].contains(store) }
     /// Locked by the Secure Enclave: every use asks, and only `ocluso` can open it.
     var asksTouchID: Bool { store == "touch-id" }
     /// "$GITHUB_TOKEN", "$GH_TOKEN (gh)"…

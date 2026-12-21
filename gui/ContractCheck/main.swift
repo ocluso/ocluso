@@ -37,7 +37,7 @@ do {
         guard n == (1, 2) else { print("REFUSALS FAILED: \(n)"); exit(1) }
         print("conversations: uses without a session id join the right row")
     } else if args.count > 1 && args[1] == "home" {
-        MainActor.assumeIsolated { checkHome() }
+        await checkHome()
     } else if args.count > 1 && args[1] == "rules" {
         // Saving keeps every rule in the file: what the app doesn't know stays as written, and a switch stays off.
         // stdin: `ocluso rules --json` of the file the script wrote.
@@ -120,7 +120,7 @@ do {
         check(!VaultWire.isSigned("/usr/bin/true", as: "x\" or anchor apple or identifier \"x", team: "ABCDE12345\" or anchor apple"), "a team that isn't one was taken")
         check(VaultInstall.text(hex: "67c3a9") == "g\u{E9}" && VaultInstall.text(hex: "6") == nil && VaultInstall.text(hex: "zz") == nil, "hex")
         check(!VaultInstall.available, "a build from source offers it")
-        MainActor.assumeIsolated { checkTakeDown(cli: args[3]) }
+        await checkTakeDown(cli: args[3])
         print("vault: the installer runs three jobs, its own copy, for the person who asked")
     } else if args.count > 1 {
         let d = Fmt.decoder()

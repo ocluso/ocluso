@@ -353,56 +353,100 @@ func (a *App) brokerRestore(in []string) error {
 		return a.restoreMoved(kr, t, value)
 	}
 	// ocluso doesn't have it at the broker: its list was lost or is older, or
-	// the key was copied there and never handed over.
-	as := name
-	for n := 1; ; n++ {
-		t := f.Get(as)
-		if t == nil {
-			break
-		}
-		if inLoginKeychain(t) {
-			have, err := kr.Get(as)
-			if err == nil && have == value {
-				a.printf("%s is in your login keychain already, with the same value.\n", as)
-				return nil
-			}
-			if errors.Is(err, keyring.ErrNotFound) { // listed, and its value is gone: this is it
-				if err := kr.Set(as, value); err != nil {
-					return fmt.Errorf("could not put %s back in your login keychain: %w", as, err)
-				}
-				a.audit(audit.Entry{Event: "edit", Via: "cli", Tokens: []string{as}, Command: cmdline(), Result: "brought back from the broker"})
-				a.printf("%s is back in your login keychain.\n", as)
-				return nil
-			}
+	// the key was copied there and never handed over. The login keychain can
+	// hold a value ocluso doesn't list, so it is asked about every name, and a
+	// name is used only if there is nothing under it or this very value.
+	for as, n := name, 1; ; n++ {
+		done, err := a.restoreAs(kr, name, as, value)
+		if done || err != nil {
+			return err
 		}
 		as = name + "_FROM_VAULT"
 		if n > 1 {
 			as += "_" + strconv.Itoa(n)
 		}
 	}
-	// What it was for isn't known any more, so no agent gets it until the
-	// person says so.
-	t := &store.Token{Name: as, Env: []string{store.DefaultEnvName(as)}, CreatedAt: a.Now().UTC(), AgentDenied: true, Note: "brought back from the Vault"}
-	kr.Assign(as, "")
-	if err := kr.Set(as, value); err != nil {
-		return fmt.Errorf("could not put %s in your login keychain: %w", as, err)
+}
+
+// restoreAs keeps value, name's in the Vault, under the name as. done is false,
+// and nothing has changed, if as is taken by something else. If the keychain
+// can't say what it holds, that is an error and nothing is written.
+func (a *App) restoreAs(kr *keyring.Router, name, as, value string) (done bool, _ error) {
+	if err := keyring.ValidateName(as); err != nil {
+		return false, err
 	}
-	if err := a.update(func(f *store.File) error {
-		if f.Get(as) != nil {
-			return fmt.Errorf("%s was added meanwhile", as)
+	f, err := a.load()
+	if err != nil {
+		return false, err
+	}
+	listed := f.Get(as)
+	if listed != nil && !inLoginKeychain(listed) {
+		return false, nil
+	}
+	if listed == nil {
+		kr.Assign(as, "")
+	}
+	// look says whether as is free, or holds this value already.
+	look := func() (free, same bool, _ error) {
+		have, err := kr.Get(as)
+		switch {
+		case errors.Is(err, keyring.ErrNotFound):
+			return true, false, nil
+		case err != nil:
+			return false, false, fmt.Errorf("could not see whether your login keychain has another %s, so nothing was written: %w", as, err)
 		}
-		f.Put(t)
-		return nil
-	}); err != nil {
-		return err
+		return false, have == value, nil
+	}
+	free, same, err := look()
+	if err != nil || !free && !same {
+		return false, err
+	}
+	if listed != nil && same {
+		a.printf("%s is in your login keychain already, with the same value.\n", as)
+		return true, nil
+	}
+	if listed == nil {
+		// The name is taken on the list first, so that nobody else puts a value
+		// there meanwhile. What the key was for isn't known any more: no agent
+		// gets it until the person says so.
+		taken := false
+		if err := a.update(func(f *store.File) error {
+			if taken = f.Get(as) != nil; !taken {
+				f.Put(&store.Token{Name: as, Env: []string{store.DefaultEnvName(as)}, CreatedAt: a.Now().UTC(), AgentDenied: true, Note: "brought back from the Vault"})
+			}
+			return nil
+		}); err != nil {
+			return false, err
+		}
+		if taken { // added meanwhile: look at it afresh
+			return a.restoreAs(kr, name, as, value)
+		}
+		giveUp := func() {
+			_ = a.update(func(f *store.File) error { f.Remove(as); return nil })
+		}
+		if free, same, err = look(); err != nil || !free && !same {
+			giveUp()
+			return false, err
+		}
+		if !same {
+			if err := kr.Set(as, value); err != nil {
+				giveUp()
+				return false, fmt.Errorf("could not put %s in your login keychain: %w", as, err)
+			}
+		}
+	} else if err := kr.Set(as, value); err != nil { // listed, and its value was gone: this is it
+		return false, fmt.Errorf("could not put %s back in your login keychain: %w", as, err)
 	}
 	a.audit(audit.Entry{Event: "add", Via: "cli", Tokens: []string{as}, Command: cmdline(), Result: "brought back from the broker; ocluso no longer had it there"})
-	if as == name {
+	switch {
+	case as != name:
+		a.printf("There is another value for %s here, so the Vault's is kept as %s, off-limits to AI agents.\n", name, as)
+	case listed != nil:
+		a.printf("%s is back in your login keychain.\n", as)
+	default:
 		a.printf("%s is back in your login keychain. ocluso had lost track of it, so it is off-limits to AI agents until you change that: ocluso edit %s\n", as, as)
-	} else {
-		a.printf("ocluso has another value for %s, so the Vault's is kept as %s, off-limits to AI agents.\n", name, as)
 	}
-	return nil
+	return true, nil
 }
 
 func (a *App) restoreMoved(kr *keyring.Router, t *store.Token, value string) error {

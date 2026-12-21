@@ -327,7 +327,7 @@ struct VaultSheet: View {
 
     /// Keys a person keeps in the login keychain, that a gateway can use.
     static func can(_ t: Token) -> Bool {
-        t.hasValue && t.from == nil && ["", "keychain"].contains(t.store ?? "") && t.key_file == nil && t.kube == nil && t.aws_profile == nil && t.login == nil && t.short_lived != true
+        t.inLoginKeychain && t.key_file == nil && t.kube == nil && t.aws_profile == nil && t.login == nil && t.short_lived != true
     }
     private var keys: [Token] { only.map { [$0] } ?? store.tokens.filter(Self.can) }
     private func list(_ n: String) -> [String] { (hosts[n] ?? "").split { ", ".contains($0) }.map { $0.lowercased() } }

@@ -174,7 +174,7 @@ struct SealedVaultPage: View {
                 Button("Take It Down") { Task { await install.takeDown(store: store) } }
             } message: {
                 // Every key by name: the Vault may have the only copy of one ocluso no longer lists.
-                Text(st?.takesDown(here: Set(store.tokens.filter { $0.from == nil && ["", "keychain"].contains($0.store ?? "") && $0.hasValue }.map(\.name))) ?? "Every key in it goes back to your login keychain first. macOS asks for your admin password.")
+                Text(st?.takesDown(here: Set(store.tokens.filter(\.inLoginKeychain).map(\.name))) ?? "Every key in it goes back to your login keychain first. macOS asks for your admin password.")
             }
         }
     }

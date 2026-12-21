@@ -16,6 +16,12 @@ import Foundation
     check(read.stops(back: ["A"], without: ["GONE"])?.contains("LOST is not back yet") == true, "a stored key that isn't back doesn't stop it")
     check(read.stops(back: ["A", "LOST"], without: [])?.contains("no value for GONE") == true, "a missing value isn't named")
     check(read.stops(back: ["A", "LOST"], without: ["GONE"]) == nil, "it stops although everything is back")
+    // Which keys can move: those in the login keychain, by the names the CLI gives it; nothing kept elsewhere.
+    func token(_ more: String) -> Token { try! Fmt.decoder().decode(Token.self, from: Data(#"{"name":"A","health":{"level":0,"status":"ok"}\#(more)}"#.utf8)) }
+    for (more, can) in ["": true, #","store":"macos-keychain""#: true, #","store":"1password""#: false, #","store":"touch-id""#: false, #","store":"broker""#: false, #","store":"macos-keychain","login":"gh""#: false,
+                        #","store":"vault","from":"vault://x""#: false, #","aws_profile":"p""#: false, #","store":"macos-keychain","short_lived":true"#: false] {
+        check(VaultSheet.can(token(more)) == can, "a key with \(more.isEmpty ? "no store" : more) \(can ? "can\u{2019}t" : "can") move")
+    }
     // The policy: on stdin, byte for byte, and in no file.
     check(VaultInstall.exporting(["A"]) == ["broker", "export", "--policy", "-", "A"], "export: \(VaultInstall.exporting(["A"]))")
     let policy = try! JSONEncoder().encode(["A": VaultPolicy(hosts: ["api.github.com"])])
