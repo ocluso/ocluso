@@ -4,6 +4,8 @@
 // encrypted the value with, and only after you approved that.
 //
 //   {"do":"status"}                        -> {"enclave":true,"person":""}
+//   {"do":"status","tie":true}             -> … ,"tie":…             names this helper's own secret, see tie.swift;
+//                                              no "tie": it can't tie keys to itself
 //   {"do":"new"}                           -> {"blob":…,"pub":…}   asks nothing
 //   {"do":"open","blob":…,"eph":…,"reason":…,"wait":60} -> {"secret":…}   asks you
 //   {"do":"open","items":[{"blob":…,"eph":…},…],"reason":…} -> {"secrets":[…]}   asks once
@@ -13,6 +15,7 @@
 //   {"do":"watch"}                         -> {"event":"locked"}     when the screen locks
 //   {"do":"new-signing"}                   -> {"blob":…,"pub":…}   a signing key; asks nothing
 //   {"do":"sign","blob":…,"data":…,"reason":…,"wait":60} -> {"signature":…}   asks you
+//   {"do":"tie","blob":…}                  -> {"blob":…}             the same key, that only this helper can load
 //   {"do":"broker","socket":…,"id":…,"wait":60} -> {"ok":true}   asks you, for the broker (broker.swift)
 //
 // A signature is checked with the public key alone, so ocluso can check its
@@ -20,13 +23,14 @@
 //
 // The blob is the enclave's own encrypted form of a key that can't leave this
 // Mac's chip. No certificate or entitlement is involved, so another program
-// can load the blob too. It still has to ask you.
+// can load the blob too, unless it is tied to this helper (tie.swift). It still
+// has to ask you.
 //
 // A helper signed with a Team ID answers "open", "confirm" and "sign" only for the
 // program that started it, and only if that is ocluso signed by the same team
 // (see callerIsOcluso). So no other program can show this window with words
-// of its own. That doesn't stop a program that loads the blob with code of its
-// own and shows its own prompt: the enclave key isn't tied to this helper.
+// of its own. A program that loads the blob with code of its own and shows its
+// own prompt is stopped only for tied keys.
 // An ad-hoc signed helper (built from source, or the CLI archives today) has
 // no team to compare with and answers as before.
 //
@@ -54,6 +58,7 @@ struct Request: Decodable {
     var wait: Double?
     var quiet: Bool? // fail instead of asking (tests)
     var plain: Bool? // a key that never asks (test builds only)
+    var tie: Bool?   // "status": name this helper's own secret
 }
 
 func answer(_ o: [String: Any]) -> Never {
@@ -120,7 +125,17 @@ func secret(_ key: EnclaveKey, _ eph: Data) throws -> String {
 guard let r = try? JSONDecoder().decode(Request.self, from: FileHandle.standardInput.readDataToEndOfFile()) else { answer(["error": "bad request"]) }
 switch r.do {
 case "status":
-    answer(["enclave": SecureEnclave.isAvailable, "person": missingPerson()])
+    var says: [String: Any] = ["enclave": SecureEnclave.isAvailable, "person": missingPerson()]
+    if r.tie == true, let s = try? Tie.secret(create: true) { says["tie"] = Tie.name(s) }
+    answer(says)
+case "tie":
+    // Of no use to another program: what comes out opens nowhere else.
+    guard let blob = Data(base64Encoded: r.blob ?? ""), !blob.isEmpty else { answer(["error": "bad request"]) }
+    do {
+        let tied = try Tie.tie(blob)
+        guard try Tie.untie(tied) == Tie.untie(blob) else { throw Tie.Failure.damaged }
+        answer(["blob": tied.base64EncodedString()])
+    } catch { answer(Tie.answered(error)) }
 case "new":
     guard SecureEnclave.isAvailable else { answer(["error": "no-enclave"]) }
     do {
@@ -147,7 +162,7 @@ case "open", "confirm":
     if r.do == "open" {
         for i in r.items ?? [Item(blob: r.blob ?? "", eph: r.eph ?? "")] {
             guard let blob = Data(base64Encoded: i.blob), let eph = Data(base64Encoded: i.eph), !blob.isEmpty else { answer(["error": "bad request"]) }
-            pairs.append((blob, eph))
+            do { pairs.append((try Tie.untie(blob), eph)) } catch { answer(Tie.answered(error)) } // before anyone is asked
         }
         if pairs.isEmpty { answer(["error": "bad request"]) }
     }
@@ -240,7 +255,9 @@ case "sign":
         logNotOcluso() // as for "open": a program asking to sign rules is news too
         answer(["error": "not-ocluso"])
     }
-    guard let blob = Data(base64Encoded: r.blob ?? ""), !blob.isEmpty, let data = Data(base64Encoded: r.data ?? "") else { answer(["error": "bad request"]) }
+    guard let given = Data(base64Encoded: r.blob ?? ""), !given.isEmpty, let data = Data(base64Encoded: r.data ?? "") else { answer(["error": "bad request"]) }
+    let blob: Data
+    do { blob = try Tie.untie(given) } catch { answer(Tie.answered(error)) }
     let who = missingPerson()
     if !who.isEmpty { answer(["error": "nobody", "detail": who]) }
     let context = LAContext()

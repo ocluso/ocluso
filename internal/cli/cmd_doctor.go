@@ -434,7 +434,11 @@ func (d *doctor) touchID() {
 		d.fail(id, title, err.Error(), "ocluso backend")
 		return
 	}
+	var there []string
 	for i, r := range d.probe(names, func(string) (keyring.Backend, error) { return b.Inner, nil }) {
+		if r.err == nil && r.has {
+			there = append(there, names[i])
+		}
 		if r.err == nil && !r.has {
 			fix := "ocluso rotate " + names[i]
 			if d.f.Get(names[i]).KeptIn != "" {
@@ -443,12 +447,37 @@ func (d *doctor) touchID() {
 			d.fail("values", names[i], "its Touch ID copy is missing from this keychain", fix)
 		}
 	}
+	if len(there) > 0 {
+		d.touchTied(b, there)
+	}
 	for i, r := range d.probe(names, func(string) (keyring.Backend, error) {
 		return keyring.Open(config.KeychainService())
 	}) {
 		if r.err == nil && r.has {
 			d.warn(id, names[i], "a copy that doesn't ask for Touch ID is still in the keychain", "ocluso edit "+names[i]+" --touch-id")
 		}
+	}
+}
+
+// touchTied says why another program could still load the locks of Touch ID
+// keys. Copies made elsewhere by hand or by an older ocluso are tied when they
+// are next opened, so that alone is no warning.
+func (d *doctor) touchTied(b *touchid.Backend, names []string) {
+	loose := 0
+	for _, n := range names {
+		if s, err := b.Inner.Get(n); err == nil && !touchid.Tied(s) {
+			loose++
+		}
+	}
+	switch err := b.Tieable(); {
+	case loose == 0:
+		d.ok("touch-id", "Touch ID", plural(len(names), "key")+" that only ocluso's own helper can open")
+	case err == nil:
+		d.ok("touch-id", "Touch ID", plural(loose, "key")+" will be tied to ocluso's own helper at the next use")
+	case errors.Is(err, touchid.ErrCantTie):
+		d.ok("touch-id", "Touch ID", plural(len(names), "key")+". This copy of ocluso isn't signed by its developer, so another program could ask for Touch ID to open them")
+	default:
+		d.warn("touch-id", "Touch ID", "another program could ask for Touch ID to open "+plural(loose, "key")+": "+err.Error(), "ocluso doctor")
 	}
 }
 
