@@ -259,6 +259,7 @@ func (a *App) syncShims(f *store.File) {
 	}); err != nil {
 		a.eprintf("ocluso: warning: updating shims: %v\n", err)
 	}
+	a.knowPrograms(f.Commands())
 }
 
 func (a *App) cmdAdd(in []string) (err error) {

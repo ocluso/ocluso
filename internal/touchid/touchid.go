@@ -152,6 +152,7 @@ type Ask struct {
 	Program string   `json:"program,omitempty"` // what gets the key
 	Itself  bool     `json:"itself,omitempty"`  // a held key: PROGRAM gets the key itself, and the window says so
 	Path    string   `json:"path,omitempty"`    // where PROGRAM is, in full
+	Before  string   `json:"before,omitempty"`  // where the program of that name was before
 	Command string   `json:"command,omitempty"`
 	Folder  string   `json:"folder,omitempty"`
 	// From is the process that asks, when that isn't this one: the key holder

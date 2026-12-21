@@ -15,6 +15,7 @@ struct Ask: Decodable {
     var program: String? // what gets the key
     var itself: Bool?    // a held key: the program gets the key itself, not only its use
     var path: String?    // where the program is, in full
+    var before: String?  // where the program of that name was before
     var command, folder: String?
     var from: Int32?     // the process that asks, if that isn't the program that started this one (the key holder)
     var offers: [Double]? // seconds an approval may last, to choose from; none: this once only
@@ -92,7 +93,8 @@ struct AskWindow: View {
             if ask.command != nil || ask.folder != nil || ask.path != nil || listed {
                 VStack(alignment: .leading, spacing: 7) {
                     if listed { row(keys.count == 1 ? "Key" : "Keys", keys.joined(separator: ", "), mono: false) }
-                    if let p = ask.path { row("Program", p, mono: true) }
+                    if let p = ask.path { row(ask.before == nil ? "Program" : "Now", p, mono: true) }
+                    if let b = ask.before { row("Before", b, mono: true) }
                     if let c = ask.command { row("Command", c, mono: true) }
                     if ask.cut == true {
                         Text("This command is longer than shown, and the rest can't be checked here. It can only be allowed this once.")

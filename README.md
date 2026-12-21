@@ -143,6 +143,7 @@ secret managers, SSH keys, version managers, scripts and cron, and log tools:
 | `project init [KEY…]` / `project check` | `.ocluso.toml`: per-repo token names, safe to commit. Without names, `init` lists the keys the code reads and asks which to write down. `--agents-md` also adds a section to the repo's AGENTS.md |
 | `trust [DIR\|FILE] [--yes]` / `untrust [DIR\|FILE]` / `trust --list` | Approve a repo's `.ocluso.toml` and the references in its `.env` on this machine. Nothing they ask for is injected before that. Humans only |
 | `shims [list\|sync\|add CMD\|rm CMD]` | Commands that get tokens automatically |
+| `programs [allow CMD [PROGRAM]\|forget CMD]` | Which program each of those names is. Another one with that name asks once |
 | `setup` / `teardown` | Integrate shell + agents / undo everything. Both list the files they would change and ask first; `--diff` (or `d` at the prompt) shows every changed line, `--dry-run` only previews |
 | `hacked` / `hacked --cancel [NAME…]` | A break-in? Every key, the worst first, and cancel them at once. Humans only. See [below](#after-a-break-in) |
 | `alerts` / `alerts ok` | Did something new use a key, or was anything refused? Humans only. See [below](#when-something-new-uses-a-key) |
@@ -938,6 +939,18 @@ ocluso doctor
 It checks your PATH, the linked commands, setup, the keychain, expired keys, plain copies of a key in
 this terminal and leftovers, and gives the fix to type for each problem. It is offline, changes
 nothing and never triggers a Touch ID prompt. Exit code 0, 1 or 2 for ok, warning or failure; `--json` for scripts.
+
+### Is it still the same program?
+
+A key is linked to a name such as `gh`, and your PATH decides which program that is. When you link the
+key, ocluso remembers every copy you have, by its place and checksum. A program it doesn't know
+asks for Touch ID once (in the terminal where there is none) and shows where it is and where the old one
+was. In a temporary folder or the current repository it gets no key; to use a project's own tool,
+run `ocluso programs allow terraform ./bin/terraform`.
+
+You are not asked about updates by Homebrew or a version manager, new versions signed by the same
+developer, scripts you edit, or programs only an administrator can change. `ocluso programs` lists what
+is known. `ocluso run -t KEY -- PROGRAM` isn't checked, since you name both.
 
 ### Version managers: tfenv, asdf, mise, nvm
 
