@@ -129,15 +129,20 @@ var (
 	servedTools  = []string{"gh", "git"}
 	runsAnything = regexp.MustCompile(`(?i)^(?:` + strings.Join([]string{
 		// shells, and what runs a command as someone or somewhere else
-		`(?:ba|z|da|k|mk|pdk|a|tc|c|fi|pw|po|el|nu|xon)?sh|nu|busybox|toybox|sudo|doas|su|login|ssh|mosh|chroot|security|ocluso`,
+		`(?:ba|z|da|k|mk|pdk|a|tc|c|fi|pw|po|el|nu|xon)?sh|nu|busybox|toybox|sudo|doas|su|login|ssh|sshpass|autossh|mosh|chroot|security|ocluso`,
 		// interpreters
 		`pythonw?|pypy|ipython|nodejs|node|deno|bun|tsx|ts-node|ruby|irb|perl|php|luajit|lua|osascript|swift|tclsh|wish|expect|[gmn]?awk|java|jshell|groovy|kotlin|scala|dotnet|rscript|r|julia|elixir|iex|erl|escript|ghci|runghc`,
+		`jupyter(?:-lab|-notebook)?|lldb|gdb`,
 		// package runners, and tools that run a project's scripts
+		`pip|pytest|py\.test|tox|nox|pre-commit|ansible(?:-playbook|-console|-pull)?`,
 		`npm|npx|pnpm|pnpx|yarn|yarnpkg|bunx|corepack|nodemon|uv|uvx|pipx|pipenv|poetry|pdm|hatch|rye|conda|mamba|bundle|bundler|go|cargo|nix|nix-shell|mise|asdf|direnv`,
 		// build and task runners
 		`[gb]?make|cmake|ninja|just|task|rake|gradle|gradlew|mvn|ant|bazel|xcrun|xcodebuild`,
-		// wrappers
+		// wrappers, also those that fill in secrets
+		`dotenv|dotenvx|aws-vault|chamber|doppler|op|hyperfine|watchman`,
 		`env|exec|command|eval|xargs|find|g?time|g?timeout|g?nice|renice|g?nohup|setsid|g?stdbuf|unbuffer|caffeinate|arch|script|watch|watchexec|entr|parallel|flock|launchctl|open|at|batch|crontab|tmux|screen|zellij|socat|ncat`,
+		// what only prints: the environment, or a file such as /dev/stdin
+		`printenv|cat`,
 		// containers, editors and pagers with a shell inside
 		`docker|docker-compose|podman|nerdctl|vim?|nvim|emacs|less|more|man`,
 	}, "|") + `)(?:[-_]?v?[0-9][0-9.]*[dt]{0,2})?$`)
@@ -205,10 +210,21 @@ type Request struct {
 	// Raw (put, policy): the tools that may have the value itself (Item.Raw).
 	// nil: no change; empty: none.
 	Raw *[]string `json:"raw,omitempty"`
-	// Tool and Command (raw): the tool that gets the value, and the command
-	// line it is for, which only the person sees. The caller says both.
-	Tool    string `json:"tool,omitempty"`
-	Command string `json:"command,omitempty"`
+	// The rest is for raw, and what the person sees. The caller says all of it.
+	Tool    string `json:"tool,omitempty"`    // the tool that gets the value
+	Program string `json:"program,omitempty"` // the full path of the program the caller starts, called Tool
+	Command string `json:"command,omitempty"` // the command line
+	Folder  string `json:"folder,omitempty"`  // the full path of the folder it runs in
+	Cut     bool   `json:"cut,omitempty"`     // Command is not all of it
+}
+
+// Question is what the person is asked. A caller's words in it are cleaned.
+type Question struct {
+	What  string // completes "WHO wants to …"
+	Actor string // the AI agent that asks, "" for a person
+	// The rest is set only when a tool is to get a key itself (raw).
+	Key, Tool, Program, Command, Folder string
+	Cut                                 bool // Command is not all of it
 }
 
 // Reply is the one-line answer.

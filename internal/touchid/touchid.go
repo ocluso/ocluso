@@ -138,6 +138,8 @@ type Ask struct {
 	Keys    []string `json:"keys,omitempty"`
 	Title   string   `json:"title,omitempty"`   // instead of "WHO wants to give KEY to PROGRAM"
 	Program string   `json:"program,omitempty"` // what gets the key
+	Itself  bool     `json:"itself,omitempty"`  // a held key: PROGRAM gets the key itself, and the window says so
+	Path    string   `json:"path,omitempty"`    // where PROGRAM is, in full
 	Command string   `json:"command,omitempty"`
 	Folder  string   `json:"folder,omitempty"`
 	// How long an approval may last, in seconds, for the person to choose

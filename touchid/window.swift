@@ -13,6 +13,8 @@ struct Ask: Decodable {
     var keys: [String]?
     var title: String?   // instead of "WHO wants to give KEY to PROGRAM"
     var program: String? // what gets the key
+    var itself: Bool?    // a held key: the program gets the key itself, not only its use
+    var path: String?    // where the program is, in full
     var command, folder: String?
     var offers: [Double]? // seconds an approval may last, to choose from; none: this once only
     var usual: Double?   // the one of them shown first
@@ -25,7 +27,7 @@ extension Ask {
     func short(_ full: String) -> String {
         guard let k = keys, !k.isEmpty else { return full }
         let what = k.count > 2 ? "\(k.count) keys" : k.joined(separator: " and ")
-        return "let \(who.prefix(1).lowercased() == "a" && who.contains(" ") ? who.prefix(1).lowercased() + who.dropFirst() : who) give \(what) to \(program ?? "a program")"
+        return "let \(who.prefix(1).lowercased() == "a" && who.contains(" ") ? who.prefix(1).lowercased() + who.dropFirst() : who) give \(what)\(itself == true ? " itself" : "") to \(program ?? "a program")\(path.map { ", the program \($0)" } ?? "")"
     }
 }
 
@@ -69,7 +71,7 @@ struct AskWindow: View {
     private var title: Text {
         if let t = ask.title { return Text(t) }
         let what = Text(keys.count > 2 ? "\(keys.count) keys" : keys.joined(separator: " and ")).foregroundColor(Look.accent).fontWeight(.medium)
-        return Text("\(ask.who) wants to give\n") + what + Text(ask.program.map { " to \($0)" } ?? " to a program")
+        return Text("\(ask.who) wants to give\n") + what + Text(ask.itself == true ? " itself" : "") + Text(ask.program.map { " to \($0)" } ?? " to a program")
     }
 
     var body: some View {
@@ -86,9 +88,10 @@ struct AskWindow: View {
             .accessibilityHidden(true)
             title.font(.system(size: 16)).foregroundColor(Look.ink).multilineTextAlignment(.center).lineSpacing(3).lineLimit(5)
                 .fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader)
-            if ask.command != nil || ask.folder != nil || listed {
+            if ask.command != nil || ask.folder != nil || ask.path != nil || listed {
                 VStack(alignment: .leading, spacing: 7) {
                     if listed { row(keys.count == 1 ? "Key" : "Keys", keys.joined(separator: ", "), mono: false) }
+                    if let p = ask.path { row("Program", p, mono: true) }
                     if let c = ask.command { row("Command", c, mono: true) }
                     if ask.cut == true {
                         Text("This command is longer than shown, and the rest can't be checked here. It can only be allowed this once.")
@@ -125,10 +128,11 @@ struct AskWindow: View {
     private func corner(_ r: CGFloat) -> RoundedRectangle { RoundedRectangle(cornerRadius: r, style: .continuous) }
     private func symbol(_ name: String, _ c: Color) -> some View { Image(systemName: name).font(.system(size: 21)).foregroundColor(c) }
     private func tile<V: View>(@ViewBuilder _ v: () -> V) -> some View { v().frame(width: 52, height: 52).background(Look.raised, in: corner(12)).overlay(corner(12).strokeBorder(Look.edge)) }
+    /// A path or command is shown in full: ocluso has cut it already, and says so (`cut`).
     private func row(_ name: String, _ value: String, mono: Bool) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 12) {
             Text(name).font(.system(size: 12.5)).foregroundColor(Look.soft).frame(width: 62, alignment: .leading)
-            Text(value).font(.system(size: 12, design: mono ? .monospaced : .default)).foregroundColor(Look.ink).lineLimit(9).fixedSize(horizontal: false, vertical: true)
+            Text(value).font(.system(size: 12, design: mono ? .monospaced : .default)).foregroundColor(Look.ink).lineLimit(mono ? nil : 9).fixedSize(horizontal: false, vertical: true)
         }
         .accessibilityElement(children: .combine)
     }

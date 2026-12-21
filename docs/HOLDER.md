@@ -99,12 +99,17 @@ terraform and tofu providers read a key from the environment and make their own 
 them. By default a held key is refused to them. `ocluso holder policy NAME --raw terraform,tofu` (Touch ID) allows it
 for that key and those tools, `--no-raw` ends it, and `ocluso holder move NAME --raw …` sets it from the start.
 
-- The holder asks for Touch ID **each time**. The prompt names the key, the tool, the command and the AI agent, if one
-  asks. No approval lasts. After a "no", agents can't ask again for two minutes.
+- The holder asks for Touch ID **each time**; no approval lasts. The window says that the tool gets the key itself, and
+  shows the AI agent, if one asks, the full path of the program, the command and the folder. A command too long to
+  show is marked as cut; a path too long to show is refused.
+- ocluso starts exactly the program whose path was shown, also if another one comes first in `PATH` by then.
+- After a "no", the holder refuses agents for two minutes, for any key. It keeps that in its own memory, so deleting
+  ocluso's note of it changes nothing. Only one such request can wait for your answer at a time.
 - A tool the gateway can serve (gh, git, an AI SDK) keeps going through it, whatever `--raw` says. gh and git can't be
   named.
 - Known programs that run whatever they are given can't be named either: shells, `env`, `sudo`, interpreters (python,
-  node, osascript), package runners (npx, uvx, npm), make, docker, and wrappers such as `time`. **That list can't be
+  node, osascript), package and test runners (npx, uvx, npm, pip, pytest), ansible, make, docker, debuggers, wrappers
+  such as `time`, `op` and `aws-vault`, and `printenv` and `cat`, which print what they get. **That list can't be
   complete**, and a tool you do name may start others: a terraform provider or `local-exec` does. The prompt shows the
   command, so read that, not only the tool's name.
 - An agent gets it only if the key allows agents, and an SSH key is never handed out. An agent that is
@@ -112,12 +117,20 @@ for that key and those tools, `--no-raw` ends it, and `ocluso holder move NAME -
 
 This is **weaker than Sealed** for those tools: the key is in the tool's environment while it runs, where the tool,
 what it starts, and any program running as you can read it. Allowed hosts, methods and paths don't bind it there. The
-holder knows the tool by the name ocluso gives, so it can't tell your terraform from another program of that name: read
-the command before you approve. A holder without a Developer ID signature can't check that ocluso is asking, only
+holder knows the tool by the name and path ocluso gives and can't verify them, so it can't tell your terraform from
+another program of that name: read the path, the command and the folder before you approve. A holder without a Developer ID signature can't check that ocluso is asking, only
 that you approve. `ocluso level` says "weaker" for such a key, and `ocluso holder list --json` lists its tools as `raw`.
 
 An older holder can't read a key that has `raw` set, and says so. Update the app, or use a new enough one, before you
 set it.
+
+## The log
+
+The holder writes to ocluso's log (`ocluso log`), with `holder` as the way it came: keys moved and policies changed,
+refusals, callers it turned away, SSH signatures (`sign`), its gateway's sessions (`gateway`, `end`), and each time a
+tool got a key itself (`unlock`: which key, which tool, at which path). None of these is an `access`: that is ocluso's
+own entry for the command, so one use counts once. The holder's entries are not sent to a log receiver; the command's
+own entry is, and says that the key itself came from the holder. Programs running as you can write to the log file.
 
 ## Compared with the separate-user broker
 

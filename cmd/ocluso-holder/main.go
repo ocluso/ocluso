@@ -26,6 +26,8 @@ import (
 	"github.com/DeeAjayi/ocluso/internal/agent"
 	"github.com/DeeAjayi/ocluso/internal/audit"
 	"github.com/DeeAjayi/ocluso/internal/broker"
+	"github.com/DeeAjayi/ocluso/internal/config"
+	"github.com/DeeAjayi/ocluso/internal/decoy"
 	"github.com/DeeAjayi/ocluso/internal/holder"
 	"github.com/DeeAjayi/ocluso/internal/holder/mac"
 	"github.com/DeeAjayi/ocluso/internal/keyring"
@@ -72,6 +74,7 @@ func run(args []string) error {
 	if err != nil {
 		return err
 	}
+	audit.SetPath(logFile(home, *dir, os.Getenv))
 	if *dir == "" {
 		*dir = holder.Dir(home)
 	}
@@ -120,7 +123,7 @@ func run(args []string) error {
 		Actor:   func(pid int) string { name, _ := agent.Of(pid); return name },
 		Confirm: confirm,
 		Export:  export,
-		Log:     func(e audit.Entry) { audit.Log(e) },
+		Log:     logEntry,
 		Info: holder.Status{
 			Version:  version,
 			Team:     team,
@@ -140,6 +143,42 @@ func run(args []string) error {
 	go func() { <-sigs; gw.stop(); srv.Close() }()
 	fmt.Fprintf(os.Stderr, "ocluso-holder %s: %s; %s\n", version, kc.Path(), checks)
 	return srv.Serve(ln)
+}
+
+// logFile is ocluso's log, where the holder writes too: the one the app that
+// starts it uses. A holder with a folder of its own (tests) keeps out of the
+// user's log unless $OCLUSO_HOME names another.
+func logFile(home, dir string, getenv func(string) string) string {
+	if dir != "" && getenv("OCLUSO_HOME") == "" {
+		return filepath.Join(dir, "audit.log")
+	}
+	return filepath.Join(config.DirFor(func(k string) string {
+		if k == "HOME" {
+			return home
+		}
+		return getenv(k)
+	}), "audit.log")
+}
+
+// logEntry writes to ocluso's log, saying who asked, not who started the holder.
+func logEntry(e audit.Entry) {
+	if e.Cwd == "" {
+		e.Cwd = "/"
+	}
+	if e.Parent == "" && e.PID > 0 {
+		exe, _ := agent.Program(e.PID)
+		e.Parent = fmt.Sprintf("[%d]", e.PID)
+		if exe != "" {
+			e.Parent = filepath.Base(exe) + e.Parent
+		}
+	}
+	if e.Session == "" && e.Actor != "human" && e.PID > 0 {
+		e.Session = audit.SessionFrom(func(k string) string { return agent.EnvOf(e.PID, k) })
+	}
+	if m := decoy.Known(); !m.Empty() { // as the CLI: a decoy in the log would tell which values are decoys
+		e.Command, e.Result = m.Mask(e.Command), m.Mask(e.Result)
+	}
+	audit.Log(e)
 }
 
 // openKeychain opens the holder's keychain, making it and its password the
@@ -254,14 +293,32 @@ func exporter(spec string) (func(name, value string) error, error) {
 
 // confirm asks in ocluso's Touch ID window. The helper answers the holder
 // only when both are signed by the same team.
-func confirm(pid int, what string) error {
+func confirm(pid int, q holder.Question) error {
+	exe, _ := agent.Program(pid)
+	_, _, _, err := (&touchid.Backend{}).OpenAll(nil, "key holder", q.What, askOf(exe, q))
+	return err
+}
+
+// askOf is what the window says. exe is the program that asked the holder.
+func askOf(exe string, q holder.Question) *touchid.Ask {
 	who := "A program"
-	if exe, _ := agent.Program(pid); exe != "" {
+	if exe != "" {
 		who = filepath.Base(exe)
 	}
-	q := &touchid.Ask{Who: who, Title: who + " wants to " + what}
-	_, _, _, err := (&touchid.Backend{}).OpenAll(nil, "key holder", what, q)
-	return err
+	if q.Key == "" {
+		return &touchid.Ask{Who: who, Title: who + " wants to " + q.What}
+	}
+	if q.Actor != "" {
+		name := agent.Labels[q.Actor]
+		if name == "" {
+			name = "An AI agent calling itself “" + q.Actor + "”"
+		}
+		if who != "ocluso" { // only a holder without a Team ID lets another program get here
+			name += ", through " + who + ","
+		}
+		who = name
+	}
+	return &touchid.Ask{Who: who, Keys: []string{q.Key}, Itself: true, Program: q.Tool, Path: q.Program, Command: q.Command, Folder: q.Folder, Cut: q.Cut}
 }
 
 // gateway serves internal/broker's protocol for the tokens in the holder:
@@ -285,6 +342,7 @@ func (g *gateway) start() {
 	}
 	d.Names = func() []string { n, _ := g.store.Names(); return n }
 	d.Check = func(c *net.UnixConn, _ int) error { _, err := g.check(c); return err }
+	d.Log(func(e audit.Entry) { logEntry(holder.GatewayEntry(e)) })
 	g.d = d
 	go func() {
 		if err := d.Serve(g.path); err != nil {

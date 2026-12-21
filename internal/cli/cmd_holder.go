@@ -411,11 +411,14 @@ func (a *App) holderRaw(t *store.Token, cmd string) (value string, ok bool, _ er
 	if err := a.allow(t.Name); err != nil {
 		return "", true, err
 	}
-	line, _, _ := a.promptParts(200)
+	if a.starts == "" || filepath.Base(a.starts) != tool {
+		return "", true, fmt.Errorf("%s was not given to %s: ocluso can't tell which program would get it. Run it with ocluso run, or by its name", t.Name, tool)
+	}
+	line, _, cut := a.promptParts(340)
 	if f, isFile := a.Stderr.(*os.File); isFile && term.IsTerminal(int(f.Fd())) {
 		a.eprintf("ocluso: waiting for Touch ID or your password (%s, for %s)…\n", t.Name, tool)
 	}
-	rep, err := holderClient().Call(keyholder.Request{Op: "raw", Name: t.Name, Tool: tool, Command: line})
+	rep, err := holderClient().Call(keyholder.Request{Op: "raw", Name: t.Name, Tool: tool, Program: a.starts, Command: line, Folder: a.workDir(), Cut: cut})
 	if err != nil {
 		if rep.Declined {
 			a.noteDeclined()
@@ -425,6 +428,7 @@ func (a *App) holderRaw(t *store.Token, cmd string) (value string, ok bool, _ er
 	if rep.Value == "" {
 		return "", true, fmt.Errorf("%s was not given to %s: the key holder gave no key", t.Name, tool)
 	}
+	a.pin = a.starts // what the person saw is what gets it, whatever PATH finds by then
 	return rep.Value, true, nil
 }
 

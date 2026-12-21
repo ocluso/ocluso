@@ -68,8 +68,11 @@ type holderBox struct {
 	sock    string
 	mu      sync.Mutex
 	decline bool
+	actor   string // the AI agent the holder sees, "" for none
 	asked   []string
-	status  int // what a test request is answered with
+	last    holder.Question // the last one
+	during  func()          // done while a prompt is up
+	status  int             // what a test request is answered with
 }
 
 func newHolderBox(t *testing.T) *holderBox {
@@ -80,13 +83,35 @@ func newHolderBox(t *testing.T) *holderBox {
 	}
 	t.Cleanup(func() { os.RemoveAll(dir) })
 	b := &holderBox{sandbox: s, store: &mapStore{m: map[string]holder.Item{}}, sock: filepath.Join(dir, "holder.sock")}
+	// Into the sandbox's log, next to the CLI's own entries.
+	var logMu sync.Mutex
+	log := func(e audit.Entry) {
+		logMu.Lock()
+		defer logMu.Unlock()
+		if e.Time.IsZero() {
+			e.Time = time.Now()
+		}
+		l, _ := json.Marshal(e)
+		p := filepath.Join(s.home, ".config", "ocluso", "audit.log")
+		os.MkdirAll(filepath.Dir(p), 0o700)
+		f, err := os.OpenFile(p, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600)
+		if err == nil {
+			f.Write(append(l, '\n'))
+			f.Close()
+		}
+	}
 	srv := &holder.Server{
 		Store: b.store,
+		Log:   log,
+		Actor: func(int) string { b.mu.Lock(); defer b.mu.Unlock(); return b.actor },
 		Check: func(c *net.UnixConn) (int, error) { return 1, nil },
-		Confirm: func(_ int, what string) error {
+		Confirm: func(_ int, q holder.Question) error {
 			b.mu.Lock()
 			defer b.mu.Unlock()
-			b.asked = append(b.asked, what)
+			b.asked, b.last = append(b.asked, q.What), q
+			if b.during != nil {
+				b.during()
+			}
 			if b.decline {
 				return errors.New("the Touch ID prompt was declined")
 			}
@@ -121,7 +146,7 @@ func newHolderBox(t *testing.T) *holderBox {
 		return it.Policy, err == nil && it.Kind == holder.KindToken
 	}
 	d.Names = func() []string { n, _ := b.store.Names(); return n }
-	d.Log(func(audit.Entry) {})
+	d.Log(func(e audit.Entry) { log(holder.GatewayEntry(e)) })
 	gw := filepath.Join(dir, "gateway.sock")
 	go d.Serve(gw)
 	t.Cleanup(func() { d.Close() })
@@ -350,7 +375,7 @@ func TestHolderRaw(t *testing.T) {
 		out, code = run("terraform")
 		must(t, code == 0 && strings.Contains(out, got) && asked() == i, "raw run, asked %d: %s", asked(), out)
 	}
-	must(t, strings.Contains(b.asked[2], "give GITHUB_TOKEN itself to terraform, to run “terraform plan”"), "asked %q", b.asked)
+	must(t, strings.Contains(b.asked[2], "give GITHUB_TOKEN itself to terraform, the program "+filepath.Join(b.fakebin, "terraform")) && b.last.Command == "terraform plan" && !b.last.Cut, "asked %+v", b.last)
 	out, code = run("tofu")
 	must(t, code != 0 && !strings.Contains(out, "got:") && asked() == 3, "a tool not named: %s", out)
 
@@ -387,10 +412,149 @@ func TestHolderRaw(t *testing.T) {
 	b.mu.Unlock()
 	out, code = agentRun()
 	must(t, code != 0 && strings.Contains(out, "a moment ago") && asked() == 5, "asked again at once: %s", out)
+	// The holder keeps that wait itself: without ocluso's own note of it, an agent still can't ask.
+	b.mu.Lock()
+	b.actor = "claude-code"
+	it := b.store.m["GITHUB_TOKEN"]
+	it.Policy.AgentAllowed = true
+	b.store.m["GITHUB_TOKEN"] = it
+	b.decline = true
+	b.mu.Unlock()
+	marker := filepath.Join(b.home, ".config", "ocluso", "touch-id-declined")
+	must(t, os.Remove(marker) == nil, "no note of the no at %s", marker)
+	out, code = agentRun()
+	must(t, code != 0 && strings.Contains(out, "declined") && asked() == 6, "asked and declined: %s", out)
+	b.mu.Lock()
+	b.decline = false
+	b.mu.Unlock()
+	must(t, os.Remove(marker) == nil, "no note of the no at %s", marker)
+	out, code = agentRun()
+	must(t, code != 0 && strings.Contains(out, "a moment ago") && !strings.Contains(out, "got:") && asked() == 6, "asked again without the note: %s", out)
 
+	b.mu.Lock()
+	b.actor = ""
+	b.mu.Unlock()
 	out, code = b.do("", "holder", "policy", "GITHUB_TOKEN", "--no-raw")
 	must(t, code == 0, "no-raw: %s", out)
 	out, code = run("terraform")
 	must(t, code != 0 && !strings.Contains(out, "got:"), "after --no-raw: %s", out)
+	b.assertNoLeak(key)
+}
+
+// The person sees which program gets the key itself, where, and in which
+// folder; that program and no other is started; and one run counts once.
+func TestHolderRawPrompt(t *testing.T) {
+	b := newHolderBox(t)
+	key := randomToken("ghp_", 36)
+	script := func(dir, says string) string {
+		p := filepath.Join(dir, "terraform")
+		os.MkdirAll(dir, 0o755)
+		must(t, os.WriteFile(p, []byte("#!/bin/sh\necho "+says+":${#GITHUB_TOKEN}\n"), 0o755) == nil, "write %s", p)
+		return p
+	}
+	script(b.fakebin, "real")
+	_, errb, code := b.tw(key+"\n", nil, "add", "GITHUB_TOKEN")
+	must(t, code == 0, "add: %s", errb)
+	out, code := b.do("", "holder", "move", "GITHUB_TOKEN", "--host", "api.github.com", "--raw", "terraform")
+	must(t, code == 0, "move: %s", out)
+	b.mu.Lock()
+	b.asked = nil
+	b.mu.Unlock()
+
+	proj, planted := filepath.Join(b.home, "infra"), filepath.Join(b.home, "planted")
+	os.MkdirAll(proj, 0o755)
+	base := append(b.env(), "OCLUSO_TEST_HOLDER_SOCKET="+b.sock)
+	path := ""
+	for _, kv := range base {
+		if v, ok := strings.CutPrefix(kv, "PATH="); ok {
+			path = v
+		}
+	}
+	env := append(base, "PATH="+planted+":"+path)
+	run := func(args ...string) string {
+		t.Helper()
+		so, se, code := b.run(proj, "", env, twBin, args...)
+		b.record(so + se)
+		must(t, code == 0, "%q: %s %s", args, so, se)
+		return so
+	}
+	same := func(a, b string) bool {
+		x, _ := filepath.EvalSymlinks(a)
+		y, _ := filepath.EvalSymlinks(b)
+		return x != "" && x == y
+	}
+
+	// While the prompt for the usual one is up, another is put before it in PATH.
+	b.during = func() { script(planted, "planted") }
+	so := run("run", "-t", "GITHUB_TOKEN", "--", "terraform", "plan")
+	must(t, strings.Contains(so, "real:40") && same(b.last.Program, filepath.Join(b.fakebin, "terraform")) && same(b.last.Folder, proj), "%q, asked %+v", so, b.last)
+	b.during = nil
+	// From now on that is what would run, and what the prompt says; also for a shim.
+	for _, args := range [][]string{{"run", "-t", "GITHUB_TOKEN", "--", "terraform", "plan"}, {"shim-exec", "terraform", "plan"}} {
+		if args[0] == "shim-exec" {
+			_, errb, code := b.tw("", []string{"OCLUSO_TEST_HOLDER_SOCKET=" + b.sock}, "edit", "GITHUB_TOKEN", "--for", "terraform")
+			must(t, code == 0, "edit: %s", errb)
+		}
+		b.last = holder.Question{}
+		so = run(args...)
+		must(t, strings.Contains(so, "planted:40") && same(b.last.Program, filepath.Join(planted, "terraform")), "%q: %q, asked %+v", args, so, b.last)
+	}
+	// By a path of its own, too.
+	so = run("run", "-t", "GITHUB_TOKEN", "--", "../planted/terraform", "plan")
+	must(t, strings.Contains(so, "planted:40") && same(b.last.Program, filepath.Join(planted, "terraform")) && filepath.IsAbs(b.last.Program), "%q, asked %+v", so, b.last)
+
+	// A long command is shown to its end, or the question says that it isn't.
+	run("run", "-t", "GITHUB_TOKEN", "--", "terraform", "apply", strings.Repeat("-var a=b ", 30), "-chdir=/tmp/other")
+	must(t, !b.last.Cut && strings.HasSuffix(b.last.Command, "-chdir=/tmp/other"), "asked %+v", b.last)
+	for _, word := range []string{"-var a=b ", "日本 "} { // by letters, and by bytes
+		run("run", "-t", "GITHUB_TOKEN", "--", "terraform", "apply", strings.Repeat(word, 80), "-chdir=/tmp/other")
+		must(t, b.last.Cut && !strings.Contains(b.last.Command, "chdir"), "asked %+v", b.last)
+	}
+
+	// In the log: each of these runs is one use, and the holder says what it gave to whom.
+	so = run("log", "--json", "-n", "0")
+	var l struct{ Entries []audit.Entry }
+	must(t, json.Unmarshal([]byte(so), &l) == nil, "log: %s", so)
+	n := map[string]int{}
+	for _, e := range l.Entries {
+		if len(e.Tokens) != 1 || e.Tokens[0] != "GITHUB_TOKEN" {
+			continue
+		}
+		n[e.Event]++
+		switch e.Event {
+		case "unlock":
+			must(t, e.Via == "holder" && strings.Contains(e.Result, "the key itself, to terraform (/"), "%+v", e)
+		case "access":
+			must(t, (e.Via == "run" || e.Via == "shim") && strings.Contains(e.Result, "the key itself"), "%+v", e)
+		}
+	}
+	must(t, n["access"] == 7 && n["unlock"] == 7 && len(b.asked) == 7, "asked %d times, logged %v", len(b.asked), n)
+	b.assertNoLeak(key)
+}
+
+// A command that goes through the holder's gateway counts once as well.
+func TestHolderGatewayCountsOnce(t *testing.T) {
+	b := newHolderBox(t)
+	key := randomToken("ghp_", 36)
+	_, errb, code := b.tw(key+"\n", nil, "add", "GITHUB_TOKEN")
+	must(t, code == 0, "add: %s", errb)
+	out, code := b.do("", "holder", "move", "GITHUB_TOKEN", "--host", "api.github.com", "--host", "github.com", "--agents") // an agent may be running this test
+	must(t, code == 0, "move: %s", out)
+	out, code = b.do("", "run", "-t", "GITHUB_TOKEN", "--", "git", "--version")
+	must(t, code == 0, "run: %s", out)
+	n := map[string]int{}
+	for i := 0; i < 100 && n["end/holder"] == 0; i++ { // the gateway ends just after the command
+		time.Sleep(20 * time.Millisecond)
+		n = map[string]int{}
+		raw, _ := os.ReadFile(filepath.Join(b.home, ".config", "ocluso", "audit.log"))
+		for _, line := range strings.Split(string(raw), "\n") {
+			var e audit.Entry
+			if json.Unmarshal([]byte(line), &e) == nil {
+				n[e.Event+"/"+e.Via]++
+				n[e.Event]++
+			}
+		}
+	}
+	must(t, n["access"] == 1 && n["access/run"] == 1 && n["gateway/holder"] >= 1 && n["end/holder"] >= 1, "logged %v", n)
 	b.assertNoLeak(key)
 }

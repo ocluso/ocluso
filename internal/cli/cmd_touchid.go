@@ -181,7 +181,9 @@ func (a *App) promptParts(most int) (cmd, dir string, cut bool) {
 		return strings.NewReplacer("“", `"`, "”", `"`).Replace(printable(strings.Join(strings.Fields(s), " ")))
 	}
 	// macOS keeps the text of every prompt in its system log.
-	c := []rune(clean(audit.MaskCommand(a.asked(), nil)))
+	masked := audit.MaskCommand(a.asked(), nil)
+	cut = strings.HasSuffix(masked, "…") // it cuts too, by bytes
+	c := []rune(clean(masked))
 	if len(c) > most {
 		c, cut = append(c[:most], '…'), true
 	}
