@@ -236,7 +236,7 @@ func TestPlantAndRemove(t *testing.T) {
 	os.WriteFile(changed, []byte("MINE=1\n"), 0o600)
 
 	for _, p := range placed {
-		got, err := Remove(p)
+		got, err := Remove(p, nil)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -260,7 +260,7 @@ func TestPlantAndRemove(t *testing.T) {
 	if b, _ := os.ReadFile(filepath.Join(home, ".zsh_history")); string(b) != zsh+": 1700000200:0;make\n" {
 		t.Errorf("zsh history: %q", b)
 	}
-	if got, _ := Remove(placed[0]); got != Gone {
+	if got, _ := Remove(placed[0], nil); got != Gone {
 		t.Errorf("removing twice: %s", got)
 	}
 }
@@ -288,7 +288,7 @@ func TestPlantAWS(t *testing.T) {
 	if !strings.HasPrefix(string(b), before+"\n[prod-admin-old]\naws_access_key_id = AKIA") {
 		t.Errorf("%s", b)
 	}
-	if got, _ := Remove(p); got != Removed {
+	if got, _ := Remove(p, nil); got != Removed {
 		t.Error(got)
 	}
 	if b, _ := os.ReadFile(cred); string(b) != before {

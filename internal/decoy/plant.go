@@ -18,7 +18,12 @@ import (
 
 // Places are where decoys can go. Plain `ocluso` offers only the first two;
 // the others are asked for one by one.
-var Places = []string{"projects", "history", "aws", "files"}
+var Places = []string{"projects", "history", "aws", "files", "keychain"}
+
+// PlaceNames lists the places in a sentence.
+func PlaceNames() string {
+	return strings.Join(Places[:len(Places)-1], ", ") + " or " + Places[len(Places)-1]
+}
 
 // FirstPlaces are what plain `ocluso` and first run offer.
 var FirstPlaces = []string{"projects", "history"}
@@ -48,7 +53,9 @@ type Step struct {
 	values  []Value
 	created bool
 	newline bool
-	size    int64 // the file's size when planned, for a file appended to
+	size    int64  // the file's size when planned, for a file appended to
+	item    string // the keychain item's name
+	keys    Keys
 }
 
 // Options say where to look.
@@ -58,7 +65,9 @@ type Options struct {
 	Git      string    // the git program; "" = git on PATH
 	Rand     io.Reader // nil = crypto/rand
 	Now      time.Time
-	Have     []Placement // decoys already planted: nothing goes twice to one place
+	Have     []Placement            // decoys already planted: nothing goes twice to one place
+	Keys     Keys                   // the keychain; nil = none
+	Taken    func(name string) bool // whether the user has a key of this name
 }
 
 // Plan works out every step without changing anything.
@@ -133,8 +142,10 @@ func Plan(places []string, o Options) []Step {
 				out = append(out, newFile(place, p, "Keys from before the move to the new accounts. Revoke after March.\n", o, "stripe", "aws"))
 				break
 			}
+		case "keychain":
+			out = append(out, planKeychain(o)...)
 		default:
-			out = append(out, Step{Place: place, Skip: "unknown place: projects, history, aws or files"})
+			out = append(out, Step{Place: place, Skip: "unknown place: " + PlaceNames()})
 		}
 	}
 	return out
@@ -292,6 +303,9 @@ func Apply(s Step, now time.Time) (Placement, error) {
 	if s.Skip != "" || s.text == "" {
 		return Placement{}, errors.New("nothing to do")
 	}
+	if s.item != "" {
+		return applyKeychain(s, now)
+	}
 	p := Placement{ID: newID(), Place: s.Place, File: s.File, At: now.UTC(), Created: s.created, Newline: s.newline}
 	for _, v := range s.values {
 		p.Prints = append(p.Prints, PrintOf(v))
@@ -348,9 +362,19 @@ const (
 // There: the decoy is where ocluso put it.
 const There = "there"
 
+// Unknown: the keychain couldn't be read, so nobody knows.
+const Unknown = "unknown"
+
 // State says whether a placement is still there, gone or changed, changing
-// nothing.
-func State(p Placement) string {
+// nothing. k is the keychain.
+func State(p Placement, k Keys) string {
+	if p.Item != "" {
+		st, err := itemState(p, k)
+		if err != nil {
+			return Unknown
+		}
+		return st
+	}
 	b, err := os.ReadFile(p.File)
 	switch {
 	case err != nil:
@@ -382,7 +406,10 @@ func blockLines(p Placement) int {
 // Remove takes a placement out exactly: a file ocluso made is deleted only
 // while it is byte for byte what ocluso wrote; lines ocluso appended are
 // removed by exact match, and everything else in the file stays.
-func Remove(p Placement) (string, error) {
+func Remove(p Placement, k Keys) (string, error) {
+	if p.Item != "" {
+		return removeItem(p, k)
+	}
 	b, err := os.ReadFile(p.File)
 	if errors.Is(err, fs.ErrNotExist) {
 		return Gone, nil
