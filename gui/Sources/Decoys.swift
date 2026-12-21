@@ -132,7 +132,7 @@ struct DecoysCard: View {
                     ForEach(Array(l.decoys.enumerated()), id: \.element.id) { i, d in row(d).frame(maxWidth: .infinity).overlay(alignment: .top) { if i > 0 { Divider() } } }
                 }
             } else if list != nil {
-                Text("Off. Fake keys that look real, put where malware and nosy agents look first. Nothing real uses them, so anything that does is caught; an agent that does is paused.")
+                Text("Off. Fake keys that catch whatever uses them.")
                     .font(.ui(size: 12)).foregroundStyle(Palette.soft).fixedSize(horizontal: false, vertical: true)
             } else if let f = watch.failed {
                 Text(f).font(.ui(size: 12)).foregroundStyle(Palette.faint)

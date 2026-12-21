@@ -4,13 +4,16 @@ import SwiftUI
 /// which hold a key in plain text (each with the move that fixes it), and one row per server with
 /// its app, how it runs, the starts ocluso saw over a day, and its key.
 struct MCPPage: View {
+    var preview: [IntegrationsResponse.Server]? // the previews' servers, instead of the CLI's
     @EnvironmentObject var store: TokenStore
     @ObservedObject private var nav = Nav.shared
+    @State private var focus: String?
+    @State private var focusLane: String?
 
     private typealias Server = IntegrationsResponse.Server
 
     var body: some View {
-        let all = (store.integrations?.mcp_servers ?? []).filter { !$0.isWholeFile }
+        let all = (preview ?? store.integrations?.mcp_servers ?? []).filter { !$0.isWholeFile }
         let broken = (store.integrations?.mcp_servers ?? []).filter(\.isWholeFile)
         let plain = all.filter { $0.status == "exposed" }
         let apps = Set(all.compactMap(\.app))
@@ -30,6 +33,8 @@ struct MCPPage: View {
                         ForEach(plain) { s in need(s) }
                     }
                 }
+                let keyed = sorted(all).filter { !($0.keys ?? []).isEmpty }
+                if !keyed.isEmpty { diagram(keyed) }
                 if all.isEmpty {
                     Text(store.integrations == nil ? "Looking…" : "No AI app on this Mac lists an MCP server.").font(.ui(size: 13)).foregroundStyle(Palette.faint)
                 } else {
@@ -50,7 +55,6 @@ struct MCPPage: View {
                     HStack(spacing: 14) {
                         LegendItem(look: .bar, text: "each time an app started the server")
                         Spacer()
-                        MapLink(title: "Older view") { nav.classic = true }
                     }
                     .font(.ui(size: 12))
                 }
@@ -61,6 +65,33 @@ struct MCPPage: View {
             }
             .padding(.horizontal, 28).padding(.vertical, 20)
             .frame(maxWidth: S(1120), alignment: .leading).frame(maxWidth: .infinity)
+        }
+    }
+
+    /// Servers flowing into the keys they use, as on the other maps: bars are starts, a dashed red line is a
+    /// key written in the app's settings file.
+    private func diagram(_ servers: [Server]) -> some View {
+        let now = Date()
+        let rows = servers.map { s -> MapRow in
+            let starts = Self.starts(s.server, entries: store.activity, now: now)
+            var lane = LaneData(id: s.id, title: "\(s.title) · \(s.appName ?? "an app")", folder: s.status == "exposed" ? (s.file.map { Folder.short($0) } ?? "") : "key in ocluso",
+                                actor: "mcp", span: .day, slots: Array(repeating: UseSlot(), count: 24), marks: [], reach: [:])
+            for (i, n) in starts.enumerated() where n > 0 { lane.slots[i].uses = n; for k in s.keys ?? [] { lane.slots[i].byKey[k] = n } }
+            var listed: [String: FlowStyle] = [:]
+            for k in s.keys ?? [] {
+                if s.status == "exposed" { listed[k] = .refused } else if starts.reduce(0, +) == 0 { listed[k] = .unused } else { lane.reach[k] = Reach(uses: starts.reduce(0, +)) }
+            }
+            return MapRow(lane: lane, height: 48, listed: listed, label: AnyView(LaneLabel(lane: lane, note: s.status == "exposed" ? "key in plain text" : nil, noteTone: Palette.red)
+                .accessibilityElement(children: .combine).modifier(SpeaksLane(note: s.status == "exposed" ? "key in plain text" : nil))))
+        }
+        var where_: [String: (String, Node.Tone)] = [:]
+        for s in servers { for k in s.keys ?? [] { where_[k] = s.status == "exposed" ? ("in \(s.file.map { ($0 as NSString).lastPathComponent } ?? "a settings file")", .bad) : (where_[k] ?? ("in ocluso", .good)) } }
+        let nodes = where_.keys.sorted().map { k in MapNode(id: k, name: k, state: where_[k]!.0, tone: where_[k]!.1, openTitle: store.tokens.contains { $0.name == k } ? "Open \(k)" : nil) }
+        return MapBox {
+            LaneMap(rows: rows, nodes: nodes, axis: axisLabels(.day, now: now), nodesTitle: "ITS KEY", now: now, focus: $focus, focusLane: $focusLane, open: { n in nav.open(.key(n.id)) })
+        } foot: {
+            LegendItem(look: .bar, text: "each time an app started it")
+            LegendItem(look: .refused, text: "key written in the app's settings file")
         }
     }
 
@@ -133,11 +164,16 @@ struct MCPPage: View {
         .accessibilityElement(children: .combine)
     }
 
+    /// Each time ocluso handed this server its key.
+    static func uses(_ server: String, entries: [AuditEntry]) -> [AuditEntry] {
+        entries.filter { $0.via == "mcp-server" && $0.event == "access" && ($0.command ?? "").contains(server) }
+    }
+
     /// Starts per hour over the last day: each time ocluso handed this server its key.
     static func starts(_ server: String, entries: [AuditEntry], now: Date = Date()) -> [Int] {
         var out = Array(repeating: 0, count: 24)
         let start = now.addingTimeInterval(-86_400)
-        for e in entries where e.via == "mcp-server" && e.event == "access" && e.time >= start && (e.command ?? "").contains(server) {
+        for e in uses(server, entries: entries) where e.time >= start {
             out[min(23, max(0, Int(e.time.timeIntervalSince(start) / 3600)))] += 1
         }
         return out

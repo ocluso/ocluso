@@ -71,8 +71,6 @@ struct MainLayout: View {
                     VStack(spacing: 0) {
                         if nav.isSubpage, nav.opened == nil, nav.q.isEmpty {
                             SectionBackBar(nav: nav, title: nav.section.rawValue) { nav.go(section: nav.section) }
-                        } else if nav.q.isEmpty {
-                            OlderPages(nav: nav)
                         }
                         content.frame(maxWidth: .infinity, maxHeight: .infinity)
                     }
@@ -94,7 +92,6 @@ struct MainLayout: View {
         switch nav.opened {
         case .key(let n): return n
         case .folder(let f): return Folder.name(f)
-        case .trace: return "Trace"
         case .alert: return "New place"
         case .conversation: return "Conversation"
         default: return firstRun ? "Welcome" : nav.page.rawValue
@@ -105,6 +102,8 @@ struct MainLayout: View {
     private func drop(_ urls: [URL]) -> Bool {
         guard let u = urls.first, u.isFileURL, !store.presenting, store.loadState != .cliMissing else { return false }
         let name = u.lastPathComponent
+        var dir: ObjCBool = false
+        if store.canConvert, FileManager.default.fileExists(atPath: u.path, isDirectory: &dir), dir.boolValue { store.show(sheet: .setUpProject(u)); return true }
         let isEnv = name == ".env" || name.hasPrefix(".env.") || name.hasSuffix(".env")
         let ext = u.pathExtension.lowercased()
         if !isEnv, ["pem", "p8", "p12", "pfx", "key", "ppk", "jks", "keystore", "json", "csv"].contains(ext) || name.hasPrefix("id_") { store.show(sheet: .keep(path: u.path, replacing: nil)); return true }
@@ -121,6 +120,8 @@ struct MainLayout: View {
                 BackBar()
                 opened(item).frame(maxWidth: .infinity, maxHeight: .infinity)
             }
+        } else if !nav.q.isEmpty {
+            SideList().padding(.horizontal, 18).frame(maxWidth: S(1120)).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         } else if nav.mapShown {
             switch nav.page {
             case .vault: KeysMap()
@@ -129,29 +130,21 @@ struct MainLayout: View {
             default: HomeMap()
             }
         } else if nav.page == .activity {
-            if nav.classic { ActivityView() } else { HistoryPage() }
+            HistoryPage()
         } else if nav.page == .alerts {
             AlertsPage()
-        } else if nav.page == .mcp, !nav.classic {
+        } else if nav.page == .mcp {
             MCPPage()
         } else if nav.page == .sealed {
             SealedVaultPage()
-        } else if !nav.q.isEmpty {
-            SideList().padding(.horizontal, 18).frame(maxWidth: S(1120)).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-        } else if nav.page == .access {
-            AccessPage()
-        } else if nav.page == .projects {
-            ProjectsPage()
-        } else if nav.page == .integrations || nav.page == .mcp {
-            AgentsBoard()
+        } else if nav.page == .report {
+            ReportPage()
         } else if nav.page == .clean {
             PlainPage()
         } else if nav.page == .breakIn {
             BreakInPage()
-        } else if nav.page == .vault {
-            KeysPage()
         } else {
-            NeedsPage()
+            HomeMap()
         }
     }
 
@@ -160,7 +153,6 @@ struct MainLayout: View {
         case .key(let n):
             if let t = store.tokens.first(where: { $0.name == n }) { KeyPage(token: t).id(n) } else { gone }
         case .folder(let f): FolderPage(folder: f).id(f)
-        case .trace(let r): TracePage(ref: r).id(r)
         case .alert(let id): PlacePage(id: id).id(id)
         case .conversation(let id): ConversationPage(id: id).id(id)
         case .tool, .server, .health: IntegrationDetail()
@@ -203,6 +195,7 @@ struct SheetContent: View {
         case .rotate(let t): ReplaceFlow(token: t)
         case .agents: AgentSetupView()
         case .connect(let t): AgentSetupView(tool: t)
+        case .disconnect(let t): AgentSetupView(tool: t, disconnect: true)
         case .importRC: ImportView()
         case .awsProfile: AWSProfileForm()
         case .importFile(let url): ImportFileView(url: url)
@@ -238,11 +231,6 @@ struct FindField<Field: View, Trailing: View>: View {
         .padding(.horizontal, capsule ? 12 : 10).frame(minHeight: S(capsule ? 30 : 28))
         if capsule { row.glass(Capsule(), fallback: Theme.field) } else { row.background(Theme.field, in: Theme.shape).overlay(Theme.shape.strokeBorder(Theme.line)) }
     }
-}
-
-/// Liquid Glass, where this macOS has it (26 and later); the app's own flat look before.
-enum LiquidGlass {
-    static var on: Bool { if #available(macOS 26.0, *) { return true }; return false }
 }
 
 extension View {
@@ -435,7 +423,7 @@ struct SideList: View {
                         }
                     }
                     if groups.isEmpty {
-                        Text(nav.q.isEmpty ? "Nothing here yet" : "Nothing found").font(.ui(size: 13)).foregroundStyle(Theme.soft).padding(.horizontal, 10).padding(.top, 16)
+                        Text("Nothing found").font(.ui(size: 13)).foregroundStyle(Theme.soft).padding(.horizontal, 10).padding(.top, 16)
                     }
                 }
                 .padding(.horizontal, 10).padding(.bottom, 12)
@@ -556,13 +544,12 @@ struct ListRow: View {
             let p = store.problems
             Row2(title: "Your setup", detail: p.count == 1 ? p[0].title : "\(p.count) things to fix", tint: Theme.warn) { SymbolMark(symbol: "stethoscope", tint: Theme.warn) } action: { EmptyView() }
         case .plain: Row1(title: "Keys in plain text") { SymbolMark(symbol: "eye", tint: Theme.warn) }
-        case .trace: Row1(title: "What happened") { SymbolMark(symbol: "point.topleft.down.to.point.bottomright.curvepath", tint: Theme.accent) }
         case .alert: Row1(title: "A key went somewhere new") { SymbolMark(symbol: "diamond.fill", tint: Palette.blue) }
         case .conversation: Row1(title: "A conversation") { SymbolMark(symbol: "bubble.left.and.bubble.right.fill") }
         }
     }
 
-    private func shortcut(_ c: String) -> String { c.hasPrefix("Add a Key") ? "⌘N" : (c.hasPrefix("Check All") ? "⇧⌘K" : "") }
+    private func shortcut(_ c: String) -> String { c.hasPrefix("Add Key") ? "⌘N" : (c.hasPrefix("Check All") ? "⇧⌘K" : "") }
 
     private var spoken: String {
         switch item {
@@ -576,7 +563,6 @@ struct ListRow: View {
         case .server(let id): return store.integrations?.mcp_servers?.first { $0.id == id }.map { "\($0.title), MCP server, \(IntegrationWords.server($0.status))" } ?? ""
         case .health: return "Your setup, \(Fmt.count(store.problems.count, "thing")) to fix"
         case .plain: return "Keys in plain text"
-        case .trace: return "What happened"
         case .alert: return "A key went somewhere new"
         case .conversation: return "A conversation"
         }

@@ -347,22 +347,8 @@ func (a *App) addEnvRefs(f *store.File, r *resolved, g envGate, typed, shim bool
 
 	// `ocluso use`: in this folder another token stands in for the usual one.
 	if len(want) > 0 {
-		sel := applyUses(f, ".", cmd, nil, want, false, false)
-		if len(sel.must) > 0 {
-			al := map[string]string{}
-			for v, t := range sel.aliases {
-				if contains(sel.must, t) {
-					al[v] = t
-				}
-			}
-			for _, c := range usesIn(f, ".") {
-				for v := range want {
-					if c.vars[v] {
-						delete(want, v)
-					}
-				}
-			}
-			u, err := a.resolveTokens(f, sel.must, al, strict, cmd)
+		if sel := envKeys(f, ".", cmd, want); len(sel.must) > 0 {
+			u, err := a.resolveTokens(f, sel.must, sel.aliases, strict, cmd)
 			if err == nil {
 				err = sel.enforce(u)
 			}
@@ -508,6 +494,29 @@ func (a *App) addEnvRefs(f *store.File, r *resolved, g envGate, typed, shim bool
 		r.env[refsEnv] = runner.Unset
 	}
 	return nil
+}
+
+// envKeys decides which keys stand in, in dir, for those an env file's
+// references name. What `ocluso use` decides is taken out of want; the rest of
+// want is given as the file has it. `ocluso which` asks it too.
+func envKeys(f *store.File, dir, cmd string, want map[string]string) selection {
+	sel := applyUses(f, dir, cmd, nil, want, false, false)
+	if len(sel.must) == 0 {
+		return sel
+	}
+	for v, t := range sel.aliases {
+		if !contains(sel.must, t) {
+			delete(sel.aliases, v)
+		}
+	}
+	for _, c := range usesIn(f, dir) {
+		for v := range want {
+			if c.vars[v] {
+				delete(want, v)
+			}
+		}
+	}
+	return sel
 }
 
 func awsSubset(want map[string]string) []string {

@@ -34,7 +34,7 @@ func (a *App) ruleSets() ([]*rules.Set, error) {
 		return a.rulesSets, a.rulesErr
 	}
 	a.rulesRead = true
-	a.rulesSets, a.rulesNote, a.rulesAlarm, a.rulesErr = loadRules()
+	a.rulesSets, a.rulesState, a.rulesNote, a.rulesErr = loadRules()
 	return a.rulesSets, a.rulesErr
 }
 
@@ -102,7 +102,7 @@ func (a *App) checkRules(t *store.Token) error {
 	if len(sets) == 0 {
 		return nil
 	}
-	if a.rulesAlarm && !a.rulesWarned {
+	if a.rulesState == rulesUnchecked && !a.rulesWarned {
 		a.rulesWarned = true
 		a.eprintf("ocluso: warning: %s\n", a.rulesNote)
 	}
@@ -159,6 +159,9 @@ func (a *App) cmdRules(in []string) error {
 	}
 	switch sub {
 	case "", "explain":
+		if p.has("json") {
+			return a.rulesList(p)
+		}
 		return a.rulesExplain(p)
 	case "init":
 		return a.rulesInit(p)
@@ -330,6 +333,11 @@ func (a *App) rulesTest(p *args) error {
 		}
 		if !r.Ruled {
 			d = "as before (no rules for this key)"
+			for _, s := range sets {
+				if s.Covers(k.name, k.provider) {
+					d = "as before (the rules for this key are off)"
+				}
+			}
 		}
 		rows = append(rows, row{k.name, d, r.Because})
 	}
@@ -418,8 +426,12 @@ func (a *App) rulesReport(p *args) error {
 		}
 		return out[i].Command < out[j].Command
 	})
+	off := a.rulesOff()
 	if p.has("json") {
-		return json.NewEncoder(a.Stdout).Encode(map[string]any{"days": days, "asks": asks, "refusals": refusals, "uses": out})
+		return json.NewEncoder(a.Stdout).Encode(map[string]any{"days": days, "asks": asks, "refusals": refusals, "uses": out, "off": off})
+	}
+	if len(off) > 0 {
+		defer a.printf("\nOff now, so not counted while off:\n  %s\n", strings.Join(off, "\n  "))
 	}
 	if len(out) == 0 {
 		a.printf("In the last %d days the rules would have changed nothing.\n", days)

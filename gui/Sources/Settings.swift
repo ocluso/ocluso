@@ -76,11 +76,15 @@ private struct SettingsTabBox: View {
 /// A group of settings: a small uppercase title over a bordered box of rows.
 struct SettingsGroup<Content: View>: View {
     let title: String
+    var info: String?
     @ViewBuilder var content: Content
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text(title.uppercased()).font(.system(size: 11.5, weight: .semibold)).tracking(0.7).foregroundStyle(Palette.soft)
-                .accessibilityAddTraits(.isHeader)
+            HStack(spacing: 6) {
+                Text(title.uppercased()).font(.system(size: 11.5, weight: .semibold)).tracking(0.7).foregroundStyle(Palette.soft)
+                    .accessibilityAddTraits(.isHeader)
+                if let info { InfoDot(info) }
+            }
             VStack(spacing: 0) {
                 _VariadicView.Tree(Separated()) { content }
             }
@@ -105,11 +109,16 @@ struct SettingsGroup<Content: View>: View {
 struct SettingsRow<Control: View>: View {
     let label: String
     var help = ""
+    /// More than a line: behind an ⓘ.
+    var info: String?
     @ViewBuilder var control: Control
     var body: some View {
         HStack(alignment: .center, spacing: 16) {
             VStack(alignment: .leading, spacing: 2) {
-                Text(label).font(.system(size: 13.5)).foregroundStyle(Palette.ink)
+                HStack(spacing: 6) {
+                    Text(label).font(.system(size: 13.5)).foregroundStyle(Palette.ink)
+                    if let info { InfoDot(info) }
+                }
                 if !help.isEmpty { Text(help).font(.system(size: 11.5)).foregroundStyle(Palette.faint).fixedSize(horizontal: false, vertical: true) }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -121,7 +130,7 @@ struct SettingsRow<Control: View>: View {
 }
 
 extension SettingsRow where Control == EmptyView {
-    init(label: String, help: String = "") { self.init(label: label, help: help) { EmptyView() } }
+    init(label: String, help: String = "", info: String? = nil) { self.init(label: label, help: help, info: info) { EmptyView() } }
 }
 
 /// The canvas's switch: green when on.
@@ -178,7 +187,7 @@ struct AccessSettings: View {
         VStack(alignment: .leading, spacing: 0) {
             SettingsGroup(title: "Touch ID and copying") {
                 // Turning it off needs the same proof, or it would protect nothing.
-                SettingsRow(label: "Ask before copying a key", help: "Touch ID or your password before a key goes to the clipboard. 1Password asks by itself.") {
+                SettingsRow(label: "Ask before copying a key", help: "With Touch ID or your password.") {
                     SettingsSwitch(label: "Ask before copying a key", on: Binding(get: { store.authBeforeCopy }, set: { on in
                         if on { store.authBeforeCopy = true; return }
                         Task { if await TokenStore.authenticate("turn off the check before copying") { store.authBeforeCopy = false } }
@@ -202,7 +211,7 @@ struct AccessSettings: View {
                 }
             }
             SettingsGroup(title: "Storage") {
-                SettingsRow(label: "Keep new keys in", help: "1Password needs its command-line tool with \u{201C}Integrate with 1Password CLI\u{201D} on. To move the keys you have: ocluso migrate --to 1password") {
+                SettingsRow(label: "Keep new keys in", info: "1Password needs its command-line tool with \u{201C}Integrate with 1Password CLI\u{201D} on. To move the keys you have: ocluso migrate --to 1password") {
                     SettingsChoice(options: [("keychain", "macOS Keychain"), ("1password", "1Password")], value: $backend).disabled(backendBusy)
                 }
                 if let e = backendError { InlineError(text: e).padding(12) }
@@ -219,7 +228,7 @@ struct AccessSettings: View {
             KeyHolderSettings()
             LockdownSettings()
             SettingsGroup(title: "AI agents") {
-                SettingsRow(label: "Who may use each key", help: "On each key\u{2019}s page. Pausing all agents, closing a conversation\u{2019}s Touch ID window when it ends, and asking each time in a folder come here with the next ocluso.")
+                SettingsRow(label: "Who may use each key", help: "On each key\u{2019}s page.")
             }
             Text(Seatbelt.text).font(.system(size: 11.5)).foregroundStyle(Palette.faint).fixedSize(horizontal: false, vertical: true)
         }
@@ -233,7 +242,7 @@ struct AccessSettings: View {
         }
     }
 
-    private var floorHelp: String { "New keys start here. A key can go higher on its own page." }
+    private var floorHelp: String { "A key can go higher on its own page." }
 }
 
 // MARK: - Projects
@@ -245,7 +254,7 @@ struct ProjectsSettings: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             SettingsGroup(title: "Set up a project") {
-                SettingsRow(label: "Set up a project", help: "Choose its folder, the keys it needs, and approve its .ocluso.toml with Touch ID.") {
+                SettingsRow(label: "Choose its folder and keys, then approve with Touch ID") {
                     Button("Set Up a Project\u{2026}") { if let url = AppCommands.chooseProject() { store.show(sheet: .setUpProject(url)) } }
                         .buttonStyle(MintButton()).disabled(store.loadState == .cliMissing)
                 }
@@ -298,8 +307,8 @@ struct AlertSettings: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             SettingsGroup(title: "Tell me when") {
-                SafetyRow(id: "alerts", label: "Something new uses a key, or one is refused", help: "Including a key going somewhere new: hosts of one program, key and company are one alert with one answer. It learns for three days first, and only sees what goes through ocluso.")
-                SafetyRow(id: "plain", label: "A new key appears in plain text", help: "Shell files and history, .env files, MCP settings, kubeconfig, and logins of AWS, Docker and others.")
+                SafetyRow(id: "alerts", label: "Something new uses a key, or one is refused", help: "Also when a key goes somewhere new.")
+                SafetyRow(id: "plain", label: "A new key appears in plain text", help: "Shell files, .env files, MCP settings and logins.")
             }
             SettingsGroup(title: "Projects and keys") {
                 SafetyRow(id: "projects", label: "A project is created, approved or changed")
@@ -359,15 +368,14 @@ struct AppearanceSettings: View {
             }
             .padding(.bottom, 24)
             VStack(spacing: 0) {
-                line("Start in", "Simple shows cards and sentences; Detailed shows lanes and lines. Switch any time in the toolbar.") {
+                line("Start in", "Cards, or lanes and lines.") {
                     SettingsChoice(options: [(ViewMode.simple, "Simple"), (ViewMode.detailed, "Detailed")], value: $viewMode)
                 }
-                line("Text size", "") {
+                line("Text size", "Also ⌘+ and ⌘−.") {
                     SettingsChoice(options: Theme.textSizes.map { ($0.id, $0.name) }, value: $store.textSize)
                 }
-                line("Motion and contrast", "Follow your Mac\u{2019}s Accessibility settings. Marks differ by shape as well as colour: square stopped, diamond new place, ring asking.") { EmptyView() }
+                line("Motion and contrast", "Follow your Mac\u{2019}s Accessibility settings.") { EmptyView() }
             }
-            Text("Text size also changes with ⌘+ and ⌘− in the window.").font(.system(size: 12.5)).foregroundStyle(Palette.faint).padding(.top, 16)
         }
     }
 
@@ -438,24 +446,17 @@ struct LogSettings: View {
         VStack(alignment: .leading, spacing: 0) {
             SettingsGroup(title: "Where activity goes") {
                 SettingsRow(label: "On this Mac", help: "Always, in ocluso\u{2019}s own log.")
-                if let l = store.logTo, l.on {
-                    SettingsRow(label: l.by == "company" ? "Your company\u{2019}s tool" : "Your own tool",
-                                help: [l.backlog > 0 ? "\(Fmt.count(l.backlog, "line")) waiting to be sent." : nil, l.last_success.map { "Last sent \(Fmt.ago($0))." }].compactMap { $0 }.joined(separator: " ")) {
-                        VStack(alignment: .trailing, spacing: 2) {
-                            Text(Outside.name(LogProduct.address(of: l.to), max: 40)).font(.mono(size: 12)).foregroundStyle(Palette.soft)
-                            Text(l.level.capitalized).font(.system(size: 11.5)).foregroundStyle(Palette.faint)
-                        }
-                    }
-                } else {
-                    SettingsRow(label: "Another tool", help: "Not sending.")
+                if store.logTo?.on != true { SettingsRow(label: "Another tool", help: "Not sending.") }
+            }
+            // Where it goes, what is waiting or refused, Send now, Change and Switch off.
+            if let l = store.logTo, !l.places.isEmpty { LogCard(log: l).padding(.bottom, 18) } else {
+            SettingsGroup(title: "Send to a log tool") {
+                SettingsRow(label: "Splunk, Datadog, Grafana Loki, Elasticsearch or OTLP", info: "Its key is kept in ocluso. In a terminal: ocluso log --to URL --level LEVEL.") {
+                    Button("Set Up\u{2026}") { store.show(sheet: .sendLog) }
+                        .buttonStyle(PillButton())
+                        .disabled(store.loadState == .cliMissing || store.logTo == nil)
                 }
             }
-            SettingsGroup(title: "Send to a log tool") {
-                SettingsRow(label: "Send activity to a log tool", help: "Splunk, Datadog, Grafana Loki, Elasticsearch or OTLP, with its key kept in ocluso. The same as ocluso log --to URL --level LEVEL.") {
-                    Button(store.logTo?.on == true && store.logTo?.by != "company" ? "Change\u{2026}" : "Set Up\u{2026}") { store.show(sheet: .sendLog) }
-                        .buttonStyle(PillButton())
-                        .disabled(store.loadState == .cliMissing || store.logTo == nil || store.logTo?.by == "company")
-                }
             }
         }
     }
@@ -473,7 +474,7 @@ struct GeneralSettings: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             SettingsGroup(title: "Checks") {
-                SettingsRow(label: "Ask providers regularly whether your keys still work", help: "Every \(store.checkIntervalHours) hours. A key goes to its own provider, or to the check you set up for it.") {
+                SettingsRow(label: "Check that keys still work", help: "Every \(store.checkIntervalHours) hours, each key only with its own provider.") {
                     HStack(spacing: 10) {
                         Stepper("Every \(store.checkIntervalHours) hours", value: $store.checkIntervalHours, in: 1...168).labelsHidden().disabled(!store.backgroundChecks)
                         SettingsSwitch(label: "Ask providers regularly", on: $store.backgroundChecks)
@@ -494,7 +495,7 @@ struct GeneralSettings: View {
                 SettingsRow(label: "Open at login", help: loginError ?? "") {
                     SettingsSwitch(label: "Open at login", on: $launchAtLogin)
                 }
-                SettingsRow(label: "Run in the menu bar only", help: "No window at launch, and no Dock icon while the window is closed.") {
+                SettingsRow(label: "Run in the menu bar only", help: "No Dock icon while the window is closed.") {
                     SettingsSwitch(label: "Menu bar only", on: $store.menuBarOnly)
                 }
                 SettingsRow(label: "Command-line tool") {
@@ -517,5 +518,18 @@ struct GeneralSettings: View {
                 launchAtLogin = savedLaunchAtLogin
             }
         }
+    }
+}
+
+enum SettingsOpener {
+    /// Opens Settings from outside SwiftUI, on `tab` if given. macOS 14 ignores showSettingsWindow:, so this
+    /// chooses Settings… in the app's own menu.
+    @MainActor static func open(_ tab: String? = nil) {
+        if let tab { UserDefaults.standard.set(tab, forKey: "settingsTab") }
+        // Without a Dock icon the app is not active, and Settings would open behind other windows.
+        NSApp.setActivationPolicy(.regular)
+        NSApp.activate(ignoringOtherApps: true)
+        guard let m = NSApp.mainMenu?.items.first?.submenu, let i = m.items.firstIndex(where: { $0.keyEquivalent == "," }) else { return }
+        m.performActionForItem(at: i)
     }
 }

@@ -189,13 +189,7 @@ func (a *App) cmdRun(in []string) (int, error) {
 		if msg := gate.openMsg(); msg != "" {
 			return exitErr, errors.New("not run: " + msg)
 		}
-		names, aliases = implicitTokens(f, proj, argv[0], argv[1:])
-		if proj != nil && !proj.AppliesTo(filepath.Base(argv[0])) {
-			// explicit `run` in a project injects everything it declares
-			names = append(names, proj.TokenNames()...)
-			aliases = proj.Env
-		}
-		sel = applyUses(f, ".", filepath.Base(argv[0]), names, aliases, false, true)
+		sel = runKeys(f, proj, ".", argv[0], argv[1:])
 		names, aliases = sel.names, sel.aliases
 		if gate.blocked() {
 			a.denyProject(gate, "run", strings.Join(argv, " "), "")
@@ -330,6 +324,24 @@ func cleanEnv(environ []string) []string {
 	return out
 }
 
+// shimKeys decides which keys a linked command gets in dir. proj is the
+// folder's approved declaration, or nil. `ocluso which` asks it too.
+func shimKeys(f *store.File, proj *project.Project, dir, cmd string, args []string) selection {
+	names, aliases := implicitTokens(f, proj, cmd, args)
+	return applyUses(f, dir, filepath.Base(cmd), names, aliases, false, false)
+}
+
+// runKeys is shimKeys for `ocluso run -- cmd` without -t or -e.
+func runKeys(f *store.File, proj *project.Project, dir, cmd string, args []string) selection {
+	names, aliases := implicitTokens(f, proj, cmd, args)
+	if proj != nil && !proj.AppliesTo(filepath.Base(cmd)) {
+		// explicit `run` in a project injects everything it declares
+		names = append(names, proj.TokenNames()...)
+		aliases = proj.Env
+	}
+	return applyUses(f, dir, filepath.Base(cmd), names, aliases, false, true)
+}
+
 // cmdShimExec is invoked by a shim: inject bound/project tokens, or exec directly.
 func (a *App) cmdShimExec(in []string) (int, error) {
 	if len(in) == 0 {
@@ -414,11 +426,10 @@ func (a *App) cmdShimExec(in []string) (int, error) {
 				proj = a.trimProject(proj, f, base)
 			}
 		}
-		names, aliases = implicitTokens(f, proj, cmd, in[1:])
 		if filepath.Base(cmd) == "gh" {
 			a.noteGHSignIn(f, in[1:])
 		}
-		sel = a.ghOwnLogin(f, cmd, in[1:], applyUses(f, ".", filepath.Base(cmd), names, aliases, false, false))
+		sel = a.ghOwnLogin(f, cmd, in[1:], shimKeys(f, proj, ".", cmd, in[1:]))
 		names, aliases = sel.names, sel.aliases
 		if msg := gate.openMsg(); msg != "" && gate.proj.AppliesTo(filepath.Base(cmd)) {
 			a.eprintf("ocluso: warning: %s\n", msg)

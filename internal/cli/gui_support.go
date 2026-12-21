@@ -15,16 +15,17 @@ import (
 
 // startJSON is `start --dry-run --json`: what `start --yes` would do, for the
 // app's first screen. Names only.
-func startJSON(w io.Writer, ks []*startKey, changes []setup.Change, env *convertPlan, move []startMCP, left []string) error {
+func startJSON(w io.Writer, f *store.File, ks []*startKey, changes []setup.Change, env *convertPlan, move []startMCP, left []string) error {
 	type key struct {
-		Name     string   `json:"name"`
-		File     string   `json:"file"`
-		Line     int      `json:"line"`
-		Action   string   `json:"action"` // move | keep
-		Commands []string `json:"commands,omitempty"`
-		Reason   string   `json:"reason,omitempty"` // why it stays
-		Ask      bool     `json:"ask,omitempty"`    // it can move once the user says what uses it
-		Plain    bool     `json:"plain,omitempty"`  // the file holds the key itself
+		Name     string     `json:"name"`
+		File     string     `json:"file"`
+		Line     int        `json:"line"`
+		Action   string     `json:"action"` // move | keep
+		Commands []string   `json:"commands,omitempty"`
+		Reason   string     `json:"reason,omitempty"` // why it stays
+		Ask      bool       `json:"ask,omitempty"`    // it can move once the user says what uses it
+		Plain    bool       `json:"plain,omitempty"`  // the file holds the key itself
+		Seal     *startSeal `json:"seal,omitempty"`   // can it be Sealed from the start; only for keys that can move, on a Mac
 	}
 	type mcp struct {
 		Server string   `json:"server"`
@@ -45,8 +46,9 @@ func startJSON(w io.Writer, ks []*startKey, changes []setup.Change, env *convert
 		Left  []string  `json:"left"`  // what else was found and stays as it is, and why
 		Guess []string  `json:"guess"` // installed programs that often use a key
 	}{Guess: append([]string{}, startGuesses()...), Keys: []key{}, Tools: []string{}, Files: len(changes), MCP: []mcp{}, Env: []envFile{}, Left: append([]string{}, left...)}
+	seals := startSeals(f, ks, env, move)
 	for _, k := range ks {
-		v := key{Name: k.Name, File: k.File, Line: k.Line, Action: "move", Commands: k.commands, Reason: k.skip, Ask: k.skip == unlinked, Plain: k.Kind == "literal"}
+		v := key{Name: k.Name, File: k.File, Line: k.Line, Action: "move", Commands: k.commands, Reason: k.skip, Ask: k.skip == unlinked, Plain: k.Kind == "literal", Seal: seals[k]}
 		if v.Reason != "" {
 			v.Action = "keep"
 		}

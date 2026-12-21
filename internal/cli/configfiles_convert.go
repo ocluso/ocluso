@@ -313,7 +313,7 @@ func (d *configDoc) pickVar(v conffile.Value, token string, linked, taken, near 
 		base = envStyle(s) + "_" + k
 	default:
 		_, n := entryName(d, v)
-		base = firstNonEmpty(n, "NPM_TOKEN")
+		base = firstNonEmpty(d.vars[v.Line], firstNonEmpty(n, "NPM_TOKEN"))
 	}
 	for _, m := range []map[string]string{taken, linked} {
 		var have []string

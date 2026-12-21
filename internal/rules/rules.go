@@ -162,6 +162,19 @@ func (w Who) String() string {
 	return strings.Join(p, ", ")
 }
 
+// is reports whether a rule or a table for who is about w.
+func (w Who) is(who string) bool {
+	switch who {
+	case "agents":
+		return w.Agent != ""
+	case "people":
+		return w.Agent == ""
+	case "ssh":
+		return w.Remote
+	}
+	return who == ""
+}
+
 // Use is one use of a key: which key, for what, by whom, where, when.
 type Use struct {
 	Key      string
@@ -205,6 +218,7 @@ type Result struct {
 	Rules []*Rule
 	// Timed: a rule with when holds, so the decision can change with time.
 	Timed bool
+	who   string // whom the table that gave Decision is for, for the refusal's sentence
 }
 
 // Decide works out the decision for u from every set of rules. Sets from the
@@ -213,11 +227,11 @@ type Result struct {
 func Decide(sets []*Set, u Use) Result {
 	r := Result{Watch: true}
 	var best *Decision
-	consider := func(d Decision, why string, x *Rule) {
+	consider := func(d Decision, why, who string, x *Rule) {
 		switch {
 		case best == nil || d.Stricter(*best):
 			dd := d
-			best, r.Because, r.Rules = &dd, []string{why}, nil
+			best, r.Because, r.Rules, r.who = &dd, []string{why}, nil, who
 		case !best.Stricter(d) && !d.Stricter(*best):
 			r.Because = append(r.Because, why)
 		default:
@@ -228,6 +242,9 @@ func Decide(sets []*Set, u Use) Result {
 		}
 	}
 	rule := func(x *Rule, why string) {
+		if x.Off {
+			return
+		}
 		if x.When != nil {
 			r.Timed = true
 		}
@@ -235,7 +252,7 @@ func Decide(sets []*Set, u Use) Result {
 			return
 		}
 		r.Ruled = true
-		consider(x.Do, why, x)
+		consider(x.Do, why, x.Who, x)
 		if x.Then != "" && !slices.Contains(r.Then, x.Then) {
 			r.Then = append(r.Then, x.Then)
 		}
@@ -248,7 +265,7 @@ func Decide(sets []*Set, u Use) Result {
 			r.Watch = false
 		}
 		for _, k := range s.Keys {
-			if !k.Covers(u.Key, u.Provider) {
+			if !k.on() || !k.Covers(u.Key, u.Provider) {
 				continue
 			}
 			r.Ruled = true
@@ -257,17 +274,12 @@ func Decide(sets []*Set, u Use) Result {
 			if c == None {
 				continue
 			}
-			if d, ok := k.Class[c]; ok {
-				consider(d, src+"."+c.String(), nil)
-			}
-			if u.Who.Agent != "" {
-				if d, ok := k.Agents[c]; ok {
-					consider(d, src+".agents."+c.String(), nil)
+			for _, t := range k.Tables {
+				if t.Off || !u.Who.is(t.Who) {
+					continue
 				}
-			}
-			if u.Who.Remote {
-				if d, ok := k.Remote[c]; ok {
-					consider(d, src+".ssh."+c.String(), nil)
+				if d, ok := t.Class[c]; ok {
+					consider(d, src+t.suffix()+"."+c.String(), t.Who, nil)
 				}
 			}
 			for i := range k.Rules {
@@ -276,8 +288,8 @@ func Decide(sets []*Set, u Use) Result {
 			}
 			// What no pack recognises asks every time, unless the user said otherwise.
 			if c == Unknown {
-				if _, set := k.Class[Unknown]; !set {
-					consider(Decision{Kind: TouchIDEach}, src+" (unknown actions ask every time unless \"unknown\" says otherwise)", nil)
+				if own := k.Table(""); own == nil || !own.sets(Unknown) {
+					consider(Decision{Kind: TouchIDEach}, src+" (unknown actions ask every time unless \"unknown\" says otherwise)", "", nil)
 				}
 			}
 		}
@@ -318,6 +330,8 @@ type Set struct {
 	// of another project than the one it started in: "ask", "refuse" or
 	// "off". "" leaves it to the other sets, or the default, ask.
 	Project string
+	// Entries are the file's tables in its order, with their place in it.
+	Entries []*Entry
 }
 
 var projectModes = map[string]int{"off": 0, "ask": 1, "refuse": 2}
@@ -337,14 +351,55 @@ func ProjectMode(sets []*Set) string {
 	return mode
 }
 
-// KeyRules are the rules of one table: [key.NAME] or [provider.NAME].
+// KeyRules are the rules of one key or provider: [key.NAME] or
+// [provider.NAME], and the tables under it.
 type KeyRules struct {
 	Pattern    string // a key name with * as wildcard
 	IsProvider bool   // Pattern names a provider (github), not a key
-	Class      map[Class]Decision
-	Agents     map[Class]Decision // stricter settings for AI agents
-	Remote     map[Class]Decision // stricter settings over SSH
+	Tables     []*Table
 	Rules      []Rule
+}
+
+// Table is one table of decisions by class: [key.NAME] for everyone, and
+// stricter ones for some, like [key.NAME.agents].
+type Table struct {
+	Who   string // "" for everyone, "agents" or "ssh"
+	Class map[Class]Decision
+	Off   bool // enabled = false
+}
+
+func (t *Table) sets(c Class) bool { _, ok := t.Class[c]; return ok }
+
+// suffix is the table's name after its key's.
+func (t *Table) suffix() string {
+	if t.Who == "" {
+		return ""
+	}
+	return "." + t.Who
+}
+
+// Table is the key's table for who, nil if the file has none.
+func (k *KeyRules) Table(who string) *Table {
+	for _, t := range k.Tables {
+		if t.Who == who {
+			return t
+		}
+	}
+	return nil
+}
+
+// off reports whether [key.NAME] says enabled = false, which turns off
+// everything under that name too.
+func (k *KeyRules) off() bool {
+	own := k.Table("")
+	return own != nil && own.Off
+}
+
+// on reports whether any of the key's tables counts. If none does, the key
+// behaves as if the file didn't have them.
+func (k *KeyRules) on() bool {
+	return !k.off() && (slices.ContainsFunc(k.Tables, func(t *Table) bool { return !t.Off }) ||
+		slices.ContainsFunc(k.Rules, func(x Rule) bool { return !x.Off }))
 }
 
 // Label is the table's name as written.
@@ -383,6 +438,7 @@ type Rule struct {
 	Rate     *Rate
 	Then     string // "pause" or "notify"
 	Index    int    // its place in the file, from 1
+	Off      bool   // enabled = false: written down, and not in force
 }
 
 // Summary says the rule's conditions in a few words, for the log.
@@ -434,22 +490,11 @@ func (x *Rule) coversKey(name, provider string) bool {
 	return false
 }
 
-// Matches reports whether the rule's conditions, apart from its times and its
-// rate, are about u.
+// Matches reports whether the rule is on and its conditions, apart from its
+// times and its rate, are about u.
 func (x *Rule) Matches(u Use) bool {
-	switch x.Who {
-	case "agents":
-		if u.Who.Agent == "" {
-			return false
-		}
-	case "people":
-		if u.Who.Agent != "" {
-			return false
-		}
-	case "ssh":
-		if !u.Who.Remote {
-			return false
-		}
+	if x.Off || !u.Who.is(x.Who) {
+		return false
 	}
 	if x.Folder != "" && !under(u.Folder, x.Folder) {
 		return false
@@ -570,7 +615,8 @@ func quoteKey(s string) string {
 	return s
 }
 
-// Explain lists the rules that cover a key, one line each, for `ocluso rules explain`.
+// Explain lists the rules that cover a key, one line each, for `ocluso rules
+// explain`. Those that are off are listed too, and say so.
 func Explain(sets []*Set, key, provider string) []string {
 	var out []string
 	for _, s := range sets {
@@ -582,22 +628,31 @@ func Explain(sets []*Set, key, provider string) []string {
 				continue
 			}
 			src := s.Source + ": [" + k.Label() + "]"
-			for _, part := range []struct {
-				name string
-				m    map[Class]Decision
-			}{{"", k.Class}, {"agents ", k.Agents}, {"ssh ", k.Remote}} {
+			off := func(self bool, own bool) string {
+				switch {
+				case self:
+					return " (off)"
+				case k.off() && !own:
+					return " (off, as [" + k.Label() + "] is)"
+				}
+				return ""
+			}
+			for _, t := range k.Tables {
+				name := ""
+				if t.Who != "" {
+					name = t.Who + " "
+				}
 				var cs []Class
-				for c := range part.m {
+				for c := range t.Class {
 					cs = append(cs, c)
 				}
 				sort.Slice(cs, func(i, j int) bool { return cs[i] < cs[j] })
 				for _, c := range cs {
-					out = append(out, fmt.Sprintf("%s %s%s = %s", src, part.name, c, part.m[c]))
+					out = append(out, fmt.Sprintf("%s %s%s = %s%s", src, name, c, t.Class[c], off(t.Off, t.Who == "")))
 				}
 			}
 			for _, x := range k.Rules {
-				who := ""
-				out = append(out, fmt.Sprintf("%s rule %q = %s%s", src, x.Summary(), x.Do, who))
+				out = append(out, fmt.Sprintf("%s rule %q = %s%s", src, x.Summary(), x.Do, off(x.Off, false)))
 			}
 		}
 		for _, x := range s.Rules {
@@ -606,6 +661,9 @@ func Explain(sets []*Set, key, provider string) []string {
 				if x.Then != "" {
 					then = ", then " + x.Then
 				}
+				if x.Off {
+					then += " (off)"
+				}
 				out = append(out, fmt.Sprintf("%s: [[rule]] %d (%s) = %s%s", s.Source, x.Index, x.Summary(), x.Do, then))
 			}
 		}
@@ -613,7 +671,8 @@ func Explain(sets []*Set, key, provider string) []string {
 	return out
 }
 
-// Covers reports whether a table or a [[rule]] of s is about the key.
+// Covers reports whether a table or a [[rule]] of s, on or off, is about the
+// key.
 func (s *Set) Covers(name, provider string) bool {
 	for _, k := range s.Keys {
 		if k.Covers(name, provider) {

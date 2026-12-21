@@ -40,20 +40,20 @@ extension Nav {
     var section: Section {
         switch page {
         case .keys, .activity, .alerts: return .home
-        case .vault, .access, .clean, .breakIn, .sealed: return .keys
+        case .vault, .clean, .breakIn, .sealed, .report: return .keys
         case .projects: return .projects
         case .integrations, .mcp: return .agents
         }
     }
 
     /// An older page reached from a section, which shows the way back to it.
-    var isSubpage: Bool { page != section.root || classic }
+    var isSubpage: Bool { page != section.root }
 
     func go(section s: Section) { go(s.root) }
 
     /// The section shows its new Detailed picture rather than its older page.
     var mapShown: Bool {
-        guard !classic, opened == nil, q.isEmpty else { return false }
+        guard opened == nil, q.isEmpty else { return false }
         return [.keys, .vault, .projects, .integrations].contains(page)
     }
 }
@@ -342,38 +342,13 @@ struct SectionBackBar: View {
     }
 }
 
-/// Older pages that live under a section until they are replaced, as links at the top of it.
-struct OlderPages: View {
-    @ObservedObject var nav: Nav
-    private var pages: [Nav.Page] {
-        switch nav.section {
-        case .home: return [.activity, .alerts]
-        case .keys: return [.access, .clean, .breakIn]
-        default: return []
-        }
-    }
-    var body: some View {
-        if !pages.isEmpty, !nav.isSubpage, nav.opened == nil, !nav.mapShown {
-            HStack(spacing: 16) {
-                Spacer(minLength: 0)
-                ForEach(pages, id: \.self) { p in
-                    Button { nav.go(p) } label: { Text(p.rawValue + " →").font(.system(size: 12, weight: .medium)).foregroundStyle(Palette.mint) }.buttonStyle(.plain)
-                }
-            }
-            .padding(.horizontal, 28).padding(.top, 10).padding(.bottom, -6)
-            .frame(maxWidth: S(1120)).frame(maxWidth: .infinity)
-        }
-    }
-}
-
 /// Shown once on Home in Detailed: where the Simple view is. Answering it, or using the switch, puts it away for good.
 struct SimpleHint: View {
     @AppStorage(ViewMode.key) private var mode = ViewMode.standard
     @AppStorage(ViewMode.hintKey) private var done = false
     var body: some View {
         HStack(spacing: 14) {
-            (Text("This is the Detailed view: every agent and key, minute by minute. ")
-                + Text("Prefer fewer details? Simple shows the same in cards and sentences.").foregroundColor(Palette.soft))
+            Text("Prefer cards to lanes?")
                 .font(.system(size: 13)).foregroundStyle(Palette.ink).fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 8)
             Button("Switch to Simple") { mode = .simple; done = true }.buttonStyle(MintButton())
@@ -391,6 +366,20 @@ struct SimpleHint: View {
 }
 
 #Preview("Simple hint") { SimpleHint().padding(20).frame(width: 900) }
+
+/// An explanation behind an ⓘ: a click opens it, a hover shows it.
+struct InfoDot: View {
+    let text: String
+    @State private var open = false
+    init(_ text: String) { self.text = text }
+    var body: some View {
+        Button { open.toggle() } label: { Image(systemName: "info.circle").font(.ui(size: 12)).foregroundStyle(Palette.faint).contentShape(Rectangle()) }
+            .buttonStyle(.plain).help(text).accessibilityLabel("How this works").accessibilityHint(text)
+            .popover(isPresented: $open, arrowEdge: .bottom) {
+                Text(text).font(.ui(size: 12.5)).foregroundStyle(Palette.ink).fixedSize(horizontal: false, vertical: true).padding(14).frame(width: 300, alignment: .leading)
+            }
+    }
+}
 
 // MARK: - Sheets
 
