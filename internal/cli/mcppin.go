@@ -8,6 +8,8 @@ import (
 	"strings"
 
 	"github.com/DeeAjayi/ocluso/internal/config"
+	"github.com/DeeAjayi/ocluso/internal/fileview"
+	"github.com/DeeAjayi/ocluso/internal/setup"
 )
 
 // An MCP server started with npx, uvx and the like downloads its package at
@@ -25,6 +27,14 @@ type pkgLaunch struct {
 	spec   string // as written: "@acme/mcp", "acme-mcp==1.2.0"
 	name   string // without a version
 	python bool
+	at     int // which argument it is in, perhaps after "--package="
+}
+
+// pkgView is what integrations --json says about a server's package.
+type pkgView struct {
+	Spec   string `json:"spec"`
+	Pinned bool   `json:"pinned"`
+	Pin    string `json:"pin,omitempty"` // the package with an exact version, if one is known
 }
 
 // launchedPackage finds the package that argv downloads and runs, if any.
@@ -45,12 +55,17 @@ func launchedPackage(argv []string) (pkgLaunch, bool) {
 		rest = rest[len(words):]
 		return true
 	}
+	find := func(from, skip []string, python bool) (pkgLaunch, bool) {
+		p, ok := firstPackage(rest, from, skip, python)
+		p.at += len(argv) - len(rest)
+		return p, ok
+	}
 	switch {
 	case base == "npx", base == "bunx", base == "pnpx",
 		base == "pnpm" && sub("dlx"), base == "yarn" && sub("dlx"), base == "bun" && sub("x"), base == "npm" && (sub("exec") || sub("x")):
-		return firstPackage(rest, []string{"-p", "--package"}, []string{"--registry", "--cache", "--userconfig", "-c", "--call", "-w", "--workspace"}, false)
+		return find([]string{"-p", "--package"}, []string{"--registry", "--cache", "--userconfig", "-c", "--call", "-w", "--workspace"}, false)
 	case base == "uvx", base == "uv" && sub("tool", "run"), base == "pipx" && sub("run"):
-		return firstPackage(rest, []string{"--from", "--spec"}, []string{"--with", "-w", "--python", "-p", "--index", "--index-url", "--extra-index-url", "--pip-args", "--with-requirements", "-c", "--constraints"}, true)
+		return find([]string{"--from", "--spec"}, []string{"--with", "-w", "--python", "-p", "--index", "--index-url", "--extra-index-url", "--pip-args", "--with-requirements", "-c", "--constraints"}, true)
 	}
 	return pkgLaunch{}, false
 }
@@ -58,28 +73,33 @@ func launchedPackage(argv []string) (pkgLaunch, bool) {
 // firstPackage reads a launcher's arguments: a flag in from names the package,
 // flags in skip take a value, and otherwise the first word is the package.
 func firstPackage(args, from, skip []string, python bool) (pkgLaunch, bool) {
+	spec := func(i int, s string) (pkgLaunch, bool) {
+		p := pkgSpec(s, python)
+		p.at = i
+		return p, true
+	}
 	for i := 0; i < len(args); i++ {
 		a := args[i]
 		if a == "--" {
 			if i+1 < len(args) {
-				return pkgSpec(args[i+1], python), true
+				return spec(i+1, args[i+1])
 			}
 			return pkgLaunch{}, false
 		}
 		if k, v, ok := strings.Cut(a, "="); ok && strings.HasPrefix(a, "-") {
 			if contains(from, k) {
-				return pkgSpec(v, python), true
+				return spec(i, v)
 			}
 			continue
 		}
 		switch {
 		case contains(from, a) && i+1 < len(args):
-			return pkgSpec(args[i+1], python), true
+			return spec(i+1, args[i+1])
 		case contains(skip, a):
 			i++
 		case strings.HasPrefix(a, "-"):
 		default:
-			return pkgSpec(a, python), true
+			return spec(i, a)
 		}
 	}
 	return pkgLaunch{}, false
@@ -143,6 +163,64 @@ func cachedNpmVersion(name string) string {
 	return best
 }
 
+var addressKeys = regexp.MustCompile(`://[^/\s]*@|\?[^#\s]*`)
+
+// shown is the package as it may be printed: an address can have a key in it.
+func (p pkgLaunch) shown() string {
+	if !strings.Contains(p.spec, "://") {
+		return p.spec
+	}
+	return addressKeys.ReplaceAllStringFunc(p.spec, func(s string) string {
+		if s[0] == '?' {
+			return ""
+		}
+		return "://"
+	})
+}
+
+// pin is the package with the exact version npx has now, or "" if none is
+// known without asking the network.
+func (p pkgLaunch) pin() string {
+	if p.python || p.pinned() {
+		return ""
+	}
+	if v := cachedNpmVersion(p.name); v != "" {
+		return p.name + "@" + v
+	}
+	return ""
+}
+
+// realCommand is the command of the server itself, without ocluso in front,
+// and where it begins in argv.
+func realCommand(argv []string) ([]string, int) {
+	if len(argv) > 1 && filepath.Base(argv[0]) == "ocluso" && (argv[1] == "mcp-run" || argv[1] == "run") {
+		for i, w := range argv {
+			if w == "--" {
+				return argv[i+1:], i + 1
+			}
+		}
+		return nil, 0
+	}
+	return argv, 0
+}
+
+// packageOf describes the package a server downloads at start, or returns nil.
+func packageOf(e setup.MCPEntry) *pkgView {
+	cmd, _ := realCommand(e.Argv)
+	p, ok := launchedPackage(cmd)
+	if !ok {
+		return nil
+	}
+	v := &pkgView{Spec: p.shown(), Pinned: p.pinned(), Pin: p.pin()}
+	for _, k := range e.Keys { // an address can have a key in it
+		if k.Value != "" {
+			v.Spec = strings.ReplaceAll(v.Spec, k.Value, fileview.Dots)
+		}
+	}
+	v.Spec = printable(v.Spec)
+	return v
+}
+
 // unpinnedReason says why a server's package isn't fixed, and how to fix it,
 // or "" if it is fixed or isn't a downloaded package.
 func unpinnedReason(argv []string) string {
@@ -151,11 +229,13 @@ func unpinnedReason(argv []string) string {
 		return ""
 	}
 	pin := p.name + "@1.2.3"
-	if p.python {
+	if strings.Contains(p.spec, "://") {
+		pin = "#" + strings.Repeat("0", 40) + " with the commit you want"
+	} else if p.python {
 		pin = p.name + "==1.2.3"
-	} else if v := cachedNpmVersion(p.name); v != "" {
-		pin = p.name + "@" + v + " (the version npx has now)"
+	} else if v := p.pin(); v != "" {
+		pin = v + " (the version npx has now)"
 	}
-	return "it starts " + printable(p.spec) + " without an exact version, so each start runs whatever the registry has then, with your keys. " +
+	return "it starts " + printable(p.shown()) + " without an exact version, so each start runs whatever the registry has then, with your keys. " +
 		"Write the version in the file, such as " + printable(pin) + ", then approve it again"
 }

@@ -53,27 +53,20 @@ func (a *App) cmdMCPKeys(in []string) error {
 	if len(p.pos) == 1 && p.pos[0] == "approve" {
 		return a.approveMCP(p)
 	}
+	if len(p.pos) > 0 && p.pos[0] == "pin" {
+		return a.pinMCP(p)
+	}
 	if len(p.pos) > 0 && !move {
-		return usagef("usage: ocluso mcp-keys [--file FILE] [--json] | mcp-keys approve | mcp-keys move [SERVER...] [--file FILE] [--dry-run] [--yes]")
+		return usagef("usage: ocluso mcp-keys [--file FILE] [--json] | mcp-keys approve | mcp-keys move [SERVER...] [--file FILE] [--dry-run] [--yes] | mcp-keys pin SERVER [--file FILE] [--dry-run] [--yes]")
 	}
 	if move && !p.has("dry-run") {
 		if err := a.refuseAgent("moving keys out of MCP configs"); err != nil {
 			return err
 		}
 	}
-	files := setup.MCPFiles(config.Home())
-	if p.has("file") {
-		files = nil
-		for _, f := range p.multi("file") {
-			abs, err := filepath.Abs(f)
-			if err != nil {
-				return err
-			}
-			if _, err := os.Stat(abs); err != nil {
-				return err
-			}
-			files = append(files, abs)
-		}
+	files, err := mcpFiles(p)
+	if err != nil {
+		return err
 	}
 	want := map[string]bool{}
 	if move {
@@ -193,6 +186,25 @@ func (a *App) cmdMCPKeys(in []string) error {
 		a.printf("\nOpen the app and check each server still connects. It may ask you to approve the changed ones.\nApps can keep their own older copies, such as ~/.claude.json.backup and ~/.claude/backups.\nThese keys were in plain text: replace each one at its provider, then: ocluso rotate NAME\n")
 	}
 	return errors.Join(errs...)
+}
+
+// mcpFiles are the settings files named with --file, or else the usual ones.
+func mcpFiles(p *args) ([]string, error) {
+	if !p.has("file") {
+		return setup.MCPFiles(config.Home()), nil
+	}
+	var files []string
+	for _, f := range p.multi("file") {
+		abs, err := filepath.Abs(f)
+		if err != nil {
+			return nil, err
+		}
+		if _, err := os.Stat(abs); err != nil {
+			return nil, err
+		}
+		files = append(files, abs)
+	}
+	return files, nil
 }
 
 func (a *App) printMCPKeys(views []*mcpKeyView, unread []string) {

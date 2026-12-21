@@ -156,7 +156,7 @@ secret managers, SSH keys, version managers, scripts and cron, and log tools:
 | `impact NAME [--json]` | What replacing a key touches, and the steps |
 | `guard -- 'CMD'` | Would the agent guard block this? |
 | `log [NAME] [--since 24h] [--agents] [--event E] [-f] [--json]` | Audit trail: who used which token, when, for what |
-| `doctor [--json]` | Is everything working, and if not, what to type |
+| `doctor [--json [--progress]]` | Is everything working, and if not, what to type. With `--progress`, a line of JSON as each group of checks starts, and the result as the last line |
 | `commit-check [--install\|--remove] [--json]` | Look for keys in the staged changes, or before every commit in this repository |
 | `completion zsh\|bash\|fish` | Tab completion |
 | `kube` / `kube move` / `kube protect CONTEXT` | Keep the logins in your kubeconfig in ocluso, and agents out of a cluster. See [Kubernetes](#kubernetes) |
@@ -752,12 +752,18 @@ Many MCP servers are set up with a key written in a file such as `~/.cursor/mcp.
 ```bash
 ocluso mcp-keys                 # list them (Cursor, Claude Code, Claude Desktop, Windsurf, Gemini, Junie, Zed, Cline, Amp)
 ocluso mcp-keys move [SERVER…]  # store the keys; quit the app first
+ocluso mcp-keys pin SERVER      # write the exact version npx has now into the file
 ```
 
 The file then holds a placeholder, `{{ocluso:API_KEY}}`, and the server starts through
 `ocluso mcp-run`, which fills it in and becomes the server. Remote servers are only listed,
 because the app sends that key itself. `mcp-run` starts only servers recorded by `move`; if you
 edit one by hand, run `ocluso mcp-keys approve`. Codex's `config.toml` isn't covered by `mcp-keys`.
+
+A server started with `npx -y @acme/mcp` runs whatever the registry has that day. `mcp-keys pin`
+changes that one argument to the version in npx's cache, such as `@acme/mcp@0.6.2`. It never asks
+the network, so if npx hasn't run the package here, write a version by hand. The command is then
+another one, so a server that gets keys from ocluso needs `ocluso mcp-keys approve` again.
 
 ### What is connected, and what is missing?
 
