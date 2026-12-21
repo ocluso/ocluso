@@ -137,6 +137,8 @@ struct MainLayout: View {
             MCPPage()
         } else if nav.page == .sealed {
             SealedVaultPage()
+        } else if nav.page == .report {
+            ReportPage()
         } else if nav.page == .clean {
             PlainPage()
         } else if nav.page == .breakIn {

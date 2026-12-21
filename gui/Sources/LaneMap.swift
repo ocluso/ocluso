@@ -289,7 +289,7 @@ struct NeedCard: View {
     var tone: Node.Tone = .warn
     let act: () -> Void
     var show: (() -> Void)?
-    /// The key it is about, when it can wait: adds Later.
+    /// The key it is about: adds Later, unless it has stopped working or run out.
     var later: Token?
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
@@ -298,7 +298,7 @@ struct NeedCard: View {
             HStack(spacing: 8) {
                 Button(button, action: act).buttonStyle(MintButton())
                 if let show { Button("Show me", action: show).buttonStyle(PillButton()) }
-                if let later { Spacer(minLength: 0); LaterMenu(token: later) }
+                if let later, later.rank != 0 { Spacer(minLength: 0); LaterMenu(token: later) }
             }
             .padding(.top, 4)
         }

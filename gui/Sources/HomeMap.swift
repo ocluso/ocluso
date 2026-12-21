@@ -29,10 +29,13 @@ struct HomeMap: View {
         Scroll {
             VStack(alignment: .leading, spacing: 16) {
                 top(lanes, hot: hot)
+                if needCount > 0 {
+                    MapLink(title: showNeeds ? "Hide" : needCount == 1 ? "1 thing needs you" : "\(needCount) things need you") { showNeeds.toggle() }
+                    if showNeeds { AllNeeds() }
+                }
                 if SimpleHint.shows(mode: mode, done: hintDone, newHome: true) { SimpleHint() }
                 ForEach(asks) { AskCard(need: $0) }
                 if let a = store.justAnswered { AskDone(done: a) }
-                if showNeeds { AllNeeds() }
                 if mode == .simple {
                     VStack(spacing: 0) {
                         if lanes.isEmpty { quiet }
@@ -52,7 +55,6 @@ struct HomeMap: View {
                         BackToDetailed()
                         Spacer()
                         MapLink(title: "History") { nav.go(.activity) }
-                        if needCount > 0 { MapLink(title: showNeeds ? "Hide what needs you" : needCount == 1 ? "1 thing needs you" : "\(needCount) things need you") { showNeeds.toggle() } }
                     }
                 } else {
                 MapBox {
@@ -79,7 +81,6 @@ struct HomeMap: View {
                     Spacer(minLength: 8)
                     MapLink(title: "History") { nav.go(.activity) }
                     if !alerts.items.isEmpty { MapLink(title: "Alerts · \(alerts.items.count) open") { nav.go(.alerts) } }
-                    if needCount > 0 { MapLink(title: showNeeds ? "Hide what needs you" : needCount == 1 ? "1 thing needs you" : "\(needCount) things need you") { showNeeds.toggle() } }
                     MapLink(title: "All \(Fmt.count(store.tokens.count, "key"))") { nav.go(section: .keys) }
                 }
                 }
@@ -209,7 +210,7 @@ struct HomeMap: View {
     }
 }
 
-/// Everything that needs you, as cards: what "N things need you" shows on Home.
+/// Everything that needs you, as cards: what "N things need you" opens under Home's headline.
 struct AllNeeds: View {
     @EnvironmentObject var store: TokenStore
     @ObservedObject private var nav = Nav.shared

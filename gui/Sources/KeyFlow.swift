@@ -210,6 +210,9 @@ struct HostChips: View {
 /// conversations as cards (Simple). The page's details follow underneath.
 struct KeyTop: View {
     let token: Token
+    /// The latest conversations; the rest behind "N more", so what the key may do stays in reach.
+    private static let shown = 8
+    @State private var allLanes = false
     @EnvironmentObject var store: TokenStore
     @ObservedObject private var nav = Nav.shared
     @ObservedObject private var alerts = AlertWatch.shared
@@ -237,13 +240,14 @@ struct KeyTop: View {
                 HostChips(hosts: hosts) { if let a = $0.alert { nav.open(.alert(a)) } }
             } else {
                 MapBox {
-                    KeyFlow(key: t.name, lanes: lanes, hosts: hosts, title: "Conversations · 24 h", keyLine: "\(Fmt.count(total, "use")) today" + stops(lanes),
+                    KeyFlow(key: t.name, lanes: allLanes ? lanes : Array(lanes.prefix(Self.shown)), hosts: hosts, title: "Conversations · 24 h", keyLine: "\(Fmt.count(total, "use")) today" + stops(lanes),
                             now: now, openHost: { if let a = $0.alert { nav.open(.alert(a)) } })
                 } foot: {
                     LegendItem(look: .used, text: "used · number = uses")
                     LegendItem(look: .refused, text: "stopped or refused")
                     LegendItem(look: .newPlace, text: "new place")
                     Spacer(minLength: 8)
+                    if lanes.count > Self.shown { MapLink(title: allLanes ? "Show fewer" : "\(lanes.count - Self.shown) more") { allLanes.toggle() } }
                 }
                 if narrow { HostChips(hosts: hosts) { if let a = $0.alert { nav.open(.alert(a)) } } }
             }
@@ -281,7 +285,9 @@ struct KeyTop: View {
                 if t.canReplace, main.title != "Replace" {
                     Button("Replace") { store.show(.key(t.name), sheet: .rotate(t)) }.buttonStyle(PillButton()).controlSize(.large)
                 }
-                Button(main.title) { main.run() }.buttonStyle(MintButton()).disabled(!main.enabled || store.loadState == .cliMissing)
+                if main.title != "Open" { // it is open
+                    Button(main.title) { main.run() }.buttonStyle(MintButton()).disabled(!main.enabled || store.loadState == .cliMissing)
+                }
             }
         }
     }

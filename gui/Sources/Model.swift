@@ -142,7 +142,6 @@ struct Token: Codable, Identifiable, Hashable {
     var needsAttention: Bool { (health.level == 1 && health.status != "old_copy") || health.level == 2 || !alerts(seen: []).isEmpty }
     /// Nothing is known to be wrong, but the last check did not confirm it works.
     var isUnverified: Bool { !needsAttention && last_check?.status != "valid" }
-    var isHealthy: Bool { !needsAttention && !isUnverified }
     /// List order: doesn't work, runs out soon, not confirmed, works.
     var rank: Int { needsAttention ? (health.level == 2 ? 0 : 1) : (isUnverified ? 2 : 3) }
 
@@ -469,11 +468,6 @@ enum Fmt {
     }()
     static let rel: RelativeDateTimeFormatter = { let f = RelativeDateTimeFormatter(); f.unitsStyle = .abbreviated; return f }()
     static func count(_ n: Int, _ word: String) -> String { "\(n) \(word)\(n == 1 ? "" : "s")" }
-    /// Where a command sent its key: "→ api.stripe.com, github.com and 2 more".
-    static func wentTo(_ hosts: [String]) -> String {
-        let h = hosts.map { Outside.name($0, max: 60) }
-        return "\u{2192} " + h.prefix(3).joined(separator: ", ") + (h.count > 3 ? " and \(h.count - 3) more" : "")
-    }
     /// "16 Dec", with the year only if it is a year or more away.
     static func short(_ d: Date) -> String {
         abs(d.timeIntervalSinceNow) < 330 * 86400 ? d.formatted(.dateTime.day().month(.abbreviated)) : d.formatted(.dateTime.day().month(.abbreviated).year())

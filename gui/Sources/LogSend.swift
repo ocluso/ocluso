@@ -11,7 +11,6 @@ struct LogCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .firstTextBaseline, spacing: 10) {
-                Heading(text: "Where your activity goes")
                 Spacer(minLength: 8)
                 if log.places.contains(where: \.stuck) {
                     Button { Task { await sendNow() } } label: { Text(sending ? "Sending…" : "Send now") }.buttonStyle(PillButton()).disabled(sending)

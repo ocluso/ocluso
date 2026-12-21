@@ -116,6 +116,7 @@ struct KeysMap: View {
             HStack(spacing: 16) {
                 if loose > 0 { MapLink(title: "Clean up · \(loose) in plain text") { nav.go(.clean) } }
                 MapLink(title: "Sealed and Vault") { nav.go(.sealed) }
+                MapLink(title: "Report") { nav.go(.report) }
                 MapLink(title: "Think someone got in?") { nav.go(.breakIn) }
             }
         }

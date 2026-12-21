@@ -126,9 +126,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         m.addItem(lock)
         m.addItem(.separator())
         m.addItem(DockItem("Settings…") {
-            // Without a Dock icon the app is not active, and Settings would open behind other windows.
-            NSApp.setActivationPolicy(.regular); NSApp.activate(ignoringOtherApps: true)
-            NSApp.sendAction(Selector(("showSettingsWindow:")), to: nil, from: nil)
+            SettingsOpener.open()
         })
         m.addItem(DockItem("Quit Ocluso") { NSApp.terminate(nil) })
         return m
