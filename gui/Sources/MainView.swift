@@ -195,6 +195,7 @@ struct SheetContent: View {
         case .rotate(let t): ReplaceFlow(token: t)
         case .agents: AgentSetupView()
         case .connect(let t): AgentSetupView(tool: t)
+        case .disconnect(let t): AgentSetupView(tool: t, disconnect: true)
         case .importRC: ImportView()
         case .awsProfile: AWSProfileForm()
         case .importFile(let url): ImportFileView(url: url)

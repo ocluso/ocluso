@@ -402,7 +402,7 @@ struct ImportResponse: Codable {
 struct BackendResponse: Codable { var `default`: String }
 
 enum SheetKind: Identifiable {
-    case add, addNamed(String), setUpProject(URL), edit(Token), rotate(Token), agents, connect(IntegrationsResponse.Tool), importRC, awsProfile, importFile(URL), start, moveMCP(IntegrationsResponse.Server), convert(URL), addFor(name: String, file: URL), keep(path: String, replacing: Token?), cleanUp(trash: Bool), newSSH(old: String?, name: String?, resume: String?), sendKube(Token), file(path: String, server: String?), sendLog, seal(Token), lockdown(String)
+    case add, addNamed(String), setUpProject(URL), edit(Token), rotate(Token), agents, connect(IntegrationsResponse.Tool), disconnect(IntegrationsResponse.Tool), importRC, awsProfile, importFile(URL), start, moveMCP(IntegrationsResponse.Server), convert(URL), addFor(name: String, file: URL), keep(path: String, replacing: Token?), cleanUp(trash: Bool), newSSH(old: String?, name: String?, resume: String?), sendKube(Token), file(path: String, server: String?), sendLog, seal(Token), lockdown(String)
     var id: String {
         switch self {
         case .add: return "add"
@@ -412,6 +412,7 @@ enum SheetKind: Identifiable {
         case .rotate(let t): return "rotate-\(t.name)"
         case .agents: return "agents"
         case .connect(let t): return "connect-\(t.id)"
+        case .disconnect(let t): return "disconnect-\(t.id)"
         case .importRC: return "import"
         case .awsProfile: return "aws-profile"
         case .importFile(let u): return "import-\(u.path)"
@@ -984,6 +985,20 @@ final class TokenStore: ObservableObject {
 
     // MARK: Actions
 
+    /// How far a check of the setup is.
+    struct CheckProgress: Decodable, Equatable { var done: Int; var of: Int; var title: String }
+
+    /// Your setup looked at again, telling how far it is. An older command has no progress to tell.
+    func recheck(_ progress: @escaping @MainActor (CheckProgress) -> Void) async {
+        running += 1
+        defer { running -= 1 }
+        var last: DoctorResponse?
+        await CLI.stream(["doctor", "--json", "--progress"]) { line in
+            if let p = CLI.decode(CheckProgress.self, line) { progress(p) } else if let d = CLI.decode(DoctorResponse.self, line) { last = d }
+        }
+        if let d = last { doctor = d } else { await refreshReports() }
+    }
+
     func retry() async {
         running += 1
         defer { running -= 1 }
@@ -998,7 +1013,7 @@ final class TokenStore: ObservableObject {
     private(set) var ownWrites: [ClosedRange<Date>] = []
     func isOwn(_ at: Date) -> Bool { writing > 0 || ownWrites.contains { $0.lowerBound.addingTimeInterval(-1) <= at && at <= $0.upperBound.addingTimeInterval(2) } }
 
-    func perform(_ args: [String], stdin: String? = nil, cwd: String? = nil) async -> CLI.Result {
+    func perform(_ args: [String], stdin: String? = nil, cwd: String? = nil, shell: String? = nil) async -> CLI.Result {
         running += 1
         let writes = !["check", "login"].contains(args.first ?? "") && !args.contains("--dry-run")
         if writes { writing += 1 }
@@ -1006,7 +1021,7 @@ final class TokenStore: ObservableObject {
         defer { running -= 1; if writes { writing -= 1; ownWrites = (ownWrites + [began...Date()]).suffix(20) } }
         await CLI.loadPath()
         notice = nil
-        let r = await CLI.run(args, stdin: stdin, cwd: cwd)
+        let r = await CLI.run(args, stdin: stdin, cwd: cwd, shell: shell)
         await refresh()
         return r
     }

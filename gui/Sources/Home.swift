@@ -19,68 +19,15 @@ enum Need: Identifiable {
     }
 }
 
-/// What one agent, or you, did with keys in the last 24 hours.
-struct AgentDay: Identifiable {
-    let actor: String
-    var client: String?
-    var uses: [AuditEntry] = []
-    var blocked: [AuditEntry] = []
-    var tool: IntegrationsResponse.Tool?
-
-    var id: String { actor }
-    var isYou: Bool { actor == "human" }
-    var last: Date? { (uses.first?.time).flatMap { u in blocked.first.map { max(u, $0.time) } ?? u } ?? blocked.first?.time }
-    var live: Bool { last.map { Date().timeIntervalSince($0) < Self.recent } ?? false }
-    static let recent: TimeInterval = 150
-    var label: String {
-        if isYou { return "You" }
-        if actor.hasPrefix("mcp"), let c = client, !c.isEmpty { return Outside.name(c, max: 30) }
-        return Agents.known.contains(actor) ? Agents.label(actor) : Outside.name(Agents.label(actor), max: 30)
-    }
-    /// Its conversations today, the latest first.
-    var sessions: [String] {
-        var seen = Set<String>()
-        return (uses + blocked).sorted { $0.time > $1.time }.compactMap(\.session).filter { seen.insert($0).inserted }
-    }
-    /// Keys it used, the most used first.
-    var keys: [(name: String, count: Int)] {
-        var n: [String: Int] = [:]
-        for e in uses { for t in e.tokens ?? [] { n[t, default: 0] += 1 } }
-        return n.sorted { ($0.value, $1.key) > ($1.value, $0.key) }.map { ($0.key, $0.value) }
-    }
-}
-
 extension Agents {
     /// The name an agent goes by in the log, for a tool `setup` connects.
     static func actor(tool id: String) -> String { ["claude": "claude-code", "gemini": "gemini-cli", "claude_desktop": "claude-desktop", "vs-code": "vscode", "jetbrains": "junie"][id] ?? id }
 }
 
 extension TokenStore {
-    /// Everyone who used a key today, the latest first, then the connected agents that were quiet, then you.
-    var agentDays: [AgentDay] {
-        var days: [String: AgentDay] = [:]
-        for e in activity where e.event == "access" || e.event == "denied" { // newest first
-            // In place: taking the day out and putting it back copies its whole list for every entry.
-            let new = AgentDay(actor: e.actor, client: e.client)
-            if e.event == "access" { days[e.actor, default: new].uses.append(e) } else { days[e.actor, default: new].blocked.append(e) }
-        }
-        for t in tools where t.id != "shell" && t.status != "not_installed" {
-            let a = Agents.actor(tool: t.id)
-            var d = days[a] ?? AgentDay(actor: a)
-            d.tool = t
-            days[a] = d
-        }
-        return days.values.sorted { a, b in
-            if a.isYou != b.isYou { return b.isYou }
-            if let x = a.last, let y = b.last { return x > y }
-            if (a.last == nil) != (b.last == nil) { return a.last != nil }
-            return a.label.localizedStandardCompare(b.label) == .orderedAscending // goose and opencode are written in lower case
-        }
-    }
-
     /// Whether an agent is using keys now. The menu bar icon asks this on every change, so only the newest entries are looked at.
     var agentLive: Bool {
-        let from = Date().addingTimeInterval(-AgentDay.recent)
+        let from = Date().addingTimeInterval(-150)
         return activity.prefix { $0.time > from }.contains { $0.isAgent && ($0.event == "access" || $0.event == "denied") }
     }
 
@@ -91,8 +38,6 @@ extension TokenStore {
         return (rcFindings.count, env, mcp, looseFiles.count)
     }
 }
-
-// MARK: - Home
 
 extension TokenStore {
     /// When a key was last used and by whom ("human", "claude-code"…), as far as the log goes back.
@@ -367,155 +312,9 @@ extension KeyWords {
 
 // MARK: - The last 24 hours
 
-/// The hours under the lanes, where their lines are.
-struct LaneAxis: View {
-    var body: some View {
-        GeometryReader { g in
-            let few = g.size.width < S(230) // no room for every label
-            ForEach(few ? [0, 4] : [0, 1, 2, 3, 4], id: \.self) { i in
-                Text(i == 4 ? "now" : Date().addingTimeInterval(Double(i - 4) * 6 * 3600).formatted(date: .omitted, time: .shortened)).font(.ui(size: 11)).monospacedDigit().foregroundStyle(Theme.faint).fixedSize()
-                    .frame(width: 60, alignment: i == 4 ? .trailing : .leading).offset(x: i == 4 ? g.size.width - 60 : g.size.width * CGFloat(i) / 4)
-            }
-        }
-        .frame(height: S(14)).accessibilityHidden(true)
-    }
-}
-
-/// 24 hours from left to right: a tick for each command with a key, a diamond for each stopped attempt.
-struct DayLane: View {
-    let day: AgentDay
-    var ground = Theme.bg
-    var body: some View {
-        let tint = day.isYou ? Theme.you : Theme.agent
-        Canvas { c, size in
-            let now = Date()
-            let x = { (t: Date) -> CGFloat in (size.width - 3) * CGFloat(1 - min(max(now.timeIntervalSince(t) / 86400, 0), 1)) }
-            for i in 0..<4 { c.fill(Path(CGRect(x: (size.width * CGFloat(i) / 4).rounded(), y: 0, width: 1, height: size.height)), with: .color(Theme.line)) }
-            for e in day.uses.prefix(600) { c.fill(Path(CGRect(x: x(e.time).rounded(), y: (size.height - 14) / 2, width: 2.5, height: 14)), with: .color(tint)) }
-            for e in day.blocked.prefix(100) {
-                let m = CGPoint(x: min(max(x(e.time), 6), size.width - 6), y: size.height / 2)
-                let d = { (r: CGFloat) in Path { p in p.move(to: CGPoint(x: m.x, y: m.y - r)); p.addLine(to: CGPoint(x: m.x + r, y: m.y)); p.addLine(to: CGPoint(x: m.x, y: m.y + r)); p.addLine(to: CGPoint(x: m.x - r, y: m.y)); p.closeSubpath() } }
-                c.fill(d(8.5), with: .color(ground))
-                c.fill(d(6), with: .color(Theme.blocked))
-            }
-        }
-        .accessibilityHidden(true)
-    }
-}
-
-/// The diamond, next to words.
-struct Diamond: View {
-    var body: some View { Rectangle().fill(Theme.blocked).frame(width: 6.5, height: 6.5).rotationEffect(.degrees(45)).frame(width: 10, height: 10).accessibilityHidden(true) }
-}
 
 // MARK: - Agents
 
-struct AgentRow: View {
-    let day: AgentDay
-    var axis = true // false where the rows share one axis
-    var links = true // false on the agent's own page
-    @EnvironmentObject var store: TokenStore
-    @ObservedObject private var nav = Nav.shared
-    @ObservedObject private var names = SessionNames.shared
-    @State private var over = false
-
-    var body: some View {
-        let keys = day.keys
-        let titles = day.sessions.compactMap { names.name($0) }
-        HStack(alignment: .top, spacing: 10) {
-            ActorMark(actor: day.actor)
-            VStack(alignment: .leading, spacing: 8) {
-                Button { nav.showHistory(actor: day.actor) } label: {
-                    HStack(alignment: .firstTextBaseline, spacing: 8) {
-                        Text(day.label).font(.ui(size: 13, weight: .semibold)).foregroundStyle(Theme.ink)
-                        Text(summary).font(.ui(size: 12)).foregroundStyle(Theme.soft)
-                        Spacer(minLength: 8)
-                        Text(when).font(.ui(size: 12, weight: day.live ? .semibold : .regular)).monospacedDigit().foregroundStyle(day.live ? Theme.accent : Theme.soft)
-                    }
-                    .lineLimit(1).contentShape(Rectangle()).opacity(over ? 0.75 : 1)
-                }
-                .buttonStyle(.plain).onHover { over = $0 && day.last != nil }.allowsHitTesting(day.last != nil).padding(.top, 2)
-                .help(day.last == nil ? "" : "Show what \(day.label == "You" ? "you" : day.label) did")
-                if !titles.isEmpty {
-                    Text(titles.prefix(3).joined(separator: "  ·  ") + (titles.count > 3 ? "  +\(titles.count - 3)" : "")).font(.ui(size: 12)).foregroundStyle(Theme.soft).lineLimit(2).padding(.top, -5)
-                        .help("The sessions that used a key today")
-                }
-                if day.last != nil {
-                    VStack(spacing: 3) { DayLane(day: day).frame(height: 24); if axis { LaneAxis() } }
-                        .accessibilityElement().accessibilityLabel("\(Fmt.count(day.uses.count, "command")) with a key and \(day.blocked.count) stopped in the last 24 hours")
-                }
-                if !keys.isEmpty {
-                    FlowLayout(spacing: 6) {
-                        ForEach(keys.prefix(4), id: \.name) { k in KeyChip(name: k.name, count: k.count) }
-                        if keys.count > 4 { Text("+\(keys.count - 4)").font(.ui(size: 12, weight: .medium)).foregroundStyle(Theme.soft).frame(minHeight: S(24)) }
-                    }
-                }
-                if let b = day.blocked.first {
-                    Button { nav.showHistory(actor: day.actor, event: "Stopped") } label: {
-                        HStack(alignment: .firstTextBaseline, spacing: 6) {
-                            Diamond()
-                            Text("\(day.blocked.count) stopped: \(Outside.text(b.reason, max: 120))").lineLimit(2).multilineTextAlignment(.leading)
-                        }
-                        .font(.ui(size: 12, weight: .medium)).foregroundStyle(Theme.blocked).contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain).help("Show what was blocked")
-                }
-                if links { connection }
-            }
-        }
-    }
-
-    private var summary: String {
-        guard day.last != nil else { return day.tool.map { $0.status == "connected" ? "quiet" : "" } ?? "" }
-        return Fmt.count(day.uses.count, "command") + " with a key"
-    }
-    private var when: String { day.live ? "working now" : (day.last.map { Fmt.ago($0) } ?? "") }
-
-    /// How it stands with Ocluso, and the way to change that.
-    @ViewBuilder private var connection: some View {
-        if let t = day.tool {
-            if t.status == "missing" || t.status == "partial" {
-                HStack(spacing: 10) {
-                    Text(t.status == "partial" ? "Partly connected" : "Not connected").font(.ui(size: 12)).foregroundStyle(t.status == "partial" ? Theme.warn : Theme.soft)
-                    if let a = nav.toolAction(t), t.automatic != false { Button(a.title) { a.run() }.buttonStyle(PillButton()) }
-                    Button("Details") { nav.open(.tool(t.id)) }.buttonStyle(LinkButton())
-                }
-            } else if t.id == "claude", let n = store.notes.first(where: { $0.id == "claude-hooks" }) {
-                HStack(spacing: 10) {
-                    Text("Guard off: your company switched off its hooks").font(.ui(size: 12)).foregroundStyle(Theme.warn).help(KeyWords.sentence(n.detail ?? "") + ".")
-                    Button("Details") { nav.open(.tool(t.id)) }.buttonStyle(LinkButton())
-                }
-            } else if t.status == "connected" {
-                HStack(spacing: 10) {
-                    HStack(spacing: 5) { Image(systemName: "checkmark").font(.ui(size: 10, weight: .semibold)).foregroundStyle(Theme.good); Text("Connected").foregroundStyle(Theme.soft) }.font(.ui(size: 12))
-                    Button("Details") { nav.open(.tool(t.id)) }.buttonStyle(LinkButton())
-                }
-            }
-        }
-    }
-}
-
-/// A key an agent used, and how often. Opens the key.
-struct KeyChip: View {
-    let name: String
-    var count: Int? // how often it was used; nil leaves the number out
-    @EnvironmentObject var store: TokenStore
-    var body: some View {
-        let t = store.tokens.first { $0.name == name }
-        Button { if t != nil { Nav.shared.open(.key(name)) } } label: {
-            HStack(spacing: 5) {
-                KeyMark(token: t, name: name, size: 17)
-                Text(Outside.name(name, max: 28)).font(.ui(size: 11.5, weight: .medium, design: .monospaced)).foregroundStyle(Theme.ink).lineLimit(1)
-                if let count { Text("\(count)").font(.ui(size: 11.5)).monospacedDigit().foregroundStyle(Theme.soft) }
-            }
-            .padding(.leading, 5).padding(.trailing, 8).frame(minHeight: S(24))
-            .background(Theme.raised, in: Theme.shape)
-            .overlay(Theme.shape.strokeBorder(Theme.line))
-        }
-        .buttonStyle(.plain).disabled(t == nil)
-        .accessibilityLabel(count.map { "\(name), used \(Fmt.count($0, "time"))" } ?? name).help(t == nil ? "" : "Open \(name)")
-    }
-}
 
 /// A thin handle on a column's edge that resizes it.
 struct ColumnEdge: View {

@@ -161,8 +161,24 @@ enum CLI {
         var both: (Data, Data) { lock.lock(); defer { lock.unlock() }; return (out, err) }
     }
 
+    /// Runs the CLI and hands over each line of its output as it comes.
+    @MainActor static func stream(_ args: [String], line: @escaping @MainActor (String) -> Void) async {
+        guard let exe = binaryPath else { return }
+        let p = Process(), out = Pipe()
+        p.executableURL = URL(fileURLWithPath: exe)
+        p.arguments = args
+        p.environment = childEnv
+        p.standardOutput = out
+        p.standardError = FileHandle.nullDevice
+        p.standardInput = FileHandle.nullDevice
+        guard (try? p.run()) != nil else { return }
+        do { for try await l in out.fileHandleForReading.bytes.lines { line(l) } } catch { p.terminate() }
+    }
+
+    static func decode<T: Decodable>(_ type: T.Type, _ line: String) -> T? { Result(code: 0, stdout: line, stderr: "").json(type) }
+
     /// `timeout` (seconds) is for reports nobody asked for: they must never hang around.
-    static func run(_ args: [String], stdin: String? = nil, executable: String? = nil, cwd: String? = nil, timeout: Double? = nil) async -> Result {
+    static func run(_ args: [String], stdin: String? = nil, executable: String? = nil, cwd: String? = nil, timeout: Double? = nil, shell: String? = nil) async -> Result {
         guard let exe = executable ?? binaryPath else {
             return Result(code: 127, stdout: "", stderr: "ocluso CLI not found. Install it (see README) to ~/.local/bin.")
         }
@@ -171,7 +187,7 @@ enum CLI {
                 let p = Process()
                 p.executableURL = URL(fileURLWithPath: exe)
                 p.arguments = args
-                p.environment = childEnv
+                p.environment = shell.map { sh in childEnv.merging(["SHELL": sh]) { $1 } } ?? childEnv
                 if let cwd { p.currentDirectoryURL = URL(fileURLWithPath: cwd) }
                 let out = Pipe(), err = Pipe(), inp = Pipe()
                 p.standardOutput = out

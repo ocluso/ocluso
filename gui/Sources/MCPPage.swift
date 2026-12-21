@@ -164,11 +164,16 @@ struct MCPPage: View {
         .accessibilityElement(children: .combine)
     }
 
+    /// Each time ocluso handed this server its key.
+    static func uses(_ server: String, entries: [AuditEntry]) -> [AuditEntry] {
+        entries.filter { $0.via == "mcp-server" && $0.event == "access" && ($0.command ?? "").contains(server) }
+    }
+
     /// Starts per hour over the last day: each time ocluso handed this server its key.
     static func starts(_ server: String, entries: [AuditEntry], now: Date = Date()) -> [Int] {
         var out = Array(repeating: 0, count: 24)
         let start = now.addingTimeInterval(-86_400)
-        for e in entries where e.via == "mcp-server" && e.event == "access" && e.time >= start && (e.command ?? "").contains(server) {
+        for e in uses(server, entries: entries) where e.time >= start {
             out[min(23, max(0, Int(e.time.timeIntervalSince(start) / 3600)))] += 1
         }
         return out
