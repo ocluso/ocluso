@@ -597,6 +597,28 @@ func TestRaw(t *testing.T) {
 	}
 }
 
+// Programs that run whatever they are given can't be named; tools that need the
+// key can, also if their name only starts like one of those.
+func TestCheckRawTool(t *testing.T) {
+	for _, bad := range strings.Fields(`gh git GH Git
+		sh bash zsh fish dash ksh csh tcsh pwsh nu nush busybox sudo su doas ssh security ocluso bash-5.2
+		python python2 python3 python3.12 python3.13t Python PYTHON3 pypy3 node Node node22 node-22 nodejs deno bun ruby ruby3.3 perl perl5.34 php php8.3 lua lua5.4 luajit osascript OsaScript swift awk gawk mawk nawk expect tclsh8.6 java
+		npx bunx uvx uv pipx pnpm pnpx yarn npm NPM go go1.25 cargo poetry nix direnv
+		make gmake Make just task rake xcrun
+		env exec command xargs find time gtime timeout gtimeout nice caffeinate script watch parallel nohup setsid launchctl open arch tmux screen
+		docker podman vim less`) {
+		if err := CheckRawTool(bad); err == nil {
+			t.Errorf("%s was allowed", bad)
+		}
+	}
+	for _, good := range strings.Fields(`terraform tofu Terraform terraform1.9.5 terraform-1.9 terragrunt pulumi aws gcloud glab
+		acme-deploy gopass got goreleaser nodeinfo opentofu openssl pythia timescaledb-tune maker taskctl shfmt envoy rclone python-deploy deploy.sh`) {
+		if err := CheckRawTool(good); err != nil {
+			t.Error(err)
+		}
+	}
+}
+
 // Letting a tool have the key is what the prompt says, next to anything else
 // that changes with it.
 func TestRawPolicy(t *testing.T) {
@@ -622,7 +644,7 @@ func TestRawPolicy(t *testing.T) {
 		t.Errorf("no raw: %v %v", r.store.m["GH"].Raw, err)
 	}
 	n := len(r.asked)
-	for _, bad := range []string{"gh", "git", "sh", "zsh", "env", "ocluso", "", "a b", "../terraform", "/bin/terraform", "-x"} {
+	for _, bad := range []string{"gh", "git", "sh", "zsh", "env", "python3", "ocluso", "", "a b", "../terraform", "/bin/terraform", "-x"} {
 		if err := policy(&same, bad); err == nil {
 			t.Errorf("%q was allowed", bad)
 		}

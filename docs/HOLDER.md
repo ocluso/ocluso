@@ -92,7 +92,11 @@ for that key and those tools, `--no-raw` ends it, and `ocluso holder move NAME -
 - The holder asks for Touch ID **each time**. The prompt names the key, the tool, the command and the AI agent, if one
   asks. No approval lasts. After a "no", agents can't ask again for two minutes.
 - A tool the gateway can serve (gh, git, an AI SDK) keeps going through it, whatever `--raw` says. gh and git can't be
-  named; nor can shells, `env` and others that run any program.
+  named.
+- Known programs that run whatever they are given can't be named either: shells, `env`, `sudo`, interpreters (python,
+  node, osascript), package runners (npx, uvx, npm), make, docker, and wrappers such as `time`. **That list can't be
+  complete**, and a tool you do name may start others: a terraform provider or `local-exec` does. The prompt shows the
+  command, so read that, not only the tool's name.
 - An agent gets it only if the key allows agents, and an SSH key is never handed out. An agent that is
   [locked down](LOCKDOWN.md) can't reach `holder.sock`, so it can't get the key itself at all.
 

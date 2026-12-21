@@ -120,11 +120,27 @@ func (it Item) Check(name string) error {
 
 var toolRe = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._+-]{0,62}$`)
 
-// servedTools go through the gateway. notTools run whatever they are given,
-// so naming one would give the key to any program.
+// servedTools go through the gateway. runsAnything matches programs that run
+// whatever code or command they are given, so naming one would give the key to
+// any program: also with a version (python3.12, node-22) and in any case, as
+// macOS file names ignore it. It can't be complete: the prompt shows the
+// command, and that is what a person decides by.
 var (
-	servedTools = []string{"gh", "git"}
-	notTools    = []string{"sh", "bash", "zsh", "fish", "dash", "ksh", "csh", "tcsh", "env", "sudo", "su", "doas", "xargs", "nohup", "exec", "command", "ssh", "security", "ocluso"}
+	servedTools  = []string{"gh", "git"}
+	runsAnything = regexp.MustCompile(`(?i)^(?:` + strings.Join([]string{
+		// shells, and what runs a command as someone or somewhere else
+		`(?:ba|z|da|k|mk|pdk|a|tc|c|fi|pw|po|el|nu|xon)?sh|nu|busybox|toybox|sudo|doas|su|login|ssh|mosh|chroot|security|ocluso`,
+		// interpreters
+		`pythonw?|pypy|ipython|nodejs|node|deno|bun|tsx|ts-node|ruby|irb|perl|php|luajit|lua|osascript|swift|tclsh|wish|expect|[gmn]?awk|java|jshell|groovy|kotlin|scala|dotnet|rscript|r|julia|elixir|iex|erl|escript|ghci|runghc`,
+		// package runners, and tools that run a project's scripts
+		`npm|npx|pnpm|pnpx|yarn|yarnpkg|bunx|corepack|nodemon|uv|uvx|pipx|pipenv|poetry|pdm|hatch|rye|conda|mamba|bundle|bundler|go|cargo|nix|nix-shell|mise|asdf|direnv`,
+		// build and task runners
+		`[gb]?make|cmake|ninja|just|task|rake|gradle|gradlew|mvn|ant|bazel|xcrun|xcodebuild`,
+		// wrappers
+		`env|exec|command|eval|xargs|find|g?time|g?timeout|g?nice|renice|g?nohup|setsid|g?stdbuf|unbuffer|caffeinate|arch|script|watch|watchexec|entr|parallel|flock|launchctl|open|at|batch|crontab|tmux|screen|zellij|socat|ncat`,
+		// containers, editors and pagers with a shell inside
+		`docker|docker-compose|podman|nerdctl|vim?|nvim|emacs|less|more|man`,
+	}, "|") + `)(?:[-_]?v?[0-9][0-9.]*[dt]{0,2})?$`)
 )
 
 // CheckRawTool refuses a name that can't be in Item.Raw.
@@ -132,10 +148,10 @@ func CheckRawTool(tool string) error {
 	switch {
 	case !toolRe.MatchString(tool):
 		return fmt.Errorf("%.40q is not the name of a tool, such as terraform", tool)
-	case slices.Contains(servedTools, tool):
+	case slices.Contains(servedTools, strings.ToLower(tool)):
 		return fmt.Errorf("%s goes through the holder, so it needs no key itself", tool)
-	case slices.Contains(notTools, tool):
-		return fmt.Errorf("%s runs any program, so it can't be given the key itself; name the tool that needs it", tool)
+	case runsAnything.MatchString(tool):
+		return fmt.Errorf("%s runs any program or code it is given, so it can't be given the key itself; name the tool that needs it", tool)
 	}
 	return nil
 }
