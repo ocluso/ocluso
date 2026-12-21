@@ -112,7 +112,7 @@ struct KeysMap: View {
         let plain = store.plainKeys
         let loose = plain.shell + plain.env + plain.mcp + plain.files
         return VStack(alignment: .leading, spacing: 6) {
-            MapHeadline(text: "\(Fmt.count(store.tokens.count, "key")).", warn: waiting == 0 ? nil : waiting == 1 ? "1 needs you." : "\(waiting) need you.")
+            MapHeadline(text: waiting == 0 ? "\(Fmt.count(store.tokens.count, "key"))." : "", warn: waiting == 0 ? nil : waiting == 1 ? "1 key needs you." : "\(waiting) keys need you.")
             HStack(spacing: 16) {
                 if loose > 0 { MapLink(title: "Clean up · \(loose) in plain text") { nav.go(.clean) } }
                 MapLink(title: "Sealed and Vault") { nav.go(.sealed) }
@@ -196,7 +196,7 @@ struct KeysMap: View {
         var out: [Card] = []
         for t in store.tokens where t.needsAttention && !store.isSnoozed(t) {
             let users = lanes[t.name]?.reach.keys.sorted() ?? []
-            let detail = users.isEmpty ? KeyWords.advice(t) : "\(users.joined(separator: ", ")) used it today"
+            let detail = users.isEmpty ? KeyWords.lastUsed(t) : "used today by \(users.count > 2 ? "\(users.count) agents" : users.joined(separator: ", "))"
             let act: () -> Void = { if t.canReplace { store.show(.key(t.name), sheet: .rotate(t)) } else { nav.open(.key(t.name)) } }
             out.append(Card(id: t.name, view: NeedCard(title: "\(t.name): \(KeyWords.short(t).lowercased())", detail: detail,
                                                       button: t.canReplace ? "Replace" : "Open", tone: t.rank == 0 ? .bad : .warn, act: act,

@@ -346,6 +346,9 @@ private struct KeyRow: View {
 }
 
 extension KeyWords {
+    /// "Last used 3 days ago", for a card that already says what is wrong.
+    @MainActor static func lastUsed(_ t: Token) -> String { TokenStore.shared.lastUse(of: t.name).map { "last used \(Fmt.ago($0.when))" } ?? "not used yet" }
+
     /// "39 days", for the table.
     static func left(_ t: Token) -> String {
         guard let e = t.ends else { return "no end date" }

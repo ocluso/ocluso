@@ -106,6 +106,16 @@ struct AlertsResponse: Codable {
             default: return "\(name) used \(keys) for the first time"
             }
         }
+        /// The title of its notification: at most six words; the text names who and where.
+        var notice: String {
+            switch kind {
+            case "touch-id": return "Something tried a Touch ID key"
+            case "host": return "\(keys) reached a new host"
+            case "new": return "\(keys): first use by \(name)"
+            case "decoy" where decoy?.test != true: return "\(name) used a decoy key"
+            default: return title
+            }
+        }
         /// For kind host: the command's program.
         var program: String { from.map { $0.isEmpty ? "A command" : Outside.name($0, max: 40) } ?? "A command" }
         /// For kind host: what connected where. Whether it sent the key there isn't known.
@@ -181,9 +191,9 @@ struct AlertsResponse: Codable {
         if tell.isEmpty { return }
         if tell.count > 3 { // a burst is one notification, with the worst on top
             let worst = tell.first(where: \.serious) ?? tell[0]
-            Notifier.post(id: "alerts", title: "\(tell.count) new things happened with your keys", body: worst.title + ". " + worst.text, alert: worst.id)
+            Notifier.post(id: "alerts", title: "\(tell.count) new alerts", body: worst.title, alert: worst.id)
         } else {
-            for a in tell { Notifier.post(id: "alert-\(a.id)", title: a.title, body: a.text, alert: a.id) }
+            for a in tell { Notifier.post(id: "alert-\(a.id)", title: a.notice, body: a.text, alert: a.id) }
         }
     }
 

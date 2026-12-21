@@ -31,9 +31,9 @@ import UserNotifications
                 .sorted { $0.times > $1.times }
             guard let top = hot.first else { continue }
             let who = Self.who(l)
-            let title = "\(top.key): \(Int(top.times.rounded()))× more than usual" + (hot.count > 1 ? ", and \(hot.dropFirst().map { "\($0.key) \(Int($0.times.rounded()))×" }.joined(separator: ", "))" : "")
+            let title = "\(top.key): \(Int(top.times.rounded()))× usual"
             let usual = Int((Usual.shared.usual(top.key, at: now) ?? 0).rounded())
-            let body = "\(who) used it \(top.uses) times in the last hour\(l.folder.isEmpty ? "" : ", in \(l.folder)"). Usual for this hour: \(usual)."
+            let body = "\(who): \(top.uses) this hour, usually \(usual)." + (hot.count > 1 ? " \(Fmt.count(hot.count - 1, "other key")) too." : "")
             out.append(Note(id: "usual-\(l.id)", title: title, body: body, lane: l, pause: true))
         }
         return out
@@ -62,8 +62,8 @@ import UserNotifications
                 out.append(Note(id: "rule-\(Self.stable(key))", title: "\((last.tokens ?? ["A key"]).joined(separator: ", ")) is closed by your rule", body: opens.trimmingCharacters(in: .whitespaces), lane: lane, session: last.session, rules: true))
                 continue
             }
-            let title = (blocked ? "Blocked: " : "Noted: ") + "\(who) ran \(what)" + (acts.count > 1 ? " (\(acts.count) times)" : "")
-            let body = (paused ? "Its keys are paused. " : "") + "Your rule: \(Self.rule(acts.last ?? last))."
+            let title = paused ? "\(who): keys paused" : blocked ? "\(who) was blocked" : "\(who) hit your rule"
+            let body = "\(what)\(acts.count > 1 ? " (\(acts.count) times)" : ""): \(Self.rule(acts.last ?? last))"
             out.append(Note(id: "rule-\(Self.stable(key))", title: title, body: body, lane: lane, pause: !paused, resume: paused, session: last.session))
         }
         return out

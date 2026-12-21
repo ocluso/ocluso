@@ -24,15 +24,13 @@ struct RulesSettings: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 22) {
-            Text("What keys may do. Ready-made rules cover what agents most often get wrong; your own rules add the rest. Each change is signed with Touch ID, so no program can loosen them quietly.")
-                .font(.system(size: 12.5)).foregroundStyle(Palette.soft).fixedSize(horizontal: false, vertical: true)
             let waiting = proposals.filter { $0.state == "waiting" }
             if !waiting.isEmpty {
                 SettingsGroup(title: "Waiting for you") {
                     ForEach(waiting) { p in proposalRow(p) }
                 }
             }
-            SettingsGroup(title: "Ready-made rules") {
+            SettingsGroup(title: "Ready-made rules", info: "What agents most often get wrong. Each change is signed with Touch ID, so no program can loosen a rule quietly.") {
                 preset(lead: "An agent clones more than \(file.cloneN) repos in 10 minutes",
                        help: "git clone, gh repo clone and fetching a repo. Counted per conversation.",
                        seen: clonesSeen, value: $file.clone, count: true)
@@ -42,9 +40,10 @@ struct RulesSettings: View {
                 VStack(alignment: .leading, spacing: 8) {
                     HStack(alignment: .top, spacing: 16) {
                         VStack(alignment: .leading, spacing: 2) {
-                            Text("An agent tries to read a key or a secret").font(.system(size: 13.5)).foregroundStyle(Palette.ink)
-                            Text("echo $KEY, printenv, gh auth token, secret reads. The guard refuses these anyway; this decides whether you hear about it.")
-                                .font(.system(size: 11.5)).foregroundStyle(Palette.faint).fixedSize(horizontal: false, vertical: true)
+                            HStack(spacing: 8) {
+                                Text("An agent tries to read a key or a secret").font(.system(size: 13.5)).foregroundStyle(Palette.ink)
+                                InfoDot("echo $KEY, printenv, gh auth token, secret reads. The guard refuses these anyway; this decides whether you hear about it.")
+                            }
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
                         SettingsChoice(options: [("deny", "Block and tell me"), ("notify", "Just tell me"), ("allow", "Off")],
@@ -56,9 +55,10 @@ struct RulesSettings: View {
                 VStack(alignment: .leading, spacing: 8) {
                     HStack(alignment: .top, spacing: 16) {
                         VStack(alignment: .leading, spacing: 2) {
-                            Text("An agent reaches another project's keys").font(.system(size: 13.5)).foregroundStyle(Palette.ink)
-                            Text("A conversation keeps to the project it started in; worktrees count as that project. Keys for every project aren't affected.")
-                                .font(.system(size: 11.5)).foregroundStyle(Palette.faint).fixedSize(horizontal: false, vertical: true)
+                            HStack(spacing: 8) {
+                                Text("An agent reaches another project's keys").font(.system(size: 13.5)).foregroundStyle(Palette.ink)
+                                InfoDot("A conversation keeps to the project it started in; worktrees count as that project. Keys for every project aren't affected.")
+                            }
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
                         SettingsChoice(options: [("ask", "Ask with Touch ID"), ("refuse", "Block and tell me"), ("off", "Off")], value: $file.project)
@@ -111,6 +111,7 @@ struct RulesSettings: View {
                 VStack(alignment: .leading, spacing: 2) {
                     HStack(spacing: 8) {
                         Text(lead).font(.system(size: 13.5)).foregroundStyle(Palette.ink)
+                        InfoDot(help)
                         if count {
                             HStack(spacing: 0) {
                                 Button { file.cloneN = max(2, file.cloneN - 1) } label: { Text("−").frame(width: 22, height: 20) }.buttonStyle(.plain).accessibilityLabel("Fewer")
@@ -120,7 +121,6 @@ struct RulesSettings: View {
                             .background(Palette.field, in: RoundedRectangle(cornerRadius: 6))
                         }
                     }
-                    Text(help).font(.system(size: 11.5)).foregroundStyle(Palette.faint).fixedSize(horizontal: false, vertical: true)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 SettingsChoice(options: [("deny", "Block and tell me"), ("notify", "Just tell me"), ("off", "Off")], value: value)

@@ -198,7 +198,7 @@ struct Welcome: View {
     // MARK: 3 · Agents
 
     @ViewBuilder private var agents: some View {
-        title(Text("Connect your AI agents"), "Connected agents use your keys without seeing them, and ask you here for a key they don\u{2019}t have.")
+        title(Text("Connect your AI agents"), "They use your keys without seeing them.")
         let here = store.tools.filter { $0.id != "shell" && $0.status != "not_installed" }
         VStack(spacing: 0) {
             if here.isEmpty { Text("No AI agent found on this Mac.").foregroundStyle(Palette.faint).padding(16) }
@@ -220,14 +220,14 @@ struct Welcome: View {
         .background(Palette.box, in: Palette.card).overlay(Palette.card.strokeBorder(Palette.separator))
         let absent = store.tools.filter { $0.status == "not_installed" }.map(\.name)
         if !absent.isEmpty {
-            Text("Not on this Mac: \(absent.formatted(.list(type: .and))). Ocluso connects them when they appear, if you say so then.")
+            Text("Not on this Mac: \(absent.formatted(.list(type: .and))).")
                 .font(.ui(size: 12)).foregroundStyle(Palette.faint).fixedSize(horizontal: false, vertical: true).padding(.top, 12)
         }
     }
 
     private func note(_ t: IntegrationsResponse.Tool) -> String {
-        if t.id == "codex", t.status == "connected" { return "Its commands get keys through ocluso. Codex skips new hooks until you approve them in /hooks." }
-        if t.status == "connected" { return t.guarded ? "Its commands get keys through ocluso, and its guard stops risky ones." : "Its commands get keys through ocluso." }
+        if t.id == "codex", t.status == "connected" { return "Approve ocluso\u{2019}s hooks in Codex with /hooks." }
+        if t.status == "connected" { return t.guarded ? "Guarded" : "No guard" }
         let missing = (t.parts ?? []).filter { !$0.ok }.map(\.name)
         return missing.isEmpty ? (t.note.map { Outside.name($0, max: 140) } ?? "") : "Missing: " + missing.joined(separator: ", ")
     }
@@ -237,8 +237,8 @@ struct Welcome: View {
     @ViewBuilder private var view: some View {
         title(Text("How should ocluso look?"), "Change any of this later in Settings.")
         HStack(spacing: 14) {
-            viewCard(.detailed, "Detailed", "Every agent and key, minute by minute: lanes flowing into the keys they reach.")
-            viewCard(.simple, "Simple", "The same in cards and sentences, for a quick look.")
+            viewCard(.detailed, "Detailed", "Lanes, minute by minute.")
+            viewCard(.simple, "Simple", "Cards and sentences.")
         }
         Text("Theme").font(.ui(size: 12, weight: .semibold)).foregroundStyle(Palette.soft).padding(.top, 22).padding(.bottom, 8)
         HStack(spacing: 12) {
@@ -250,7 +250,7 @@ struct Welcome: View {
         HStack(alignment: .center, spacing: 16) {
             VStack(alignment: .leading, spacing: 2) {
                 (Text("Decoy keys").font(.ui(size: 13.5, weight: .semibold)).foregroundColor(Palette.ink) + Text(" · optional").font(.ui(size: 12.5)).foregroundColor(Palette.faint))
-                Text("Fake keys nothing real uses. Anything that does is caught; an agent that does is paused.").font(.ui(size: 12)).foregroundStyle(Palette.soft)
+                Text("Fake keys that catch whatever uses them.").font(.ui(size: 12)).foregroundStyle(Palette.soft)
             }
             Spacer(minLength: 8)
             Button("Set Up…") { plantingDecoys = true }.buttonStyle(MainButton(strong: false))
