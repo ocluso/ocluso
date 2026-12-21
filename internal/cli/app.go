@@ -514,6 +514,8 @@ type resolved struct {
 	gated   []string // keys served through a gateway; the command has no value for them (keysource.go)
 	files   []string // paths of key files, lent until keys.close
 	keys    keyDir
+
+	rawRefused []string // keys whose refusal to this command, which needs the key itself, is logged
 }
 
 // resolveTokens loads values for names (explicit=true: errors are fatal).

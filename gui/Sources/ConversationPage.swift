@@ -225,6 +225,8 @@ struct ConversationPage: View {
                 out.append(Line(at: e.time, kind: .touch, text: "You allowed \(keys(e).isEmpty ? "its keys" : keys(e)) in the Touch ID pop-up."))
             } else if e.via == "touch-id", e.event == "denied" {
                 out.append(Line(at: e.time, kind: .touch, text: "The Touch ID pop-up for \(keys(e)) was declined."))
+            } else if e.gotKeyItself {
+                out.append(Line(at: e.time, kind: .touch, text: "\(e.command.map { short($0) } ?? "A command") got \(keys(e)) itself, with your Touch ID."))
             } else if e.event == "denied" {
                 out.append(Line(at: e.time, kind: .stopped, text: "\(e.command.map { short($0) } ?? "A command") was refused\(e.result.map { ": \(Outside.text($0, max: 140))" } ?? ".")"))
             } else if Lanes.mark(e, newHosts) == .newPlace {

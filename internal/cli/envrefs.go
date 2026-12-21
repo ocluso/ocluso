@@ -460,6 +460,9 @@ func (a *App) addEnvRefs(f *store.File, r *resolved, g envGate, typed, shim bool
 					break
 				}
 				if val, err = kr.Fetch(t.Name); err != nil {
+					if t.Store == holderStore && approvalErr(err) == nil {
+						a.logRawRefused(t, cmd, r)
+					}
 					err = firstErr(approvalErr(err), fmt.Errorf("cannot read %s from %s: %v", t.Name, storeLabel(kr.StoreName(t.Name)), err))
 				} else if val == "" || dotenv.IsRef(val) {
 					err = fmt.Errorf("%s holds no key; store it again: ocluso rotate %s", t.Name, t.Name)

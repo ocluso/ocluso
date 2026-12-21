@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/DeeAjayi/ocluso/internal/agent"
 	"github.com/DeeAjayi/ocluso/internal/audit"
 	"github.com/DeeAjayi/ocluso/internal/broker"
 	"github.com/DeeAjayi/ocluso/internal/holder"
@@ -104,7 +105,7 @@ func newHolderBox(t *testing.T) *holderBox {
 		Store: b.store,
 		Log:   log,
 		Actor: func(int) string { b.mu.Lock(); defer b.mu.Unlock(); return b.actor },
-		Check: func(c *net.UnixConn) (int, error) { return 1, nil },
+		Check: func(c *net.UnixConn) (int, error) { pid, _, err := agent.Peer(c); return pid, err }, // as the app's holder
 		Confirm: func(_ int, q holder.Question) error {
 			b.mu.Lock()
 			defer b.mu.Unlock()
@@ -438,6 +439,11 @@ func TestHolderRaw(t *testing.T) {
 	must(t, code == 0, "no-raw: %s", out)
 	out, code = run("terraform")
 	must(t, code != 0 && !strings.Contains(out, "got:"), "after --no-raw: %s", out)
+	// Each refusal is one line that names the tool; the app counts them.
+	out, _ = b.do("", "log", "--json", "--event", "denied")
+	for tool, n := range map[string]int{"terraform": 2, "tofu": 2} {
+		must(t, strings.Count(out, `"result": "`+tool+` needs the key itself"`) == n, "%s refused %d times: %s", tool, n, out)
+	}
 	b.assertNoLeak(key)
 }
 
@@ -516,11 +522,15 @@ func TestHolderRawPrompt(t *testing.T) {
 	var l struct{ Entries []audit.Entry }
 	must(t, json.Unmarshal([]byte(so), &l) == nil, "log: %s", so)
 	n := map[string]int{}
+	pids := map[int]string{} // the app matches the holder's line to the use by the process
 	for _, e := range l.Entries {
 		if len(e.Tokens) != 1 || e.Tokens[0] != "GITHUB_TOKEN" {
 			continue
 		}
 		n[e.Event]++
+		if e.Event == "unlock" || e.Event == "access" {
+			pids[e.PID] += e.Event + " "
+		}
 		switch e.Event {
 		case "unlock":
 			must(t, e.Via == "holder" && strings.Contains(e.Result, "the key itself, to terraform (/"), "%+v", e)
@@ -529,6 +539,9 @@ func TestHolderRawPrompt(t *testing.T) {
 		}
 	}
 	must(t, n["access"] == 7 && n["unlock"] == 7 && len(b.asked) == 7, "asked %d times, logged %v", len(b.asked), n)
+	for pid, ev := range pids {
+		must(t, ev == "unlock access " || ev == "access unlock ", "process %d logged %q", pid, ev)
+	}
 	b.assertNoLeak(key)
 }
 
@@ -542,7 +555,7 @@ func TestHolderGatewayCountsOnce(t *testing.T) {
 	must(t, code == 0, "move: %s", out)
 	out, code = b.do("", "run", "-t", "GITHUB_TOKEN", "--", "git", "--version")
 	must(t, code == 0, "run: %s", out)
-	n := map[string]int{}
+	n, pids := map[string]int{}, map[int]bool{}        // the app matches the gateway to the use by the process
 	for i := 0; i < 100 && n["end/holder"] == 0; i++ { // the gateway ends just after the command
 		time.Sleep(20 * time.Millisecond)
 		n = map[string]int{}
@@ -552,9 +565,12 @@ func TestHolderGatewayCountsOnce(t *testing.T) {
 			if json.Unmarshal([]byte(line), &e) == nil {
 				n[e.Event+"/"+e.Via]++
 				n[e.Event]++
+				if e.Event == "access" || e.Event == "gateway" {
+					pids[e.PID] = true
+				}
 			}
 		}
 	}
-	must(t, n["access"] == 1 && n["access/run"] == 1 && n["gateway/holder"] >= 1 && n["end/holder"] >= 1, "logged %v", n)
+	must(t, n["access"] == 1 && n["access/run"] == 1 && n["gateway/holder"] >= 1 && n["end/holder"] >= 1 && len(pids) == 1, "logged %v by %v", n, pids)
 	b.assertNoLeak(key)
 }
