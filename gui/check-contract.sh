@@ -12,9 +12,9 @@ mkdir "$T/home"; HOME="$T/home" OCLUSO_HOME="$T/home/ocluso" OCLUSO_NO_SYSLOG=1 
 unset XDG_CONFIG_HOME CLAUDE_CONFIG_DIR CODEX_HOME KUBECONFIG ZDOTDIR HISTFILE
 "$TW" list --json | "$T/contract"
 "$TW" log --json -n 500 | "$T/contract" log
+echo '{"ref":"abcd","summary":"s","why":"w","who":"You","started_by":["zsh","newagent"],"unknown":"newagent","entries":[]}' | "$T/contract" agents
 "$T/contract" conversations </dev/null
 "$T/contract" home </dev/null
-echo '{"ref":"abcd","summary":"s","why":"w","who":"You","started_by":["zsh","newagent"],"unknown":"newagent","entries":[]}' | "$T/contract" agents
 # Saving Settings > Rules changes no rule the app doesn't know, wherever it is.
 mkdir -p "$OCLUSO_HOME"
 cat >"$OCLUSO_HOME/rules.toml" <<'RULES'
