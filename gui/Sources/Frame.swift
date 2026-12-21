@@ -40,20 +40,20 @@ extension Nav {
     var section: Section {
         switch page {
         case .keys, .activity, .alerts: return .home
-        case .vault, .access, .clean, .breakIn, .sealed, .report: return .keys
+        case .vault, .clean, .breakIn, .sealed, .report: return .keys
         case .projects: return .projects
         case .integrations, .mcp: return .agents
         }
     }
 
     /// An older page reached from a section, which shows the way back to it.
-    var isSubpage: Bool { page != section.root || classic }
+    var isSubpage: Bool { page != section.root }
 
     func go(section s: Section) { go(s.root) }
 
     /// The section shows its new Detailed picture rather than its older page.
     var mapShown: Bool {
-        guard !classic, opened == nil, q.isEmpty else { return false }
+        guard opened == nil, q.isEmpty else { return false }
         return [.keys, .vault, .projects, .integrations].contains(page)
     }
 }
@@ -339,30 +339,6 @@ struct SectionBackBar: View {
         }
         .padding(.horizontal, 20).padding(.top, 10).padding(.bottom, -10)
         .frame(maxWidth: S(1120)).frame(maxWidth: .infinity)
-    }
-}
-
-/// Older pages that live under a section until they are replaced, as links at the top of it.
-struct OlderPages: View {
-    @ObservedObject var nav: Nav
-    private var pages: [Nav.Page] {
-        switch nav.section {
-        case .home: return [.activity, .alerts]
-        case .keys: return [.access, .clean, .breakIn]
-        default: return []
-        }
-    }
-    var body: some View {
-        if !pages.isEmpty, !nav.isSubpage, nav.opened == nil, !nav.mapShown {
-            HStack(spacing: 16) {
-                Spacer(minLength: 0)
-                ForEach(pages, id: \.self) { p in
-                    Button { nav.go(p) } label: { Text(p.rawValue + " →").font(.system(size: 12, weight: .medium)).foregroundStyle(Palette.mint) }.buttonStyle(.plain)
-                }
-            }
-            .padding(.horizontal, 28).padding(.top, 10).padding(.bottom, -6)
-            .frame(maxWidth: S(1120)).frame(maxWidth: .infinity)
-        }
     }
 }
 

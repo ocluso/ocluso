@@ -3,6 +3,7 @@ import SwiftUI
 /// Home in Detailed (APP_DESIGN.md §6, canvas "Combo"): one lane per agent conversation over the last hour,
 /// flowing into the keys it reached. Clicking a key lights its bars in every lane.
 struct HomeMap: View {
+    @State private var showNeeds = false
     @EnvironmentObject var store: TokenStore
     @ObservedObject private var nav = Nav.shared
     @ObservedObject private var usual = Usual.shared
@@ -28,8 +29,13 @@ struct HomeMap: View {
         Scroll {
             VStack(alignment: .leading, spacing: 16) {
                 top(lanes, hot: hot)
+                if needCount > 0 {
+                    MapLink(title: showNeeds ? "Hide" : needCount == 1 ? "1 thing needs you" : "\(needCount) things need you") { showNeeds.toggle() }
+                    if showNeeds { AllNeeds() }
+                }
                 if SimpleHint.shows(mode: mode, done: hintDone, newHome: true) { SimpleHint() }
                 ForEach(asks) { AskCard(need: $0) }
+                if let a = store.justAnswered { AskDone(done: a) }
                 if mode == .simple {
                     VStack(spacing: 0) {
                         if lanes.isEmpty { quiet }
@@ -49,7 +55,6 @@ struct HomeMap: View {
                         BackToDetailed()
                         Spacer()
                         MapLink(title: "History") { nav.go(.activity) }
-                        if needCount > 0 { MapLink(title: needCount == 1 ? "1 thing needs you" : "\(needCount) things need you") { nav.classic = true } }
                     }
                 } else {
                 MapBox {
@@ -76,7 +81,6 @@ struct HomeMap: View {
                     Spacer(minLength: 8)
                     MapLink(title: "History") { nav.go(.activity) }
                     if !alerts.items.isEmpty { MapLink(title: "Alerts · \(alerts.items.count) open") { nav.go(.alerts) } }
-                    if needCount > 0 { MapLink(title: needCount == 1 ? "1 thing needs you" : "\(needCount) things need you") { nav.classic = true } }
                     MapLink(title: "All \(Fmt.count(store.tokens.count, "key"))") { nav.go(section: .keys) }
                 }
                 }
@@ -203,5 +207,27 @@ struct HomeMap: View {
         return total.map { node($0.key, $0.value) }
             .sorted { ($0.1, -(total[$0.0.id]?.uses ?? 0), $0.0.id) < ($1.1, -(total[$1.0.id]?.uses ?? 0), $1.0.id) }
             .map(\.0)
+    }
+}
+
+/// Everything that needs you, as cards: what "N things need you" opens under Home's headline.
+struct AllNeeds: View {
+    @EnvironmentObject var store: TokenStore
+    @ObservedObject private var nav = Nav.shared
+    var body: some View {
+        let needs = nav.needs
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: 230), spacing: 12, alignment: .top)], spacing: 12) {
+            ForEach(needs.filter { if case .ask = $0 { return false }; return true }) { n in
+                switch n {
+                case .ask: EmptyView()
+                case .key(let t):
+                    let a = nav.mainAction(t)
+                    NeedCard(title: "\(t.name): \(KeyWords.short(t))", detail: KeyWords.advice(t), button: a.title, tone: t.rank == 0 ? .bad : .warn,
+                             act: { if a.title == "Open" { nav.open(.key(t.name)) } else { a.run() } }, show: { nav.open(.key(t.name)) }, later: t)
+                case .tip(let t):
+                    NeedCard(title: t.title, detail: t.short, button: t.button, act: { t.run() })
+                }
+            }
+        }
     }
 }

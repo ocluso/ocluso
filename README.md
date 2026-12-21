@@ -1606,7 +1606,7 @@ configure is called `mcp:` plus the name it gives itself. Names are self-reporte
 well-behaved agents apart; it is not a security boundary. See
 [docs/THREAT_MODEL.md](docs/THREAT_MODEL.md) for how far this goes.
 
-**Break-in** (⌘6) shows every key that could still be used, the most dangerous first. One button revokes the ones ocluso can
+**Break-in** (⌘8) shows every key that could still be used, the most dangerous first. One button revokes the ones ocluso can
 revoke, after asking once more, and each row says when its key is dead. For the rest it opens the provider's page. **Clean up**
 also takes over the logins of gh, npm, aws, docker and terraform, and puts them back. A key's page has Touch ID and, for AWS, one-hour keys.
 

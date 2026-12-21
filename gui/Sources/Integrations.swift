@@ -95,8 +95,8 @@ struct IntegrationDetail: View {
         let actor = Agents.actor(tool: t.id)
         if let day = store.agentDays.first(where: { $0.actor == actor }), day.last != nil {
             card("Last 24 hours") {
-                Button { nav.clearFilters(); nav.who = actor; nav.go(.activity) } label: {
-                    MoreLabel("Show in Activity")
+                Button { nav.showHistory(actor: actor) } label: {
+                    MoreLabel("Show in History")
                 }
                 .buttonStyle(LinkButton())
             } content: { AgentRow(day: day, links: false) }

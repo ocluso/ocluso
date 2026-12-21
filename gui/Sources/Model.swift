@@ -142,7 +142,6 @@ struct Token: Codable, Identifiable, Hashable {
     var needsAttention: Bool { (health.level == 1 && health.status != "old_copy") || health.level == 2 || !alerts(seen: []).isEmpty }
     /// Nothing is known to be wrong, but the last check did not confirm it works.
     var isUnverified: Bool { !needsAttention && last_check?.status != "valid" }
-    var isHealthy: Bool { !needsAttention && !isUnverified }
     /// List order: doesn't work, runs out soon, not confirmed, works.
     var rank: Int { needsAttention ? (health.level == 2 ? 0 : 1) : (isUnverified ? 2 : 3) }
 
@@ -469,11 +468,6 @@ enum Fmt {
     }()
     static let rel: RelativeDateTimeFormatter = { let f = RelativeDateTimeFormatter(); f.unitsStyle = .abbreviated; return f }()
     static func count(_ n: Int, _ word: String) -> String { "\(n) \(word)\(n == 1 ? "" : "s")" }
-    /// Where a command sent its key: "→ api.stripe.com, github.com and 2 more".
-    static func wentTo(_ hosts: [String]) -> String {
-        let h = hosts.map { Outside.name($0, max: 60) }
-        return "\u{2192} " + h.prefix(3).joined(separator: ", ") + (h.count > 3 ? " and \(h.count - 3) more" : "")
-    }
     /// "16 Dec", with the year only if it is a year or more away.
     static func short(_ d: Date) -> String {
         abs(d.timeIntervalSinceNow) < 330 * 86400 ? d.formatted(.dateTime.day().month(.abbreviated)) : d.formatted(.dateTime.day().month(.abbreviated).year())
@@ -658,16 +652,6 @@ final class TokenStore: ObservableObject {
     @Published private(set) var replacing = UserDefaults.standard.dictionary(forKey: "replacing") as? [String: Date] ?? [:] {
         didSet { UserDefaults.standard.set(replacing, forKey: "replacing") }
     }
-    /// Blocked attempts up to here have been seen in Activity.
-    @Published private var blockedSeen = min(UserDefaults.standard.object(forKey: "blockedSeen") as? Date ?? .distantPast, Date()) {
-        didSet { UserDefaults.standard.set(blockedSeen, forKey: "blockedSeen") }
-    }
-
-    var newBlockedCount: Int { activity.filter { $0.event == "denied" && $0.time > blockedSeen }.count }
-    func markBlockedSeen() {
-        if let latest = activity.first(where: { $0.event == "denied" })?.time, latest > blockedSeen { blockedSeen = latest }
-    }
-
     // MARK: Replacing
 
     /// Keys whose unfinished replacement stored more than one new value.
@@ -706,12 +690,6 @@ final class TokenStore: ObservableObject {
             .map { ($0.folder, $0.keys) }
     }
 
-    /// "1Password", "macOS Keychain" or both, for the tokens there are.
-    var storesInUse: String {
-        let used = Set(tokens.filter(\.hasValue).map(\.storeLabel))
-        return used.isEmpty ? Token.storeLabel(defaultStore) : used.sorted().reversed().formatted(.list(type: .and))
-    }
-
     /// Opens the main window at `item`, optionally with a sheet. An open sheet
     /// is left alone, so nothing typed into it is lost.
     func show(_ item: Nav.Item? = nil, sheet: SheetKind? = nil) {
@@ -740,17 +718,6 @@ final class TokenStore: ObservableObject {
     func isSnoozed(_ t: Token) -> Bool { t.rank != 0 && (snoozed[t.name].map { $0 > Date() && $0.timeIntervalSinceNow <= Self.snoozeCap } ?? false) }
     func snooze(_ t: Token, until: Date) { snoozed[t.name] = min(until, Date().addingTimeInterval(Self.snoozeCap)); objectWillChange.send() }
     func unsnooze(_ name: String) { snoozed[name] = nil }
-
-    /// One line on all keys. Only keys a check has confirmed count as working.
-    var healthSummary: String {
-        let total = tokens.count, attention = tokens.filter(\.needsAttention).count
-        let unverified = tokens.filter(\.isUnverified).count
-        if !asks.isEmpty { return asks.count == 1 ? "An agent is waiting for you" : "\(asks.count) agents are waiting for you" }
-        if attention > 0 { return "\(attention == 1 ? "1 key needs" : "\(attention) keys need") you" }
-        if unverified == 0 { return total == 1 ? "Your key works" : "All \(total) keys work" }
-        if unverified == total { return total == 1 ? "Your key isn't checked yet" : "\(total) keys, none confirmed yet" }
-        return "\(total - unverified) work, \(unverified) not confirmed"
-    }
 
     private var refreshTimer: Timer?
     private var asked = 0, answered = 0 // `list` calls started, and the newest one shown

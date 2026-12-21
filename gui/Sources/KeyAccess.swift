@@ -179,7 +179,7 @@ struct KeyWhere: View {
                     .toggleStyle(.checkbox)
                 }
                 HStack {
-                    Text("Any other folder").font(.ui(size: 12.5)).foregroundStyle(Palette.ink)
+                    Text(folders.isEmpty ? "Any folder" : "Any other folder").font(.ui(size: 12.5)).foregroundStyle(Palette.ink)
                     Spacer()
                     SettingsChoice(options: [("allow", "Allow"), ("touch-id", "Ask"), ("never", "Never")], value: $other)
                 }

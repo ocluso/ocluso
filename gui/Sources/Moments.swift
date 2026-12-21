@@ -129,11 +129,11 @@ import UserNotifications
     nonisolated static func answer(_ info: [AnyHashable: Any], action: String) async -> Bool {
         if let id = info["proposal"] as? String {
             if action == "undo" { _ = await CLI.run(["rules", "undo", id]); return true }
-            await MainActor.run { UserDefaults.standard.set("rules", forKey: "settingsTab"); TokenStore.shared.show(); NSApp.sendAction(Selector(("showSettingsWindow:")), to: nil, from: nil) }
+            await MainActor.run { SettingsOpener.open("rules") }
             return true
         }
         if action == "rule" || info["settings"] as? String == "rules" && action != "pause" && action != "resume" {
-            await MainActor.run { UserDefaults.standard.set("rules", forKey: "settingsTab"); TokenStore.shared.show(); NSApp.sendAction(Selector(("showSettingsWindow:")), to: nil, from: nil) }
+            await MainActor.run { SettingsOpener.open("rules") }
             return true
         }
         guard let conv = info["conversation"] as? String else { return false }

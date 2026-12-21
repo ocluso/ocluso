@@ -80,7 +80,7 @@ struct AgentPage: View {
                 Menu {
                     if let a = nav.toolAction(tool) { Button(a.title) { a.run() } }
                     Button("Connect or Disconnect…") { store.sheet = .connect(tool) }
-                    Button("Show in History") { nav.clearFilters(); nav.who = actor; nav.go(.activity) }
+                    Button("Show in History") { nav.showHistory(actor: actor) }
                     Divider()
                     Button("Older page") { older() }
                 } label: { Image(systemName: "ellipsis") }
@@ -111,7 +111,7 @@ struct AgentPage: View {
                 HStack {
                     Text("Its conversations, last 24 hours").font(.ui(size: 12, weight: .semibold)).foregroundStyle(Palette.faint)
                     Spacer()
-                    MapLink(title: "History") { nav.clearFilters(); nav.who = actor; nav.go(.activity) }
+                    MapLink(title: "History") { nav.showHistory(actor: actor) }
                 }
                 LaneMap(rows: rows, nodes: nodes, axis: axisLabels(.day, now: now), nodesTitle: "KEYS THEY USED", now: now,
                         focus: $focus, focusLane: $focusLane, open: { n in nav.open(.key(n.id)) }, openLane: { nav.open(.conversation($0)) })

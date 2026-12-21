@@ -68,7 +68,7 @@ struct AgentsMap: View {
                     }
                 }
                 if !cards.isEmpty {
-                    NeedGrid(count: cards.count, cards: { ForEach(cards.prefix(3)) { $0.view } }, more: { nav.classic = true })
+                    NeedGrid(count: cards.count) { all in ForEach(all ? Array(cards) : Array(cards.prefix(3))) { $0.view } }
                 }
                 LockdownSection()
                 MonthlyReview()
@@ -85,7 +85,6 @@ struct AgentsMap: View {
                         LegendItem(look: .refused, text: "stopped or refused")
                         LegendItem(look: .newPlace, text: "new place")
                         Spacer(minLength: 8)
-                        MapLink(title: "Agents list") { nav.classic = true }
                     }
                 }
             }

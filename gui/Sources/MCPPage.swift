@@ -55,7 +55,6 @@ struct MCPPage: View {
                     HStack(spacing: 14) {
                         LegendItem(look: .bar, text: "each time an app started the server")
                         Spacer()
-                        MapLink(title: "Older view") { nav.classic = true }
                     }
                     .font(.ui(size: 12))
                 }

@@ -19,14 +19,10 @@ import SwiftUI
         all = l.agents
     }
 
-    func isPaused(_ session: String?) -> Bool { all != nil || session.map(sessions.contains) == true }
-
     /// Pauses or resumes one conversation.
     func toggle(_ session: String) async {
         await run([sessions.contains(session) ? "resume" : "pause", "--session", session])
     }
-
-    func toggleAll() async { await run(all == nil ? ["pause", "--agents"] : ["resume", "--agents"]) }
 
     private func run(_ args: [String]) async {
         working = true
