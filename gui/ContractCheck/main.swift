@@ -21,7 +21,7 @@ do {
         func check(_ ok: Bool, _ what: String) { guard ok else { print("RULES FAILED: \(what)\n\(RulesFile.read().text())"); exit(1) } }
         let said = try JSONDecoder().decode(RulesSettings.Listing.self, from: data).rules
         for want in ["Codex may not use A for write actions.", "Commands with nobody at the Mac may not use A for read actions.", "Everyone, you included, may, with an alert, use C for read actions.",
-                     "Everyone, you included, need Touch ID (2h at a time) to use C for write actions.", "may not use B for unknown actions.", "any github key", "need the company's approval to"] {
+                     "Everyone, you included, needs Touch ID (2h at a time) to use C for write actions.", "may not use B for unknown actions.", "any github key", "needs the company's approval to"] {
             check(said.contains { $0.says.contains(want) }, "nothing says: \(want) in \(said.map(\.says))")
         }
         let f = RulesFile.read()
