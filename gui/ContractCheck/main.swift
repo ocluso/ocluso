@@ -15,6 +15,29 @@ do {
             let new = all.filter { $0.time >= since.addingTimeInterval(-30) }
             guard AuditEntry.joined(LogDay.join(Array(all[...i]), new, at: since)) == whole else { print("LOG JOIN FAILED at \(i)"); exit(1) }
         }
+    } else if args.count > 1 && args[1] == "conversations" {
+        // Uses logged without a session id join the one identified conversation of the same agent in that folder.
+        func use(_ s: String?, _ folder: String, agent: String = "claude-code", event: String = "access", result: String? = nil) -> [String: Any] {
+            ["time": "2026-12-21T10:00:00Z", "event": event, "actor": agent, "tokens": ["GH"], "cwd": folder, "session": s, "result": result].compactMapValues { $0 }
+        }
+        func rows(_ l: [[String: Any]]) throws -> [String: Int] {
+            let r = try Fmt.decoder().decode(LogResponse.self, from: JSONSerialization.data(withJSONObject: ["entries": l]))
+            let now = r.entries[0].time.addingTimeInterval(60)
+            return Dictionary(uniqueKeysWithValues: Lanes.conversations(AuditEntry.joined(r.entries), span: .hour, now: now).map { ($0.id, $0.total) })
+        }
+        func check(_ got: [String: Int], _ want: [String: Int], _ what: String) { guard got == want else { print("CONVERSATIONS FAILED, \(what): \(got), want \(want)"); exit(1) } }
+        try check(rows([use("one", "/w/a"), use(nil, "/w/a"), use(nil, "/w/a")]), ["s:one": 3], "one conversation there")
+        try check(rows([use("one", "/w/b"), use(nil, "/w/a"), use("two", "/w/a", agent: "codex")]), ["s:one": 1, "claude-code||/w/a": 1, "s:two": 1], "none there")
+        try check(rows([use("one", "/w/a"), use("two", "/w/a"), use(nil, "/w/a")]), ["s:one": 1, "s:two": 1, "claude-code||/w/a": 1], "more than one there")
+        // An agent running a command that is for people only is neither refused nor stopped.
+        let log = try Fmt.decoder().decode(LogResponse.self, from: JSONSerialization.data(withJSONObject: ["entries": [
+            use("one", "/w/a", event: "denied", result: "alerts is not available to agents"), use("one", "/w/a", event: "denied", result: "guard: prints a key"),
+            use("one", "/w/a", event: "denied", result: "rules: only with Touch ID"), use(nil, "/", event: "check", result: "invalid: 401"), use(nil, "/", event: "check", result: "invalid: 401")]]))
+        let n = HomeTiles.refusals(AuditEntry.joined(log.entries))
+        guard n == (1, 2) else { print("REFUSALS FAILED: \(n)"); exit(1) }
+        print("conversations: uses without a session id join the right row")
+    } else if args.count > 1 && args[1] == "home" {
+        MainActor.assumeIsolated { checkHome() }
     } else if args.count > 1 && args[1] == "rules" {
         // Saving keeps every rule in the file: what the app doesn't know stays as written, and a switch stays off.
         // stdin: `ocluso rules --json` of the file the script wrote.

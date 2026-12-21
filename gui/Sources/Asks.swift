@@ -204,7 +204,7 @@ struct AskForm: View {
             guard let data = try? h.readToEnd() else { return nil }
             for line in data.split(separator: 0x0A).reversed() where line.count < 4000 {
                 guard let l = try? JSONDecoder().decode(Line.self, from: line), l.type == "custom-title", let t = l.customTitle, !t.isEmpty else { continue }
-                return Outside.shorten(Outside.text(t, max: 80), 60)
+                return Outside.text(t, max: 200) // whole: each place cuts it to its own room
             }
             return nil
         }
