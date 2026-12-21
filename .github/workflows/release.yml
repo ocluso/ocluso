@@ -1,69 +1,97 @@
 name: Release
 
-# Push a tag like v0.1.0 to build CLI binaries and publish a GitHub release.
-# The macOS app is not built here: it isn't signed or notarized yet (see README).
+# Push a tag like v0.1.0 to build the CLI archives and publish a GitHub release.
+# The macOS app is not built here: gui/release-app.sh signs and notarizes it on a Mac.
+#
+# Every archive gets an attestation: GitHub's signed statement that this workflow built
+# that very file, from this commit. checksums.txt alone proves nothing, as whoever can
+# replace an archive can replace it too. To check one:
+#   gh attestation verify FILE --repo DeeAjayi/ocluso
+#
+# The Mac archives are signed with the Developer ID if the environment "release" has the
+# secrets MACOS_CERT_P12 and MACOS_CERT_PASSWORD (release/import-cert.sh).
 on:
   push:
     tags: ["v*"]
 
+# Building and testing run code of the dependencies, so those jobs can only read.
 permissions:
-  contents: write
+  contents: read
 
 jobs:
-  # Swift and the Secure Enclave frameworks exist only on macOS.
-  touch-id-helper:
-    runs-on: macos-latest
-    permissions:
-      contents: read
-    steps:
-      - uses: actions/checkout@v4
-      - run: touchid/build.sh dist/ocluso-touch-id
-      - run: |
-          lipo dist/ocluso-touch-id -verify_arch arm64 x86_64
-          codesign --verify --strict dist/ocluso-touch-id
-          echo '{"do":"status"}' | dist/ocluso-touch-id | grep '"enclave"'
-      - uses: actions/upload-artifact@v4
-        with:
-          name: ocluso-touch-id
-          path: dist/ocluso-touch-id
-          if-no-files-found: error
-  release:
-    needs: touch-id-helper
+  linux:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
-        with:
-          name: ocluso-touch-id
-          path: helper
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
+          cache: false # a release is not built from what another run left behind
       - name: test
         run: go test ./...
-      - name: build
+      - run: release/build-cli.sh "$GITHUB_REF_NAME" linux/amd64 linux/arm64
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux
+          path: dist/*.tar.gz
+          if-no-files-found: error
+  # Swift, the Secure Enclave frameworks and codesign exist only on macOS.
+  mac:
+    runs-on: macos-latest
+    environment: release
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: false
+      - name: certificate
         env:
-          VERSION: ${{ github.ref_name }}
+          MACOS_CERT_P12: ${{ secrets.MACOS_CERT_P12 }}
+          MACOS_CERT_PASSWORD: ${{ secrets.MACOS_CERT_PASSWORD }}
+        run: release/import-cert.sh
+      - run: release/build-cli.sh "$GITHUB_REF_NAME" darwin/amd64 darwin/arm64
+      - name: check the helper
         run: |
-          set -eu
-          mkdir -p dist
-          go run ./cmd/ocluso help --man > ocluso.1
-          for target in darwin/amd64 darwin/arm64 linux/amd64 linux/arm64; do
-            os=${target%/*}; arch=${target#*/}
-            name="ocluso_${VERSION#v}_${os}_${arch}"
-            mkdir -p "dist/$name"
-            GOOS=$os GOARCH=$arch CGO_ENABLED=0 go build -trimpath \
-              -ldflags "-s -w -X github.com/DeeAjayi/ocluso/internal/cli.Version=$VERSION" \
-              -o "dist/$name/ocluso" ./cmd/ocluso
-            if [ "$os" = darwin ]; then install -m 0755 helper/ocluso-touch-id "dist/$name/"; fi
-            cp LICENSE NOTICE README.md SECURITY.md ocluso.1 "dist/$name/"
-            tar -C dist -czf "dist/$name.tar.gz" "$name"
-          done
-          cd dist && sha256sum ./*.tar.gz > checksums.txt
+          lipo dist/ocluso-touch-id -verify_arch arm64 x86_64
+          echo '{"do":"status"}' | dist/ocluso-touch-id | grep '"enclave"'
+      - name: remove the certificate
+        if: always()
+        run: security delete-keychain "$RUNNER_TEMP/release.keychain-db" 2>/dev/null || true
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mac
+          path: dist/*.tar.gz
+          if-no-files-found: error
+  # The only job that can write to the repository or sign a statement. It runs no code of ours.
+  publish:
+    needs: [linux, mac]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - name: checksums
+        run: |
+          cd dist
+          [ "$(ls ./*.tar.gz | wc -l)" -eq 4 ]
+          sha256sum ./*.tar.gz > checksums.txt
+          cat checksums.txt
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: |
+            dist/*.tar.gz
+            dist/checksums.txt
       - name: publish
         env:
           GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
         run: |
           gh release create "$GITHUB_REF_NAME" dist/*.tar.gz dist/checksums.txt \
-            --title "$GITHUB_REF_NAME" --generate-notes \
+            --verify-tag --title "$GITHUB_REF_NAME" --generate-notes \
             $(case "$GITHUB_REF_NAME" in *-*) echo --prerelease;; esac)

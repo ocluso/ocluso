@@ -1,5 +1,6 @@
 build/
 bin/
+dist/
 *.test
 .DS_Store
 
