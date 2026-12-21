@@ -713,7 +713,7 @@ func (a *App) resolveTokens(f *store.File, names []string, aliases map[string]st
 		}
 		if t.Login == loginNPM && npmSignedIn() {
 			a.eprintf("ocluso: you signed in to npm again, so %s was not used. To keep the new login in ocluso: ocluso logins drop npm, then ocluso logins move npm\n", t.Name)
-		} else if t.Login == loginNPM && (explicit || !npmProjectToken()) { // tied to the registry, so no project can send it elsewhere
+		} else if t.Login == loginNPM && (explicit || !npmProjectToken(nil)) { // tied to the registry; npmProjectToken sees a project that names it for another
 			r.env[npmAuthVar] = v
 		}
 		r.secrets = append(r.secrets, redact.Secret{Name: t.Name, Value: v})
@@ -741,13 +741,30 @@ func (a *App) resolveTokens(f *store.File, names []string, aliases map[string]st
 	return r, nil
 }
 
+// unnamed takes npm's login out of the variables of its own that npm would get
+// it in, unless the project or the user asked for them. npm has it as
+// npmAuthVar, and a project's .npmrc can name any other variable to send it
+// to a registry of its choice.
+func (r *resolved) unnamed(f *store.File, proj *project.Project, aliases map[string]string, cmd string) {
+	for _, t := range f.Tokens {
+		if t.Login != loginNPM || cmd != "npm" || proj != nil && contains(proj.TokenNames(), t.Name) {
+			continue
+		}
+		for _, e := range t.EnvFor(cmd) {
+			if _, asked := aliases[e]; !asked {
+				delete(r.env, e)
+			}
+		}
+	}
+}
+
 // implicitTokens returns tokens bound to cmd plus those the project declares.
 func implicitTokens(f *store.File, proj *project.Project, cmd string, args []string) ([]string, map[string]string) {
 	var names []string
 	base := filepath.Base(cmd)
 	for _, t := range f.Tokens {
 		for _, c := range t.Commands {
-			if c == base && (t.Login != loginNPM || npmGets(args)) && (t.Login != loginGH || !ghSignsIn(args)) {
+			if c == base && (t.Login != loginNPM || npmGets(args) && !npmProjectToken(args)) && (t.Login != loginGH || !ghSignsIn(args)) {
 				names = append(names, t.Name)
 			}
 		}

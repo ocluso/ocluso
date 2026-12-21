@@ -172,7 +172,7 @@ func (a *App) cmdImport(in []string) error {
 			}
 			t := &store.Token{Name: it.Name, Env: []string{store.DefaultEnvName(it.Name)}, CreatedAt: a.Now().UTC()}
 			where := ""
-			if it.Cleaned && it.profile != "" { // as for every login, see keepLogin
+			if it.Cleaned && cl.isLogin(it) {
 				where = keyring.PlatformDefault()
 			}
 			if _, _, err := a.storeNewToken(t, it.value, where, true, "import"); err != nil {
