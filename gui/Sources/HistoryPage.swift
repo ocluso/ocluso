@@ -199,6 +199,7 @@ struct HistoryPage: View {
             let r = e.result ?? ""
             if r.contains("401") || r.contains("refused by") { return ("Refused by the provider", Palette.red) }
             if r.hasPrefix("paused") { return ("Paused", Palette.red) }
+            if (e.result ?? "").hasSuffix(" needs the key itself") { return ("Needs the key itself", Palette.red) }
             return ("Stopped" + (r.hasPrefix("guard") ? " by the guard" : r.isEmpty ? "" : ": " + Outside.text(r, max: 24)), Palette.red)
         case .newPlace: return ("New place", Palette.blue)
         case .asked: return ("Asked", Palette.amber)

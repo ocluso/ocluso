@@ -396,6 +396,7 @@ struct SealedOnKey: View {
     @State private var error: String?
     @State private var adding = false
     @State private var tool = ""
+    @State private var asking: String? // the tool to allow, until it is confirmed
     @FocusState private var typing: Bool
 
     enum Way { case app, itself, refused }
@@ -405,10 +406,15 @@ struct SealedOnKey: View {
     }
     /// What sets the tools that get the key itself: `--raw` takes the whole list.
     static func policy(_ name: String, raw: [String]) -> [String] { ["holder", "policy", name] + (raw.isEmpty ? ["--no-raw"] : ["--raw", raw.joined(separator: ",")]) }
-    /// Today's uses, and refusals, of the key by a command.
+    /// What is said before a tool may have the key itself.
+    static func warning(_ tool: String) -> String {
+        "Weaker than Sealed: the key is in \(tool) while it runs, where \(tool), what it starts and other programs of yours can read it. Allowed hosts don\u{2019}t bind it there. Touch ID each time."
+    }
+    /// Today's uses of the key by a command, and how often it was refused because it needs the key itself: ocluso logs
+    /// each such refusal with the tool's name. Refusals for another reason (a pause, a rule) are not among them.
     static func count(_ c: String, key: String, in log: [AuditEntry]) -> (uses: Int, refused: Int) {
         let mine = log.filter { e in (e.tokens ?? []).contains(key) && (e.command ?? "").split(separator: " ").first.map { ($0 as NSString).lastPathComponent } == c }
-        return (mine.filter { $0.event == "access" }.count, mine.filter { $0.event == "denied" }.count)
+        return (mine.filter { $0.event == "access" }.count, log.filter { $0.event == "denied" && $0.result == "\(c) needs the key itself" && ($0.tokens ?? []).contains(key) }.count)
     }
 
     var body: some View {
@@ -432,6 +438,9 @@ struct SealedOnKey: View {
                 }
                 .background(Palette.card.fill(Palette.box))
                 .overlay(Palette.card.strokeBorder(Palette.separator))
+                .confirmationDialog("Let \(asking ?? "it") have \(token.name) itself?", isPresented: Binding(get: { asking != nil }, set: { if !$0 { asking = nil } }), presenting: asking) { t in
+                    Button("Allow \(t)") { allow(t, raw: raw) }
+                } message: { t in Text(Self.warning(t)) }
                 if let e = error { InlineError(text: e) }
                 HStack(spacing: 10) {
                     Text("Sealed" + (h.added.map { " since \($0.formatted(.dateTime.day().month()))" } ?? "") + ". Not in your keychain.")
@@ -467,7 +476,7 @@ struct SealedOnKey: View {
                     Button("Refuse") { Task { await run(Self.policy(token.name, raw: raw.filter { $0 != c })) } }.buttonStyle(PillButton()).disabled(working)
                         .help("It can\u{2019}t have the key itself any more. Asks for Touch ID").accessibilityLabel("Refuse \(c)")
                 case .refused:
-                    Button("Allow\u{2026}") { Task { await run(Self.policy(token.name, raw: raw + [c])) } }.buttonStyle(PillButton()).disabled(working)
+                    Button("Allow\u{2026}") { asking = c }.buttonStyle(PillButton()).disabled(working)
                         .help("\(c) gets the key itself, with Touch ID each time. Asks for Touch ID now").accessibilityLabel("Allow \(c)")
                 }
             }
@@ -480,8 +489,8 @@ struct SealedOnKey: View {
             if adding {
                 TextField("terraform", text: $tool).textFieldStyle(.plain).font(.mono(size: 12)).focused($typing)
                     .padding(.horizontal, 10).frame(width: 200, height: S(26)).background(Palette.field, in: RoundedRectangle(cornerRadius: 6))
-                    .onSubmit { add(raw) }.accessibilityLabel("Tool that may have the key itself")
-                Button("Allow\u{2026}") { add(raw) }.buttonStyle(PillButton()).disabled(working || name.isEmpty)
+                    .onSubmit { add() }.accessibilityLabel("Tool that may have the key itself")
+                Button("Allow\u{2026}") { add() }.buttonStyle(PillButton()).disabled(working || name.isEmpty)
                 Button("Cancel") { (adding, tool) = (false, "") }.buttonStyle(LinkButton(quiet: true))
             } else {
                 Button("+ Another tool\u{2026}") { adding = true; typing = true }.buttonStyle(LinkButton())
@@ -494,10 +503,11 @@ struct SealedOnKey: View {
     }
 
     private var name: String { tool.trimmingCharacters(in: .whitespaces) }
-    private func add(_ raw: [String]) {
-        guard !name.isEmpty, !working else { return }
-        let new = raw.contains(name) ? raw : raw + [name]
-        Task { if await run(Self.policy(token.name, raw: new)) { (adding, tool) = (false, "") } }
+    private func add() {
+        if !name.isEmpty, !working { asking = name }
+    }
+    private func allow(_ t: String, raw: [String]) {
+        Task { if await run(Self.policy(token.name, raw: raw.contains(t) ? raw : raw + [t])), t == name { (adding, tool) = (false, "") } }
     }
 
     /// The CLI says why it won't: a shell or an interpreter would hand the key to anything.

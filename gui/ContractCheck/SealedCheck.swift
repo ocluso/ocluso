@@ -34,5 +34,12 @@ func checkSealed() {
     // A refusal both wrote is one; one only the holder wrote stays.
     let no = entries([line(10, "denied", via: "holder", result: "holder: declined"), line(10, "denied", via: "shim", result: "not approved"), line(200, "denied", via: "holder", result: "holder: declined")])
     check(no.count == 2, "refusals: \(no.map { ($0.via, $0.time) })")
+    // The count on a command is ocluso's own refusals of the key itself, for this key and tool; a pause or a rule isn't one.
+    let day = entries([line(1, "denied", via: "shim", command: "tofu plan", result: "tofu needs the key itself"), line(100, "denied", via: "cli", command: "ocluso run -t GH -- tofu plan", result: "tofu needs the key itself"),
+                       line(200, "denied", via: "shim", command: "tofu plan", result: "paused: this conversation"), line(300, "denied", via: "shim", key: "B", command: "tofu plan", result: "tofu needs the key itself"),
+                       line(400, "access", via: "shim", command: "gh pr list", id: "a9")])
+    check(SealedOnKey.count("tofu", key: "GH", in: day) == (0, 2) && SealedOnKey.count("gh", key: "GH", in: day) == (1, 0), "counts")
+    check(HistoryPage.result(day.last!, kind: .stopped).0 == "Needs the key itself", "a refusal in words: \(HistoryPage.result(day.last!, kind: .stopped).0)")
+    check(SealedOnKey.warning("tofu").hasPrefix("Weaker than Sealed: the key is in tofu while it runs"), "the warning")
     print("sealed: one run is one line, and a request to the holder without a command shows")
 }

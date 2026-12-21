@@ -438,6 +438,11 @@ func TestHolderRaw(t *testing.T) {
 	must(t, code == 0, "no-raw: %s", out)
 	out, code = run("terraform")
 	must(t, code != 0 && !strings.Contains(out, "got:"), "after --no-raw: %s", out)
+	// Each refusal is one line that names the tool; the app counts them.
+	out, _ = b.do("", "log", "--json", "--event", "denied")
+	for tool, n := range map[string]int{"terraform": 2, "tofu": 2} {
+		must(t, strings.Count(out, `"result": "`+tool+` needs the key itself"`) == n, "%s refused %d times: %s", tool, n, out)
+	}
 	b.assertNoLeak(key)
 }
 

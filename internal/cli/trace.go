@@ -241,6 +241,8 @@ func blockWhy(e audit.Entry) (why, kind string) {
 		return "you haven't approved this folder's " + strings.TrimSpace(strings.SplitN(r, "(", 2)[0]), "untrusted"
 	case strings.Contains(r, "not an approved MCP server"):
 		return "this MCP server isn't one you approved", "mcp"
+	case strings.HasSuffix(r, needsKeyItself):
+		return r + ", and " + key + " is kept where commands can't have it", ""
 	case r == "":
 		return "Ocluso stopped it", ""
 	}

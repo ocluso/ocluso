@@ -6,9 +6,11 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 
+	"github.com/DeeAjayi/ocluso/internal/audit"
 	"github.com/DeeAjayi/ocluso/internal/broker"
 	keyholder "github.com/DeeAjayi/ocluso/internal/holder"
 	"github.com/DeeAjayi/ocluso/internal/keyring"
@@ -265,6 +267,7 @@ func (a *App) throughGateway(f *store.File, t *store.Token, cmd string, aliases 
 			if t.VaultRaw && t.Store != brokerStore {
 				return false, nil
 			}
+			a.logRawRefused(t, cmd, r)
 			return true, rawRefused(t, cmd, src.Name())
 		}
 		if err := a.allow(t.Name); err != nil { // the keychain path asks this as it reads
@@ -337,6 +340,22 @@ func gitInsteadOf(rep broker.Reply, n int, getenv func(string) string) map[strin
 		"GIT_CONFIG_VALUE_" + strconv.Itoa(i): from,
 	}
 }
+
+// logRawRefused logs that cmd was refused t because it needs the key itself,
+// once for one command. The app counts these by the result, tool first.
+func (a *App) logRawRefused(t *store.Token, cmd string, r *resolved) {
+	if cmd == "" || slices.Contains(r.rawRefused, t.Name) {
+		return
+	}
+	r.rawRefused = append(r.rawRefused, t.Name)
+	e := audit.Entry{Event: "denied", Via: firstNonEmpty(a.use.via, "cli"), Tokens: []string{t.Name}, Command: a.asked(), Cwd: a.askDir, Result: filepath.Base(cmd) + needsKeyItself}
+	if a.use.entry != nil {
+		e = a.use.entry(e)
+	}
+	a.audit(e)
+}
+
+const needsKeyItself = " needs the key itself"
 
 // rawRefused is the answer for a tool that needs the key itself, at Vault.
 func rawRefused(t *store.Token, cmd, src string) error {
