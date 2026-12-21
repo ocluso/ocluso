@@ -10,6 +10,7 @@ struct Welcome: View {
     @AppStorage(AppTheme.key) private var theme = AppTheme.system
     /// 1 look, 2 move keys, 3 agents, 4 your view, 5 see it work. OCLUSO_FIRST_RUN_STEP opens another step, for
     /// screenshots of each one; it only shows, it doesn't move or connect anything.
+    @State private var plantingDecoys = false
     @State private var step = ProcessInfo.processInfo.environment["OCLUSO_FIRST_RUN_STEP"].flatMap(Int.init).map { min(max($0, 1), 5) } ?? 1
 
     var body: some View {
@@ -246,6 +247,16 @@ struct Welcome: View {
                     .accessibilityLabel(t.title).accessibilityAddTraits(theme == t ? [.isButton, .isSelected] : .isButton)
             }
         }
+        HStack(alignment: .center, spacing: 16) {
+            VStack(alignment: .leading, spacing: 2) {
+                (Text("Decoy keys").font(.ui(size: 13.5, weight: .semibold)).foregroundColor(Palette.ink) + Text(" · optional").font(.ui(size: 12.5)).foregroundColor(Palette.faint))
+                Text("Fake keys nothing real uses. Anything that does is caught; an agent that does is paused.").font(.ui(size: 12)).foregroundStyle(Palette.soft)
+            }
+            Spacer(minLength: 8)
+            Button("Set Up…") { plantingDecoys = true }.buttonStyle(MainButton(strong: false))
+        }
+        .padding(16).background(Palette.box, in: Palette.card).overlay(Palette.card.strokeBorder(Palette.separator)).padding(.top, 22)
+        .sheet(isPresented: $plantingDecoys) { DecoySetupSheet { plantingDecoys = false } }
     }
 
     private func viewCard(_ m: ViewMode, _ name: String, _ help: String) -> some View {

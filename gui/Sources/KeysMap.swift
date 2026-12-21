@@ -115,6 +115,7 @@ struct KeysMap: View {
                 if loose > 0 { MapLink(title: "Clean up · \(loose) in plain text") { nav.go(.clean) } }
                 MapLink(title: "Who may use them") { nav.go(.access) }
                 MapLink(title: "Sealed and Vault") { nav.go(.sealed) }
+                MapLink(title: "Report") { nav.go(.report) }
                 MapLink(title: "Think someone got in?") { nav.go(.breakIn) }
             }
         }
