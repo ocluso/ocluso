@@ -88,6 +88,7 @@ type rig struct {
 	checkE   error
 	logs     []audit.Entry
 	changes  int
+	try      func(name string, tp broker.TokenPolicy, value, url string) (int, error)
 	mu       sync.Mutex
 }
 
@@ -122,6 +123,7 @@ func newRig(t *testing.T) *rig {
 			r.exported[n] = v
 			return nil
 		},
+		Try:     func(n string, tp broker.TokenPolicy, v, u string) (int, error) { return r.try(n, tp, v, u) },
 		Log:     func(e audit.Entry) { r.mu.Lock(); r.logs = append(r.logs, e); r.mu.Unlock() },
 		Changed: func() { r.mu.Lock(); r.changes++; r.mu.Unlock() },
 		Info:    Status{Version: "test", Checks: "test"},
@@ -485,5 +487,60 @@ func TestPaths(t *testing.T) {
 	// Unix socket paths are limited to 104 bytes on macOS.
 	if n := len(GatewayPath("/Users/a-rather-long-user-name-here")); n > 103 {
 		t.Errorf("gateway path is %d bytes", n)
+	}
+}
+
+// A test request goes out before the key is kept, before Touch ID, and under
+// the policy it would have. Anything but 2xx keeps the key out.
+func TestPutWithATest(t *testing.T) {
+	r := newRig(t)
+	status, tryErr, tries := 0, error(nil), 0
+	r.try = func(n string, tp broker.TokenPolicy, v, u string) (int, error) {
+		tries++
+		if n != "GH" || v != secret || tp.Hosts[0] != "api.github.com" || len(r.asked) > 0 {
+			t.Errorf("try(%s, %+v, %s), asked %v", n, tp, u, r.asked)
+		}
+		return status, tryErr
+	}
+	req := Request{Op: "put", Name: "GH", Kind: KindToken, Value: secret, Policy: ghPolicy, Test: "https://me:hunter2@api.github.com/user?q=private"}
+	for _, c := range []struct {
+		status int
+		err    error
+		want   string
+	}{{401, nil, "refused the key"}, {403, nil, "refused the key"}, {404, nil, "HTTP 404"}, {302, nil, "elsewhere"}, {500, nil, "HTTP 500"}, {0, errors.New("could not reach it"), "could not reach it"}} {
+		status, tryErr = c.status, c.err
+		rep, err := Call(r.path, req)
+		if err == nil || !strings.Contains(err.Error(), c.want) || !strings.Contains(err.Error(), "not moved") {
+			t.Errorf("%+v: %v", c, err)
+		}
+		if rep.Test == nil || rep.Test.OK || rep.Test.Status != c.status || rep.Test.Method != "GET" || rep.Test.Error == "" {
+			t.Errorf("%+v: %+v", c, rep.Test)
+		}
+		if len(r.store.m) != 0 {
+			t.Fatalf("%+v: the key went in", c)
+		}
+	}
+	status, tryErr = 204, nil
+	rep, err := Call(r.path, req)
+	if err != nil || rep.Test == nil || !rep.Test.OK || rep.Test.Status != 204 || r.store.m["GH"].Value != secret {
+		t.Fatalf("a good test: %+v %v", rep.Test, err)
+	}
+	// Replacing a held key: tested first, so a failing one never asks.
+	status = 401
+	if _, err := Call(r.path, req); err == nil || len(r.asked) != 0 {
+		t.Errorf("a failing replacement: %v, asked %v", err, r.asked)
+	}
+	if _, err := Call(r.path, Request{Op: "put", Name: "S", Kind: KindSSH, Value: sshKeyPEM(t, 0), Test: "https://github.com/"}); err == nil || !strings.Contains(err.Error(), "SSH") {
+		t.Errorf("a test for an SSH key: %v", err)
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if tries != 8 {
+		t.Errorf("%d tries", tries)
+	}
+	for _, e := range r.logs {
+		if strings.Contains(e.Result, "private") || strings.Contains(e.Result, "hunter2") || strings.Contains(e.Result, secret) || !strings.Contains(e.Result, "api.github.com/user") {
+			t.Errorf("logged %q", e.Result)
+		}
 	}
 }

@@ -146,6 +146,10 @@ type Request struct {
 	Touch  *bool               `json:"touch,omitempty"`
 	Data   []byte              `json:"data,omitempty"`  // ssh-sign: what to sign
 	Flags  uint32              `json:"flags,omitempty"` // ssh-sign: the agent protocol's flags
+	// Test (put, tokens only): an https address at an allowed host. The key
+	// goes in only if a GET there, through the holder's gateway, is answered
+	// with a 2xx status. See Reply.Test.
+	Test string `json:"test,omitempty"`
 }
 
 // Reply is the one-line answer.
@@ -155,6 +159,16 @@ type Reply struct {
 	Keys   []KeyInfo  `json:"keys,omitempty"`
 	Pub    string     `json:"pub,omitempty"` // ssh-pub: an authorized_keys line
 	Sig    *Signature `json:"sig,omitempty"`
+	Test   *Tested    `json:"test,omitempty"` // put with Test: what came of it, also next to Error
+}
+
+// Tested is a test request made before a key went in.
+type Tested struct {
+	Method string `json:"method"`
+	URL    string `json:"url"`
+	Status int    `json:"status,omitempty"` // the HTTP status; 0: no answer, see Error
+	OK     bool   `json:"ok"`
+	Error  string `json:"error,omitempty"` // why it doesn't count, in words
 }
 
 // Status is what "status" tells.
