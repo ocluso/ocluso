@@ -670,7 +670,11 @@ ocluso kube protect prod         # AI agents may not use the context "prod"
   client it doesn't know (Lens, a Terraform provider): `ocluso kube allow /path/of/program`.
 - Left alone, with the reason: user name and password (kubectl can't get those from a command),
   files in git, unusual layouts, and logins that already use a command, such as EKS, GKE and
-  AKS with Entra sign-in.
+  AKS with Entra sign-in. The `tailscale-auth` user that `tailscale configure kubeconfig` writes
+  has only a stand-in token (`unused`), so there is nothing to move: Tailscale signs you in.
+- Other kubeconfig files in `~/.kube` that kubectl doesn't use, such as an old `config.bak`, are named
+  with how many logins they hold and whether other users of the Mac can read them. Ocluso doesn't change
+  them: delete an old copy, or `chmod 600` one you keep. `ocluso report` lists them too.
 - **AKS without Entra sign-in:** `az aks get-credentials` writes a certificate and a token, with full rights and valid for
   years. `move` takes both. It writes them again the next time you run it, so run `move` again after that. Better, if the
   cluster is yours: turn on Entra sign-in, then turn off local accounts.

@@ -145,6 +145,155 @@ func kubeFiles(more ...string) []*kubeFile {
 	return out
 }
 
+// looksKube is a quick look at a file before kubectl is started for it.
+var looksKube = regexp.MustCompile(`(?m)^(?:users|clusters|contexts):|"(?:users|clusters|contexts)"\s*:`)
+
+// kubePlain finds logins in a kubeconfig without kubectl. Each group is one.
+var kubePlain = regexp.MustCompile(`(?m)^\s*(?:token|password|client-key-data):\s*(\S{8,})`)
+
+// otherKubeFiles finds kubeconfig files in ~/.kube that kubectl does not use
+// now: copies and backups, whose logins stay in plain text long after anyone
+// remembers them. cache and http-cache hold kubectl's own answers. Without
+// withKubectl, the files are only looked at.
+func otherKubeFiles(used []*kubeFile, withKubectl bool) []*kubeFile {
+	dir := filepath.Join(config.Home(), ".kube")
+	seen := map[string]bool{}
+	for _, k := range used {
+		seen[k.real] = true
+	}
+	var paths []string
+	entries, _ := os.ReadDir(dir)
+	for _, e := range entries {
+		p := filepath.Join(dir, e.Name())
+		if !e.IsDir() {
+			paths = append(paths, p)
+			continue
+		}
+		if e.Name() == "cache" || e.Name() == "http-cache" {
+			continue
+		}
+		sub, _ := os.ReadDir(p)
+		for _, x := range sub {
+			if !x.IsDir() {
+				paths = append(paths, filepath.Join(p, x.Name()))
+			}
+		}
+	}
+	var out []*kubeFile
+	for _, p := range paths {
+		real, err := filepath.EvalSymlinks(p)
+		if err != nil || seen[real] || strings.HasSuffix(p, ".lock") || len(out) == 50 {
+			continue
+		}
+		seen[real] = true
+		text := string(readPlain(real, 8<<20))
+		if !looksKube.MatchString(text) {
+			continue
+		}
+		k := &kubeFile{path: p, real: real, text: text, err: errors.New("not read with kubectl")}
+		if withKubectl {
+			k.view, k.all, k.err = readKube(text)
+		}
+		out = append(out, k)
+	}
+	return out
+}
+
+// kubeOther is a kubeconfig file that kubectl does not use, with logins in
+// plain text. It is never changed: only the user knows what the copy is for,
+// and a copy nobody remembers is better deleted than moved.
+type kubeOther struct {
+	File          string   `json:"file"`
+	Users         []string `json:"users"` // empty if kubectl could not read it
+	Logins        int      `json:"logins"`
+	OthersCanRead bool     `json:"others_can_read"`
+
+	values []string
+}
+
+func (a *App) kubeOthers(used []*kubeFile, withKubectl bool) []*kubeOther {
+	var out []*kubeOther
+	for _, k := range otherKubeFiles(used, withKubectl) {
+		o := &kubeOther{File: k.path, Users: []string{}, OthersCanRead: othersCanRead(k.real)}
+		if k.view != nil {
+			for _, u := range a.kubeUsers([]*kubeFile{k}) {
+				if len(u.plain) > 0 {
+					o.Users, o.values = append(o.Users, u.User), append(o.values, u.plain...)
+				}
+			}
+			o.Logins = len(o.Users)
+		} else {
+			for _, m := range kubePlain.FindAllStringSubmatch(k.text, -1) {
+				o.values = append(o.values, m[1])
+			}
+			o.Logins = len(o.values)
+		}
+		if o.Logins > 0 {
+			out = append(out, o)
+		}
+	}
+	return out
+}
+
+// othersCanRead reports whether another user of this computer could open the
+// file: its group or everyone may read it, and every folder above lets them
+// through. On a Mac every user is in the group staff.
+func othersCanRead(path string) bool {
+	var modes []os.FileMode
+	for p := path; ; p = filepath.Dir(p) {
+		fi, err := os.Stat(p)
+		if err != nil {
+			return false
+		}
+		modes = append(modes, fi.Mode().Perm())
+		if p == filepath.Dir(p) {
+			break
+		}
+	}
+	return openTo(modes[0], modes[1:])
+}
+
+// openTo: file is the file's mode, dirs those of the folders above it.
+func openTo(file os.FileMode, dirs []os.FileMode) bool {
+	for _, shift := range []uint{3, 0} { // its group, everyone
+		ok := file>>shift&4 != 0
+		for _, d := range dirs {
+			ok = ok && d>>shift&1 != 0
+		}
+		if ok {
+			return true
+		}
+	}
+	return false
+}
+
+// kubeOthersNote names the kubeconfig files kubectl does not use that hold
+// logins, and what to do about them.
+func (a *App) kubeOthersNote(others []*kubeOther) {
+	if len(others) == 0 {
+		return
+	}
+	a.printf("\nNot used by kubectl, but with logins in plain text (ocluso leaves these files alone):\n")
+	var all, open []string
+	for _, o := range others {
+		what := plural(o.Logins, "login")
+		if o.OthersCanRead {
+			what += "; other users of this computer can read it"
+			open = append(open, anywhere(o.File))
+		}
+		a.printf("  %-28s %s\n", printable(tilde(o.File)), what)
+		all = append(all, anywhere(o.File))
+	}
+	them, copies := "they are old copies, delete them", "To keep one, make it yours alone"
+	if len(all) == 1 {
+		them, copies = "it is an old copy, delete it", "To keep it, make it yours alone"
+	}
+	a.printf("If %s: %s\n", them, printable("rm "+strings.Join(all, " ")))
+	if len(open) > 0 {
+		a.printf("%s: %s\n", copies, printable("chmod 600 "+strings.Join(open, " ")))
+	}
+}
+
 // clustersOf returns where the contexts of a user point. Like kubectl, the
 // first file that defines a name wins.
 func clustersOf(files []*kubeFile, user string) []store.KubeCluster {
@@ -209,14 +358,15 @@ type kubeUser struct {
 	Reason   string   `json:"reason,omitempty"`
 	Token    string   `json:"token,omitempty"`
 
-	f        *kubeFile
-	want     map[string]string // the fields to take out
-	plain    []string          // everything secret in the entry, also what can't be moved
-	secret   kubeSecret        // what to store
-	login    store.KubeLogin
-	ours     bool // ocluso's command is there too, from an older login
-	expires  *time.Time
-	clusters []store.KubeCluster
+	f           *kubeFile
+	want        map[string]string // the fields to take out
+	plain       []string          // everything secret in the entry, also what can't be moved
+	secret      kubeSecret        // what to store
+	login       store.KubeLogin
+	ours        bool // ocluso's command is there too, from an older login
+	placeholder bool // its token is a stand-in, not a login
+	expires     *time.Time
+	clusters    []store.KubeCluster
 }
 
 func (a *App) kubeUsers(files []*kubeFile) []*kubeUser {
@@ -240,6 +390,10 @@ func (a *App) kubeUsers(files []*kubeFile) []*kubeUser {
 
 func (u *kubeUser) classify(m map[string]any, tracked bool) {
 	has := func(k string) bool { return m[k] != nil && m[k] != "" }
+	if tailscaleAuth(u.User, m) {
+		u.Status, u.Reason, u.placeholder = "no_key", "nothing to protect: Tailscale signs you in", true
+		return
+	}
 	for _, k := range []string{"token", "password", "client-key-data"} {
 		if s, _ := m[k].(string); s != "" {
 			u.plain = append(u.plain, s)
@@ -318,6 +472,15 @@ func (u *kubeUser) classify(m map[string]any, tracked bool) {
 	}
 }
 
+// tailscaleAuth is the user `tailscale configure kubeconfig` writes. Its
+// token is a stand-in that only keeps kubectl from asking for a password:
+// Tailscale's API server proxy knows who you are from your Tailscale
+// identity. Moving it would protect nothing and put ocluso between kubectl
+// and the cluster.
+func tailscaleAuth(name string, m map[string]any) bool {
+	return name == "tailscale-auth" && len(m) == 1 && m["token"] == "unused"
+}
+
 func decode64(s string) []byte { b, _ := base64.StdEncoding.DecodeString(s); return b }
 
 // kubeLoginName returns the token a user's command asks us for, or "".
@@ -369,6 +532,7 @@ func (a *App) kubeStatus(p *args) error {
 	}
 	files := kubeFiles()
 	users := a.kubeUsers(files)
+	others := a.kubeOthers(files, true)
 	names := []string{}
 	for _, c := range f.Settings.KubeProtected {
 		names = append(names, c.Context)
@@ -386,9 +550,9 @@ func (a *App) kubeStatus(p *args) error {
 				}
 			}
 		}
-		return json.NewEncoder(a.Stdout).Encode(map[string]any{"users": append([]*kubeUser{}, users...), "protected_contexts": names, "contexts": contexts, "current": current})
+		return json.NewEncoder(a.Stdout).Encode(map[string]any{"users": append([]*kubeUser{}, users...), "protected_contexts": names, "contexts": contexts, "current": current, "other_files": append([]*kubeOther{}, others...)})
 	}
-	if len(files) == 0 {
+	if len(files) == 0 && len(others) == 0 {
 		a.printf("No kubeconfig file found.\n")
 		return nil
 	}
@@ -403,7 +567,9 @@ func (a *App) kubeStatus(p *args) error {
 				continue
 			}
 			what := map[string]string{"protected": "kept by ocluso as " + printable(u.Token), "exposed": "LOGIN IN PLAIN TEXT", "no_key": "no key in the file", "check": "left alone"}[u.Status]
-			if u.Reason != "" {
+			if u.placeholder {
+				what = u.Reason
+			} else if u.Reason != "" {
 				what += ": " + u.Reason
 			}
 			a.printf("  %-28s %s\n", printable(u.User), what)
@@ -412,6 +578,7 @@ func (a *App) kubeStatus(p *args) error {
 			}
 		}
 	}
+	a.kubeOthersNote(others)
 	if len(names) > 0 {
 		a.printf("\nOff-limits to AI agents through ocluso: %s\n", printable(strings.Join(names, ", ")))
 	}
@@ -443,11 +610,16 @@ func (a *App) kubeMove(p *args) error {
 			a.printf("%s was left alone: %v\n", printable(tilde(k.path)), k.err)
 		}
 	}
+	var last *kubeFile
 	for _, u := range a.kubeUsers(files) {
 		if p.has("context") && !contains(u.Contexts, p.str("context")) {
 			continue
 		}
 		known = true
+		if u.f != last && (u.Status == "exposed" || u.Status == "check") {
+			last = u.f
+			a.printf("%s\n", printable(tilde(u.f.path)))
+		}
 		if u.Status == "exposed" {
 			// Try the edit now: the plan must not promise what can't be done.
 			if _, err := kubeconf.SetExec(u.f.text, u.User, u.want, kubeconf.Exec{Replace: u.ours}); err != nil {
@@ -465,10 +637,16 @@ func (a *App) kubeMove(p *args) error {
 	if p.has("context") && !known {
 		return fmt.Errorf("no context %s in your kubeconfig; see: kubectl config get-contexts", printable(p.str("context")))
 	}
+	var others []*kubeOther
+	if !p.has("context") {
+		others = a.kubeOthers(files, true)
+	}
 	if len(todo) == 0 {
 		a.printf("Nothing to move.\n")
+		a.kubeOthersNote(others)
 		return nil
 	}
+	a.kubeOthersNote(others)
 	a.printf("\nOcluso will store %s and leave a command in kubeconfig that kubectl runs to sign in.\n", plural(len(todo), "login"))
 	if !p.has("no-check") {
 		a.printf("Then your kubectl connects to one of these clusters once, to see that it works (--no-check: don't).\n")
