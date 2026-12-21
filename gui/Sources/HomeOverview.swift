@@ -18,7 +18,7 @@ struct HomeOverview: View {
         let needs = nav.needs.filter { if case .ask = $0 { return false }; return true }
         let wide = width >= S(900)
         VStack(alignment: .leading, spacing: 14) {
-            Text(needs.isEmpty ? "Everything is in order." : needs.count == 1 ? "1 thing needs you." : "\(needs.count) things need you.")
+            Text(Self.headline(needs: needs.count, checked: store.loadState == .loaded && store.reportsLoaded, day: store.dayState))
                 .font(.ui(size: 26, weight: .bold)).tracking(-0.26).foregroundStyle(Palette.ink)
                 .accessibilityAddTraits(.isHeader)
             if needs.isEmpty {
@@ -31,6 +31,12 @@ struct HomeOverview: View {
                 }
             }
         }
+    }
+
+    /// All clear is said only once the keys, the setup and the log have been read.
+    static func headline(needs n: Int, checked: Bool, day: TokenStore.DayState) -> String {
+        if n > 0 { return n == 1 ? "1 thing needs you." : "\(n) things need you." }
+        return day.failed ? "Your log couldn\u{2019}t be read." : checked && day == .read ? "Everything is in order." : "Checking\u{2026}"
     }
 
     private func list(_ needs: [Need]) -> some View {
@@ -82,8 +88,8 @@ struct NeedRow: View {
             (Text(name).fontWeight(.semibold).foregroundColor(Palette.ink) + Text(" " + says).foregroundColor(Palette.soft))
                 .font(.ui(size: 14)).lineLimit(2).fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity, alignment: .leading).help("\(name) \(says)")
-            later.opacity(over ? 1 : 0)
-            Button(button, action: act).buttonStyle(HomeButton()).disabled(!enabled).accessibilityLabel("\(button), \(name)")
+            later.opacity(over ? 1 : 0.01) // not 0: VoiceOver has to find it
+            Button(button, action: act).buttonStyle(HomeButton()).disabled(!enabled).accessibilityLabel("\(button), \(name.hasSuffix(":") ? String(name.dropLast()) : name)")
         }
         .padding(.horizontal, 16).padding(.vertical, 6).frame(minHeight: S(48))
         .contentShape(Rectangle()).onHover { over = $0 }
@@ -95,7 +101,7 @@ struct NeedRow: View {
         case .key(let t) where t.rank != 0: LaterMenu(token: t)
         case .tip(let t) where t.hideable:
             Button { hide(t) } label: { Text("Hide").font(.ui(size: 12.5, weight: .medium)).foregroundStyle(Palette.soft) }
-                .buttonStyle(.plain).help("Don\u{2019}t suggest this again. Settings › General shows it again")
+                .buttonStyle(.plain).accessibilityLabel("Hide \(t.title)").help("Don\u{2019}t suggest this again. Settings › General shows it again")
         default: EmptyView()
         }
     }
@@ -184,7 +190,7 @@ struct HomeTiles: View {
     private var kept: some View {
         let n = sealed.levels.filter { ["never-handed-out", "sealed", "vault"].contains($0.enforced ?? $0.level) }.count
         let total = store.tokens.count, open = logins.unprotected.count
-        return OverviewTile(title: "Kept from agents", number: sealed.loaded ? "\(n) of \(total)" : "", says: !logins.known ? "Never handed out, Sealed or in Vault" : open == 1 ? "1 sensitive key isn\u{2019}t protected" : open > 1 ? "\(open) sensitive keys aren\u{2019}t protected" : "Every sensitive key is protected", warn: open > 0) {
+        return OverviewTile(title: "Kept from agents", number: sealed.levelsKnown ? "\(n) of \(total)" : "", says: !logins.known ? "Never handed out, Sealed or in Vault" : open == 1 ? "1 sensitive key isn\u{2019}t protected" : open > 1 ? "\(open) sensitive keys aren\u{2019}t protected" : "Every sensitive key is protected", warn: open > 0) {
             ShareBar(parts: [(n, Palette.mintFill), (total - n, Palette.track)])
         } open: { nav.go(.sealed) }
     }
@@ -208,7 +214,8 @@ struct HomeTiles: View {
     private var agents: some View {
         let all = seen, bad = all.filter { $0.problem != nil }
         let says = bad.count > 1 ? "\(bad.count) need a look" : bad.first.map { "\($0.name) · \($0.problem!)" } ?? (all.isEmpty ? "None set up yet" : all.map(\.name).formatted(.list(type: .and)))
-        return OverviewTile(title: "Agents", number: "\(all.count)", says: says, warn: !bad.isEmpty) {
+        let known = store.integrations != nil || store.reportsLoaded
+        return OverviewTile(title: "Agents", number: known ? "\(all.count)" : "", says: known ? says : "Checking\u{2026}", warn: known && !bad.isEmpty) {
             HStack(spacing: 2) {
                 ForEach(all.prefix(8), id: \.id) { a in
                     Text(LaneData.badge(a.id)).font(.ui(size: 9.5, weight: .bold)).foregroundStyle(a.problem == nil ? Palette.soft : Palette.amber)
@@ -230,8 +237,8 @@ struct HomeTiles: View {
         for e in log where e.event == "access" { hours[min(23, Int(e.time.timeIntervalSince(from) / 3600))] += 1 }
         let uses = hours.reduce(0, +)
         let (stopped, refused) = Self.refusals(log)
-        let said = [stopped > 0 ? "\(Fmt.count(stopped, "command")) stopped" : nil, refused > 0 ? "\(refused) refused" : nil].compactMap { $0 }
-        return OverviewTile(title: "Last 24 hours", number: Fmt.count(uses, "use"), says: said.isEmpty ? "No key was refused" : said.joined(separator: " · "), warn: !said.isEmpty) {
+        let (says, warn) = Self.dayWords(store.dayState, stopped: stopped, refused: refused)
+        return OverviewTile(title: "Last 24 hours", number: store.dayState != .read && log.isEmpty ? "" : Fmt.count(uses, "use"), says: says, warn: warn) {
             Canvas { ctx, size in
                 let w = size.width / 24, top = CGFloat(max(hours.max() ?? 0, 1))
                 for (i, n) in hours.enumerated() {
@@ -241,6 +248,12 @@ struct HomeTiles: View {
             }
             .frame(height: 16)
         } open: { log.allSatisfy { $0.event != "denied" || $0.peopleOnly } ? nav.go(.activity) : nav.showHistory(event: "Stopped") }
+    }
+
+    static func dayWords(_ day: TokenStore.DayState, stopped: Int, refused: Int) -> (String, Bool) {
+        if let s = day.says { return (s, day.failed) }
+        let said = [stopped > 0 ? "\(Fmt.count(stopped, "command")) stopped" : nil, refused > 0 ? "\(refused) refused" : nil].compactMap { $0 }
+        return said.isEmpty ? ("No key was refused", false) : (said.joined(separator: " · "), true)
     }
 
     /// Commands the guard stopped, and keys refused by a rule or by their service.

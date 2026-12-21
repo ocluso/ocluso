@@ -24,6 +24,13 @@ struct PickedSlot: Equatable {
     @Published var back = false
     @Published var at: Int?
 
+    /// Lets go of a row or key that is no longer on the map, which would leave everything else grey.
+    func keep(rows: Set<String>, keys: Set<String>) {
+        if let r = row, !rows.contains(r) { row = nil }
+        if let k = key, !keys.contains(k) { key = nil }
+        if let m = minute, !rows.contains(m.row) { minute = nil }
+    }
+
     /// Closes the innermost thing. False if nothing was open.
     func close() -> Bool {
         if minute != nil { minute = nil } else if back { back = false; at = nil } else if row != nil { row = nil } else if key != nil { key = nil } else { return false }

@@ -13,6 +13,7 @@ unset XDG_CONFIG_HOME CLAUDE_CONFIG_DIR CODEX_HOME KUBECONFIG ZDOTDIR HISTFILE
 "$TW" list --json | "$T/contract"
 "$TW" log --json -n 500 | "$T/contract" log
 "$T/contract" conversations </dev/null
+"$T/contract" home </dev/null
 # Saving Settings > Rules changes no rule the app doesn't know, wherever it is.
 mkdir -p "$OCLUSO_HOME"
 cat >"$OCLUSO_HOME/rules.toml" <<'RULES'

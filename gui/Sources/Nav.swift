@@ -30,6 +30,7 @@ struct Tip: Identifiable {
     /// As one line of Home's list: who or what in bold, then a few words. Without it, the title and `short`.
     var line: (name: String, says: String)?
     let run: @MainActor () -> Void
+    func shows(hidden: Set<String>) -> Bool { !hideable || !hidden.contains(id) }
 }
 
 /// Where the user is in the main window: page, search and selected row.
@@ -618,7 +619,7 @@ final class Nav: ObservableObject {
         }
     }
 
-    var tips: [Tip] { allTips.filter { !$0.hideable || !store.hiddenTips.contains($0.id) } }
+    var tips: [Tip] { allTips.filter { $0.shows(hidden: store.hiddenTips) } }
 }
 
 extension TokenStore {

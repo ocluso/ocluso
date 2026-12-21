@@ -47,8 +47,10 @@ extension Lanes {
 
     /// The project a folder belongs to, or the folder itself.
     static func folder(of f: String, roots: [String]) -> String {
-        if isScratch(f) { return scratch }
+        // A worktree counts as its repository, also where agents keep theirs (~/.codex/worktrees, REPO/.claude/worktrees).
         if let m = ActivityTask.moved.first(where: { f == $0.key || f.hasPrefix($0.key + "/") }) { return m.value }
+        if let r = f.range(of: #"/\.(claude|codex)/worktrees/"#, options: .regularExpression), f[..<r.lowerBound] != "~", !isScratch(String(f[..<r.lowerBound])) { return folder(of: String(f[..<r.lowerBound]), roots: roots) }
+        if isScratch(f) { return scratch }
         return roots.filter { f == $0 || f.hasPrefix($0 + "/") }.max { $0.count < $1.count } ?? f
     }
 

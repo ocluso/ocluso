@@ -38,8 +38,10 @@ struct HomeMap: View {
                 if let a = store.justAnswered { AskDone(done: a) }
                 head(groups).padding(.top, 10)
                 if groups.isEmpty {
-                    HStack {
-                        Text("Nothing used a key.").font(.ui(size: 14)).foregroundStyle(Palette.soft)
+                    HStack(spacing: 10) {
+                        if store.dayState == .loading { ProgressView().controlSize(.small) }
+                        Text(store.dayState.says ?? "Nothing used a key.").font(.ui(size: 14)).foregroundStyle(store.dayState.failed ? Palette.amber : Palette.soft)
+                            .help({ if case .unreadable(let why) = store.dayState { return Outside.text(why, max: 400) }; return "" }())
                         Spacer()
                         MapLink(title: "History") { nav.go(.activity) }
                     }
@@ -63,7 +65,7 @@ struct HomeMap: View {
         let hot = agents.filter { $0.hot != nil }.count, marks = rows.flatMap(\.lane.marks)
         let stopped = marks.filter { $0.kind == .stopped }.count, new = marks.filter { $0.kind == .newPlace }.count
         let decoy = marks.contains { $0.kind == .decoy }
-        let warn = decoy ? "A decoy was used." : hot > 0 ? "\(hot) \(hot == 1 ? "is" : "are") far above \(hot == 1 ? "its" : "their") usual rate."
+        let warn = store.dayState.failed ? "The latest couldn\u{2019}t be read." : decoy ? "A decoy was used." : hot > 0 ? "\(hot) \(hot == 1 ? "is" : "are") far above \(hot == 1 ? "its" : "their") usual rate."
             : stopped > 0 ? "\(stopped) stopped or refused." : new > 0 ? "A key went to a new place." : ""
         return HStack(alignment: .firstTextBaseline, spacing: 12) {
             Text("In the last hour").font(.ui(size: 18, weight: .bold)).foregroundStyle(Palette.ink).accessibilityAddTraits(.isHeader)
@@ -258,19 +260,20 @@ struct HomeLanes: View {
                 axis(c)
                 if let w = window { shade(w, c, height: height) }
                 if c.wide { lines(flows, brackets, keys, c).frame(width: c.nodes - c.end, height: height).offset(x: c.end).allowsHitTesting(false).accessibilityHidden(true) }
-                ForEach(heads, id: \.group.id) { h in
+                ForEach(heads, id: \.group.id) { h in // in this order for VoiceOver: a project, its rows, then the keys
                     GroupName(group: h.group).frame(height: S(30)).offset(x: 24, y: h.y)
                         .opacity(home.row != nil && !h.group.rows.contains { $0.id == home.row } ? 0.4 : 1)
+                    ForEach(rows.filter { p in h.group.rows.contains { $0.id == p.row.id } }, id: \.row.id) { p in row(p, c).offset(x: 12, y: p.y) }
                 }
-                ForEach(rows, id: \.row.id) { p in row(p, c).offset(x: 12, y: p.y) }
                 if c.wide { ForEach(keys) { k in keyBox(k, c).offset(x: c.nodes, y: k.y) } }
                 corner.frame(width: max(width - 16, 0), alignment: .trailing).offset(y: 9)
             }
             .frame(width: max(width, 1), height: height, alignment: .topLeading)
+            .accessibilityElement(children: .contain)
         }
         .background(Palette.box, in: HomeTiles.shape)
         .overlay(HomeTiles.shape.strokeBorder(Palette.separator))
-        .onChange(of: groups.flatMap(\.rows).map(\.id)) { _, ids in if let r = home.row, !ids.contains(r) { home.row = nil } }
+        .onChange(of: [Set(rows.map(\.row.id)), Set(rows.flatMap(\.reach.keys)), Set([home.row, home.key].compactMap { $0 })], initial: true) { _, now in home.keep(rows: now[0], keys: now[1]) }
     }
 
     // MARK: Layout
@@ -350,7 +353,7 @@ struct HomeLanes: View {
                 p.move(to: CGPoint(x: 0, y: a)); p.addLine(to: CGPoint(x: 6, y: a)); p.addLine(to: CGPoint(x: 6, y: b)); p.addLine(to: CGPoint(x: 0, y: b))
                 ctx.stroke(p, with: .color(Palette.line.opacity(0.7)), style: StrokeStyle(lineWidth: 1.5, lineCap: .round))
             }
-            var labels: [(CGPoint, Int, Color)] = []
+            var labels: [(CGPoint, CGPoint, Int, Color)] = []
             for f in flows {
                 guard let y = at[f.key] else { continue }
                 let dim = (home.row != nil && f.row != home.row) || (home.key != nil && f.key != home.key), mid = size.width / 2
@@ -361,14 +364,32 @@ struct HomeLanes: View {
                 let strong = f.asking || f.bad || f.hot || home.row != nil || home.key != nil
                 ctx.stroke(p, with: .color(colour.opacity(dim ? 0.07 : strong ? 1 : 0.65)),
                            style: StrokeStyle(lineWidth: f.asking ? 2.5 : min(7, 1 + 1.1 * CGFloat(log2(Double(max(1, f.n)) + 1))), lineCap: .round, dash: f.asking || f.bad ? [6, 5] : []))
-                if f.n >= 5, !dim { labels.append((CGPoint(x: size.width * 0.67, y: 0.216 * f.y + 0.784 * y - 11), f.n, f.hot ? Palette.amber : Palette.soft)) }
+                if f.n >= 5, !dim { labels.append((CGPoint(x: f.x, y: f.y), CGPoint(x: size.width, y: y), f.n, f.hot ? Palette.amber : Palette.soft)) }
             }
-            for (at, n, colour) in labels {
+            for (l, at) in zip(labels, Self.places(labels.map { ($0.0, $0.1, $0.2) })) {
+                guard let at else { continue }
+                let (n, colour) = (l.2, l.3)
                 let t = Text("\(n)").font(.mono(size: 11, weight: .semibold))
                 for d in [(-1.5, 0.0), (1.5, 0), (0, -1.5), (0, 1.5), (-1, -1), (1, 1), (-1, 1), (1, -1)] { ctx.draw(t.foregroundStyle(Palette.box), at: CGPoint(x: at.x + d.0, y: at.y + d.1)) }
                 ctx.draw(t.foregroundStyle(colour), at: at)
             }
         }
+    }
+
+    /// Where each line's count goes: beside its curve, two thirds along or, where another count is there already, further
+    /// back or on. The biggest count chooses first; one that fits nowhere is left out, as the line's width says enough.
+    static func places(_ lines: [(from: CGPoint, to: CGPoint, n: Int)]) -> [CGPoint?] {
+        var out = [CGPoint?](repeating: nil, count: lines.count), taken: [CGRect] = []
+        for i in lines.indices.sorted(by: { (lines[$0].n, $1) > (lines[$1].n, $0) }) {
+            let (a, b, n) = lines[i], mid = (a.x + b.x) / 2, w = CGFloat(String(n).count) * 7 + 4
+            for t in [0.64, 0.52, 0.76, 0.4, 0.28] as [CGFloat] {
+                let u = 1 - t, x = u * u * u * a.x + 3 * u * t * mid + t * t * t * b.x
+                let p = CGPoint(x: x, y: (u * u * u + 3 * u * u * t) * a.y + (3 * u * t * t + t * t * t) * b.y - 10)
+                let box = CGRect(x: p.x - w / 2, y: p.y - 7, width: w, height: 14)
+                if !taken.contains(where: { $0.intersects(box) }) { out[i] = p; taken.append(box); break }
+            }
+        }
+        return out
     }
 
     // MARK: Rows
@@ -396,10 +417,13 @@ struct HomeLanes: View {
                     .padding(.horizontal, 12).frame(width: c.label, height: rowH).contentShape(Rectangle())
                 }
                 .buttonStyle(.plain).help(r.title)
-                .accessibilityLabel(["\(r.isYou ? "You" : Agents.label(r.lane.actor)), \(r.title)", Fmt.count(uses, "use"), ago, note].filter { !$0.isEmpty }.joined(separator: ", "))
+                .accessibilityLabel([r.isYou ? "You" : Agents.label(r.lane.actor), r.title == Agents.label(r.lane.actor) ? "" : r.title, Fmt.count(uses, "use"), ago, note].filter { !$0.isEmpty }.joined(separator: ", "))
                 .accessibilityHint(on ? "Closes it" : "Opens it here, with its last commands")
                 .accessibilityAddTraits(on ? .isSelected : [])
                 .accessibilityChartDescriptor(UseBars(slots: r.lane.slots, span: .hour, now: now))
+                .accessibilityAction(named: "Show its busiest minute") { // a click on a bar
+                    if let s = r.lane.slots.indices.max(by: { r.lane.slots[$0].uses < r.lane.slots[$1].uses }), r.lane.slots[s].uses > 0 { home.minute = PickedSlot(row: r.id, slot: s) }
+                }
                 bars(r, c).padding(.leading, 6)
                 if !c.wide { chips(p).padding(.leading, 14).frame(width: 150, alignment: .leading) }
             }

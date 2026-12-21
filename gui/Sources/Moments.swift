@@ -70,7 +70,7 @@ import UserNotifications
     }
 
     /// The same id across launches (hashValue isn't).
-    private static func stable(_ s: String) -> String { String(s.utf8.reduce(UInt64(5381)) { ($0 &<< 5) &+ $0 &+ UInt64($1) }, radix: 36) }
+    static func stable(_ s: String) -> String { String(s.utf8.reduce(UInt64(5381)) { ($0 &<< 5) &+ $0 &+ UInt64($1) }, radix: 36) }
 
     /// The rule's own words: what's in brackets ("more than 5 repos in 10 minutes"), else the message.
     static func rule(_ e: AuditEntry) -> String {
