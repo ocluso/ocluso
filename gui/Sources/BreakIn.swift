@@ -33,6 +33,8 @@ struct CancelResponse: Codable {
 @MainActor final class BreakIn: ObservableObject {
     static let shared = BreakIn()
     static let ranges: [(id: String, name: String)] = [("24h", "Today"), ("7d", "7 days"), ("30d", "30 days")]
+    /// "in the last 24 hours": why a key replaced before you came here already counts as done.
+    static func words(_ since: String) -> String { ["24h": "in the last 24 hours", "7d": "in the last 7 days", "30d": "in the last 30 days"][since] ?? "since then" }
 
     enum State: Equatable {
         case live, locked, byHand, working, dead, replaced
@@ -175,7 +177,7 @@ struct BreakInPage: View {
                         let ocluso = board.keys.filter { k in !done.contains(k) && !yours.contains(k) }
                         group(nil, "Ocluso revokes these", ocluso, width) { if !live.isEmpty || board.busy { main(live, wide: width > S(620)) } }
                         group(nil, "You revoke these on the provider's page", yours, width) { EmptyView() }
-                        group(nil, "Done", done, width) { EmptyView() }
+                        group(nil, "Done: revoked, or replaced \(BreakIn.words(board.since))", done, width) { EmptyView() }
                         SignOutList(step: 3)
                     } else if board.loaded, board.problem.isEmpty {
                         StepTitle(n: 2, title: "Revoke and replace each key", note: nil, text: "There are no keys in Ocluso yet, so there is nothing to revoke here.")
