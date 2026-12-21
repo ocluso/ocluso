@@ -97,8 +97,9 @@ mkdir "$T/root" && cat >"$T/fake-ocluso" <<'FAKE'
 echo "args: $*"
 echo "exe: $0"
 echo "path: $PATH"
-if [ "$2" = setup ]; then echo "stdin: $(cat)"; fi
+case "$2" in setup | export) echo "stdin: $(cat)" ;; esac
 FAKE
+chmod +x "$T/fake-ocluso"
 "$T/contract" vault "$T/root" "$T/fake-ocluso" </dev/null
 mkdir -p "$T/A.app/Contents/Library/LaunchAgents" "$T/A.app/Contents/Resources"
 "$T/contract" holder "$T/A.app" no </dev/null

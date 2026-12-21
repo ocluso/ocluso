@@ -53,8 +53,10 @@ struct VaultRunner {
     static func arguments(_ job: String, names: [String]) -> [String]? {
         switch job {
         case "setup" where names.isEmpty: return ["broker", "setup"]
-        case "read" where !names.isEmpty && names.allSatisfy(isName): return ["broker", "teardown", "--read"] + names
-        case "remove" where names.isEmpty: return ["broker", "teardown", "--remove"]
+        // Reads every key the Vault holds; the names are those it should have.
+        case "read" where names.allSatisfy(isName): return ["broker", "teardown", "--read"] + names
+        // The names are the keys that are back. ocluso, as root, looks in the Vault's keychain and refuses if it holds another.
+        case "remove" where names.allSatisfy(isName): return ["broker", "teardown", "--remove"] + names
         default: return nil
         }
     }

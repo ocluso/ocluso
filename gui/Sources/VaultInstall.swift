@@ -13,6 +13,38 @@ struct BrokerStatus: Codable, Equatable {
     var keys: [Key]
 }
 
+extension BrokerStatus {
+    /// Every key the Vault has, or that ocluso says it has: either list can be behind.
+    var held: [String] { keys.filter { $0.stored || $0.moved }.map(\.name).sorted() }
+
+    /// What taking the Vault down does with them. `here` are the keys ocluso has in the login keychain.
+    func takesDown(here: Set<String>) -> String {
+        func list(_ n: [String]) -> String { n.count > 6 ? n.prefix(5).joined(separator: ", ") + " and \(n.count - 5) more" : n.formatted(.list(type: .and)) }
+        let kept = keys.filter { $0.stored && !$0.moved && here.contains($0.name) }.map(\.name).sorted()
+        let lost = keys.filter { $0.stored && !$0.moved && !here.contains($0.name) }.map(\.name).sorted()
+        var out = held.isEmpty ? ["ocluso knows of no key in it. Any that is there comes back first."]
+            : ["\(list(held)) \(held.count == 1 ? "goes" : "go") back to your login keychain first."]
+        if !lost.isEmpty { out.append("ocluso had lost track of \(list(lost)): the Vault may have the only copy.") }
+        if !kept.isEmpty { out.append("\(list(kept)) \(kept.count == 1 ? "is" : "are") in your keychain too.") }
+        return (out + ["macOS asks for your admin password."]).joined(separator: " ")
+    }
+}
+
+/// What `ocluso broker teardown --read` prints: every key in the Vault, and those asked for that have no value there.
+struct VaultKeys: Decodable {
+    struct Key: Decodable { var name: String; var value_hex: String }
+    var keys: [Key]; var missing: [String]?
+
+    /// Why the Vault must stay; nil once every key in it is back, and every one without a value was given up.
+    func stops(back: Set<String>, without: Set<String>) -> String? {
+        let left = keys.map(\.name).filter { !back.contains($0) }
+        if !left.isEmpty { return "\(left.formatted(.list(type: .and))) \(left.count == 1 ? "is" : "are") not back yet, so the Vault stays." }
+        let gone = (missing ?? []).filter { !without.contains($0) }
+        if !gone.isEmpty { return "The Vault has no value for \(gone.formatted(.list(type: .and))), so \(gone.count == 1 ? "it" : "they") can\u{2019}t come back. Nothing was removed." }
+        return nil
+    }
+}
+
 /// One line of what `ocluso broker setup` prints.
 struct BrokerProgress: Codable, Equatable {
     var step: String?; var key: String?; var state: String?; var error: String?
@@ -39,9 +71,9 @@ struct VaultPolicy: Codable, Equatable {
     nonisolated static let available = VaultWire.team != nil && FileManager.default.fileExists(atPath: Bundle.main.bundlePath + "/Contents/Library/LaunchServices/" + VaultWire.label)
     nonisolated(unsafe) static var inPreview = false
 
-    init(preview: [Step] = [], working: Bool = false, done: String = "", error: String? = nil) { (steps, self.working, self.done, self.error) = (preview, working, done, error) }
+    init(preview: [Step] = [], working: Bool = false, done: String = "", error: String? = nil, gone: [String] = []) { (steps, self.working, self.done, self.error, self.gone) = (preview, working, done, error, gone) }
 
-    func clear() { guard !working else { return }; (steps, done, error) = ([], "", nil) }
+    func clear() { guard !working else { return }; (steps, done, error, gone) = ([], "", nil, []) }
 
     // MARK: Setting up
 
@@ -56,12 +88,8 @@ struct VaultPolicy: Codable, Equatable {
         do {
             let request: () throws -> (FileHandle, Process?) = {
                 if names.isEmpty { return (try Self.pipe(Data(#"{"v":1,"owner_uid":\#(getuid()),"keys":[]}"#.utf8)), nil) }
-                // What may go where, for `export` to read: names and hosts, no values.
-                let file = FileManager.default.temporaryDirectory.appendingPathComponent("ocluso-policy-\(UUID().uuidString).json")
-                try JSONEncoder().encode(keys).write(to: file, options: [.atomic, .completeFileProtection])
-                let (h, p) = try Self.start(["broker", "export", "--policy", file.path] + names)
-                p.terminationHandler = { _ in try? FileManager.default.removeItem(at: file) }
-                return (h, p)
+                // What may go where goes on stdin: in a file, another program could change it before `export` reads it.
+                return try Self.start(Self.exporting(names), stdin: JSONEncoder().encode(keys))
             }
             let root = try await Root.connect(asking: "Ocluso sets up the Vault, a macOS user of its own that keeps your keys.")
             mark("password", .done)
@@ -93,12 +121,15 @@ struct VaultPolicy: Codable, Equatable {
 
     // MARK: Taking it down
 
-    /// Every key back to the login keychain, then the Vault goes. Nothing is removed unless all are back.
-    func takeDown(store: TokenStore) async {
+    /// Keys whose value the Vault doesn't have, after a try: it goes on without them only if the person says so.
+    @Published private(set) var gone: [String] = []
+
+    /// Every key back to the login keychain, then the Vault goes. Nothing is removed unless all are back: the Vault's
+    /// own keychain says which there are, not ocluso's list, which can be lost or older. `without`: keys given up.
+    func takeDown(without: [String] = [], store: TokenStore) async {
         let st: BrokerStatus? = await Self.person(["broker", "status", "--json"]).json()
-        // Moved by ocluso, so it is nowhere else; or held under a name ocluso still has a copy of, which stays.
-        let names = (st?.keys ?? []).filter(\.moved).map(\.name).sorted()
-        begin([Step(id: "password", text: "Your admin password, in macOS\u{2019}s window", mark: .busy)] + names.map { Step(id: "key " + $0, text: "\($0) back in your keychain", mark: .waiting) }
+        let held = st?.held ?? [], asked = (st?.keys ?? []).filter(\.moved).map(\.name)
+        begin([Step(id: "password", text: "Your admin password, in macOS\u{2019}s window", mark: .busy)] + held.filter { !without.contains($0) }.map(Self.backStep)
             + [Step(id: "remove", text: "The Vault removed", mark: .waiting)])
         defer { working = false }
         guard st != nil else { return fail("ocluso can\u{2019}t say what the Vault holds, so nothing was changed.") }
@@ -106,30 +137,37 @@ struct VaultPolicy: Codable, Equatable {
             let root = try await Root.connect(asking: "Ocluso gives your keys back and removes the Vault.")
             mark("password", .done)
             do {
-                if !names.isEmpty {
-                    struct Back: Decodable { struct Key: Decodable { var name: String; var value_hex: String }; var keys: [Key]; var missing: [String]? }
-                    var line = ""
-                    try await root.run("read", names: names) { line += $0 }
-                    guard let b = CLI.decode(Back.self, line) else { throw Failure("The Vault\u{2019}s keys could not be read, so nothing was changed.") }
-                    line = ""
-                    for k in b.keys where names.contains(k.name) {
-                        guard let v = Self.text(hex: k.value_hex) else { mark("key " + k.name, .failed); continue }
-                        let r = await Self.person(["broker", "restore", k.name], stdin: v)
-                        mark("key " + k.name, r.ok ? .done : .failed)
-                        if !r.ok { error = r.message }
-                    }
-                    guard steps.filter({ $0.id.hasPrefix("key ") }).allSatisfy({ $0.mark == .done }) else { throw Failure((error.map { $0 + " " } ?? "") + "Not every key is back, so the Vault stays.") }
+                var line = ""
+                try await root.run("read", names: asked) { line += $0 }
+                guard let b = CLI.decode(VaultKeys.self, line) else { throw Failure("The Vault\u{2019}s keys could not be read, so nothing was changed.") }
+                line = ""
+                for k in b.keys where !steps.contains(where: { $0.id == "key " + k.name }) { steps.insert(Self.backStep(k.name), at: steps.count - 1) } // one nobody knew of
+                var back: Set<String> = [], notes: [String] = []
+                for k in b.keys {
+                    mark("key " + k.name, .busy)
+                    guard let v = Self.text(hex: k.value_hex) else { mark("key " + k.name, .failed); continue }
+                    let r = await Self.person(["broker", "restore", k.name], stdin: v)
+                    mark("key " + k.name, r.ok ? .done : .failed)
+                    if r.ok { back.insert(k.name) } else { error = r.message }
+                    if r.ok, !asked.contains(k.name) { notes.append(Outside.text(r.stdout.trimmingCharacters(in: .whitespacesAndNewlines), max: 200)) }
+                }
+                if let why = b.stops(back: back, without: Set(without)) {
+                    for n in b.missing ?? [] { mark("key " + n, .failed) }
+                    if back.count == b.keys.count { gone = (b.missing ?? []).filter { !without.contains($0) } }
+                    throw Failure((error.map { $0 + " " } ?? "") + why)
                 }
                 mark("remove", .busy)
-                try await root.run("remove") { _ in }
+                try await root.run("remove", names: back.sorted()) { _ in }
                 mark("remove", .done)
-                done = names.isEmpty ? "The Vault is gone." : "The Vault is gone. \(Fmt.count(names.count, "key")) \(names.count == 1 ? "is" : "are") back in your keychain."
+                done = ["The Vault is gone.", back.isEmpty ? "" : "\(Fmt.count(back.count, "key")) \(back.count == 1 ? "is" : "are") back in your keychain."].filter { !$0.isEmpty }.joined(separator: " ")
+                if !notes.isEmpty { done += "\n" + notes.joined(separator: "\n") }
             } catch { await root.leave(); throw error }
             await root.leave()
         } catch is Cancelled { steps = [] } catch { fail(error.localizedDescription) }
         await store.refresh()
         await SealedState.shared.refresh()
     }
+    private static func backStep(_ n: String) -> Step { Step(id: "key " + n, text: "\(n) back in your keychain", mark: .waiting) }
 
     static func text(hex: String) -> String? {
         guard hex.count % 2 == 0, !hex.isEmpty else { return nil }
@@ -143,7 +181,7 @@ struct VaultPolicy: Codable, Equatable {
     struct Failure: LocalizedError { let errorDescription: String?; init(_ s: String) { errorDescription = s } }
     struct Cancelled: Error {}
 
-    private func begin(_ s: [Step]) { (steps, working, done, error) = (s, true, "", nil) }
+    private func begin(_ s: [Step]) { (steps, working, done, error, gone) = (s, true, "", nil, []) }
     private func mark(_ id: String, _ m: Mark) { if let i = steps.firstIndex(where: { $0.id == id }) { steps[i].mark = m } }
     private func fail(_ why: String) {
         error = why
@@ -159,14 +197,19 @@ struct VaultPolicy: Codable, Equatable {
     /// The person's half runs the same ocluso the installer gets: the one in the app.
     private static func person(_ args: [String], stdin: String? = nil) async -> CLI.Result { await CLI.run(args, stdin: stdin, executable: CLI.bundledPath, timeout: 120) }
 
-    private static func start(_ args: [String]) throws -> (FileHandle, Process) {
-        guard let cli = CLI.bundledPath else { throw Failure("This copy of the app has no ocluso in it.") }
-        let p = Process(), out = Pipe(), err = Pipe()
+    static func exporting(_ names: [String]) -> [String] { ["broker", "export", "--policy", "-"] + names }
+
+    static func start(_ args: [String], stdin: Data, cli: String? = CLI.bundledPath) throws -> (FileHandle, Process) {
+        guard let cli else { throw Failure("This copy of the app has no ocluso in it.") }
+        let p = Process(), inp = Pipe(), out = Pipe(), err = Pipe()
         p.executableURL = URL(fileURLWithPath: cli)
         p.arguments = args
         p.environment = CLI.childEnv
-        (p.standardInput, p.standardOutput, p.standardError) = (FileHandle.nullDevice, out, err)
+        (p.standardInput, p.standardOutput, p.standardError) = (inp, out, err)
         try p.run()
+        let to = inp.fileHandleForWriting
+        _ = fcntl(to.fileDescriptor, F_SETNOSIGPIPE, 1)
+        DispatchQueue.global().async { try? to.write(contentsOf: stdin); try? to.close() }
         try? out.fileHandleForWriting.close() // the installer sees the end of it
         return (out.fileHandleForReading, p)
     }

@@ -28,7 +28,7 @@ func (r *scriptRig) runner(failAt string) Runner {
 			return os.WriteFile(r.plan.Policy, []byte(`{"tokens": {"KEEP": {"hosts": ["keep.example"]}}}`), 0o644)
 		}
 		cmd := exec.Command("sh", "-c", script)
-		cmd.Env = []string{"FAKE=" + r.dir, "PATH=" + filepath.Join(r.dir, "bin") + ":" + os.Getenv("PATH"), "HOME=" + r.dir, "IN_SUDO=1"}
+		cmd.Env = []string{"FAKE=" + r.dir, "PATH=" + filepath.Join(r.dir, "bin") + ":" + os.Getenv("PATH"), "HOME=" + r.dir, "IN_SUDO=1", "FAIL_DUMP=" + os.Getenv("FAIL_DUMP"), "EMPTY_DUMP=" + os.Getenv("EMPTY_DUMP")}
 		cmd.Stdin, cmd.Stdout, cmd.Stderr = stdin, stdout, stderr
 		return cmd.Run()
 	}
@@ -140,5 +140,73 @@ func TestSetupRequestValidate(t *testing.T) {
 	}
 	if err := (SetupRequest{V: 1, OwnerUID: 501, Keys: []SetupKey{good}}).Validate(); err != nil {
 		t.Error(err)
+	}
+}
+
+// The root half looks in the keychain itself: it removes nothing while a key
+// is there that the caller didn't name as back, whatever goes wrong in looking.
+func TestRemoveRefusesWhileAKeyIsLeft(t *testing.T) {
+	for what, c := range map[string]struct {
+		names []string
+		env   string
+		item  string // besides A
+		want  string // in the error; "" = removed
+	}{
+		"all back":                    {names: []string{"A"}},
+		"a key nobody named":          {names: []string{"A"}, item: "LOST", want: "LOST"},
+		"nothing named":               {want: "A"},
+		"an item without a name":      {names: []string{"A"}, item: "sp ace", want: "one without a name"},
+		"the list fails":              {names: []string{"A"}, env: "FAIL_DUMP=1", want: "could not be listed"},
+		"the list reads as empty":     {env: "EMPTY_DUMP=1", want: "still holds something"},
+		"empty list, a key not named": {names: []string{"A"}, item: "LOST", env: "EMPTY_DUMP=1", want: "still holds something"},
+	} {
+		r := newScriptRig(t)
+		r.put("ocluso.keychain-db", "A", "one")
+		if c.item != "" {
+			r.put("ocluso.keychain-db", c.item, "only-copy")
+		}
+		must(t, os.WriteFile(r.plan.PlistPath, nil, 0o644))
+		r.plan.Names = c.names
+		if c.env != "" {
+			k, v, _ := strings.Cut(c.env, "=")
+			t.Setenv(k, v)
+		} else {
+			t.Setenv("FAIL_DUMP", "")
+			t.Setenv("EMPTY_DUMP", "")
+		}
+		err := Remove(r.plan, r.runner(""))
+		_, plist := os.Stat(r.plan.PlistPath)
+		if c.want == "" {
+			if err != nil || plist == nil {
+				t.Errorf("%s: %v, still there: %v", what, err, plist == nil)
+			}
+			continue
+		}
+		if err == nil || !strings.Contains(err.Error(), c.want) || plist != nil {
+			t.Errorf("%s: %v, want %q; daemon there: %v", what, err, c.want, plist == nil)
+		}
+		if c.item != "" {
+			if got, _ := r.get("ocluso.keychain-db", c.item); got != "only-copy" {
+				t.Errorf("%s: %s is gone", what, c.item)
+			}
+		}
+		os.Unsetenv("FAIL_DUMP")
+		os.Unsetenv("EMPTY_DUMP")
+	}
+}
+
+// ReadKeys gives every key there is, asked for or not.
+func TestReadKeysGivesThemAll(t *testing.T) {
+	r := newScriptRig(t)
+	r.put("ocluso.keychain-db", "A", awkward)
+	r.put("ocluso.keychain-db", "LOST", "x")
+	r.plan.Names = []string{"A", "GONE"}
+	keys, err := ReadKeys(r.plan, r.runner(""))
+	if err != nil || len(keys) != 2 || keys["A"] != hex.EncodeToString([]byte(awkward)) || keys["LOST"] != "78" {
+		t.Errorf("%v %v", keys, err)
+	}
+	t.Setenv("FAIL_DUMP", "1")
+	if _, err := ReadKeys(r.plan, r.runner("")); err == nil {
+		t.Error("a keychain that can't be listed was read as empty")
 	}
 }

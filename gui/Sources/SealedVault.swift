@@ -55,7 +55,7 @@ import SwiftUI
 struct SealedVaultPage: View {
     @State private var confirmOff = false
     @State private var confirmDown = false
-    @ObservedObject private var install = VaultInstall.shared
+    @ObservedObject var install = VaultInstall.shared
     @EnvironmentObject var store: TokenStore
     @ObservedObject private var state = SealedState.shared
     @ObservedObject private var nav = Nav.shared
@@ -89,6 +89,10 @@ struct SealedVaultPage: View {
                 if store.sheet == nil, !install.steps.isEmpty { VaultSteps(steps: install.steps).frame(maxWidth: 560) }
                 if store.sheet == nil, !install.done.isEmpty { Text(install.done).font(.ui(size: 13, weight: .semibold)).foregroundStyle(Palette.green) }
                 if store.sheet == nil, let e = install.error { InlineError(text: e) }
+                if store.sheet == nil, !install.gone.isEmpty {
+                    Button("Take It Down Without \(install.gone.count == 1 ? install.gone[0] : "Those \(install.gone.count)")") { let g = install.gone; Task { await install.takeDown(without: g, store: store) } }
+                        .buttonStyle(PillButton()).help("Its value is gone from the Vault. Its line stays in your list until you remove it.")
+                }
                 if !rows.isEmpty { table(rows) }
                 if let e = error { InlineError(text: e) }
             }
@@ -153,7 +157,7 @@ struct SealedVaultPage: View {
 
     private var vaultCard: some View {
         let on = state.brokerInstalled, st = state.broker, answers = st?.answering != false
-        let n = (st?.keys ?? []).filter(\.moved).count, old = on && answers && st?.up_to_date == false
+        let n = st?.held.count ?? 0, old = on && answers && st?.up_to_date == false
         return card("Vault", state: !on ? "Off" : !answers ? "On · not answering" : "On" + (st == nil ? "" : " · \(Fmt.count(n, "key"))"), tone: !on ? Palette.faint : answers ? Palette.green : Palette.amber,
              what: "Its own macOS user. The strongest.",
              facts: !on ? [("·", Palette.faint, VaultInstall.available || VaultInstall.inPreview ? "Admin password once" : "Only the signed Ocluso.app can set it up")]
@@ -169,7 +173,8 @@ struct SealedVaultPage: View {
             .confirmationDialog("Take the Vault down?", isPresented: $confirmDown) {
                 Button("Take It Down") { Task { await install.takeDown(store: store) } }
             } message: {
-                Text(n == 0 ? "It holds no keys." : "\(n == 1 ? "Its key goes" : "Its \(n) keys go") back to your login keychain first. macOS asks for your admin password.")
+                // Every key by name: the Vault may have the only copy of one ocluso no longer lists.
+                Text(st?.takesDown(here: Set(store.tokens.filter { $0.from == nil && ["", "keychain"].contains($0.store ?? "") && $0.hasValue }.map(\.name))) ?? "Every key in it goes back to your login keychain first. macOS asks for your admin password.")
             }
         }
     }

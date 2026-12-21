@@ -104,9 +104,12 @@ do {
         check(r.error == nil && r.lines.first == "args: broker setup" && r.lines.contains("stdin: " + request) && r.lines.contains("path: /usr/bin:/bin:/usr/sbin:/sbin"), "setup: \(r)")
         check(r.lines.contains { $0.hasPrefix("exe: " + args[2]) }, "it runs its own copy: \(r.lines)")
         r = await ask("read", ["GH", "NPM_TOKEN"]); check(r.lines.first == "args: broker teardown --read GH NPM_TOKEN" && r.error == nil, "read: \(r)")
-        r = await ask("remove"); check(r.lines.first == "args: broker teardown --remove" && r.error == nil, "remove: \(r)")
+        r = await ask("read"); check(r.lines.first == "args: broker teardown --read" && r.error == nil, "read them all: \(r)")
+        r = await ask("remove", ["GH"]); check(r.lines.first == "args: broker teardown --remove GH" && r.error == nil, "remove: \(r)")
         r = await ask("fail"); check(r.lines.isEmpty && r.error != nil, "another job ran: \(r)")
-        for bad in [["--remove"], ["-x"], ["a b"], ["a;b"], [""], []] as [[String]] { r = await ask("read", bad); check(r.lines.isEmpty && r.error != nil, "names \(bad) ran: \(r)") }
+        for bad in [["--remove"], ["-x"], ["a b"], ["a;b"], [""]] as [[String]] {
+            for job in ["read", "remove"] { r = await ask(job, bad); check(r.lines.isEmpty && r.error != nil, "\(job) \(bad) ran: \(r)") }
+        }
         r = await ask("setup", ["GH"], stdin: request); check(r.lines.isEmpty && r.error != nil, "setup took names: \(r)")
         r = await ask("setup", stdin: request.replacingOccurrences(of: ":\(me),", with: ":\(me + 1),")); check(r.lines.isEmpty && r.error?.contains("another user") == true, "for another user: \(r)")
         r = await ask("setup", stdin: ""); check(r.lines.isEmpty && r.error != nil, "an empty request ran: \(r)")
@@ -117,6 +120,7 @@ do {
         check(!VaultWire.isSigned("/usr/bin/true", as: "x\" or anchor apple or identifier \"x", team: "ABCDE12345\" or anchor apple"), "a team that isn't one was taken")
         check(VaultInstall.text(hex: "67c3a9") == "g\u{E9}" && VaultInstall.text(hex: "6") == nil && VaultInstall.text(hex: "zz") == nil, "hex")
         check(!VaultInstall.available, "a build from source offers it")
+        MainActor.assumeIsolated { checkTakeDown(cli: args[3]) }
         print("vault: the installer runs three jobs, its own copy, for the person who asked")
     } else if args.count > 1 {
         let d = Fmt.decoder()
