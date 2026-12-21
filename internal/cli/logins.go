@@ -204,7 +204,11 @@ func (a *App) findLogins(f *store.File, tools []string, read bool) (out []*login
 // The desktop app has no terminal around it (every shell sets SHLVL), so there
 // it counts that new terminals will have them.
 func (a *App) shimsWork(program string) bool {
-	for _, d := range a.userPath() {
+	path := os.Getenv("PATH")
+	if os.Getenv("SHLVL") == "" && !a.Agent && !strings.Contains(path, config.ShimDir()) {
+		path = terminalPath()
+	}
+	for _, d := range filepath.SplitList(path) {
 		if sameDir(d, config.ShimDir()) {
 			return true
 		}
@@ -213,15 +217,6 @@ func (a *App) shimsWork(program string) bool {
 		}
 	}
 	return false
-}
-
-// userPath is the folders of the PATH that shimsWork goes by.
-func (a *App) userPath() []string {
-	path := os.Getenv("PATH")
-	if os.Getenv("SHLVL") == "" && !a.Agent && !strings.Contains(path, config.ShimDir()) {
-		path = terminalPath()
-	}
-	return filepath.SplitList(path)
 }
 
 // terminalPath asks the login shell for the PATH of a new terminal.
@@ -298,8 +293,7 @@ func (a *App) moveLogins(f *store.File, tools []string, p *args) error {
 				"     A program that starts gh by its full path, or asks `git credential fill`, is signed out.\n" +
 				"     To sign in again or get more rights: gh auth login, then: " + ghAgain + "\n")
 		case loginNPM:
-			a.printf("npm: publish, whoami and the like work as before. An install doesn't get the token, because its scripts could read it.\n" +
-				"     If you install private packages: ocluso run -t NPM_LOGIN -- npm install. pnpm, yarn and bun are signed out.\n")
+			a.printf("%s", npmMoveNote("NPM_LOGIN"))
 		case loginAWS:
 			a.printf("%s", awsMoveNote(l.profile))
 		case loginDocker:
@@ -1078,8 +1072,41 @@ func npmrc() string {
 	return filepath.Join(config.Home(), ".npmrc")
 }
 
-func (a *App) npmLogins(f *store.File) (out []*login) {
-	text := string(readPlain(npmrc(), 1<<20))
+func (a *App) npmLogins(f *store.File) []*login {
+	all := a.npmFound(string(readPlain(npmrc(), 1<<20)))
+	for _, l := range all {
+		if have := npmKept(f); l.State == "open" && have != "" {
+			l.State, l.Why = "left", "ocluso already has "+have+". If you signed in again: ocluso logins drop npm, then move"
+		} else if l.State == "open" && f.Get("NPM_LOGIN") != nil {
+			l.State, l.Why = "left", "ocluso already has another key called NPM_LOGIN"
+		}
+	}
+	return all
+}
+
+// npmKept names the token that is npm's login, or "".
+func npmKept(f *store.File) string {
+	for _, t := range f.Tokens {
+		if t.Login == loginNPM {
+			return t.Name
+		}
+	}
+	return ""
+}
+
+func npmMoveNote(token string) string {
+	return "npm: publish, whoami and the like work as before. An install doesn't get the token, because its scripts could read it.\n" +
+		"     If you install private packages: ocluso run -t " + token + " -- npm install. pnpm, yarn and bun are signed out.\n"
+}
+
+const npmCompany = "installs need a company registry's token, and their scripts can read it wherever it is kept"
+
+// npmPlainValue is a value that npm and ocluso read the same way.
+var npmPlainValue = regexp.MustCompile(`^[A-Za-z0-9_./+=~:-]+$`)
+
+// npmFound lists the logins in npm's own settings, and says which of them
+// ocluso can't take over.
+func (a *App) npmFound(text string) (out []*login) {
 	items := parseCredentials(".npmrc", text)
 	npmHost := func(line int) string {
 		if ls := strings.Split(text, "\n"); line <= len(ls) {
@@ -1108,13 +1135,13 @@ func (a *App) npmLogins(f *store.File) (out []*login) {
 		case it.Reason == "already read from the environment":
 			continue
 		case it.Name != "NPM_TOKEN":
-			l.What, l.State, l.Why = npmHost(it.Line), "left", "installs need a company registry's token, and their scripts can read it wherever it is kept"
+			l.What, l.State, l.Why = npmHost(it.Line), "left", npmCompany
 		case it.Action == "skip":
 			l.State, l.Why = "left", it.Reason
-		case f.Get("NPM_LOGIN") != nil:
-			l.State, l.Why = "left", "ocluso already has NPM_LOGIN. If you signed in again: ocluso logins drop npm, then move"
 		case len(seen) > 1:
 			l.State, l.Why = "left", "~/.npmrc has several tokens for it. Delete the ones you don't need first"
+		case !npmPlainValue.MatchString(it.value):
+			l.State, l.Why = "left", "its line has a comment or characters that npm may read differently"
 		case !a.shimsWork("npm"):
 			l.State, l.Why = "left", noShims
 		}
@@ -1160,22 +1187,52 @@ func npmSignedIn() bool {
 	return false
 }
 
-// npmProjectToken reports whether this project brings its own token for npm's
-// registry. npm would prefer ours to it.
-func npmProjectToken() bool {
-	dir, err := os.Getwd()
-	if err != nil {
-		return false
+// npmProjectToken reports whether the project that npm works in, with these
+// arguments, brings its own token for npm's registry. npm would prefer ours to
+// it. The same text also names the variable ours comes in, npmAuthVar, which
+// npm would fill in for any registry the project likes; a backslash could hide
+// that name.
+func npmProjectToken(args []string) bool {
+	dir, why := workDir("npm", args)
+	if why != "" {
+		return true
 	}
+	home := physical(config.Home())
 	for ; ; dir = filepath.Dir(dir) {
 		p := filepath.Join(dir, ".npmrc")
-		if p != npmrc() && strings.Contains(string(readPlain(p, 1<<20)), "//"+npmRegistry+"/:_authToken") {
-			return true
+		if physical(p) != physical(npmrc()) {
+			text := string(readPlain(p, 1<<20))
+			if strings.Contains(text, "//"+npmRegistry+"/:_authToken") || strings.Contains(text, `\`) {
+				return true
+			}
+			if fi, err := os.Stat(p); err == nil && text == "" && (fi.Size() > 0 || !fi.Mode().IsRegular()) { // npm may be able to read it
+				return true
+			}
 		}
-		if dir == config.Home() || filepath.Dir(dir) == dir {
+		if dir == home || filepath.Dir(dir) == dir {
 			return false
 		}
 	}
+}
+
+// npmTakeOut puts a comment where the token was. A second line with the same
+// one goes.
+func npmTakeOut(lines []string, value string) ([]string, error) {
+	hit := false
+	var out []string
+	for _, x := range lines {
+		if m := npmrcRe.FindStringSubmatch(x); m != nil && m[1] == npmRegistry && strings.Trim(m[2], `"'`) == value {
+			if hit {
+				continue
+			}
+			hit, x = true, npmMoved
+		}
+		out = append(out, x)
+	}
+	if !hit {
+		return nil, errors.New("its line in " + tilde(npmrc()) + " is gone")
+	}
+	return out, nil
 }
 
 // rewriteLines is rewriteText for lines.
@@ -1229,23 +1286,7 @@ func (a *App) moveNPM(f *store.File, l *login) error {
 	if err := a.keepLogin(t, l.value); err != nil {
 		return err
 	}
-	err := rewriteLines(npmrc(), func(lines []string) ([]string, error) {
-		hit := false
-		var out []string
-		for _, x := range lines {
-			if m := npmrcRe.FindStringSubmatch(x); m != nil && m[1] == npmRegistry && strings.Trim(m[2], `"'`) == l.value {
-				if hit {
-					continue
-				}
-				hit, x = true, npmMoved
-			}
-			out = append(out, x)
-		}
-		if !hit {
-			return nil, errors.New("its line in " + tilde(npmrc()) + " is gone")
-		}
-		return out, nil
-	})
+	err := rewriteLines(npmrc(), func(lines []string) ([]string, error) { return npmTakeOut(lines, l.value) })
 	if err != nil {
 		_ = a.forgetLogin(l.Token)
 	}

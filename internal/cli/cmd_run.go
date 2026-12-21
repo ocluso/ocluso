@@ -164,6 +164,7 @@ func (a *App) cmdRun(in []string) (int, error) {
 		a.addLinks(f, &env, "", argv, "run", strings.Join(argv, " "))
 	}
 	var sel selection
+	var trusted *project.Project
 	if explicit {
 		sel = applyUses(f, ".", filepath.Base(argv[0]), names, aliases, true, false)
 		names, aliases = sel.names, sel.aliases
@@ -186,6 +187,7 @@ func (a *App) cmdRun(in []string) (int, error) {
 		}
 		// Only a declaration the user approved on this machine is honoured.
 		proj := gate.trusted()
+		trusted = proj
 		if msg := gate.openMsg(); msg != "" {
 			return exitErr, errors.New("not run: " + msg)
 		}
@@ -206,6 +208,9 @@ func (a *App) cmdRun(in []string) (int, error) {
 	r, err := a.resolveTokens(f, names, aliases, true, filepath.Base(argv[0]))
 	if r != nil {
 		defer r.keys.close()
+		if !explicit {
+			r.unnamed(f, trusted, aliases, filepath.Base(argv[0]))
+		}
 	}
 	if err == nil && len(r.files) > 0 && p.has("no-mask") {
 		err = errors.New("not run: ocluso has to stay to delete the key file, so it can't be combined with --no-mask")
@@ -381,6 +386,7 @@ func (a *App) cmdShimExec(in []string) (int, error) {
 		f = nil
 	}
 	var names []string
+	var trusted *project.Project
 	var sel selection
 	aliases := map[string]string{}
 	// The keys of a folder are for what works in it: npm --prefix other, or
@@ -426,6 +432,7 @@ func (a *App) cmdShimExec(in []string) (int, error) {
 				proj = a.trimProject(proj, f, base)
 			}
 		}
+		trusted = proj
 		if filepath.Base(cmd) == "gh" {
 			a.noteGHSignIn(f, in[1:])
 		}
@@ -505,6 +512,7 @@ func (a *App) cmdShimExec(in []string) (int, error) {
 		r, err := a.resolveTokens(f, names, aliases, false, filepath.Base(cmd))
 		if r != nil {
 			defer r.keys.close()
+			r.unnamed(f, trusted, aliases, filepath.Base(cmd))
 		}
 		if e := sel.enforce(r); e != nil {
 			return exitErr, e

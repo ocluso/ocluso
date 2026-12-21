@@ -96,7 +96,7 @@ ocluso logins move npm
 npm publish
 ```
 
-`npm publish`, `npm whoami` and the like get the token. An install gets none, because its scripts could read it. For private packages: `ocluso run -t NPM_LOGIN -- npm install`. pnpm, yarn and bun are signed out of that registry.
+`npm publish`, `npm whoami` and the like get the token. An install gets none, because its scripts could read it. For private packages: `ocluso run -t NPM_LOGIN -- npm install`. pnpm, yarn and bun are signed out of that registry. In a project whose own `.npmrc` sets a token for registry.npmjs.org, or has a backslash in it, npm doesn't get yours by itself.
 
 ## Monorepos
 

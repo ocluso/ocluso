@@ -243,7 +243,7 @@ var commands = []*command{
 		ex: [][2]string{{"This folder", "ocluso dotenv"}, {"One file", "ocluso dotenv .env.local"}}, see: "convert"},
 	{name: "import", group: gFiles, short: "copy keys from .env, .npmrc or ~/.aws into ocluso",
 		usage: []string{"import [FILE...] [options]"}, human: true, takes: "files", also: "load",
-		long: "The files don't change, unless you add --clean: then each value that ocluso holds leaves its file, if the program that reads the file still gets it. ~/.npmrc keeps ${NAME} and npm gets the key, also for installs; ~/.aws/credentials asks ocluso, as after logins move aws; .env keeps ocluso://NAME, as with convert. What can't be taken out safely stays, and import says why. A copy of the file is kept with its keys blanked out.",
+		long: "The files don't change, unless you add --clean: then each value that ocluso holds leaves its file, if the program that reads the file still gets it. npm's token leaves ~/.npmrc as with logins move npm: publish, whoami and the like get it, an install doesn't; ~/.aws/credentials asks ocluso, as after logins move aws; a project's .npmrc keeps ${NAME}; .env keeps ocluso://NAME, as with convert. What can't be taken out safely stays, and import says why. A copy of the file is kept with its keys blanked out.",
 		opts: []option{{"only", "", "NAME,...", "only these", ""}, {"clean", "", "", "also take the imported values out of the files", ""}, oDry, oYes, oJSON},
 		ex:   [][2]string{{"See what it finds", "ocluso import --dry-run"}, {"One file, one key", "ocluso import .env --only STRIPE_KEY"}, {"Move npm's token, not only copy it", "ocluso import ~/.npmrc --clean"}}, see: "convert, logins"},
 	{name: "trust", group: gFiles, main: true, short: "approve the keys a project asks for",
