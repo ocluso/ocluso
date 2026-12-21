@@ -342,7 +342,7 @@ struct FolderPage: View {
                             Button("Convert \(name)") { store.sheet = .convert(URL(fileURLWithPath: Folder.full(f.file))) }.buttonStyle(MainButton())
                         } else {
                             Text("Move \(plain.count == 1 ? "it" : "them") into Ocluso from a terminal:").font(.ui(size: 13)).foregroundStyle(Theme.soft)
-                            CommandSnippet(command: "ocluso dotenv move \(Folder.quoted(f.file))")
+                            CommandSnippet(command: "ocluso convert \(Folder.quoted(f.file))")
                         }
                     }
                     if let p = f.problem, !p.isEmpty { Text(KeyWords.sentence(p)).font(.ui(size: 12)).foregroundStyle(Theme.warn).fixedSize(horizontal: false, vertical: true) }

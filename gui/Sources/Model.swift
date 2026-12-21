@@ -378,7 +378,7 @@ struct LogDay {
     }
 }
 
-/// Mirrors `ocluso scan-rc --json --no-compare`: a token exported in a shell file.
+/// Mirrors `ocluso _scan-rc --json --no-compare`: a token exported in a shell file.
 struct RCFinding: Codable, Identifiable, Hashable {
     var id: String { location }
     var file: String
@@ -964,7 +964,7 @@ final class TokenStore: ObservableObject {
     /// False if this CLI can't do it.
     @discardableResult func lookForEnvFiles(in folder: String) async -> Bool {
         guard FileManager.default.fileExists(atPath: Folder.full(folder)) else { return true }
-        guard let r: DotenvResponse = await Self.report(["dotenv", "--json"], in: Folder.full(folder)) else { return false }
+        guard let r: DotenvResponse = await Self.report(["_dotenv", "--json"], in: Folder.full(folder)) else { return false }
         if envFiles[folder] != r.files { envFiles[folder] = r.files }
         return true
     }
@@ -999,7 +999,7 @@ final class TokenStore: ObservableObject {
     func refreshSetup() async {
         let s = await CLI.run(["setup", "--status", "--json"])
         if let d = s.json([String: String].self) { setupStatus = d }
-        let rc = await CLI.run(["scan-rc", "--json", "--no-compare"])
+        let rc = await CLI.run(["_scan-rc", "--json", "--no-compare"])
         if let d = rc.json(RCResponse.self) { rcFindings = d.findings }
         if providers.isEmpty {
             let p = await CLI.run(["providers", "--json"])

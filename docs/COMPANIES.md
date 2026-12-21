@@ -75,7 +75,7 @@ one laptop first.
 **What it can't do.** It binds Ocluso, not the laptop. Someone can use a key without Ocluso, read it
 from their own keychain, or run another program. To enforce where traffic goes, use your network and your
 gateway's own keys. If your company manages Claude Code's settings with its own `ANTHROPIC_BASE_URL`, that
-wins, and `guard-ai` says so and does not start it.
+wins, and `run --stand-in` says so and does not start it.
 
 ## Collect it on macOS
 
