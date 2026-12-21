@@ -13,6 +13,8 @@ struct RulesSettings: View {
     @State private var working = false
     @State private var error: String?
     @State private var done: String?
+    @State private var proposals: [Proposal] = []
+    @State private var acting: String? // the proposal being answered
     // The rule being written
     @State private var what = ""
     @State private var who = "agents"
@@ -24,6 +26,12 @@ struct RulesSettings: View {
         VStack(alignment: .leading, spacing: 22) {
             Text("What keys may do. Ready-made rules cover what agents most often get wrong; your own rules add the rest. Each change is signed with Touch ID, so no program can loosen them quietly.")
                 .font(.system(size: 12.5)).foregroundStyle(Palette.soft).fixedSize(horizontal: false, vertical: true)
+            let waiting = proposals.filter { $0.state == "waiting" }
+            if !waiting.isEmpty {
+                SettingsGroup(title: "Waiting for you") {
+                    ForEach(waiting) { p in proposalRow(p) }
+                }
+            }
             SettingsGroup(title: "Ready-made rules") {
                 preset(lead: "An agent clones more than \(file.cloneN) repos in 10 minutes",
                        help: "git clone, gh repo clone and fetching a repo. Counted per conversation.",
@@ -31,6 +39,20 @@ struct RulesSettings: View {
                 preset(lead: "An agent runs or enables a workflow",
                        help: "gh workflow run and enable, gh run rerun.",
                        seen: workflowsSeen, value: $file.workflow, count: false)
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack(alignment: .top, spacing: 16) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("An agent tries to read a key or a secret").font(.system(size: 13.5)).foregroundStyle(Palette.ink)
+                            Text("echo $KEY, printenv, gh auth token, secret reads. The guard refuses these anyway; this decides whether you hear about it.")
+                                .font(.system(size: 11.5)).foregroundStyle(Palette.faint).fixedSize(horizontal: false, vertical: true)
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        SettingsChoice(options: [("deny", "Block and tell me"), ("notify", "Just tell me"), ("allow", "Off")],
+                                       value: Binding(get: { file.readSecret ?? "notify" }, set: { file.readSecret = $0 }))
+                    }
+                    seenLine(readsSeen)
+                }
+                .padding(.horizontal, 16).padding(.vertical, 12)
                 VStack(alignment: .leading, spacing: 8) {
                     HStack(alignment: .top, spacing: 16) {
                         VStack(alignment: .leading, spacing: 2) {
@@ -44,6 +66,16 @@ struct RulesSettings: View {
                     seenLine(projectsSeen)
                 }
                 .padding(.horizontal, 16).padding(.vertical, 12)
+            }
+            let added = proposals.filter { $0.state == "applied" }
+            if !added.isEmpty {
+                SettingsGroup(title: "Added by AI agents") {
+                    ForEach(added) { p in
+                        SettingsRow(label: p.sentence, help: "Added by \(Agents.label(p.agent ?? "an agent")) · stricter, so it's on") {
+                            Button("Undo") { Task { await answer(p, "undo") } }.buttonStyle(PillButton()).disabled(acting != nil)
+                        }
+                    }
+                }
             }
             SettingsGroup(title: "Your rules") {
                 if file.mine.isEmpty {
@@ -124,6 +156,53 @@ struct RulesSettings: View {
         return ("Last 7 days: \(Fmt.count(runs.count, "time")), most recently \(Lanes.who(last)) ran \(ConversationPage.short(last.command ?? "", max: 50)).", true)
     }
 
+    private var readsSeen: (String, Bool) {
+        guard !week.isEmpty else { return ("Last 7 days: nothing to go on yet.", false) }
+        let n = week.filter { $0.isAgent && $0.event == "denied" && ($0.result ?? "").lowercased().contains("guard") }
+        guard let last = n.last else { return ("Last 7 days: no agent tried.", false) }
+        return ("Last 7 days: \(Fmt.count(n.count, "time")), most recently \(Lanes.who(last)).", true)
+    }
+
+    // MARK: Proposals (#96)
+
+    struct Proposal: Decodable, Identifiable {
+        var id: String; var at: Date?; var agent: String?; var kind: String?; var sentence: String
+        var less: Bool?; var why: String?; var warnings: [String]?; var replay: String?; var state: String
+    }
+
+    private func proposalRow(_ p: Proposal) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(alignment: .top, spacing: 12) {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(p.sentence).font(.system(size: 13.5)).foregroundStyle(Palette.ink).fixedSize(horizontal: false, vertical: true)
+                    Text("\(Agents.label(p.agent ?? "An agent"))\(p.kind == "remove" ? " wants it removed" : p.less == true ? " · looser" : "")\(p.why.map { ": “\(Outside.text($0, max: 160))”" } ?? "")")
+                        .font(.system(size: 11.5)).foregroundStyle(Palette.faint).fixedSize(horizontal: false, vertical: true)
+                    ForEach(p.warnings ?? [], id: \.self) { w in Text(w).font(.system(size: 11.5)).foregroundStyle(Palette.amber).fixedSize(horizontal: false, vertical: true) }
+                    if let r = p.replay { Text(r).font(.system(size: 11.5)).foregroundStyle(Palette.faint).fixedSize(horizontal: false, vertical: true) }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                if acting == p.id { ProgressView().controlSize(.small) }
+                Button("Decline") { Task { await answer(p, "decline") } }.buttonStyle(PillButton()).disabled(acting != nil)
+                Button("Accept") { Task { await answer(p, "accept") } }.buttonStyle(MintButton()).disabled(acting != nil).help("Signed with Touch ID")
+            }
+        }
+        .padding(.horizontal, 16).padding(.vertical, 12)
+    }
+
+    private func answer(_ p: Proposal, _ verb: String) async {
+        acting = p.id
+        defer { acting = nil }
+        let r = await store.perform(["rules", verb, p.id])
+        error = r.ok ? nil : r.message
+        await loadProposals()
+        file = RulesFile.read(); saved = RulesFile.read()
+    }
+
+    private func loadProposals() async {
+        struct List: Decodable { var proposals: [Proposal] }
+        proposals = (await CLI.run(["rules", "proposals", "--json"], timeout: 15).json(List.self))?.proposals ?? []
+    }
+
     private var projectsSeen: (String, Bool) {
         guard !week.isEmpty else { return ("Last 7 days: nothing to go on yet.", false) }
         let n = week.filter { ($0.result ?? "").contains("keeps to its project") }.count
@@ -181,6 +260,7 @@ struct RulesSettings: View {
     }
 
     private func load() async {
+        await loadProposals()
         week = await store.log(["--since", "7d", "-n", "0"]) ?? []
         report = await CLI.run(["rules", "report", "--json"], timeout: 20).json()
     }
@@ -212,6 +292,7 @@ struct RulesFile: Equatable {
     var clone = "off"
     var cloneN = 5
     var workflow = "off"
+    var readSecret: String? // an agent reads a key or secret: deny | notify | allow (off); nil: not set, the guard's refusals alert
     var project = "ask"
     var mine: [Mine] = []
     var keys: [String: KeyTable] = [:] // Who may use it, per key: set on the key's page
@@ -290,11 +371,13 @@ struct RulesFile: Equatable {
             if line == end { inside = false; continue }
             if inside { block.append(line) } else { rest.append(line) }
         }
-        // Top-level watch and project, before the first table.
-        var top = true
+        // Top-level watch and project, before the first table. Rules agents added sit in a block of their own (#96).
+        var top = true, agentBlock = false
         for (i, line) in rest.enumerated() {
             let l = line.trimmingCharacters(in: .whitespaces)
-            if l.hasPrefix("[") { top = false; f.others += 1 }
+            if l.hasPrefix("# >>> Added by AI agents") { agentBlock = true; top = false; continue }
+            if l.hasPrefix("# <<< Added by AI agents") { agentBlock = false; continue }
+            if l.hasPrefix("["), !agentBlock { top = false; f.others += 1 }
             guard top, let (k, v) = Self.pair(l) else { continue }
             if k == "watch" { f.watch = v == "true"; rest[i] = "\u{0}" }
             if k == "project" { f.project = v; rest[i] = "\u{0}" }
@@ -310,6 +393,7 @@ struct RulesFile: Equatable {
                 f.clone = d
                 if let r = cur["rate"], let n = Int(r.split(separator: " ").first ?? "") { f.cloneN = n }
             case "workflow": f.workflow = d
+            case "read-secret": f.readSecret = d
             default:
                 guard let k = cur["keys"]?.trimmingCharacters(in: CharacterSet(charactersIn: "[]\" ")), let c = cur["class"] else { return }
                 f.mine.append(Mine(key: k, who: cur["who"] ?? "", cls: c, when: cur["when"] ?? "", then: d))
@@ -351,6 +435,7 @@ struct RulesFile: Equatable {
         if project != "ask" { head += "project = \"\(project)\"\n" }
         var block = ""
         if clone != "off" { block += "[[rule]]\nwho = \"agents\"\naction = \"clone\"\nrate = \"\(cloneN) repos / 10m\"\ndecision = \"\(clone)\"\n" + (clone == "deny" ? "then = \"pause\"\n" : "") }
+        if let r = readSecret { block += "[[rule]]\nwho = \"agents\"\naction = \"read-secret\"\ndecision = \"\(r)\"\n" }
         if workflow != "off" { block += "[[rule]]\nwho = \"agents\"\naction = \"workflow\"\ndecision = \"\(workflow)\"\n" + (workflow == "deny" ? "then = \"notify\"\n" : "") }
         for m in mine { block += m.toml }
         for (k, t) in keys.sorted(by: { $0.key < $1.key }) where !t.isEmpty { block += t.toml(k) }
