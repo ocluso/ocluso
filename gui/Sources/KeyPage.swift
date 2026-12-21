@@ -13,6 +13,7 @@ struct KeyPage: View {
         let t = token
         GeometryReader { g in
             let wide = min(g.size.width, S(1120)) - 56 > S(660)
+            ScrollViewReader { proxy in
             Scroll {
                 VStack(alignment: .leading, spacing: 22) {
                     KeyTop(token: t)
@@ -30,6 +31,8 @@ struct KeyPage: View {
                     replace(t)
                 }
                 .page()
+            }
+            .onChange(of: nav.showLevel) { proxy.scrollTo("level", anchor: .top) }
             }
         }
         .task(id: "\(t.name) \(t.version ?? 0) \(store.activityRevision)") {

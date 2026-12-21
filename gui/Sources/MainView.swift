@@ -548,7 +548,7 @@ struct ListRow: View {
         }
     }
 
-    private func shortcut(_ c: String) -> String { c.hasPrefix("Add a Key") ? "⌘N" : (c.hasPrefix("Check All") ? "⇧⌘K" : "") }
+    private func shortcut(_ c: String) -> String { c.hasPrefix("Add Key") ? "⌘N" : (c.hasPrefix("Check All") ? "⇧⌘K" : "") }
 
     private var spoken: String {
         switch item {

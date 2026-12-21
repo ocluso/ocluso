@@ -17,11 +17,11 @@ import SwiftUI
         return n == 0 ? "\(ahead) today" : (n == 1 ? "\(ahead) tomorrow" : "\(ahead) in \(n) days")
     }
 
-    /// What to do about it, for a notification.
+    /// What to do about it, for a notification: one short line.
     static func advice(_ t: Token) -> String {
-        if let k = t.key_file { return k.isSSH ? "Make a new SSH key, put it on your servers and store it here. Then delete this one." : "Get a new file, then choose Replace." }
-        if t.isInvalid { return t.canReplace ? "\(provider(t)) no longer accepts it. Replace it to keep your commands working." : "\(provider(t)) no longer accepts it." }
-        return t.canReplace ? "Make a new one at \(provider(t)) and paste it into Ocluso." : (t.isElsewhere ? "Change it in \(t.storeLabel), then check it in Ocluso." : "Sign in again.")
+        if t.isInvalid { return "\(KeyWords.sentence(provider(t))) refuses it." }
+        if let k = t.key_file { return k.isSSH ? "Make a new SSH key." : "Get a new file, then replace it." }
+        return t.canReplace ? "Replace it before commands fail." : t.isElsewhere ? "Change it in \(t.storeLabel)." : "Sign in again."
     }
 
     private static func provider(_ t: Token) -> String { providerName(t) ?? "its provider" }

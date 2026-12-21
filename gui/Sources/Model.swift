@@ -948,10 +948,8 @@ final class TokenStore: ObservableObject {
             if now.contains(where: { !before.contains($0) }) { changed.append(t) }
             seen[t.name] = now.joined(separator: "+")
         }
-        if changed.count == 1, let t = changed.first {
-            Notifier.post(id: "health-\(t.name)", title: "\(t.name): \(KeyWords.short(t))", body: KeyWords.advice(t), token: t.name)
-        } else if changed.count > 1 {
-            Notifier.post(id: "health-summary", title: "\(changed.count) keys need you", body: changed.map(\.name).joined(separator: ", "))
+        for t in changed {
+            Notifier.tell(.init(id: "health-\(t.name)", title: t.isInvalid ? "\(t.name) stopped working" : "\(t.name): \(KeyWords.short(t).lowercased())", body: KeyWords.advice(t), act: t.canReplace ? "token" : "", info: ["token": t.name]))
         }
         for name in seen.keys where !tokens.contains(where: { $0.name == name }) { seen.removeValue(forKey: name) }
         notified = seen
@@ -1113,14 +1111,50 @@ enum Notifier {
         guard available else { return }
         UNUserNotificationCenter.current().setNotificationCategories(Set([
             UNNotificationCategory(identifier: "token", actions: [UNNotificationAction(identifier: "rotate", title: "Replace…", options: .foreground)], intentIdentifiers: []),
+            UNNotificationCategory(identifier: "project", actions: [UNNotificationAction(identifier: "review", title: "Review…", options: .foreground)], intentIdentifiers: []),
+            UNNotificationCategory(identifier: "plain", actions: [UNNotificationAction(identifier: "move", title: "Move in…", options: .foreground)], intentIdentifiers: []),
             UNNotificationCategory(identifier: "alert", actions: [UNNotificationAction(identifier: "fine", title: "That's Fine"), UNNotificationAction(identifier: "revoke", title: "Not Me\u{2026}", options: .foreground)], intentIdentifiers: []),
             UNNotificationCategory(identifier: "file", actions: [UNNotificationAction(identifier: "keep", title: "Store and Clean Up"), UNNotificationAction(identifier: "review", title: "Review…", options: .foreground)], intentIdentifiers: []),
         ] + Moments.categories))
         UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]) { _, _ in }
     }
 
+    /// A notice about keys and projects: a title of at most six words, one line, at most one button.
+    struct Notice {
+        let id, title, body: String
+        var act = "" // the category with its button: token, project or plain
+        var info: [String: String] = [:] // what a click opens
+    }
+    @MainActor private static var waiting: [Notice] = []
+
+    /// Told a moment later with whatever else happened: more than three at once become one.
+    @MainActor static func tell(_ n: Notice) {
+        if waiting.isEmpty {
+            Task { @MainActor in
+                try? await Task.sleep(for: .seconds(2))
+                let now = waiting
+                waiting = []
+                for m in merged(now) { send(m) }
+            }
+        }
+        waiting.removeAll { $0.id == n.id }
+        waiting.append(n)
+    }
+
+    static func merged(_ all: [Notice]) -> [Notice] {
+        guard all.count > 3 else { return all }
+        return [Notice(id: "several", title: "\(all.count) new things with your keys", body: all.prefix(3).map(\.title).joined(separator: ", ") + " and \(all.count - 3) more.", info: ["page": "home"])]
+    }
+
+    private static func send(_ n: Notice) {
+        guard available else { return }
+        let c = UNMutableNotificationContent()
+        (c.title, c.body, c.categoryIdentifier, c.userInfo) = (n.title, n.body, n.act, n.info)
+        UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: n.id, content: c, trigger: nil))
+    }
+
     /// The same `id` replaces an earlier notification. `token` is a name, never a value.
-    static func post(id: String, title: String, body: String, token: String? = nil, ask: String? = nil, file: String? = nil, alert: String? = nil, page: String? = nil, plain: String? = nil) {
+    static func post(id: String, title: String, body: String, token: String? = nil, ask: String? = nil, file: String? = nil, alert: String? = nil) {
         guard available else { return }
         let c = UNMutableNotificationContent()
         c.title = title
@@ -1130,8 +1164,6 @@ enum Notifier {
             c.userInfo = ["token": token]
         }
         if let ask { c.userInfo = ["ask": ask] }
-        if let page { c.userInfo = ["page": page] }
-        if let plain { c.userInfo = ["plain": plain] }
         if let alert {
             c.categoryIdentifier = id.hasPrefix("alert-") ? "alert" : ""
             c.userInfo = ["alert": alert]
