@@ -189,6 +189,44 @@ enum Copier {
         return KeyWords.sentence(d) + (d.isEmpty || d.hasSuffix(".") ? "" : ".")
     }
 
+    /// What the setup check found, a line each. Three or more keys with the same trouble are one line. A warning can be
+    /// hidden, by what it says, so it comes back when that changes; what has failed can't.
+    static func tips(_ checks: [DoctorResponse.Check]) -> [Tip] {
+        let alike = Dictionary(grouping: checks.filter { $0.id == "values" }, by: { $0.detail ?? "" }).filter { $0.value.count >= 3 }
+        var out = alike.sorted { $0.key < $1.key }.map { d, l in
+            let bad = l.contains { $0.status == "fail" }
+            return Tip(id: "health-values-" + Moments.stable(d + l.map(\.title).joined()), symbol: "stethoscope", title: "\(l.count) keys", short: d, text: l.map(\.title).joined(separator: ", "), button: "Show", command: "ocluso doctor",
+                       hideable: !bad, bad: bad, line: ("\(l.count) keys", d.hasPrefix("it has ") ? "have " + d.dropFirst(7) : "have the same problem: " + d)) { Nav.shared.open(.health) }
+        }
+        var seen: [String: Int] = [:]
+        for c in checks where !(c.id == "values" && alike[c.detail ?? ""] != nil) {
+            let id = "health-\(c.id)-" + Moments.stable("\(c.title)|\(c.detail ?? "")")
+            seen[id, default: 0] += 1
+            out.append(tip(c, id: seen[id] == 1 ? id : "\(id)-\(seen[id]!)"))
+        }
+        return out
+    }
+
+    private static func tip(_ c: DoctorResponse.Check, id: String) -> Tip {
+        let fix = of(c), title = KeyWords.sentence(c.title)
+        let detail = (c.detail ?? "").components(separatedBy: ", so ")[0] // what follows from it is on Your setup
+        let button: String = switch fix { case .run, .connect: "Fix"; case .replace: "Replace…"; case .it: "What to ask IT"; default: "Show" }
+        return Tip(id: id, symbol: "stethoscope", title: title, short: says(c), text: says(c), button: button, command: "ocluso doctor", hideable: c.status != "fail", bad: c.status == "fail",
+                   line: fix == .it ? (title, "has its guard switched off by your company") : detail.hasPrefix("it ") ? (title, String(detail.dropFirst(3))) : (title + ":", detail)) {
+            let store = TokenStore.shared
+            switch fix {
+            case .connect: store.show(sheet: .agents)
+            case .replace(let n): if let t = store.tokens.first(where: { $0.name == n }) { store.show(.key(n), sheet: t.canReplace ? .rotate(t) : nil) }
+            case .run(let args): Task {
+                let r = await store.perform(args)
+                if r.ok { store.succeeded("Fixed") } else { store.failed(r.message) }
+                await store.refreshReports()
+            }
+            default: Nav.shared.open(.health)
+            }
+        }
+    }
+
     static let noteForIT = """
     Our company settings for Claude Code switch off hooks. The tool I use to keep API keys out of AI conversations, ocluso, \
     needs its hooks to stop commands that would print a key. Please allow ocluso\u{2019}s hooks in Claude Code\u{2019}s managed settings.

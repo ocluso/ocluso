@@ -236,7 +236,20 @@ struct RulesSettings: View {
                 }
                 .labelsHidden().fixedSize()
             }
-            line("Who", $who, [("agents", "AI agents"), ("", "Anyone"), ("ssh", "Over SSH")])
+            HStack {
+                Text("Who").font(.system(size: 13)).foregroundStyle(Palette.ink)
+                InfoDot("Nobody at the Mac: launchd, cron, or a script cut loose from its terminal. One agent's rule comes on top of the rules for all agents, and the strictest holds.")
+                Spacer()
+                Picker("Who", selection: $who) {
+                    Text("AI agents").tag("agents")
+                    Text("Anyone").tag("")
+                    Text("Over SSH").tag("ssh")
+                    Text("Nobody at the Mac").tag("nobody")
+                    Divider()
+                    ForEach(RulesFile.Mine.agents, id: \.self) { Text(Agents.label($0)).tag($0) }
+                }
+                .labelsHidden().fixedSize()
+            }
             line("Action", $cls, [("read", "Reading"), ("write", "Changes"), ("admin", "Admin")])
             line("When", $when, [("", "Always"), ("19:00-08:00", "Nights"), ("weekends", "Weekends")])
             line("Then", $then, [("allow", "Allow"), ("touch-id each", "Touch ID each time"), ("deny", "Refuse")])
@@ -341,7 +354,7 @@ struct RulesFile: Equatable {
 
     struct Mine: Equatable {
         var key: String
-        var who: String // agents | ssh | "" (anyone)
+        var who: String // agents | ssh | nobody | one agent's name | "" (anyone)
         var cls: String // read | write | admin
         var when: String // "" | weekends | 19:00-08:00
         var then: String // allow | touch-id each | deny
@@ -349,11 +362,14 @@ struct RulesFile: Equatable {
 
         var sentence: String {
             let act = ["read": "Reading with", "write": "Changes with", "admin": "Admin actions with"][cls] ?? "Using"
-            let by = ["agents": " by AI agents", "ssh": " over SSH"][who] ?? ""
+            let by = ["": "", "agents": " by AI agents", "ssh": " over SSH", "nobody": " with nobody at the Mac"][who] ?? " by \(Agents.label(who))"
             let at = ["weekends": " at weekends", "19:00-08:00": " from 19:00 to 08:00"][when] ?? ""
             let dec = ["allow": "are allowed", "touch-id each": "need Touch ID every time", "deny": "are refused"][then] ?? then
             return "\(act) \(key)\(by)\(at) \(dec)."
         }
+        /// The agents a rule can name here; any other is written by hand.
+        static let agents = ["claude-code", "codex", "cursor", "gemini-cli", "copilot"]
+        static let whos = ["", "agents", "ssh", "nobody"] + agents
         var toml: String {
             var s = "# rule: \(sentence)\n[[rule]]\n\(on ? "" : "enabled = false\n")keys = [\"\(key)\"]\nclass = \"\(cls)\"\n"
             if !who.isEmpty { s += "who = \"\(who)\"\n" }
@@ -503,7 +519,7 @@ struct RulesFile: Equatable {
                 guard let k = set["keys"].map({ $0.trimmingCharacters(in: CharacterSet(charactersIn: "[]\" ")) }), let c = set["class"] else { return false }
                 let m = Mine(key: k, who: set["who"] ?? "", cls: c, when: set["when"] ?? "", then: d, on: !off)
                 // Only what the app has words for: any other agent, class, time or decision is the CLI's to say.
-                guard ["", "agents", "ssh"].contains(m.who), ["read", "write", "admin"].contains(c), ["", "weekends", "19:00-08:00"].contains(m.when), ["allow", "touch-id each", "deny"].contains(d), same(m.toml) else { return false }
+                guard Mine.whos.contains(m.who), ["read", "write", "admin"].contains(c), ["", "weekends", "19:00-08:00"].contains(m.when), ["allow", "touch-id each", "deny"].contains(d), same(m.toml) else { return false }
                 mine.append(m)
                 return true
             default: return false

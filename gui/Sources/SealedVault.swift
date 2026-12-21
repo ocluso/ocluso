@@ -21,6 +21,8 @@ import SwiftUI
     /// What `broker status --json` says, once the Vault is installed.
     @Published private(set) var broker: BrokerStatus?
     @Published private(set) var loaded = false
+    /// The levels were read, so a count of them is a count.
+    @Published private(set) var levelsKnown = false
 
     func refresh() async {
         if KeyHolder.on {
@@ -31,6 +33,7 @@ import SwiftUI
         } else { status = nil; held = [] }
         let lv: Levels? = await CLI.run(["level", "--json"], timeout: 20).json()
         levels = lv?.keys ?? []
+        levelsKnown = lv != nil
         brokerInstalled = lv?.broker_installed ?? false
         broker = brokerInstalled ? await CLI.run(["broker", "status", "--json"], timeout: 20).json() : nil
         loaded = true
@@ -224,9 +227,11 @@ struct SealSheet: View {
     @State private var picked: Set<String> = []
     @State private var newHost = ""
     @State private var agents = true
+    @State private var test = ""
     @State private var working = false
     @State private var error: String?
     @State private var done = false
+    @State private var tested: Int? // the test request's status
 
     static let usualHosts: [String: [String]] = [
         "github": ["api.github.com", "github.com", "uploads.github.com"], "gitlab": ["gitlab.com"], "openai": ["api.openai.com"],
@@ -234,6 +239,10 @@ struct SealSheet: View {
         "cloudflare": ["api.cloudflare.com"], "npm": ["registry.npmjs.org"], "stripe": ["api.stripe.com"], "sentry": ["sentry.io"],
         "vercel": ["api.vercel.com"], "slack": ["slack.com"], "datadog": ["api.datadoghq.com"], "okta": [],
     ]
+    /// A page of the provider's that answers 200 only to a key that works.
+    private static let tests = ["github": "https://api.github.com/user", "gitlab": "https://gitlab.com/api/v4/user", "openai": "https://api.openai.com/v1/models", "gemini": "https://generativelanguage.googleapis.com/v1beta/models",
+                                "groq": "https://api.groq.com/openai/v1/models", "cloudflare": "https://api.cloudflare.com/client/v4/user/tokens/verify", "npm": "https://registry.npmjs.org/-/whoami",
+                                "stripe": "https://api.stripe.com/v1/balance", "vercel": "https://api.vercel.com/v2/user"]
     /// These read the key from a header of their own; sealed without it, their requests are refused.
     static let headers = ["anthropic": "X-Api-Key", "gemini": "X-Goog-Api-Key"]
     private static let throughApp: Set<String> = ["gh", "git", "curl", "python", "python3", "node", "npm", "npx"]
@@ -300,6 +309,13 @@ struct SealSheet: View {
                     .background(Palette.field, in: RoundedRectangle(cornerRadius: 6)).accessibilityLabel("Paths, separated by commas")
                 SettingsChoice(options: [(false, "Any"), (true, "Only reading")], value: $readOnly)
             }
+            HStack(spacing: 6) {
+                Text("Test request").font(.ui(size: 13)).foregroundStyle(Palette.ink)
+                InfoDot("Sent once with the key before it leaves your keychain. If the answer isn\u{2019}t a success, nothing moves. Use a page that needs the key. Empty: no test.")
+                Spacer()
+                TextField("No test", text: $test).textFieldStyle(.plain).font(.system(size: 12, design: .monospaced)).padding(.horizontal, 10).frame(width: 330, height: 26)
+                    .background(Palette.field, in: RoundedRectangle(cornerRadius: 6)).accessibilityLabel("Address of the test request")
+            }
             let cmds = token.commands ?? []
             if !cmds.isEmpty {
                 VStack(alignment: .leading, spacing: 6) {
@@ -326,7 +342,7 @@ struct SealSheet: View {
             }
             if let e = error { InlineError(text: e) }
             HStack(spacing: 10) {
-                if done { Text("Sealed. It left your login keychain.").font(.ui(size: 12.5, weight: .medium)).foregroundStyle(Palette.green) }
+                if done { Text("Sealed." + (tested.map { " The test request worked (\($0))." } ?? "") + " It left your login keychain.").font(.ui(size: 12.5, weight: .medium)).foregroundStyle(Palette.green) }
                 Spacer()
                 if working { ProgressView().controlSize(.small) }
                 Button(done ? "Done" : "Cancel") { dismiss() }.buttonStyle(MainButton(strong: false)).keyboardShortcut(.cancelAction)
@@ -361,6 +377,7 @@ struct SealSheet: View {
         hosts = usual + own
         others = seen.filter { !hosts.contains($0) }.sorted()
         picked = Set(usual)
+        test = Self.tests[token.provider ?? ""] ?? ""
     }
 
     private func seal() async {
@@ -373,8 +390,13 @@ struct SealSheet: View {
         if readOnly { args += ["--method", "GET,HEAD"] }
         for p in paths.split(separator: ",").map({ $0.trimmingCharacters(in: .whitespaces) }) where !p.isEmpty { args += ["--path", p] }
         if agents { args.append("--agents") }
+        let page = test.trimmingCharacters(in: .whitespaces)
+        if !page.isEmpty { args += ["--test", page, "--json"] }
         let r = await store.perform(args)
-        guard r.ok else { error = r.message; return }
+        struct Moved: Decodable { struct Test: Decodable { var status: Int?; var error: String? }; var moved: Bool; var test: Test?; var error: String? }
+        let m: Moved? = page.isEmpty ? nil : CLI.decode(Moved.self, r.stdout)
+        guard r.ok, m?.moved != false else { error = m?.error.map { KeyWords.sentence(Outside.text($0, max: 400)) } ?? r.message; return }
+        tested = m?.test?.status
         _ = await store.perform(["edit", token.name, "--level", "sealed"])
         await SealedState.shared.refresh()
         done = true

@@ -23,6 +23,8 @@ struct ProtectResponse: Codable {
     static let shared = Logins()
     @Published private(set) var all: [LoginsResponse.Login] = []
     @Published private(set) var unprotected: [ProtectResponse.Key] = []
+    /// The CLI has said which keys are unprotected. Until then nothing says they all are.
+    @Published private(set) var known = false
     @Published private(set) var working = false
     @Published private(set) var problem = ""
 
@@ -35,7 +37,9 @@ struct ProtectResponse: Codable {
         async let p = CLI.run(["protect", "--json"], timeout: 20)
         let (a, b) = await (l, p)
         let newAll = a.timedOut ? all : (a.json(LoginsResponse.self)?.logins ?? [])
-        let newKeys = b.timedOut ? unprotected : (b.json(ProtectResponse.self)?.keys ?? [])
+        let said = b.timedOut ? nil : b.json(ProtectResponse.self)
+        let newKeys = b.timedOut ? unprotected : (said?.keys ?? [])
+        if !b.timedOut, known != (said != nil) { known = said != nil }
         guard newAll != all || newKeys != unprotected else { return }
         all = newAll
         unprotected = newKeys
