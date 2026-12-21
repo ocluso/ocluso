@@ -26,11 +26,11 @@ do {
         }
         let f = RulesFile.read()
         let text = f.text()
-        for line in ["[key.\"A\"]", "[key.\"A\".agents]", "[key.\"A\".agents.codex]", "[key.\"A\".nobody]", "unknown = \"deny\"", "write = \"touch-id 2h\"", "who = \"codex\"", "decision = \"deny\" # why"] {
+        for line in ["[key.\"A\"]", "[key.\"A\".agents]", "[key.\"A\".agents.codex]", "[key.\"A\".nobody]", "unknown = \"deny\"", "write = \"touch-id 2h\"", "who = \"codex\"", "who = \"zed\"", "decision = \"deny\" # why"] {
             check(text.components(separatedBy: "\n").filter { $0 == line }.count == 1, "not once in the file: \(line)")
         }
         check(f.keys["A"]?.off == [""] && f.keys["A"]?.agents == ["write": "deny"], "a table that only turns off: \(f.keys)")
-        check(f.mine.count == 1 && f.clone == "deny" && f.keys["D"]?.all == ["admin": "touch-id each"], "what the app wrote is still its own: \(f.mine) \(f.clone)")
+        check(f.mine.map(\.who) == ["agents", "codex"] && f.mine[1].sentence == "Admin actions with D by Codex are refused." && f.clone == "deny" && f.keys["D"]?.all == ["admin": "touch-id each"], "what the app wrote is still its own: \(f.mine) \(f.clone)")
         let head = text.components(separatedBy: "\n").firstIndex(of: "[key.E]")!, n = head + 1
         try f.write()
         let again = RulesFile.read()
