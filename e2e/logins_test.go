@@ -123,7 +123,7 @@ func TestLoginsNPM(t *testing.T) {
 	must(t, !strings.Contains(now, tok) && strings.Contains(now, "npm.corp.example") && strings.HasSuffix(now, "fund=false\n") && strings.HasPrefix(now, "registry="), "npmrc: %s", now)
 	fi, _ := os.Stat(filepath.Join(s.home, ".npmrc"))
 	must(t, fi.Mode().Perm() == 0o600, "mode %v", fi.Mode())
-	for cmd, want := range map[string]string{"publish": "HAS VAR", "whoami": "HAS VAR", "--silent publish": "HAS VAR", "install": "none", "i left-pad": "none", "ci": "none", "run publish": "none", "exec publish": "none", "": "none"} {
+	for cmd, want := range map[string]string{"publish": "HAS", "whoami": "HAS", "--silent publish": "HAS", "install": "none", "i left-pad": "none", "ci": "none", "run publish": "none", "exec publish": "none", "": "none"} {
 		out, _, _ := s.run(s.home, "", s.env(env...), "/bin/sh", "-c", "npm "+cmd)
 		must(t, strings.TrimSpace(out) == want, "npm %s: %q, want %q", cmd, out, want)
 	}

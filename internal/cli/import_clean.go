@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"regexp"
 	"slices"
 	"strings"
 
@@ -24,8 +23,8 @@ import (
 // leaves a file if ocluso holds it now and the program that reads the file
 // still gets it:
 //
-//	~/.npmrc            keeps ${NAME}, and npm and the like get the key
-//	a project's .npmrc  the same, as `ocluso convert` does it
+//	~/.npmrc            loses the line, as after `ocluso logins move npm`
+//	a project's .npmrc  keeps ${NAME}, as `ocluso convert` does it
 //	~/.aws/credentials  asks ocluso, as after `ocluso logins move aws`
 //	.env                keeps ocluso://NAME, as `ocluso convert` does it
 //
@@ -145,6 +144,10 @@ func (c *cleaning) holder(it *importItem) (name, why string) {
 		return "", "the stored copy could not be read back"
 	case t != nil && c.dry && t.Store == keyring.OnePasswordName:
 		return "", "a dry run doesn't open 1Password to see whether " + t.Name + " is the same key"
+	case t != nil && t.Login == loginNPM:
+		return "", "ocluso's " + t.Name + " is not the same key. If you signed in again: ocluso logins drop npm, then run this again"
+	case t != nil && it.Name == "NPM_TOKEN" && c.isLogin(it):
+		return "", "ocluso's " + t.Name + " is not the same key. To move this one too: ocluso logins move npm"
 	case t != nil:
 		return "", "ocluso's " + t.Name + " is not the same key"
 	}
@@ -280,6 +283,12 @@ func (c *cleaning) copy(file string) (string, error) {
 	return p, nil
 }
 
+// isLogin reports whether the item is a program's own login, which is always
+// kept in this computer's keychain (see keepLogin).
+func (c *cleaning) isLogin(it *importItem) bool {
+	return it.profile != "" || it.Name == "NPM_TOKEN" && filepath.Base(it.File) == ".npmrc" && physical(it.File) == physical(npmrc())
+}
+
 func (c *cleaning) isAWS(file string) bool {
 	return slices.ContainsFunc(c.items, func(it importItem) bool { return it.File == file && it.profile != "" })
 }
@@ -296,97 +305,64 @@ func (c *cleaning) split(items []int) (out []int) {
 
 // --- .npmrc -------------------------------------------------------------------
 
-// npmFamily are the programs that read ~/.npmrc and fill in a variable there.
-var npmFamily = []string{"npm", "npx", "pnpm", "pnpx", "yarn", "bun", "bunx"}
-
-// npmReaders returns those that are installed, and npm in any case. why is set
-// if one of them would not get its key from ocluso.
-func (a *App) npmReaders() (cmds []string, why string) {
-	path := a.userPath()
-	for _, c := range npmFamily {
-		found := c == "npm" || c == "npx" || slices.ContainsFunc(path, func(d string) bool {
-			return !sameDir(d, config.ShimDir()) && isProgram(filepath.Join(d, c))
-		})
-		if !found {
-			continue
-		}
-		if cmds = append(cmds, c); why == "" && !a.shimsWork(c) {
-			why = c + " reads this file, and " + noShims
-		}
-	}
-	return cmds, why
-}
-
-var npmPlainValue = regexp.MustCompile(`^[A-Za-z0-9_./+=~:-]+$`)
-
-// homeNPM puts ${NAME} into the user's own .npmrc, and gives the key to the
-// programs that read it.
+// homeNPM does what `ocluso logins move npm` does, with the token under the
+// name it was imported as: npm gets it for commands such as publish, never for
+// an install, and under no name that a project's .npmrc could ask for.
+// `ocluso logins restore npm` undoes it.
 func (c *cleaning) homeNPM(file string, items []int) (string, error) {
-	cmds, why := c.a.npmReaders()
-	if why != "" {
-		return "", errors.New(why)
-	}
-	lines := strings.Split(c.srcs[file], "\n")
-	vars := map[string]bool{}
-	for _, i := range items {
-		it := &c.items[i]
-		l, t := lines[it.Line-1], c.f.Get(c.names[i])
-		v := store.DefaultEnvName(c.names[i])
-		if t != nil {
-			v = ""
-			if len(t.Env) > 0 {
-				v = t.Env[0]
-			}
+	var own *login
+	for _, l := range c.a.npmFound(c.srcs[file]) {
+		if l.What == npmRegistry && (own == nil || l.State == "open") { // a placeholder may stand next to the real one
+			own = l
 		}
-		m := npmrcRe.FindStringSubmatchIndex(l)
+	}
+	for _, i := range items {
+		it, t := &c.items[i], c.f.Get(c.names[i])
+		have := npmKept(c.f)
 		switch {
+		case it.Name != "NPM_TOKEN":
+			it.Kept = npmCompany + ". If only one project needs it, put the line in that project's .npmrc, then: ocluso import FILE --clean"
+		case own == nil:
+			it.Kept = "ocluso can't read this line with certainty"
+		case own.Why != "":
+			it.Kept = own.Why
+		case have != "":
+			it.Kept = "ocluso keeps npm's login as " + have + " already. If you signed in again: ocluso logins drop npm, then run this again"
 		case notForAll(t) != "":
 			it.Kept = notForAll(t)
-		case !store.ValidEnvName(v) || project.UnsafeVar(v):
-			it.Kept = c.names[i] + " has no variable that npm could read"
-		case m == nil || !npmPlainValue.MatchString(it.value) || !contains([]string{it.value, `"` + it.value + `"`, `'` + it.value + `'`}, l[m[4]:m[5]]):
-			it.Kept = "the line has quotes, a comment or other characters that npm may read differently"
-		default:
-			lines[it.Line-1] = l[:m[4]] + "${" + v + "}" + l[m[5]:]
-			vars["${"+v+"}"] = true
+		case t != nil && t.Store != "" && t.Store != keyring.PlatformDefault():
+			it.Kept = t.Name + " is kept in " + storeLabel(t.Store) + ", and npm's login has to be in this computer's keychain. To move the one in the file: ocluso logins move npm"
+		case t != nil && len(t.Commands) > 0:
+			it.Kept = strings.Join(t.Commands, ", ") + " get " + t.Name + " as a variable, installs too. To change that: ocluso edit " + t.Name + " --for \"\", then run this again"
 		}
 	}
 	if items = c.split(items); len(items) == 0 {
 		return "", nil
 	}
-	c.note("%s keeps %s, and %s get the key from ocluso, for installs too, as from the file until now.\n"+
-		"  Started without ocluso (by a full path, from an app or a scheduled job), they are signed out.\n"+
-		"  A project's own .npmrc can name the same variable, so look at it before npm install in code you don't know.",
-		shown(file), strings.Join(keys(vars), " and "), strings.Join(cmds, ", "))
-	before := map[string][]string{}
-	link := func(undo bool) error {
+	lines, err := npmTakeOut(strings.Split(c.srcs[file], "\n"), own.value)
+	if err != nil {
+		return "", err
+	}
+	name := c.names[items[0]]
+	c.note("%s     To put it back: ocluso logins restore npm", npmMoveNote(name))
+	mark := func(on bool) error {
 		return c.a.update(func(f *store.File) error {
-			for _, i := range items {
-				t := f.Get(c.names[i])
-				if t == nil {
-					return errors.New(c.names[i] + " is gone from ocluso")
-				}
-				if undo {
-					t.Commands = before[t.Name]
-					continue
-				}
-				if _, again := before[t.Name]; !again {
-					before[t.Name] = append([]string(nil), t.Commands...)
-				}
-				for _, x := range cmds {
-					if !contains(t.Commands, x) {
-						t.Commands = append(t.Commands, x)
-					}
-				}
-				if err := f.Conflict(t); err != nil {
-					return err
-				}
+			t := f.Get(name)
+			if t == nil {
+				return errors.New(name + " is gone from ocluso")
+			}
+			if t.Login, t.Commands = "", nil; on {
+				t.Login, t.Provider, t.Commands = loginNPM, "npm", []string{"npm"}
 			}
 			c.a.syncShims(f)
 			return nil
 		})
 	}
-	return c.rewrite(file, strings.Join(lines, "\n"), items, func() error { return link(false) }, func() error { return link(true) })
+	backup, err := c.rewrite(file, strings.Join(lines, "\n"), items, func() error { return mark(true) }, func() error { return mark(false) })
+	if err == nil && c.real {
+		c.a.audit(audit.Entry{Event: "edit", Via: "import", Tokens: []string{name}, Result: "took over the login of npm"})
+	}
+	return backup, err
 }
 
 // projectNPM lets convert change a project's .npmrc: the key is then only given
