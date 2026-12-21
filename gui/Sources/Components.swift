@@ -192,6 +192,10 @@ struct ActorMark: View {
         case "opencode": mark("opencode")
         case "amp": letters("AM") // Simple Icons' "amp" is AMP the web page format
         case "goose": letters("GO")
+        case "grok": letters("GK")
+        case "antigravity": letters("AG")
+        case "kiro": letters("KI")
+        case "augment": letters("AU")
         default: symbol("sparkles", Theme.agent)
         }
     }

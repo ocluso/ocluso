@@ -28,11 +28,59 @@ var Markers = []struct{ Env, Agent string }{
 	{"OPENCODE", "opencode"},
 	{"AMP_AGENT", "amp"},
 	{"GOOSE_TERMINAL", "goose"}, // "1" on the commands goose runs, with AGENT=goose (goose docs: environment-variables)
+	{"COPILOT_CLI", "copilot"},  // on the commands Copilot CLI runs (github/copilot-cli changelog)
+	{"COPILOT_AGENT_SESSION_ID", "copilot"},
+	{"ANTIGRAVITY_AGENT", "antigravity"}, // on its agent's terminals, not on yours (its extension.js)
 }
 
-// agentValues are the names the AGENT variable is believed when it says: goose
-// sets it on the commands it runs (its docs). Anything else in it is only text.
-var agentValues = map[string]string{"goose": "goose"}
+// grokAgent is "1" on the commands Grok Build runs (xai-org/grok-build,
+// util/env.rs). A person can set it to something else, to choose how grok starts.
+const grokAgent = "GROK_AGENT"
+
+// sharedMarkers are the names tools agreed on to say which agent they are. The
+// first is for agents only; the second can be in a person's own shell for
+// another reason, so only a plain name or "1" counts there.
+var sharedMarkers = []string{"AI_AGENT", "AGENT"}
+
+// Unnamed is an agent that says it is one, but not which.
+const Unnamed = "ai-agent"
+
+// otherNames are what tools and libraries call the agents ocluso knows.
+var otherNames = map[string]string{"claude": "claude-code", "gemini": "gemini-cli", "cursor-cli": "cursor", "cursor-agent": "cursor", "github-copilot": "copilot", "github-copilot-cli": "copilot",
+	"copilot-cli": "copilot", "grok-build": "grok", "augment-cli": "augment", "auggie": "augment", "kiro-cli": "kiro", "qwen": "qwen-code"}
+
+var plainName = regexp.MustCompile(`^[a-z][a-z0-9-]{1,39}$`)
+
+// sharedName is the agent a shared marker names, or "".
+func sharedName(env, v string) string {
+	v = strings.ToLower(strings.TrimSpace(v))
+	switch v {
+	case "", "0", "false", "no", "off", "none", "human":
+		return ""
+	case "1", "true", "yes", "on":
+		return Unnamed
+	}
+	if env == "AI_AGENT" { // "claude-code_2-1-0_agent", "goose/1.9", "Some Tool"
+		v = strings.ReplaceAll(v, " ", "-")
+		if i := strings.IndexAny(v, "_/@:"); i > 0 {
+			v = v[:i]
+		}
+	}
+	if !plainName.MatchString(v) {
+		if env == "AI_AGENT" {
+			return Unnamed
+		}
+		return ""
+	}
+	if n := otherNames[v]; n != "" {
+		return n
+	}
+	return v
+}
+
+// Added are the tools the user named (`ocluso agents add`): a program or app,
+// and the agent it is.
+var Added = map[string]string{}
 
 // Detect returns (true, agentName) if the current process looks like it was
 // started by an AI agent.
@@ -42,27 +90,38 @@ func Detect() (bool, string) {
 
 // DetectEnv is Detect with an injectable getenv.
 func DetectEnv(getenv func(string) string) (bool, string) {
+	ok, name, _ := detect(getenv)
+	return ok, name
+}
+
+// detect also says whether the name is only what a shared marker claims.
+func detect(getenv func(string) string) (ok bool, name string, claimed bool) {
 	for _, m := range Markers {
 		v := getenv(m.Env)
 		if v == "" || v == "0" {
 			continue
 		}
 		if m.Agent == "" {
-			return true, v
+			return true, v, false
 		}
-		return true, m.Agent
+		return true, m.Agent, false
 	}
-	if a := agentValues[getenv("AGENT")]; a != "" {
-		return true, a
+	if getenv(grokAgent) == "1" {
+		return true, "grok", false
 	}
-	return false, ""
+	for _, env := range sharedMarkers {
+		if n := sharedName(env, getenv(env)); n != "" {
+			return true, n, true
+		}
+	}
+	return false, "", false
 }
 
 // Known reports whether name is one ocluso gives an agent itself. Others can
 // be any text: a variable, or what an MCP client calls itself.
 func Known(name string) bool {
 	switch name { // connected by `ocluso setup`, and an MCP client that gives no name
-	case "claude-desktop", "windsurf", "devin", "vscode", "copilot", "mcp-client", "junie", "zed", "cline":
+	case "claude-desktop", "windsurf", "devin", "vscode", "copilot", "mcp-client", "junie", "zed", "cline", Unnamed:
 		return true
 	}
 	for _, m := range Markers {
@@ -70,12 +129,7 @@ func Known(name string) bool {
 			return true
 		}
 	}
-	for _, a := range cliAgents {
-		if a == name {
-			return true
-		}
-	}
-	return false
+	return known(name)
 }
 
 var clientName = regexp.MustCompile(`^mcp:[a-z0-9][a-z0-9-]{0,39}$`)
@@ -89,12 +143,16 @@ func Canonical(name string) (string, bool) {
 	if a := cliAgents[n]; a != "" {
 		return a, true
 	}
+	if a := otherNames[n]; a != "" {
+		return a, true
+	}
 	return n, Known(n) || clientName.MatchString(n)
 }
 
 // Labels are the names people know the agents by.
 var Labels = map[string]string{"claude-code": "Claude Code", "codex": "Codex", "cursor": "Cursor", "claude-desktop": "Claude Desktop", "gemini-cli": "Gemini CLI",
-	"windsurf": "Windsurf", "devin": "Devin", "vscode": "VS Code", "copilot": "Copilot", "opencode": "opencode", "junie": "Junie", "zed": "Zed", "cline": "Cline", "amp": "Amp", "goose": "goose"}
+	"windsurf": "Windsurf", "devin": "Devin", "vscode": "VS Code", "copilot": "Copilot", "opencode": "opencode", "junie": "Junie", "zed": "Zed", "cline": "Cline", "amp": "Amp", "goose": "goose",
+	"grok": "Grok", "antigravity": "Antigravity", "kiro": "Kiro", "augment": "Augment", "qwen-code": "Qwen Code", "crush": "Crush", "aider": "Aider", Unnamed: "An AI tool"}
 
 // Label is an agent's name for people, or the name itself.
 func Label(name string) string {

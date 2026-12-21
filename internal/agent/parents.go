@@ -3,6 +3,7 @@ package agent
 import (
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 )
 
@@ -42,12 +43,40 @@ type process struct {
 var cliAgents = map[string]string{
 	"claude": "claude-code", "codex": "codex", "cursor-agent": "cursor", "gemini": "gemini-cli",
 	"aider": "aider", "opencode": "opencode", "amp": "amp", "goose": "goose", "qwen": "qwen-code", "crush": "crush",
-	"junie": "junie", "cline": "cline",
+	"junie": "junie", "cline": "cline", "grok": "grok", "copilot": "copilot", "agy": "antigravity", "auggie": "augment", "kiro-cli": "kiro", "kiro-cli-chat": "kiro",
 }
+
+// appAgents are desktop apps that run commands as an agent and nothing else: no
+// person has a terminal there. Grok's marks its commands as Cursor's do.
+var appAgents = map[string]string{"Grok Bot": "grok"}
+
+var appName = regexp.MustCompile(`/([^/]+)\.app/Contents/`)
+
+// AppOf is the name of the outermost app a program is part of, or "".
+func AppOf(exe string) string {
+	if m := appName.FindStringSubmatch(exe); m != nil {
+		return m[1]
+	}
+	return ""
+}
+
+// named is the agent a program's file name stands for.
+func named(base string) string {
+	if a := cliAgents[base]; a != "" {
+		return a
+	}
+	if a := Added[base]; a != "" || len(Added) == 0 {
+		return a
+	}
+	return Added[suffix.ReplaceAllString(base, "")]
+}
+
+// suffix is what a name in a trace leaves out: a version, or a script's ending.
+var suffix = regexp.MustCompile(`(?:[-_]?v?[0-9]+(?:\.[0-9]+)+|(?:-cli)?\.[cm]?js|\.py)$`)
 
 // npmAgents are the same programs started by path inside their npm package.
 var npmAgents = map[string]string{
-	"/@anthropic-ai/claude-code/": "claude-code", "/@openai/codex/": "codex", "/@google/gemini-cli/": "gemini-cli",
+	"/@anthropic-ai/claude-code/": "claude-code", "/@openai/codex/": "codex", "/@google/gemini-cli/": "gemini-cli", "/@github/copilot/": "copilot", "/@augmentcode/auggie/": "augment",
 }
 
 var interpreters = map[string]bool{"node": true, "bun": true, "deno": true, "python": true, "python3": true, "sh": true, "bash": true, "zsh": true, "dash": true}
@@ -59,14 +88,17 @@ var windows = map[string]bool{"tmux": true, "screen": true, "zellij": true, "ssh
 
 func agentName(p process) string {
 	base := filepath.Base(p.exe)
-	if a := cliAgents[base]; a != "" {
+	if a := named(base); a != "" {
 		return a
+	}
+	if app := AppOf(p.exe); appAgents[app] != "" || Added[app] != "" {
+		return firstOf(appAgents[app], Added[app])
 	}
 	if len(p.argv) == 0 {
 		return ""
 	}
 	// ~/.local/share/claude/versions/2.1.0 runs as "claude".
-	if a := cliAgents[filepath.Base(p.argv[0])]; a != "" {
+	if a := named(filepath.Base(p.argv[0])); a != "" {
 		return a
 	}
 	name := strings.TrimRight(base, "0123456789.")
@@ -85,9 +117,16 @@ func agentName(p process) string {
 				return a
 			}
 		}
-		return cliAgents[filepath.Base(s)]
+		return named(filepath.Base(s))
 	}
 	return ""
+}
+
+func firstOf(a, b string) string {
+	if a != "" {
+		return a
+	}
+	return b
 }
 
 // FindParent looks for an agent among the programs that started this one. It
@@ -127,15 +166,20 @@ func known(name string) bool {
 			return true
 		}
 	}
+	for _, a := range Added {
+		if a == name {
+			return true
+		}
+	}
 	return false
 }
 
 // DetectAll is Detect plus a look at the parent processes. A variable can't
 // turn one known agent into another: the process that is running decides.
 func DetectAll() (bool, string, *Parent) {
-	ok, name := Detect()
+	ok, name, claimed := detect(os.Getenv)
 	p := FindParent()
-	if p != nil && (!ok || known(name)) {
+	if p != nil && (!ok || claimed || known(name)) {
 		return true, p.Agent, p
 	}
 	return ok, name, p

@@ -47,6 +47,10 @@ type traceOut struct {
 	Who     string      `json:"who"`
 	Session string      `json:"session,omitempty"`
 	Folder  string      `json:"folder,omitempty"`
+	// Started are the programs behind the command, nearest first. Unknown is one
+	// of them that may be an AI tool ocluso took for the person.
+	Started []string    `json:"started_by,omitempty"`
+	Unknown string      `json:"unknown,omitempty"`
 	Entries []traceItem `json:"entries"` // oldest first; "end" entries are there too, with the id of their use
 }
 
@@ -97,6 +101,12 @@ func (a *App) logTrace(ref string, asJSON bool) error {
 		where += ", session " + shortID(out.Session)
 	}
 	a.printf("\n%s\n", where)
+	if len(out.Started) > 0 {
+		a.printf("started by %s\n", strings.Join(out.Started, " < "))
+	}
+	if out.Unknown != "" {
+		a.printf("Wasn't you? If %s is an AI tool: ocluso agents add %s\n", out.Unknown, shellQuoteIf(out.Unknown))
+	}
 	var es []audit.Entry
 	for _, it := range out.Entries {
 		if it.Event != "end" {
@@ -132,6 +142,12 @@ func buildTrace(focus audit.Entry, all []audit.Entry) traceOut {
 		return focus.Cwd != "" && e.Cwd != "" && (e.Cwd == focus.Cwd || strings.HasPrefix(focus.Cwd, e.Cwd+string(filepath.Separator)))
 	}
 	out := traceOut{Ref: fref, Who: actorName(focus), Session: focus.Session, Folder: focus.Cwd, Entries: []traceItem{}}
+	for _, n := range focus.Chain {
+		out.Started = append(out.Started, printable(n))
+	}
+	if focus.Actor == "human" {
+		out.Unknown = starter(focus.Chain)
+	}
 	var later, earlier []audit.Entry  // after and before focus, in its session
 	var changes, before []audit.Entry // your changes to the same keys or folder, after and before
 	for _, e := range all {

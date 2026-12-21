@@ -167,6 +167,8 @@ func (a *App) Run(argv []string) int {
 		err = a.cmdSeen(rest)
 	case "where":
 		err = a.cmdWhere(rest)
+	case "agents":
+		err = a.cmdAgents(rest)
 	case "which":
 		err = a.cmdWhich(rest)
 	case "impact":
