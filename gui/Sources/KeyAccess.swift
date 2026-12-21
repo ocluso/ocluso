@@ -97,10 +97,7 @@ struct KeyWho: View {
             Text("Agents name themselves, so this isn't a wall.").font(.ui(size: 11.5)).foregroundStyle(Palette.faint)
             InfoDot("The strictest setting wins: an agent is held to the You row too. Over SSH, Touch ID can't be asked, so it counts as Never.")
         }
-        .task(id: token.name) {
-            let l: RulesSettings.Listing? = await CLI.run(["rules", "explain", token.name, "--json"], timeout: 15).json()
-            rules = l?.rules
-        }
+        .task(id: token.name) { await loadRules() }
     }
 
     private func value(_ row: String, _ cls: String) -> String {
@@ -137,9 +134,16 @@ struct KeyWho: View {
         .accessibilityLabel("\(label). Click to change")
     }
 
+    /// The CLI's reading of the file. Its line numbers go with the file they were read from, so both are read again together.
+    private func loadRules() async {
+        let l: RulesSettings.Listing? = await CLI.run(["rules", "explain", token.name, "--json"], timeout: 15).json()
+        rules = l?.rules
+    }
+
     /// What the cells set, then every other rule about the key in the CLI's words: from Settings, by hand, or an agent's.
     private func said(_ hand: Bool) -> String {
         let others = (rules ?? []).filter { r in r.enabled && r.off_by == nil && r.line.map(file.isCell) != true }.map(\.says)
+        if rules == nil, !hand, sentence == "No limits.", file.others > 0 { return "Rules written by hand hold too." } // not read yet
         if hand { return others.isEmpty ? "Its rules are in rules.toml." : others.joined(separator: " ") }
         return ((sentence == "No limits." && !others.isEmpty ? [] : [sentence]) + others).joined(separator: " ")
     }
@@ -165,7 +169,7 @@ struct KeyWho: View {
         let before = try? String(contentsOfFile: RulesFile.path, encoding: .utf8)
         do { try file.write() } catch { self.error = "Couldn't write rules.toml: \(error.localizedDescription)"; return }
         let r = await store.perform(["rules", "apply"])
-        if r.ok { saved = RulesFile.read(); file = saved; done = true }
+        if r.ok { await loadRules(); saved = RulesFile.read(); file = saved; done = true }
         else {
             if let before { try? before.write(toFile: RulesFile.path, atomically: true, encoding: .utf8) } else { try? FileManager.default.removeItem(atPath: RulesFile.path) }
             error = r.message
