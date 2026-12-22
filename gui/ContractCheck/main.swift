@@ -67,6 +67,8 @@ do {
         print("alert kinds: remote and keychain have their own words")
     } else if args.count > 1 && args[1] == "home" {
         MainActor.assumeIsolated { checkHome() }
+    } else if args.count > 1 && args[1] == "plainfix" {
+        checkPlain()
     } else if args.count > 1 && args[1] == "rules" {
         // Saving keeps every rule in the file: what the app doesn't know stays as written, and a switch stays off.
         // stdin: `ocluso rules --json` of the file the script wrote.
