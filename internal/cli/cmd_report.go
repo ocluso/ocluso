@@ -29,17 +29,25 @@ type reportPlace struct {
 	Keys  int          `json:"keys"`
 	Items []reportItem `json:"items"`
 	Fix   string       `json:"fix,omitempty"`
-	all   map[string]bool
-	order int
+	// Temporary keys end by themselves. They are listed, but not in the total.
+	Temporary bool `json:"temporary,omitempty"`
+	all       map[string]bool
+	order     int
 }
 
 type reportItem struct {
 	Where string   `json:"where"`
 	Names []string `json:"names,omitempty"` // variable names, never values
 	Keys  int      `json:"keys"`
+	// Other users of this computer can read it, and the command that stops that.
+	OthersCanRead bool   `json:"others_can_read,omitempty"`
+	KeepOut       string `json:"keep_out,omitempty"`
+	Fix           string `json:"fix,omitempty"`
 }
 
-func (p *reportPlace) add(where string, names []string, values ...string) {
+// add lists one file, if a key is in it. What it returns may be filled in
+// further until the next add.
+func (p *reportPlace) add(where string, names []string, values ...string) *reportItem {
 	if m := decoy.Known(); !m.Empty() { // ocluso's own decoys are not keys in plain text
 		var ns, vs []string
 		for i, v := range values {
@@ -60,10 +68,12 @@ func (p *reportPlace) add(where string, names []string, values ...string) {
 	for _, v := range values {
 		set[v], p.all[v] = true, true
 	}
-	if len(set) > 0 {
-		p.Items = append(p.Items, reportItem{where, names, len(set)})
-	}
 	p.Keys = len(p.all)
+	if len(set) == 0 {
+		return &reportItem{}
+	}
+	p.Items = append(p.Items, reportItem{Where: where, Names: names, Keys: len(set)})
+	return &p.Items[len(p.Items)-1]
 }
 
 // Other programs' own files. Each pattern's group is the secret.
@@ -72,7 +82,6 @@ var ownFiles = []struct {
 	re         *regexp.Regexp
 }{
 	{".npmrc", "npm", regexp.MustCompile(`(?m)^[^#;\n]*_(?:authToken|password|auth)\s*=\s*"?([^\s"$]{8,})`)},
-	{".aws/credentials", "AWS", regexp.MustCompile(`(?mi)^\s*aws_secret_access_key\s*=\s*(\S{16,})`)},
 	{".git-credentials", "git", regexp.MustCompile(`(?m)^https?://[^:/\s]*:([^@\s]{6,})@`)},
 	{".netrc", "netrc", regexp.MustCompile(`\bpassword\s+(\S{6,})`)},
 	{".pypirc", "PyPI", regexp.MustCompile(`(?m)^\s*password\s*[=:]\s*(\S{6,})`)},
@@ -145,11 +154,14 @@ func (a *App) cmdReport(in []string) error {
 		return a.reportSummary(f, p.has("json"))
 	}
 	places, total, looked, _ := a.reportPlaces(f, false)
-	sh, term, mcp, own := places["shell_files"], places["terminal"], places["mcp"], places["programs"]
-	n := 0
+	sh, term, mcp, own, aws := places["shell_files"], places["terminal"], places["mcp"], places["programs"], places["aws"]
+	n, temporary := 0, 0
 	for _, x := range places.list() {
-		if x.Keys > 0 {
+		if x.Keys > 0 && !x.Temporary {
 			n++
+		}
+		if x.Temporary {
+			temporary += x.Keys
 		}
 	}
 	held := a.runningCount(f)
@@ -160,7 +172,9 @@ func (a *App) cmdReport(in []string) error {
 		a.printf("%s\n", shareLine(removedKeys(f), total))
 		return nil
 	}
-	if total == 0 {
+	if total == 0 && temporary > 0 {
+		a.printf("No keys that last found in plain text.\n")
+	} else if total == 0 {
 		a.printf("No keys found in plain text.\n")
 	} else {
 		a.printf("%s in plain text, in %s.\nAny program you start can read them: an npm package, an editor extension, an AI agent.\n", plural(total, "key"), plural(n, "place"))
@@ -180,6 +194,12 @@ func (a *App) cmdReport(in []string) error {
 				what = plural(it.Keys, "key")
 			}
 			a.printf("  %-28s %s\n", it.Where, shortenText(what, 90))
+			if it.OthersCanRead {
+				a.printf("    Other users of this computer can read it. Keep them out: %s\n", it.KeepOut)
+			}
+			if it.Fix != "" {
+				a.printf("    Fix: %s\n", it.Fix)
+			}
 		}
 		if x.Fix != "" && x.Fix != "ocluso" {
 			a.printf("  Fix: %s\n", x.Fix)
@@ -188,7 +208,7 @@ func (a *App) cmdReport(in []string) error {
 	if sh.Keys+term.Keys+mcp.Keys > 0 {
 		a.printf("\nMove most of them in one go (it shows a plan first): ocluso\n")
 	}
-	if own.Keys > 0 {
+	if own.Keys+aws.Keys > 0 {
 		a.printf("\nOcluso can take over the logins of gh, npm, aws, docker and terraform, and says what to do about others, such as Claude Code, Codex and Gemini CLI: ocluso logins. For the rest, sign in again with their own keychain option.\n")
 	}
 	if held > 0 {
@@ -197,7 +217,7 @@ func (a *App) cmdReport(in []string) error {
 	if n := removedKeys(f); n > 0 {
 		a.printf("\nTaken out of plain-text files with ocluso since %s: %s.\n", f.Settings.Removed.Since.Local().Format("2 Jan 2006"), plural(n, "key"))
 	}
-	a.printf("\nLooked at your shell files and history, this terminal, running programs and containers (names only), MCP settings, Claude Code's saved commands, known sign-in files and %s.\n"+
+	a.printf("\nLooked at your shell files and history, this terminal, running programs and containers (names only), MCP settings, Claude Code's saved commands, known sign-in files, the small files in ~/.aws and %s.\n"+
 		"Not the whole disk, and nothing was changed, stored or sent. Keys in the keychain are safer, not out of reach:\n"+
 		"a determined program running as you can still ask for them. Has an AI agent seen one already? ocluso seen\n", plural(looked, "project folder"))
 	return nil
@@ -383,7 +403,23 @@ func (a *App) reportPlaces(f *store.File, unattended bool) (places reportPlaces,
 	}
 
 	mcp := place("mcp", "MCP server settings", "ocluso")
-	for _, file := range setup.MCPFiles(home) {
+	// A project's own MCP settings (.mcp.json, .cursor/mcp.json...) count too, as
+	// `ocluso integrations` and the app's Clean up count them.
+	mcpFiles, mcpSeen := setup.MCPFiles(home), map[string]bool{}
+	for _, d := range lookedIn {
+		if physical(d) == physical(home) {
+			continue
+		}
+		for _, c := range setup.ProjectMCPConfigs(d) {
+			mcpFiles = append(mcpFiles, c.Path)
+		}
+	}
+	for _, file := range mcpFiles {
+		if real := physical(file); mcpSeen[real] {
+			continue
+		} else {
+			mcpSeen[real] = true
+		}
 		servers, _ := setup.ScanMCP(file)
 		var ns, vs []string
 		for _, s := range servers {
@@ -431,12 +467,18 @@ func (a *App) reportPlaces(f *store.File, unattended bool) (places reportPlaces,
 	for _, l := range aiLogins() {
 		own.add(printable(tilde(l.path)), []string{l.name}, l.values()...)
 	}
+	a.reportAWS(home, place("aws", "AWS keys in ~/.aws", ""), place("aws_temporary", "Temporary AWS keys, which end by themselves", ""))
 
 	_, _, _, _, _ = sh, term, hist, mcp, own
 	all := map[string]bool{}
 	for _, x := range places {
 		for v := range x.all {
-			all[v] = true
+			all[v] = !x.Temporary || all[v]
+		}
+	}
+	for v, lasting := range all {
+		if !lasting {
+			delete(all, v)
 		}
 	}
 	return places, len(all), looked, skipped

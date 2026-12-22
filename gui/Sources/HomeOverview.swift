@@ -60,7 +60,7 @@ struct HomeOverview: View {
     }
 }
 
-/// One line of what needs you: a red or amber dot, its name, a few words, one button. Putting it off shows on hover.
+/// One line of what needs you: a red or amber dot, its name, a few words, one button, and a quieter way to put it off.
 struct NeedRow: View {
     let need: Need
     @EnvironmentObject var store: TokenStore
@@ -88,7 +88,7 @@ struct NeedRow: View {
             (Text(name).fontWeight(.semibold).foregroundColor(Palette.ink) + Text(" " + says).foregroundColor(Palette.soft))
                 .font(.ui(size: 14)).lineLimit(2).fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity, alignment: .leading).help("\(name) \(says)")
-            later.opacity(over ? 1 : 0.01) // not 0: VoiceOver has to find it
+            later.opacity(over ? 1 : 0.75) // always in sight: nobody finds a button that shows only under the pointer
             Button(button, action: act).buttonStyle(HomeButton()).disabled(!enabled).accessibilityLabel("\(button), \(name.hasSuffix(":") ? String(name.dropLast()) : name)")
         }
         .padding(.horizontal, 16).padding(.vertical, 6).frame(minHeight: S(48))
@@ -190,7 +190,7 @@ struct HomeTiles: View {
     private var kept: some View {
         let n = sealed.levels.filter { ["never-handed-out", "sealed", "vault"].contains($0.enforced ?? $0.level) }.count
         let total = store.tokens.count, open = logins.unprotected.count
-        return OverviewTile(title: "Kept from agents", number: sealed.levelsKnown ? "\(n) of \(total)" : "", says: !logins.known ? "Never handed out, Sealed or in Vault" : open == 1 ? "1 sensitive key isn\u{2019}t protected" : open > 1 ? "\(open) sensitive keys aren\u{2019}t protected" : "Every sensitive key is protected", warn: open > 0) {
+        return OverviewTile(title: "Kept from agents", number: sealed.levelsKnown ? "\(n) of \(total)" : "", says: !logins.known ? "Never handed out, Sealed or in Vault" : open == 1 ? "1 sensitive key isn\u{2019}t protected" : open > 1 ? "\(open) sensitive keys aren\u{2019}t protected" : n == 0 ? "None is Sealed or in the Vault" : "Every sensitive key is protected", warn: open > 0) {
             ShareBar(parts: [(n, Palette.mintFill), (total - n, Palette.track)])
         } open: { nav.go(.sealed) }
     }

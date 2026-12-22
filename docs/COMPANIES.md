@@ -12,9 +12,9 @@ Intune…) can collect it. There is no Ocluso server, and Ocluso sends nothing i
 
 | Number | Meaning |
 |---|---|
-| `plain_text_keys` | Different keys that any program on the laptop could read |
+| `plain_text_keys` | Different keys that any program on the laptop could read. From 0.16, temporary AWS keys (with a session token, and what the AWS CLI caches for SSO and roles) are not in it: they end by themselves, and `places` counts them as `aws_temporary` |
 | `removed_keys` | Keys Ocluso has taken out of such files on this laptop, counted from version 0.6 on. A key that lay in several files counts once, until it is replaced |
-| `places` | Where: shell files, shell history, `.env` files, other project config files (from 0.6: tfvars, `.npmrc`, `.yarnrc.yml`, compose), MCP settings, commands Claude Code saved with "don't ask again" (from 0.15), other programs' sign-in files. One key can count in several |
+| `places` | Where: shell files, shell history, `.env` files, other project config files (from 0.6: tfvars, `.npmrc`, `.yarnrc.yml`, compose), MCP settings, commands Claude Code saved with "don't ask again" (from 0.15), other programs' sign-in files. From 0.16, `aws` counts the keys that last in every small file in `~/.aws`, not only `credentials` (before, those were in `programs`), and `aws_temporary` the temporary ones. One key can count in several |
 | `overdue_keys` | Keys in Ocluso that have expired, were rejected or are past their replacement date |
 | `ai_agents`, `ai_agents_guarded` | `ai_agents`: AI tools that run commands and are installed. `ai_agents_guarded`: those with a guard (Claude Code, Codex, Cursor, Gemini CLI, VS Code with Copilot, Devin, JetBrains Junie) that are fully connected to Ocluso. opencode, Zed, Cline, Amp and goose count in the first number only: they have no guard |
 | `running_not_from_ocluso` | Programs running as the user that hold a key Ocluso keeps without Ocluso having given it, programs that claim Ocluso did but the log doesn't show it, and Docker containers, running or stopped, with a variable named like a key. Helpers of one program count once. Names only; while Docker isn't running its containers aren't counted. The user sees which with `ocluso running`. Not in reports from 0.15 and older |
