@@ -50,7 +50,7 @@ struct ConversationPage: View {
                     }
                     if mode == .simple {
                         Text(summary(all, uses: uses, top: topKey, loops: loops, newHosts: newHosts, now: now))
-                            .font(.ui(size: 14)).foregroundStyle(Palette.soft).fixedSize(horizontal: false, vertical: true).frame(maxWidth: 760, alignment: .leading)
+                            .font(.ui(size: 13)).foregroundStyle(Palette.soft).fixedSize(horizontal: false, vertical: true).frame(maxWidth: 760, alignment: .leading)
                     }
                     commands(all, loops: loops, newHosts: newHosts)
                     story(all, loops: loops, newHosts: newHosts)
@@ -81,7 +81,7 @@ struct ConversationPage: View {
         return HStack(alignment: .top, spacing: 16) {
             VStack(alignment: .leading, spacing: 8) {
                 (Text(title(first)).foregroundColor(Palette.ink) + Text(" · " + state.0).foregroundColor(state.1))
-                    .font(.ui(size: 22, weight: .semibold)).lineLimit(2).accessibilityAddTraits(.isHeader)
+                    .font(.ui(size: 24, weight: .semibold)).lineLimit(2).accessibilityAddTraits(.isHeader)
                 HStack(spacing: 6) {
                     FactChip(text: "Started \(Self.clock(first.time)) · \(Self.length((recent ? now : last.time).timeIntervalSince(first.time)))") // as the sentence below counts it
                     if let c = first.cwd { FactChip(text: Folder.short(c)) }
@@ -122,10 +122,10 @@ struct ConversationPage: View {
         let refused = all.filter { ($0.result ?? "").contains("keeps to its project") }.count
         if seen.count > 1 || refused > 0 {
             HStack(alignment: .firstTextBaseline, spacing: 6) {
-                Text("Projects visited:").font(.ui(size: 12.5)).foregroundStyle(Palette.faint)
+                Text("Projects visited:").font(.ui(size: 13)).foregroundStyle(Palette.faint)
                 Text(seen.enumerated().map { i, p in Folder.name(p) + (i == 0 ? " (where it started)" : "") }.joined(separator: ", "))
-                    .font(.ui(size: 12.5)).foregroundStyle(Palette.soft)
-                if refused > 0 { Text("· \(refused == 1 ? "once" : "\(refused) times") kept to its own").font(.ui(size: 12.5)).foregroundStyle(Palette.amber) }
+                    .font(.ui(size: 13)).foregroundStyle(Palette.soft)
+                if refused > 0 { Text("· \(refused == 1 ? "once" : "\(refused) times") kept to its own").font(.ui(size: 13)).foregroundStyle(Palette.amber) }
             }
         }
     }
@@ -182,10 +182,10 @@ struct ConversationPage: View {
                     : r.list.contains { Lanes.mark($0, newHosts) == .newPlace } ? ("new place", Palette.blue)
                     : loops[r.cmd].map { ("a loop since \(Self.clock($0.since))", Palette.amber) } ?? ("", Palette.faint)
                 HStack(spacing: 12) {
-                    Text("\(r.list.count)×").font(.system(size: 12.5, design: .monospaced)).foregroundStyle(Palette.faint).frame(width: 44, alignment: .trailing)
-                    Text(Self.short(r.cmd, max: 90)).font(.system(size: 12.5, design: .monospaced)).foregroundStyle(Palette.ink).lineLimit(1).truncationMode(.middle)
+                    Text("\(r.list.count)×").font(.ui(size: 13)).monospacedDigit().foregroundStyle(Palette.faint).frame(width: 44, alignment: .trailing)
+                    Text(Self.short(r.cmd, max: 90)).font(.ui(size: 13, design: .monospaced)).foregroundStyle(Palette.ink).lineLimit(1).truncationMode(.middle)
                     Spacer(minLength: 8)
-                    Text(note.0).font(.ui(size: 12)).foregroundStyle(note.1)
+                    Text(note.0).font(.ui(size: 11.5)).foregroundStyle(note.1)
                 }
                 .padding(.vertical, 8).padding(.horizontal, 12)
                 .overlay(alignment: .top) { if i > 0 { Palette.separator.frame(height: 1) } }
@@ -202,7 +202,7 @@ struct ConversationPage: View {
             Text("What happened").font(.ui(size: 13, weight: .semibold)).foregroundStyle(Palette.ink)
             ForEach(Array(lines.enumerated()), id: \.offset) { _, l in
                 HStack(alignment: .firstTextBaseline, spacing: 12) {
-                    Text(Self.clock(l.at)).font(.system(size: 12, design: .monospaced)).foregroundStyle(Palette.faint).frame(width: 44, alignment: .leading)
+                    Text(Self.clock(l.at)).font(.ui(size: 11.5)).monospacedDigit().foregroundStyle(Palette.faint).frame(width: 44, alignment: .leading)
                     HistoryMark(kind: l.kind).alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + 4 }
                     Text(l.text).font(.ui(size: 13)).foregroundStyle(Palette.soft).fixedSize(horizontal: false, vertical: true)
                 }

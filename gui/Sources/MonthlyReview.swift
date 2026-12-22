@@ -27,7 +27,7 @@ struct MonthlyReview: View {
                     Button { open.toggle() } label: {
                         HStack(spacing: 6) {
                             Text("Monthly review · " + (left.isEmpty ? "all done" : "\(left.count) to look at")).font(.ui(size: 13, weight: .semibold)).foregroundStyle(Palette.ink)
-                            Image(systemName: open ? "chevron.down" : "chevron.right").font(.system(size: 10, weight: .semibold)).foregroundStyle(Palette.faint)
+                            Image(systemName: open ? "chevron.down" : "chevron.right").font(.ui(size: 10, weight: .semibold)).foregroundStyle(Palette.faint)
                         }
                     }
                     .buttonStyle(.plain)
@@ -39,7 +39,7 @@ struct MonthlyReview: View {
                             Palette.separator.frame(height: 1)
                             HStack(spacing: 10) {
                                 if let e = error { InlineError(text: e) }
-                                else { Text(r.next_review.flatMap { $0 > Date() ? $0 : nil }.map { "Next review on \($0.formatted(.dateTime.day().month(.wide)))." } ?? (left.isEmpty ? "Nothing to tidy." : "")).font(.ui(size: 12)).foregroundStyle(Palette.faint) }
+                                else { Text(r.next_review.flatMap { $0 > Date() ? $0 : nil }.map { "Next review on \($0.formatted(.dateTime.day().month(.wide)))." } ?? (left.isEmpty ? "Nothing to tidy." : "")).font(.ui(size: 11.5)).foregroundStyle(Palette.faint) }
                                 Spacer()
                                 if working { ProgressView().controlSize(.small) }
                                 if !left.isEmpty, left.contains(where: { $0.argv != nil }) {
@@ -62,12 +62,12 @@ struct MonthlyReview: View {
         HStack(alignment: .center, spacing: 12) {
             VStack(alignment: .leading, spacing: 3) {
                 Text(i.what).font(.ui(size: 13, weight: .semibold)).foregroundStyle(Palette.ink)
-                Text(i.why).font(.ui(size: 12)).foregroundStyle(Palette.soft).fixedSize(horizontal: false, vertical: true)
-                if let c = i.command, settled[i.id] == nil { Text(c).font(.system(size: 11.5, design: .monospaced)).foregroundStyle(Palette.faint).textSelection(.enabled) }
+                Text(i.why).font(.ui(size: 11.5)).foregroundStyle(Palette.soft).fixedSize(horizontal: false, vertical: true)
+                if let c = i.command, settled[i.id] == nil { Text(c).font(.ui(size: 11.5, design: .monospaced)).foregroundStyle(Palette.faint).textSelection(.enabled) }
             }
             Spacer(minLength: 10)
             if let s = settled[i.id] {
-                Text(s).font(.ui(size: 12.5, weight: .medium)).foregroundStyle(s.hasPrefix("Kept") ? Palette.faint : Palette.green)
+                Text(s).font(.ui(size: 13, weight: .medium)).foregroundStyle(s.hasPrefix("Kept") ? Palette.faint : Palette.green)
             } else {
                 Button("Keep") { Task { await keep(i) } }.buttonStyle(PillButton()).disabled(working).help("It's fine: leave it out of the review for 90 days")
                 if i.argv != nil { Button(i.action ?? "Tidy") { Task { await act(i) } }.buttonStyle(MintButton()).disabled(working) }

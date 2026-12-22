@@ -3,6 +3,13 @@
 set -eu
 cd "$(dirname "$0")/.."
 T=$(mktemp -d)
+# Text has five sizes and follows the Text size setting (Theme.swift, Font.ui). Only the toolbar is fixed.
+if grep -nE 'Text\(("[^"]*"|[A-Za-z0-9_.]*)\)\.font\(\.(ui|mono)\(size: [0-9.]+' gui/Sources/*.swift | grep -vE 'size: (10|11\.5|13|17|24|40)[,)]'; then
+	echo "FAILED: a text size that is not 10, 11.5, 13, 17 or 24" >&2; exit 1
+fi
+if grep -nE '\.system\(size: [0-9]' gui/Sources/*.swift | grep -v '^gui/Sources/Frame.swift:'; then
+	echo "FAILED: a fixed font size outside the toolbar; use .ui(size:)" >&2; exit 1
+fi
 CLANG_MODULE_CACHE_PATH="$T/modules"; export CLANG_MODULE_CACHE_PATH
 # Everything but the app's own entry point.
 swiftc -target "$(uname -m)-apple-macos14.0" -o "$T/contract" $(ls gui/Sources/*.swift | grep -v /App.swift) gui/ContractCheck/*.swift

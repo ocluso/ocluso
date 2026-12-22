@@ -58,7 +58,7 @@ struct ReportPage: View {
 
     private func tile(_ k: String, _ v: Int, _ sub: String, _ tone: Color) -> some View {
         VStack(alignment: .leading, spacing: 2) {
-            Text(k).font(.ui(size: 12)).foregroundStyle(Palette.faint)
+            Text(k).font(.ui(size: 11.5)).foregroundStyle(Palette.faint)
             Text("\(v)").font(.ui(size: 24, weight: .semibold)).monospacedDigit().foregroundStyle(tone)
             Text(sub.isEmpty ? " " : sub).font(.ui(size: 11.5)).foregroundStyle(Palette.faint)
         }
@@ -77,10 +77,10 @@ struct ReportPage: View {
             VStack(spacing: 0) {
                 ForEach(Array((f.places ?? []).flatMap { p in (p.items ?? []).map { (p.title, $0) } }.enumerated()), id: \.offset) { i, r in
                     HStack(alignment: .firstTextBaseline, spacing: 12) {
-                        Text((r.1.names ?? []).isEmpty ? Fmt.count(r.1.keys, "key") : r.1.names!.joined(separator: "  ")).font(.system(size: 12.5, weight: .medium, design: .monospaced)).foregroundStyle(Palette.ink).lineLimit(1).truncationMode(.tail)
+                        Text((r.1.names ?? []).isEmpty ? Fmt.count(r.1.keys, "key") : r.1.names!.joined(separator: "  ")).font(.ui(size: 13, weight: .medium, design: .monospaced)).foregroundStyle(Palette.ink).lineLimit(1).truncationMode(.tail)
                         Spacer(minLength: 8)
-                        Text(Folder.short(r.1.`where`)).font(.ui(size: 12)).foregroundStyle(Palette.faint).lineLimit(1).truncationMode(.middle)
-                        Text(r.0).font(.ui(size: 12)).foregroundStyle(Palette.amber).lineLimit(1).frame(width: 170, alignment: .trailing)
+                        Text(Folder.short(r.1.`where`)).font(.ui(size: 11.5)).foregroundStyle(Palette.faint).lineLimit(1).truncationMode(.middle)
+                        Text(r.0).font(.ui(size: 11.5)).foregroundStyle(Palette.amber).lineLimit(1).frame(width: 170, alignment: .trailing)
                     }
                     .padding(.horizontal, 14).padding(.vertical, 9)
                     .overlay(alignment: .top) { if i > 0 { Palette.separator.frame(height: 1) } }
@@ -125,7 +125,7 @@ struct ReportPage: View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(alignment: .firstTextBaseline) {
                 Text("Share it").font(.ui(size: 13, weight: .semibold)).foregroundStyle(Palette.ink)
-                Text("Numbers only: no key, name, file, folder or computer.").font(.ui(size: 12)).foregroundStyle(Palette.faint)
+                Text("Numbers only: no key, name, file, folder or computer.").font(.ui(size: 11.5)).foregroundStyle(Palette.faint)
                 Spacer()
                 Button(copied ? "Copied" : "Copy") {
                     NSPasteboard.general.clearContents(); NSPasteboard.general.setString(sumText, forType: .string)
@@ -135,7 +135,7 @@ struct ReportPage: View {
                 .buttonStyle(PillButton()).disabled(sumText.isEmpty)
                 Button("Save as PDF…") { savePDF() }.buttonStyle(PillButton()).disabled(full == nil)
             }
-            Text(sumText.isEmpty ? "…" : sumText).font(.system(size: 11.5, design: .monospaced)).foregroundStyle(Palette.soft).textSelection(.enabled)
+            Text(sumText.isEmpty ? "…" : sumText).font(.ui(size: 11.5, design: .monospaced)).foregroundStyle(Palette.soft).textSelection(.enabled)
                 .padding(12).frame(maxWidth: .infinity, alignment: .leading).background(Palette.field, in: RoundedRectangle(cornerRadius: 8))
         }
     }
@@ -198,12 +198,12 @@ private struct PDFSheet: View {
     let text: String
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Text("ocluso report").font(.system(size: 22, weight: .bold))
-            Text(Date().formatted(date: .long, time: .shortened)).font(.system(size: 11)).foregroundStyle(.secondary)
-            Text("\(total) in plain text · \(sum?.stored_keys ?? 0) in ocluso · \(sum?.removed_keys ?? 0) taken out of files · \(sum?.ai_agents_guarded ?? 0) of \(sum?.ai_agents ?? 0) AI agents guarded").font(.system(size: 13))
-            if weeks.count > 1 { Text("By week: " + weeks.map { "\($0.at.formatted(.dateTime.day().month())): \($0.plain) plain, \($0.stored) stored" }.joined(separator: " · ")).font(.system(size: 11)) }
-            Text(text).font(.system(size: 11, design: .monospaced))
-            Text("Numbers only: no key, name, file, folder or computer. The same as ocluso report --summary.").font(.system(size: 10)).foregroundStyle(.secondary)
+            Text("ocluso report").font(.ui(size: 24, weight: .bold))
+            Text(Date().formatted(date: .long, time: .shortened)).font(.ui(size: 11.5)).foregroundStyle(.secondary)
+            Text("\(total) in plain text · \(sum?.stored_keys ?? 0) in ocluso · \(sum?.removed_keys ?? 0) taken out of files · \(sum?.ai_agents_guarded ?? 0) of \(sum?.ai_agents ?? 0) AI agents guarded").font(.ui(size: 13))
+            if weeks.count > 1 { Text("By week: " + weeks.map { "\($0.at.formatted(.dateTime.day().month())): \($0.plain) plain, \($0.stored) stored" }.joined(separator: " · ")).font(.ui(size: 11.5)) }
+            Text(text).font(.ui(size: 11.5, design: .monospaced))
+            Text("Numbers only: no key, name, file, folder or computer. The same as ocluso report --summary.").font(.ui(size: 10)).foregroundStyle(.secondary)
         }
         .padding(40).frame(width: 612, alignment: .leading).background(.white).foregroundStyle(.black)
         .environment(\.colorScheme, .light)

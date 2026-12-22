@@ -18,13 +18,13 @@ struct BoxLabel<Trailing: View>: View {
         HStack(spacing: 6) {
             Button(action: action) {
                 VStack(alignment: .leading, spacing: 5) {
-                    Text(name).font(mono ? .mono(size: 11.5, weight: .semibold) : .ui(size: 12, weight: .semibold)).foregroundStyle(Palette.ink)
+                    Text(name).font(mono ? .mono(size: 11.5, weight: .semibold) : .ui(size: 11.5, weight: .semibold)).foregroundStyle(Palette.ink)
                         .lineLimit(1).truncationMode(.middle)
                     HStack(spacing: 6) {
-                        Text(state).font(.ui(size: 10.5, weight: .semibold)).foregroundStyle(chipText)
+                        Text(state).font(.ui(size: 10, weight: .semibold)).foregroundStyle(chipText)
                             .padding(.horizontal, 7).padding(.vertical, 1).background(chipFill, in: Capsule())
                             .lineLimit(1).fixedSize()
-                        Text(detail).font(.ui(size: 10.5)).foregroundStyle(Palette.faint).lineLimit(1).truncationMode(.tail)
+                        Text(detail).font(.ui(size: 10)).foregroundStyle(Palette.faint).lineLimit(1).truncationMode(.tail)
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -106,6 +106,7 @@ struct KeysMap: View {
                     Spacer(minLength: 8)
                     more(keys.count)
                 }
+                BackToDetailed()
                 }
                 SnoozedLine()
                 DecoysCard()
@@ -121,16 +122,8 @@ struct KeysMap: View {
     private var waiting: Int { store.tokens.filter { $0.needsAttention && !store.isSnoozed($0) }.count }
 
     private var top: some View {
-        let plain = store.plainKeys
-        let loose = plain.shell + plain.env + plain.mcp + plain.files
         return VStack(alignment: .leading, spacing: 6) {
             if !store.tokens.isEmpty { MapHeadline(text: waiting == 0 ? "\(Fmt.count(store.tokens.count, "key"))." : "", warn: waiting == 0 ? nil : waiting == 1 ? "1 key needs you." : "\(waiting) keys need you.") }
-            HStack(spacing: 16) {
-                if loose > 0 { MapLink(title: "Clean up · \(loose) in plain text") { nav.go(.clean) } }
-                MapLink(title: "Sealed and Vault") { nav.go(.sealed) }
-                MapLink(title: "Report") { nav.go(.report) }
-                MapLink(title: "Think someone got in?") { nav.go(.breakIn) }
-            }
         }
     }
 
@@ -154,7 +147,7 @@ struct KeysMap: View {
             focus = nil
             focusLane = focusLane == t.name ? nil : t.name
         } trailing: {
-            Button { nav.open(.key(t.name)) } label: { Image(systemName: "chevron.right").font(.system(size: 11, weight: .semibold)) }
+            Button { nav.open(.key(t.name)) } label: { Image(systemName: "chevron.right").font(.ui(size: 11, weight: .semibold)) }
                 .buttonStyle(IconButton()).help("Open \(t.name)").accessibilityLabel("Open \(t.name)")
         }
         return MapRow(lane: l, height: 58, label: AnyView(label))
@@ -168,7 +161,7 @@ struct KeysMap: View {
             r.asking > 0 ? ("\(w) · asks", .ask) : r.uses == 0 && r.stopped > 0 ? ("\(w) · refused", .refused) : ("\(w) \(r.uses)", .plain)
         }
         if chips.isEmpty { chips = [(idle(t), .quiet)] }
-        return HealthCard(name: t.name, state: state, tone: tone, who: KeyWords.providerName(t) ?? t.storeLabel, total: l.total, lane: l, chips: chips, now: now) {
+        return HealthCard(name: t.name, state: state, tone: tone, who: KeyWords.providerName(t) ?? t.storeLabel, total: l.total, lane: l, chips: chips, chipsMono: false, now: now) {
             focus = nil
             focusLane = t.name
             mode = .detailed

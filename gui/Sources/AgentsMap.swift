@@ -64,7 +64,6 @@ struct AgentsMap: View {
                     MapHeadline(text: !cards.isEmpty ? "" : list.count == 1 ? "1 agent on this Mac." : "\(list.count) agents on this Mac.",
                                 warn: cards.isEmpty ? nil : cards.count == 1 ? "1 thing needs you." : "\(cards.count) things need you.")
                     HStack(spacing: 16) {
-                        MapLink(title: "MCP servers") { nav.go(.mcp) }
                         MapLink(title: "Connect") { store.show(sheet: .agents) }
                         MapLink(title: "One is missing") { adding = true }
                     }
@@ -89,6 +88,7 @@ struct AgentsMap: View {
                         LegendItem(look: .newPlace, text: "new place")
                         Spacer(minLength: 8)
                     }
+                    BackToDetailed()
                 }
             }
             .page()
@@ -131,14 +131,14 @@ struct AgentsMap: View {
             } trailing: {
                 if !mine.isEmpty {
                     Button { if expanded { open.remove(a.id) } else { open.insert(a.id) } } label: {
-                        Text("\(mine.count)").font(.ui(size: 11, weight: .semibold)).monospacedDigit().frame(minWidth: 14)
+                        Text("\(mine.count)").font(.ui(size: 11.5, weight: .semibold)).monospacedDigit().frame(minWidth: 14)
                     }
                     .buttonStyle(IconButton())
                     .help(expanded ? "Hide its conversations" : "Show its \(Fmt.count(mine.count, "conversation")) today")
                     .accessibilityLabel(expanded ? "Hide conversations" : "\(Fmt.count(mine.count, "conversation")) today")
                 }
                 if let t = a.tool {
-                    Button { nav.open(.tool(t.id)) } label: { Image(systemName: "chevron.right").font(.system(size: 11, weight: .semibold)) }
+                    Button { nav.open(.tool(t.id)) } label: { Image(systemName: "chevron.right").font(.ui(size: 11, weight: .semibold)) }
                         .buttonStyle(IconButton()).help("Open \(a.name)").accessibilityLabel("Open \(a.name)")
                 }
             }
@@ -161,9 +161,9 @@ struct AgentsMap: View {
         let label = HStack(spacing: 0) {
             Rectangle().fill(Palette.separator).frame(width: 2).padding(.trailing, 14)
             VStack(alignment: .leading, spacing: 1) {
-                (Text(title).font(.ui(size: 11.5, weight: .semibold)) + Text(" · " + status).font(.ui(size: 10.5)).foregroundColor(recent ? Palette.green : Palette.dim))
+                (Text(title).font(.ui(size: 11.5, weight: .semibold)) + Text(" · " + status).font(.ui(size: 10)).foregroundColor(recent ? Palette.green : Palette.dim))
                     .foregroundStyle(Palette.ink).lineLimit(1).truncationMode(.middle)
-                Text("\(l.folder) · \(Fmt.count(l.total, "use"))").font(.ui(size: 10.5)).foregroundStyle(Palette.faint).lineLimit(1).truncationMode(.middle)
+                Text("\(l.folder) · \(Fmt.count(l.total, "use"))").font(.ui(size: 10)).foregroundStyle(Palette.faint).lineLimit(1).truncationMode(.middle)
             }
             Spacer(minLength: 0)
         }

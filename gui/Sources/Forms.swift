@@ -82,9 +82,9 @@ struct TokenForm: View {
             } else if done == nil, !canvas { HStack(spacing: 12) {
                 ProviderMark(provider: provider == "auto" ? existing?.provider ?? found?.provider : provider, name: name, size: 36)
                 VStack(alignment: .leading) {
-                    Text(isAdd ? "Add a key" : "Edit \(name)").font(close == nil ? .ui(size: 15, weight: .semibold) : .ui(size: 15, weight: .semibold)).lineLimit(1).truncationMode(.middle)
+                    Text(isAdd ? "Add a key" : "Edit \(name)").font(close == nil ? .ui(size: 17, weight: .semibold) : .ui(size: 17, weight: .semibold)).lineLimit(1).truncationMode(.middle)
                     Text(isAdd ? (elsewhere ? "The key stays where it is. Ocluso keeps only the reference." : "It goes straight into \(targetStore).") : "Settings only. To change the key itself, use Replace.")
-                        .font(.ui(size: 12.5)).foregroundStyle(Theme.soft)
+                        .font(.ui(size: 13)).foregroundStyle(Theme.soft)
                 }
                 Spacer()
             }
@@ -194,7 +194,7 @@ struct TokenForm: View {
         VStack(alignment: .leading, spacing: 10) {
             SecureField("Key", text: secret, prompt: Text("Paste the key, or a reference like op://Private/GitHub/token")).focused($pasting).modifier(FieldLook(on: pasting)).accessibilityLabel("Key")
             TextField("Name", text: safeName, prompt: Text("Its name, like GITHUB_TOKEN")).focused($naming).modifier(FieldLook(on: naming)).accessibilityLabel("Name")
-            Text(hint).font(.ui(size: 12.5)).foregroundStyle(found?.old != nil ? Theme.warn : Theme.soft).frame(maxWidth: .infinity, minHeight: S(34), alignment: .topLeading).fixedSize(horizontal: false, vertical: true)
+            Text(hint).font(.ui(size: 13)).foregroundStyle(found?.old != nil ? Theme.warn : Theme.soft).frame(maxWidth: .infinity, minHeight: S(34), alignment: .topLeading).fixedSize(horizontal: false, vertical: true)
             if let e = error { InlineError(text: e) }
         }
         .onSubmit { if canSave { Task { await save() } } }
@@ -218,11 +218,11 @@ struct TokenForm: View {
         VStack(alignment: .leading, spacing: 0) {
             Text(suggestedName.isEmpty ? "Add a key" : "Add \(suggestedName)").font(.ui(size: 17, weight: .semibold)).foregroundStyle(Palette.ink)
             VStack(alignment: .leading, spacing: 5) {
-                Text("The key").font(.ui(size: 12)).foregroundStyle(Palette.faint)
+                Text("The key").font(.ui(size: 11.5)).foregroundStyle(Palette.faint)
                 HStack(spacing: 8) {
                     SecureField("Key", text: secret, prompt: Text("Paste the key, or a reference like op://Private/GitHub/token"))
-                        .textFieldStyle(.plain).font(.system(size: 13, design: .monospaced)).focused($pasting).accessibilityLabel("Key")
-                    if let d = detectedLine { Text(d.text).font(.ui(size: 12)).foregroundStyle(d.tone).lineLimit(1).fixedSize() }
+                        .textFieldStyle(.plain).font(.ui(size: 13, design: .monospaced)).focused($pasting).accessibilityLabel("Key")
+                    if let d = detectedLine { Text(d.text).font(.ui(size: 11.5)).foregroundStyle(d.tone).lineLimit(1).fixedSize() }
                 }
                 .padding(.horizontal, 10).frame(height: 34)
                 .background(Palette.window, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
@@ -231,16 +231,16 @@ struct TokenForm: View {
             .padding(.top, 16)
             HStack(alignment: .top, spacing: 12) {
                 VStack(alignment: .leading, spacing: 5) {
-                    Text("Name").font(.ui(size: 12)).foregroundStyle(Palette.faint)
-                    TextField("Name", text: safeName, prompt: Text("GITHUB_TOKEN")).textFieldStyle(.plain).font(.system(size: 13, weight: .medium, design: .monospaced))
+                    Text("Name").font(.ui(size: 11.5)).foregroundStyle(Palette.faint)
+                    TextField("Name", text: safeName, prompt: Text("GITHUB_TOKEN")).textFieldStyle(.plain).font(.ui(size: 13, weight: .medium, design: .monospaced))
                         .focused($naming).accessibilityLabel("Name")
                         .padding(.horizontal, 10).frame(height: 30)
                         .background(Palette.window, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
                         .overlay(RoundedRectangle(cornerRadius: 7, style: .continuous).strokeBorder(naming ? Palette.mintFill : Palette.separator))
                 }
                 VStack(alignment: .leading, spacing: 5) {
-                    Text("Check").font(.ui(size: 12)).foregroundStyle(Palette.faint)
-                    Text(checkLine).font(.ui(size: 12.5)).foregroundStyle(Palette.soft).lineLimit(1)
+                    Text("Check").font(.ui(size: 11.5)).foregroundStyle(Palette.faint)
+                    Text(checkLine).font(.ui(size: 13)).foregroundStyle(Palette.soft).lineLimit(1)
                         .padding(.horizontal, 10).frame(maxWidth: .infinity, minHeight: 30, alignment: .leading)
                         .background(Palette.field, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
                 }
@@ -286,7 +286,7 @@ struct TokenForm: View {
     private var commandsBox: some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(alignment: .firstTextBaseline) {
-                Text("Commands that get it").font(.ui(size: 12)).foregroundStyle(Palette.faint)
+                Text("Commands that get it").font(.ui(size: 11.5)).foregroundStyle(Palette.faint)
                 Spacer()
                 if let l = found?.label, foundFor == trimmed, !(found?.commands ?? []).isEmpty { Text("Usual for \(l) keys, if installed").font(.ui(size: 11.5)).foregroundStyle(Palette.faint) }
             }
@@ -294,7 +294,7 @@ struct TokenForm: View {
                 ForEach(cmdList, id: \.self) { c in
                     let on = !offCmds.contains(c)
                     Button { if on { offCmds.insert(c) } else { offCmds.remove(c) } } label: {
-                        Text(c).font(.system(size: 12, design: .monospaced)).foregroundStyle(on ? Palette.ink : Palette.faint)
+                        Text(c).font(.ui(size: 13, design: .monospaced)).foregroundStyle(on ? Palette.ink : Palette.faint)
                             .padding(.horizontal, 10).frame(height: 26)
                             .background(on ? Palette.mintBg : .clear, in: Capsule())
                             .overlay(Capsule().strokeBorder(on ? Palette.mintFill : Palette.separator))
@@ -303,7 +303,7 @@ struct TokenForm: View {
                     .accessibilityAddTraits(on ? [.isButton, .isSelected] : .isButton)
                 }
                 Button { picking.toggle() } label: {
-                    Text("+ Add a command").font(.ui(size: 12)).foregroundStyle(Palette.soft).padding(.horizontal, 10).frame(height: 26)
+                    Text("+ Add a command").font(.ui(size: 11.5)).foregroundStyle(Palette.soft).padding(.horizontal, 10).frame(height: 26)
                         .overlay(Capsule().strokeBorder(Palette.separator, style: StrokeStyle(lineWidth: 1, dash: [3, 2])))
                         .contentShape(Capsule())
                 }
@@ -313,10 +313,10 @@ struct TokenForm: View {
             let broad = cmdList.filter { !offCmds.contains($0) && PathCommands.broad.contains($0) }
             if !broad.isEmpty {
                 Text("\(broad.formatted(.list(type: .and))) \(broad.count > 1 ? "run" : "runs") anything: every script it starts would get the key. A project is usually the better fit.")
-                    .font(.ui(size: 12)).foregroundStyle(Palette.amber).fixedSize(horizontal: false, vertical: true)
+                    .font(.ui(size: 11.5)).foregroundStyle(Palette.amber).fixedSize(horizontal: false, vertical: true)
             }
             Text("These commands get the key by themselves in every connected terminal. AI agents can run them too, without seeing the key.")
-                .font(.ui(size: 12)).foregroundStyle(Palette.faint).tint(Palette.mint).fixedSize(horizontal: false, vertical: true)
+                .font(.ui(size: 11.5)).foregroundStyle(Palette.faint).tint(Palette.mint).fixedSize(horizontal: false, vertical: true)
                 .environment(\.openURL, OpenURLAction { _ in dismiss(); Nav.shared.go(section: .projects); return .handled })
         }
     }
@@ -335,7 +335,7 @@ struct TokenForm: View {
                     ForEach(projects, id: \.self) { f in
                         let on = scopeFolders.contains(f)
                         Button { if on { scopeFolders.remove(f) } else { scopeFolders.insert(f) } } label: {
-                            Text((on ? "✓ " : "") + Folder.name(Folder.short(f))).font(.ui(size: 12)).foregroundStyle(on ? Palette.ink : Palette.faint)
+                            Text((on ? "✓ " : "") + Folder.name(Folder.short(f))).font(.ui(size: 11.5)).foregroundStyle(on ? Palette.ink : Palette.faint)
                                 .padding(.horizontal, 10).frame(height: 26)
                                 .background(on ? Palette.mintBg : .clear, in: Capsule())
                                 .overlay(Capsule().strokeBorder(on ? Palette.mintFill : Palette.separator))
@@ -343,7 +343,7 @@ struct TokenForm: View {
                         .buttonStyle(.plain)
                     }
                     Button { if let u = AppCommands.chooseProject() { scopeFolders.insert(u.path) } } label: {
-                        Text("+ Folder…").font(.ui(size: 12)).foregroundStyle(Palette.soft).padding(.horizontal, 10).frame(height: 26)
+                        Text("+ Folder…").font(.ui(size: 11.5)).foregroundStyle(Palette.soft).padding(.horizontal, 10).frame(height: 26)
                             .overlay(Capsule().strokeBorder(Palette.separator, style: StrokeStyle(lineWidth: 1, dash: [3, 2])))
                     }
                     .buttonStyle(.plain)
@@ -356,7 +356,7 @@ struct TokenForm: View {
                     SettingsChoice(options: [("never", "Never"), ("touch-id", "Touch ID each time")], value: $elsewhereMode)
                 }
                 Text(elsewhereMode == "never" ? "Refused in every other folder, also with ocluso run -t, and never swapped for another key." : "Every other folder asks for Touch ID at each use.")
-                    .font(.ui(size: 12)).foregroundStyle(Palette.faint).fixedSize(horizontal: false, vertical: true)
+                    .font(.ui(size: 11.5)).foregroundStyle(Palette.faint).fixedSize(horizontal: false, vertical: true)
             }
         }
         .onAppear { if let h = store.addOnlyHere { here = h; scope = "here"; store.addOnlyHere = nil } }
@@ -365,20 +365,20 @@ struct TokenForm: View {
     private var commandPicker: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 6) {
-                Image(systemName: "magnifyingglass").font(.system(size: 11, weight: .semibold)).foregroundStyle(Palette.faint)
-                TextField("Search commands", text: $pickQuery, prompt: Text("Search commands on this Mac")).textFieldStyle(.plain).font(.system(size: 12.5, design: .monospaced))
+                Image(systemName: "magnifyingglass").font(.ui(size: 11, weight: .semibold)).foregroundStyle(Palette.faint)
+                TextField("Search commands", text: $pickQuery, prompt: Text("Search commands on this Mac")).textFieldStyle(.plain).font(.ui(size: 13, design: .monospaced))
                     .onSubmit { addCommand(pickQuery) }
             }
             .padding(.horizontal, 8).frame(height: 28).background(Palette.field, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
-            Text("INSTALLED ON THIS MAC · \(onPath.count) IN YOUR PATH").font(.ui(size: 11, weight: .semibold)).tracking(0.5).foregroundStyle(Palette.faint)
+            Text("INSTALLED ON THIS MAC · \(onPath.count) IN YOUR PATH").font(.ui(size: 11.5, weight: .semibold)).tracking(0.5).foregroundStyle(Palette.faint)
                 .padding(.init(top: 8, leading: 4, bottom: 4, trailing: 4))
             ForEach(pickList, id: \.self) { n in
                 Button { addCommand(n) } label: {
                     HStack(spacing: 10) {
-                        Text(n).font(.system(size: 12.5, design: .monospaced)).foregroundStyle(Palette.ink).frame(width: 120, alignment: .leading).lineLimit(1)
-                        Text(PathCommands.note[n] ?? "").font(.ui(size: 12)).foregroundStyle(PathCommands.broad.contains(n) ? Palette.amber : Palette.faint).lineLimit(1)
+                        Text(n).font(.ui(size: 13, design: .monospaced)).foregroundStyle(Palette.ink).frame(width: 120, alignment: .leading).lineLimit(1)
+                        Text(PathCommands.note[n] ?? "").font(.ui(size: 11.5)).foregroundStyle(PathCommands.broad.contains(n) ? Palette.amber : Palette.faint).lineLimit(1)
                         Spacer()
-                        Text("Add").font(.ui(size: 12)).foregroundStyle(Palette.mint)
+                        Text("Add").font(.ui(size: 11.5)).foregroundStyle(Palette.mint)
                     }
                     .padding(6).contentShape(Rectangle())
                 }

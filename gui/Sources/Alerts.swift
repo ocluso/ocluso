@@ -352,8 +352,8 @@ struct AlertDetail: View {
             Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 4) {
                 ForEach(Array(AlertWatch.lines(item).enumerated()), id: \.offset) { _, l in
                     GridRow(alignment: .firstTextBaseline) { // a long folder takes two lines
-                        Text(l.label).font(.ui(size: 12)).foregroundStyle(Theme.faint)
-                        Text(l.text).font(.ui(size: l.mono ? 12 : 12.5, design: l.mono ? .monospaced : .default)).foregroundStyle(l.odd ? Theme.warn : l.label.isEmpty ? Theme.ink : Theme.soft)
+                        Text(l.label).font(.ui(size: 11.5)).foregroundStyle(Theme.faint)
+                        Text(l.text).font(.ui(size: 13, design: l.mono ? .monospaced : .default)).foregroundStyle(l.odd ? Theme.warn : l.label.isEmpty ? Theme.ink : Theme.soft)
                             .textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
                     }
                     if l.label == "Address", item.cluster != nil, let c = item.cloud {
@@ -399,7 +399,7 @@ struct InCloud: View {
             case nil: button
             }
         }
-        .font(.ui(size: 12.5)).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
+        .font(.ui(size: 13)).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
     }
     private var button: some View {
         Button("Look in My \(Outside.text(cloud, max: 20)) Account", action: look).buttonStyle(LinkButton())
@@ -428,12 +428,12 @@ struct ClaudeSays: View {
                     Button(shows ? "Hide What It Got" : "Show What It Got") { shows.toggle() }.buttonStyle(LinkButton())
                 }
                 if shows {
-                    ScrollView { Text(Outside.text(a.sent, lines: true, max: 20000)).font(.ui(size: 11, design: .monospaced)).foregroundStyle(Theme.soft).textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading) }
+                    ScrollView { Text(Outside.text(a.sent, lines: true, max: 20000)).font(.ui(size: 11.5, design: .monospaced)).foregroundStyle(Theme.soft).textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading) }
                         .frame(maxHeight: 180)
                 }
             }
         }
-        .font(.ui(size: 12.5)).fixedSize(horizontal: false, vertical: true)
+        .font(.ui(size: 13)).fixedSize(horizontal: false, vertical: true)
         .padding(10).frame(maxWidth: 620, alignment: .leading)
         .background(Theme.field, in: Theme.shape).overlay(Theme.shape.strokeBorder(Theme.edge, lineWidth: 1))
     }
@@ -465,9 +465,9 @@ struct AlertGroupDetail: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text("\(by) connected to \(items.count) new \(label) addresses while it had \(lead.keys).").font(.ui(size: 12.5)).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
+            Text("\(by) connected to \(items.count) new \(label) addresses while it had \(lead.keys).").font(.ui(size: 13)).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
             if let p = items.first(where: { $0.owner?.picked != true })?.place {
-                Text((p.ok ? "\u{2713} " : "") + p.says).font(.ui(size: 12.5)).foregroundStyle(p.odd ? Theme.warn : Theme.soft)
+                Text((p.ok ? "\u{2713} " : "") + p.says).font(.ui(size: 13)).foregroundStyle(p.odd ? Theme.warn : Theme.soft)
             }
             VStack(alignment: .leading, spacing: 4) {
                 ForEach(items) { a in host(a) }
@@ -476,8 +476,8 @@ struct AlertGroupDetail: View {
             Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 4) {
                 ForEach(Array((shared + [AlertWatch.Line("When", when)]).enumerated()), id: \.offset) { _, l in
                     GridRow(alignment: .firstTextBaseline) {
-                        Text(l.label).font(.ui(size: 12)).foregroundStyle(Theme.faint)
-                        Text(l.text).font(.ui(size: l.mono ? 12 : 12.5, design: l.mono ? .monospaced : .default)).foregroundStyle(Theme.soft)
+                        Text(l.label).font(.ui(size: 11.5)).foregroundStyle(Theme.faint)
+                        Text(l.text).font(.ui(size: 13, design: l.mono ? .monospaced : .default)).foregroundStyle(Theme.soft)
                             .textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
                     }
                 }
@@ -529,13 +529,13 @@ struct AlertGroupDetail: View {
         return HStack(alignment: .firstTextBaseline, spacing: 8) {
             Toggle(isOn: Binding(get: { picked.contains(a.id) }, set: { if $0 { picked.insert(a.id) } else { picked.remove(a.id) } })) { EmptyView() }
                 .toggleStyle(.checkbox).labelsHidden().accessibilityLabel(Outside.name(a.host ?? "", max: 120))
-            Text(Outside.name(a.host ?? "", max: 120)).font(.ui(size: 12, design: .monospaced)).foregroundStyle(Theme.ink).lineLimit(1).truncationMode(.middle).textSelection(.enabled)
+            Text(Outside.name(a.host ?? "", max: 120)).font(.ui(size: 13, design: .monospaced)).foregroundStyle(Theme.ink).lineLimit(1).truncationMode(.middle).textSelection(.enabled)
             if a.owner?.picked == true {
                 Badge(text: "a customer\u{2019}s name", tint: Theme.warn, help: "Anybody can get a name like this at \(label), so an answer for \(label) never covers it")
             }
             if let v {
-                Text(Self.word(v.verdict)).font(.ui(size: 12, weight: .medium)).foregroundStyle(Self.tint(v.verdict)).fixedSize()
-                Text(Outside.text(v.why, max: 200)).font(.ui(size: 12)).foregroundStyle(Theme.soft).lineLimit(1).truncationMode(.tail).help(Outside.text(v.why, max: 400))
+                Text(Self.word(v.verdict)).font(.ui(size: 11.5, weight: .medium)).foregroundStyle(Self.tint(v.verdict)).fixedSize()
+                Text(Outside.text(v.why, max: 200)).font(.ui(size: 11.5)).foregroundStyle(Theme.soft).lineLimit(1).truncationMode(.tail).help(Outside.text(v.why, max: 400))
             }
         }
     }
@@ -562,12 +562,12 @@ struct ClaudeGroupSays: View {
                     Button(shows ? "Hide What It Got" : "Show What It Got") { shows.toggle() }.buttonStyle(LinkButton())
                 }
                 if shows {
-                    ScrollView { Text(Outside.text(a.sent, lines: true, max: 20000)).font(.ui(size: 11, design: .monospaced)).foregroundStyle(Theme.soft).textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading) }
+                    ScrollView { Text(Outside.text(a.sent, lines: true, max: 20000)).font(.ui(size: 11.5, design: .monospaced)).foregroundStyle(Theme.soft).textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading) }
                         .frame(maxHeight: 180)
                 }
             }
         }
-        .font(.ui(size: 12.5)).fixedSize(horizontal: false, vertical: true)
+        .font(.ui(size: 13)).fixedSize(horizontal: false, vertical: true)
         .padding(10).frame(maxWidth: 620, alignment: .leading)
         .background(Theme.field, in: Theme.shape).overlay(Theme.shape.strokeBorder(Theme.edge, lineWidth: 1))
     }

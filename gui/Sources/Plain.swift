@@ -91,9 +91,9 @@ struct PlainPage: View {
                 HStack(alignment: .top, spacing: 16) {
                     VStack(alignment: .leading, spacing: 6) {
                         (Text("Clean up · ").foregroundColor(Palette.ink) + Text(left + taken == 0 ? "all clean" : "\(left + taken) to look at").foregroundColor(left + taken == 0 ? Palette.green : Palette.amber))
-                            .font(.ui(size: 26, weight: .semibold)).accessibilityAddTraits(.isHeader)
+                            .font(.ui(size: 24, weight: .semibold)).accessibilityAddTraits(.isHeader)
                         Text(left + taken == 0 ? "No key is in plain text" + (store.removedKeys > 0 ? " · \(store.removedKeys) taken out of files so far." : ".") : "Found in places any program can read, agents included. \(safe) keys are safe in Ocluso.")
-                            .font(.ui(size: 13.5)).foregroundStyle(Palette.soft).fixedSize(horizontal: false, vertical: true)
+                            .font(.ui(size: 13)).foregroundStyle(Palette.soft).fixedSize(horizontal: false, vertical: true)
                     }
                     Spacer(minLength: 10)
                     if all.contains(where: { $0.id == "rc" || $0.id.hasPrefix("mcp-") }) {
@@ -112,7 +112,7 @@ struct PlainPage: View {
                 LoginsCard()
                 if !store.watchDownloads {
                     HStack(spacing: 10) {
-                        Text("Keys also arrive as downloads. Ocluso can watch that folder and offer to store them. macOS asks you once.").font(.ui(size: 12.5)).foregroundStyle(Theme.soft).fixedSize(horizontal: false, vertical: true)
+                        Text("Keys also arrive as downloads. Ocluso can watch that folder and offer to store them. macOS asks you once.").font(.ui(size: 13)).foregroundStyle(Theme.soft).fixedSize(horizontal: false, vertical: true)
                         Spacer(minLength: 0)
                         Button("Watch Downloads") { store.watchDownloads = true }.buttonStyle(PillButton())
                     }
@@ -133,23 +133,23 @@ struct PlainPage: View {
             VStack(alignment: .leading, spacing: 4) {
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
                     if p.keys.count == 1 && p.unnamed == 0 {
-                        Text(p.keys[0]).font(.system(size: 13, weight: .medium, design: .monospaced)).foregroundStyle(Palette.ink).lineLimit(1)
-                        Text(p.title).font(.ui(size: 12)).foregroundStyle(Palette.faint).lineLimit(1)
+                        Text(p.keys[0]).font(.ui(size: 13, weight: .medium, design: .monospaced)).foregroundStyle(Palette.ink).lineLimit(1)
+                        Text(p.title).font(.ui(size: 11.5)).foregroundStyle(Palette.faint).lineLimit(1)
                     } else {
                         Text(p.title).font(.ui(size: 13, weight: .semibold)).foregroundStyle(Palette.ink).lineLimit(2)
-                        Text(p.what.isEmpty ? Fmt.count(p.count, "key") : p.what).font(.ui(size: 12)).foregroundStyle(Palette.amber).fixedSize()
+                        Text(p.what.isEmpty ? Fmt.count(p.count, "key") : p.what).font(.ui(size: 11.5)).foregroundStyle(Palette.amber).fixedSize()
                     }
                 }
-                if !p.detail.isEmpty { Text(p.detail).font(.ui(size: 12)).foregroundStyle(Palette.faint).lineLimit(1).truncationMode(.middle).help(p.detail) }
-                if p.keys.count > 1 { Text((p.keys.prefix(6) + (p.keys.count > 6 ? ["+\(p.keys.count - 6)"] : [])).joined(separator: "  ")).font(.system(size: 12, design: .monospaced)).foregroundStyle(Palette.soft).lineLimit(1).truncationMode(.tail) }
-                if !p.note.isEmpty { Text(p.note).font(.ui(size: 12)).foregroundStyle(Palette.soft).fixedSize(horizontal: false, vertical: true) }
+                if !p.detail.isEmpty { Text(p.detail).font(.ui(size: 11.5)).foregroundStyle(Palette.faint).lineLimit(1).truncationMode(.middle).help(p.detail) }
+                if p.keys.count > 1 { Text((p.keys.prefix(6) + (p.keys.count > 6 ? ["+\(p.keys.count - 6)"] : [])).joined(separator: "  ")).font(.ui(size: 13, design: .monospaced)).foregroundStyle(Palette.soft).lineLimit(1).truncationMode(.tail) }
+                if !p.note.isEmpty { Text(p.note).font(.ui(size: 11.5)).foregroundStyle(Palette.soft).fixedSize(horizontal: false, vertical: true) }
             }
             Spacer(minLength: 10)
             HStack(spacing: 14) {
                 if p.files.count == 1, let f = p.files.first { Button("View file") { store.sheet = .file(path: f.path, server: f.server) }.buttonStyle(LinkButton()).help("The file, with its keys as dots") }
                 else if p.files.count > 1 {
                     Menu("View file") { ForEach(p.files, id: \.path) { f in Button(Folder.short(f.path)) { store.sheet = .file(path: f.path, server: f.server) } } }
-                        .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().font(.ui(size: 12.5, weight: .medium)).foregroundStyle(Theme.accent)
+                        .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().font(.ui(size: 13, weight: .medium)).foregroundStyle(Theme.accent)
                 }
                 if let open = p.open, p.button != "Show" { Button("Details", action: open).buttonStyle(LinkButton()) }
                 Button(p.button, action: p.run).buttonStyle(MintButton()).disabled(store.loadState == .cliMissing)
@@ -166,7 +166,7 @@ private struct GroupHead: View {
     let title: String
     let note: String
     var body: some View {
-        (Text(title).font(.ui(size: 13, weight: .semibold)).foregroundColor(Palette.ink) + Text(" · " + note).font(.ui(size: 12.5)).foregroundColor(Palette.faint))
+        (Text(title).font(.ui(size: 13, weight: .semibold)).foregroundColor(Palette.ink) + Text(" · " + note).font(.ui(size: 13)).foregroundColor(Palette.faint))
             .padding(.bottom, -10).accessibilityAddTraits(.isHeader)
     }
 }

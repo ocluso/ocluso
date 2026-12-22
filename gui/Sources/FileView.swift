@@ -54,7 +54,7 @@ struct CodeLines: View {
                 LazyVStack(alignment: .leading, spacing: 0) {
                     ForEach(Array(rows.enumerated()), id: \.offset) { i, r in
                         if i > 0, jumps(rows[i - 1], r) {
-                            Text("\u{22EF}").font(.ui(size: 11)).foregroundStyle(Theme.faint).frame(height: S(Self.line)).padding(.leading, 12).accessibilityLabel("Some lines left out")
+                            Text("\u{22EF}").font(.ui(size: 11.5)).foregroundStyle(Theme.faint).frame(height: S(Self.line)).padding(.leading, 12).accessibilityLabel("Some lines left out")
                         }
                         row(r, digits)
                     }
@@ -101,8 +101,8 @@ private struct FileBar<Trailing: View>: View {
     var body: some View {
         HStack(spacing: 8) {
             Image(systemName: "doc.text").font(.ui(size: 12)).foregroundStyle(Theme.soft).accessibilityHidden(true)
-            Text(Folder.short(path)).font(.ui(size: 12, design: .monospaced)).foregroundStyle(Theme.ink).lineLimit(1).truncationMode(.middle).textSelection(.enabled).help(path)
-            if !note.isEmpty { Text(note).font(.ui(size: 12)).foregroundStyle(Theme.soft).lineLimit(1).fixedSize() }
+            Text(Folder.short(path)).font(.ui(size: 13, design: .monospaced)).foregroundStyle(Theme.ink).lineLimit(1).truncationMode(.middle).textSelection(.enabled).help(path)
+            if !note.isEmpty { Text(note).font(.ui(size: 11.5)).foregroundStyle(Theme.soft).lineLimit(1).fixedSize() }
             Spacer(minLength: 8)
             trailing
         }
@@ -156,14 +156,14 @@ struct FileCard: View {
             if waits {
                 Hairline()
                 HStack(spacing: 10) {
-                    Text("macOS may ask before Ocluso looks in this folder.").font(.ui(size: 12.5)).foregroundStyle(Theme.soft)
+                    Text("macOS may ask before Ocluso looks in this folder.").font(.ui(size: 13)).foregroundStyle(Theme.soft)
                     Spacer(minLength: 8)
                     Button("Show the File") { asked = true }.buttonStyle(PillButton())
                 }
                 .padding(12)
             } else if let p = problem {
                 Hairline()
-                Text(KeyWords.sentence(p)).font(.ui(size: 12.5)).foregroundStyle(Theme.soft).fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity, alignment: .leading).padding(12)
+                Text(KeyWords.sentence(p)).font(.ui(size: 13)).foregroundStyle(Theme.soft).fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity, alignment: .leading).padding(12)
             } else if let s = shown {
                 Hairline()
                 if view == 1, let c = s.changes, c.indices.contains(which) { changed(c) } else { file(s) }
@@ -182,13 +182,13 @@ struct FileCard: View {
     @ViewBuilder private func file(_ s: FileShown) -> some View {
         let part = s.focus.map { f in s.lines.filter { $0.n >= f.from && $0.n <= f.to } }
         let lines = whole || part == nil ? s.lines : part!
-        if lines.isEmpty { Text("The file is empty.").font(.ui(size: 12.5)).foregroundStyle(Theme.soft).frame(maxWidth: .infinity, alignment: .leading).padding(12) }
+        if lines.isEmpty { Text("The file is empty.").font(.ui(size: 13)).foregroundStyle(Theme.soft).frame(maxWidth: .infinity, alignment: .leading).padding(12) }
         else { CodeLines(rows: lines.map { CodeRow(number: $0.n, text: $0.text) }, maxHeight: tall ? 520 : 380) }
         if part != nil, s.total > (part?.count ?? 0) || lines.count < s.total {
             Hairline()
             HStack(spacing: 10) {
                 if part != nil { Button(whole ? "Show only this server" : "Show the whole file (\(Fmt.count(s.total, "line")))") { whole.toggle() }.buttonStyle(LinkButton()) }
-                if whole || part == nil, lines.count < s.total { Text("Lines \(lines.first?.n ?? 0)\u{2013}\(lines.last?.n ?? 0) of \(s.total)").font(.ui(size: 12)).foregroundStyle(Theme.soft) }
+                if whole || part == nil, lines.count < s.total { Text("Lines \(lines.first?.n ?? 0)\u{2013}\(lines.last?.n ?? 0) of \(s.total)").font(.ui(size: 11.5)).foregroundStyle(Theme.soft) }
                 Spacer(minLength: 0)
             }
             .padding(.horizontal, 12).frame(minHeight: S(34))
@@ -198,11 +198,11 @@ struct FileCard: View {
     @ViewBuilder private func changed(_ c: [FileShown.Record]) -> some View {
         let r = c[which]
         HStack(spacing: 8) {
-            Text(Outside.text(r.what, max: 120)).font(.ui(size: 12.5, weight: .medium)).foregroundStyle(Theme.ink).lineLimit(1).truncationMode(.middle)
-            Text(Fmt.ago(r.at)).font(.ui(size: 12)).foregroundStyle(Theme.soft).fixedSize().help(r.at.formatted(date: .abbreviated, time: .shortened))
+            Text(Outside.text(r.what, max: 120)).font(.ui(size: 13, weight: .medium)).foregroundStyle(Theme.ink).lineLimit(1).truncationMode(.middle)
+            Text(Fmt.ago(r.at)).font(.ui(size: 11.5)).foregroundStyle(Theme.soft).fixedSize().help(r.at.formatted(date: .abbreviated, time: .shortened))
             Spacer(minLength: 8)
             if c.count > 1 {
-                Text("\(which + 1) of \(c.count)").font(.ui(size: 12)).monospacedDigit().foregroundStyle(Theme.soft)
+                Text("\(which + 1) of \(c.count)").font(.ui(size: 11.5)).monospacedDigit().foregroundStyle(Theme.soft)
                 Button { which += 1 } label: { Image(systemName: "chevron.left") }.buttonStyle(IconButton()).disabled(which == c.count - 1).help("The change before this one").accessibilityLabel("Older change")
                 Button { which -= 1 } label: { Image(systemName: "chevron.right") }.buttonStyle(IconButton()).disabled(which == 0).help("The change after this one").accessibilityLabel("Newer change")
             }

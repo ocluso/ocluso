@@ -94,7 +94,7 @@ struct Welcome: View {
     private func title(_ t: Text, _ lead: String) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             t.font(.ui(size: 24, weight: .bold)).tracking(-0.3).fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader)
-            Text(lead).font(.ui(size: 13.5)).foregroundStyle(Palette.soft).fixedSize(horizontal: false, vertical: true)
+            Text(lead).font(.ui(size: 13)).foregroundStyle(Palette.soft).fixedSize(horizontal: false, vertical: true)
         }
         .padding(.bottom, 22)
     }
@@ -157,7 +157,7 @@ struct Welcome: View {
                     .frame(width: 18)
                     Text(p.name).font(.ui(size: 13, weight: .medium))
                     Spacer()
-                    Text(p.result).font(.ui(size: 12.5)).foregroundStyle(p.found > 0 ? Palette.amber : Palette.faint)
+                    Text(p.result).font(.ui(size: 13)).foregroundStyle(p.found > 0 ? Palette.amber : Palette.faint)
                 }
                 .padding(.horizontal, 16).padding(.vertical, 11)
                 .accessibilityElement(children: .combine)
@@ -190,18 +190,18 @@ struct Welcome: View {
         } else {
             title(Text("Found ") + Text(run.exposed == 1 ? "1 key" : "\(run.exposed) keys").foregroundColor(Palette.amber) + Text(" in plain text"),
                   "Any program on this Mac can read \(run.exposed == 1 ? "it" : "them"). Move \(run.exposed == 1 ? "it" : "them") into \(Token.storeLabel(store.defaultStore)), and each goes only to the commands that need it.")
+            if run.phase == .plan { CarePicker().padding(.bottom, 14) }
             SetupRows(wide: wide)
             VStack(alignment: .leading, spacing: 12) {
-                if run.phase == .plan, KeyHolder.available {
-                    let n = Set(run.chosen.filter(\.sealed).map(\.name)).count
-                    Text(n == 0 ? "None sealed. You can seal a key later on its page." : "\(n) sealed: commands use \(n == 1 ? "it" : "them") through the app, never the key.").font(.ui(size: 12.5)).foregroundStyle(Palette.soft)
+                if run.phase == .plan, !run.levelSummary.isEmpty {
+                    Text(run.levelSummary).font(.ui(size: 13)).foregroundStyle(Palette.soft)
                 }
                 if let p = run.plan, p.staying > 0 { Staying(plan: p) }
                 ForEach(run.warnings, id: \.self) { InlineError(text: $0) }
                 if let e = run.error { InlineError(text: e) }
                 let files = run.plan?.files.flatMap { $0 > 0 ? "This changes \(Fmt.count($0, "settings file")). Disconnect undoes it." : nil }
                 let quit = run.apps.isEmpty ? nil : "Quit \(run.apps.formatted(.list(type: .and))) first: its MCP settings move too."
-                if files != nil || quit != nil { Text([files, quit].compactMap { $0 }.joined(separator: " ")).font(.ui(size: 12)).foregroundStyle(quit == nil ? Palette.faint : Palette.amber) }
+                if files != nil || quit != nil { Text([files, quit].compactMap { $0 }.joined(separator: " ")).font(.ui(size: 11.5)).foregroundStyle(quit == nil ? Palette.faint : Palette.amber) }
                 Seatbelt()
             }
             .padding(.top, 16)
@@ -221,7 +221,7 @@ struct Welcome: View {
                     ToolMark(id: t.id, size: 22)
                     VStack(alignment: .leading, spacing: 2) {
                         Text(t.name).font(.ui(size: 13, weight: .semibold))
-                        Text(note(t)).font(.ui(size: 12)).foregroundStyle(Palette.faint).fixedSize(horizontal: false, vertical: true)
+                        Text(note(t)).font(.ui(size: 11.5)).foregroundStyle(Palette.faint).fixedSize(horizontal: false, vertical: true)
                     }
                     Spacer()
                     StateChip(text: t.status == "connected" ? "Connected" : t.status == "partial" ? "Partly connected" : "Not connected", tone: t.status == "connected" ? .good : .warn)
@@ -234,7 +234,7 @@ struct Welcome: View {
         let absent = store.tools.filter { $0.status == "not_installed" }.map(\.name)
         if !absent.isEmpty {
             Text("Not on this Mac: \(absent.formatted(.list(type: .and))).")
-                .font(.ui(size: 12)).foregroundStyle(Palette.faint).fixedSize(horizontal: false, vertical: true).padding(.top, 12)
+                .font(.ui(size: 11.5)).foregroundStyle(Palette.faint).fixedSize(horizontal: false, vertical: true).padding(.top, 12)
         }
     }
 
@@ -253,7 +253,7 @@ struct Welcome: View {
             viewCard(.detailed, "Detailed", "Lanes, minute by minute.")
             viewCard(.simple, "Simple", "Cards and sentences.")
         }
-        Text("Theme").font(.ui(size: 12, weight: .semibold)).foregroundStyle(Palette.soft).padding(.top, 22).padding(.bottom, 8)
+        Text("Theme").font(.ui(size: 11.5, weight: .semibold)).foregroundStyle(Palette.soft).padding(.top, 22).padding(.bottom, 8)
         HStack(spacing: 12) {
             ForEach(AppTheme.allCases, id: \.self) { t in
                 Button { theme = t; AppTheme.apply() } label: { ThemePreview(theme: t, on: theme == t) }.buttonStyle(.plain)
@@ -262,8 +262,8 @@ struct Welcome: View {
         }
         HStack(alignment: .center, spacing: 16) {
             VStack(alignment: .leading, spacing: 2) {
-                (Text("Decoy keys").font(.ui(size: 13.5, weight: .semibold)).foregroundColor(Palette.ink) + Text(" · optional").font(.ui(size: 12.5)).foregroundColor(Palette.faint))
-                Text("Fake keys that catch whatever uses them.").font(.ui(size: 12)).foregroundStyle(Palette.soft)
+                (Text("Decoy keys").font(.ui(size: 13, weight: .semibold)).foregroundColor(Palette.ink) + Text(" · optional").font(.ui(size: 13)).foregroundColor(Palette.faint))
+                Text("Fake keys that catch whatever uses them.").font(.ui(size: 11.5)).foregroundStyle(Palette.soft)
             }
             Spacer(minLength: 8)
             Button("Set Up…") { plantingDecoys = true }.buttonStyle(MainButton(strong: false))
@@ -279,8 +279,8 @@ struct Welcome: View {
                     if m == .detailed { DetailedGlyph() } else { SimpleGlyph() }
                 }
                 .frame(width: 26, height: 26).foregroundStyle(mode == m ? Palette.mint : Palette.soft)
-                Text(name).font(.ui(size: 14, weight: .semibold))
-                Text(help).font(.ui(size: 12)).foregroundStyle(Palette.soft).fixedSize(horizontal: false, vertical: true)
+                Text(name).font(.ui(size: 13, weight: .semibold))
+                Text(help).font(.ui(size: 11.5)).foregroundStyle(Palette.soft).fixedSize(horizontal: false, vertical: true)
             }
             .padding(16).frame(maxWidth: .infinity, minHeight: 130, alignment: .topLeading)
             .background(mode == m ? Palette.mintBg : Palette.box, in: Palette.card)
@@ -309,12 +309,12 @@ struct Welcome: View {
 
     private func shell(_ title: String, _ command: String, _ result: String, _ tone: Color) -> some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text(title).font(.ui(size: 12, weight: .semibold)).foregroundStyle(Palette.soft)
+            Text(title).font(.ui(size: 11.5, weight: .semibold)).foregroundStyle(Palette.soft)
             VStack(alignment: .leading, spacing: 4) {
                 Text(command).foregroundStyle(Palette.ink)
                 Text(result).foregroundStyle(tone)
             }
-            .font(.mono(size: 12)).padding(12).frame(maxWidth: .infinity, alignment: .leading)
+            .font(.mono(size: 13)).padding(12).frame(maxWidth: .infinity, alignment: .leading)
             .background(Palette.field, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
         }
         .frame(maxWidth: .infinity)

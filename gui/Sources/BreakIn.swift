@@ -146,13 +146,13 @@ struct BreakInPage: View {
                 VStack(alignment: .leading, spacing: 18) {
                     HStack(alignment: .top, spacing: 16) {
                         VStack(alignment: .leading, spacing: 6) {
-                            Text("Think someone got in?").font(.ui(size: 26, weight: .semibold)).foregroundStyle(Palette.ink).accessibilityAddTraits(.isHeader)
+                            Text("Think someone got in?").font(.ui(size: 24, weight: .semibold)).foregroundStyle(Palette.ink).accessibilityAddTraits(.isHeader)
                             Text("Four steps, in this order. Ocluso keeps your place if you stop. The same as ocluso hacked in a terminal.")
-                                .font(.ui(size: 13.5)).foregroundStyle(Palette.soft).fixedSize(horizontal: false, vertical: true)
+                                .font(.ui(size: 13)).foregroundStyle(Palette.soft).fixedSize(horizontal: false, vertical: true)
                         }
                         Spacer(minLength: 10)
                         HStack(spacing: 8) {
-                            Text("Since").font(.ui(size: 12)).foregroundStyle(Palette.faint)
+                            Text("Since").font(.ui(size: 11.5)).foregroundStyle(Palette.faint)
                             Segments(options: BreakIn.ranges.map { ($0.id, $0.name) }, selection: $board.since).disabled(board.busy).help("When it may have happened. Keys replaced since then are only revoked one by one")
                         }
                     }
@@ -188,7 +188,7 @@ struct BreakInPage: View {
                         Button("Open History") { Nav.shared.go(.activity) }.buttonStyle(MainButton(strong: false))
                     }
                     Text("Ocluso can't tell you a break-in happened or didn't; it shows what went through it.")
-                        .font(.ui(size: 12)).foregroundStyle(Palette.faint).fixedSize(horizontal: false, vertical: true)
+                        .font(.ui(size: 11.5)).foregroundStyle(Palette.faint).fixedSize(horizontal: false, vertical: true)
                 }
                 .page()
                 .animation(reduceMotion ? nil : .easeOut(duration: 0.25), value: dead)
@@ -200,7 +200,7 @@ struct BreakInPage: View {
     @ViewBuilder private func group(_ step: Int?, _ title: String, _ keys: [HackedResponse.Key], _ width: CGFloat, @ViewBuilder top: () -> some View) -> some View {
         if !keys.isEmpty {
             VStack(alignment: .leading, spacing: 6) {
-                Text(step.map { "\($0) · \(title)" } ?? title).font(.ui(size: 12, weight: .medium)).foregroundStyle(Theme.faint).accessibilityAddTraits(.isHeader)
+                Text(step.map { "\($0) · \(title)" } ?? title).font(.ui(size: 11.5, weight: .medium)).foregroundStyle(Theme.faint).accessibilityAddTraits(.isHeader)
                 top()
                 VStack(spacing: 0) {
                     ForEach(Array(keys.enumerated()), id: \.element.id) { i, k in
@@ -233,7 +233,7 @@ struct BreakInPage: View {
             HStack(spacing: 20) {
                 Text("\(board.busy ? board.all(.working).count : n)").font(.ui(size: 40, weight: .semibold)).monospacedDigit().tracking(-1.2).foregroundStyle(Theme.ink).frame(minWidth: S(44), alignment: .leading)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(board.busy ? "Revoking" : (n == 1 ? "Ocluso can revoke this one right now" : "Ocluso can revoke these right now")).font(.ui(size: 15, weight: .semibold)).foregroundStyle(Theme.ink)
+                    Text(board.busy ? "Revoking" : (n == 1 ? "Ocluso can revoke this one right now" : "Ocluso can revoke these right now")).font(.ui(size: 17, weight: .semibold)).foregroundStyle(Theme.ink)
                     Text(board.busy ? "Each one is checked with its provider afterwards." : (board.asking ? (aws ? "This can't be undone, except at AWS." : "This can't be undone.") : "Everything that uses \(n == 1 ? "it" : "them") stops.")).font(.ui(size: 13)).foregroundStyle(board.asking ? Theme.bad : Theme.soft)
                 }
                 .fixedSize(horizontal: false, vertical: true)
@@ -271,10 +271,10 @@ private struct BreakInRow: View {
             check
             KeyMark(token: board.token(key), name: key.name, size: 22)
             layout {
-                Text(key.name).font(.ui(size: 12.5, weight: .medium, design: .monospaced)).foregroundStyle(Theme.ink).lineLimit(1).truncationMode(.middle).help(key.name).frame(width: wide ? S(230) : nil, alignment: .leading)
+                Text(key.name).font(.ui(size: 13, weight: .medium, design: .monospaced)).foregroundStyle(Theme.ink).lineLimit(1).truncationMode(.middle).help(key.name).frame(width: wide ? S(230) : nil, alignment: .leading)
                 Text(detail).font(.ui(size: 13)).foregroundStyle(Theme.soft).lineLimit(wide ? 2 : 3).fixedSize(horizontal: false, vertical: true).help(detail).frame(maxWidth: .infinity, alignment: .leading)
             }
-            word.font(.ui(size: 12.5, weight: .medium)).lineLimit(1).frame(width: S(104), alignment: .leading)
+            word.font(.ui(size: 13, weight: .medium)).lineLimit(1).frame(width: S(104), alignment: .leading)
             HStack(spacing: 0) { Spacer(minLength: 0); action }.frame(width: S(100)) // also when there is nothing to do
         }
         .padding(.leading, 12).padding(.trailing, 10).padding(.vertical, 8).frame(minHeight: S(44))
@@ -334,13 +334,13 @@ private struct BreakInRow: View {
 }
 
 private struct TrailingIcon: LabelStyle {
-    func makeBody(configuration c: Configuration) -> some View { HStack(spacing: 4) { c.title; c.icon.font(.ui(size: 9, weight: .bold)) } }
+    func makeBody(configuration c: Configuration) -> some View { HStack(spacing: 4) { c.title; c.icon.font(.ui(size: 10, weight: .bold)) } }
 }
 
 /// For the second press only: what it does can't be taken back.
 struct DangerButton: ButtonStyle {
     func makeBody(configuration c: Configuration) -> some View {
-        c.label.font(.ui(size: 12.5, weight: .semibold)).lineLimit(1).fixedSize().padding(.horizontal, S(11)).frame(minHeight: S(28))
+        c.label.font(.ui(size: 13, weight: .semibold)).lineLimit(1).fixedSize().padding(.horizontal, S(11)).frame(minHeight: S(28))
             .foregroundStyle(Theme.bg).background(Theme.bad, in: Theme.shape).opacity(c.isPressed ? 0.75 : 1).contentShape(Rectangle()).contentShape(.focusEffect, Theme.shape)
     }
 }
@@ -356,7 +356,7 @@ struct Segments: View {
                 let on = o.id == selection
                 if i > 0 { Rectangle().fill(Theme.edge).frame(width: 1) }
                 Button { selection = o.id } label: {
-                    Text(o.name).font(.ui(size: 12.5, weight: .medium)).lineLimit(1).fixedSize().padding(.horizontal, S(11)).frame(minHeight: S(26))
+                    Text(o.name).font(.ui(size: 13, weight: .medium)).lineLimit(1).fixedSize().padding(.horizontal, S(11)).frame(minHeight: S(26))
                         .foregroundStyle(on ? Theme.bg : Theme.soft).background(on ? Theme.ink : .clear).contentShape(Rectangle())
                 }
                 .buttonStyle(.plain).accessibilityAddTraits(on ? .isSelected : [])
@@ -402,8 +402,8 @@ private struct StepTitle: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
-                Text("\(n) · \(title)").font(.ui(size: 15, weight: .semibold)).foregroundStyle(Palette.ink).accessibilityAddTraits(.isHeader)
-                if let note { Text(note).font(.ui(size: 12.5)).foregroundStyle(Palette.faint) }
+                Text("\(n) · \(title)").font(.ui(size: 17, weight: .semibold)).foregroundStyle(Palette.ink).accessibilityAddTraits(.isHeader)
+                if let note { Text(note).font(.ui(size: 13)).foregroundStyle(Palette.faint) }
             }
             Text(text).font(.ui(size: 13)).foregroundStyle(Palette.soft).fixedSize(horizontal: false, vertical: true)
         }

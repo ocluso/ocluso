@@ -57,8 +57,13 @@ func S(_ x: CGFloat) -> CGFloat { (x * Theme.scale).rounded() }
 
 extension Font {
     /// The system font, at the text size chosen in Settings.
+    ///
+    /// Five sizes, and no others (decided 22 Dec 2026): 24 a page's headline, 17 a section's title, 13 body,
+    /// 11.5 secondary, 10 a small label. An icon may take the size that sits right beside its text.
+    /// Monospaced is for a key's name, a command, a path or a host: not for a sentence, an agent's name, a time
+    /// or a count. It is drawn a little smaller so it looks the same size as the text beside it.
     static func ui(size: CGFloat, weight: Font.Weight = .regular, design: Font.Design = .default) -> Font {
-        .system(size: size * Theme.scale, weight: weight, design: design)
+        .system(size: size * Theme.scale * (design == .monospaced ? 0.94 : 1), weight: weight, design: design)
     }
 }
 
@@ -100,7 +105,7 @@ struct PageTop<Trailing: View>: View {
     }
     private var words: some View {
         VStack(alignment: .leading, spacing: 3) {
-            Text(title).font(.ui(size: 22, weight: .semibold)).tracking(-0.3).foregroundStyle(Theme.ink).lineLimit(2).fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader)
+            Text(title).font(.ui(size: 24, weight: .semibold)).tracking(-0.3).foregroundStyle(Theme.ink).lineLimit(2).fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader)
             if !text.isEmpty { Text(text).font(.ui(size: 13)).foregroundStyle(Theme.soft).frame(idealWidth: 320, alignment: .leading).fixedSize(horizontal: false, vertical: true) }
         }
     }
@@ -215,7 +220,7 @@ struct IconButton: ButtonStyle {
 struct LinkButton: ButtonStyle {
     var quiet = false
     func makeBody(configuration c: Configuration) -> some View {
-        c.label.font(.ui(size: 12, weight: .medium)).foregroundStyle(quiet ? Theme.soft : Theme.accent).lineLimit(1).opacity(c.isPressed ? 0.6 : 1).contentShape(Rectangle())
+        c.label.font(.ui(size: 11.5, weight: .medium)).foregroundStyle(quiet ? Theme.soft : Theme.accent).lineLimit(1).opacity(c.isPressed ? 0.6 : 1).contentShape(Rectangle())
     }
 }
 
@@ -243,7 +248,7 @@ struct Heading<Trailing: View>: View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
             Text(text).font(.ui(size: 13, weight: .semibold)).foregroundStyle(Theme.ink).accessibilityAddTraits(.isHeader)
             Spacer(minLength: 8)
-            if !detail.isEmpty { Text(detail).font(.ui(size: 12)).foregroundStyle(Theme.soft).monospacedDigit() }
+            if !detail.isEmpty { Text(detail).font(.ui(size: 11.5)).foregroundStyle(Theme.soft).monospacedDigit() }
             trailing
         }
         .lineLimit(1)
@@ -263,7 +268,7 @@ struct Blank<Actions: View>: View {
         VStack(spacing: 12) {
             if failed { Image(systemName: "exclamationmark.triangle").font(.ui(size: 20)).foregroundStyle(Theme.warn).accessibilityHidden(true) } else { Mark(size: 24) }
             VStack(spacing: 5) {
-                Text(title).font(.ui(size: 15, weight: .semibold)).foregroundStyle(Theme.ink).accessibilityAddTraits(.isHeader)
+                Text(title).font(.ui(size: 17, weight: .semibold)).foregroundStyle(Theme.ink).accessibilityAddTraits(.isHeader)
                 if !text.isEmpty { Text(text).font(.ui(size: 13)).foregroundStyle(Theme.soft).textSelection(.enabled) }
             }
             .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)

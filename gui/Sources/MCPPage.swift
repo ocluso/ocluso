@@ -25,7 +25,7 @@ struct MCPPage: View {
                         .foregroundColor(plain.isEmpty ? Palette.green : Palette.red))
                         .font(.ui(size: 24, weight: .semibold)).fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader)
                     if !apps.isEmpty {
-                        Text("Found in " + apps.sorted().joined(separator: ", ")).font(.ui(size: 12.5)).foregroundStyle(Palette.faint)
+                        Text("Found in " + apps.sorted().joined(separator: ", ")).font(.ui(size: 13)).foregroundStyle(Palette.faint)
                     }
                 }
                 if !plain.isEmpty {
@@ -44,7 +44,7 @@ struct MCPPage: View {
                             Text("STARTS · 24 H").frame(width: 150, alignment: .leading)
                             Text("ITS KEY").frame(width: 260, alignment: .leading)
                         }
-                        .font(.ui(size: 11, weight: .semibold)).tracking(0.5).foregroundStyle(Palette.faint)
+                        .font(.ui(size: 11.5, weight: .semibold)).tracking(0.5).foregroundStyle(Palette.faint)
                         .padding(.horizontal, 14).padding(.vertical, 8)
                         ForEach(Array(sorted(all).enumerated()), id: \.element.id) { i, s in
                             row(s).overlay(alignment: .top) { if i >= 0 { Palette.separator.frame(height: 1) } }
@@ -56,11 +56,11 @@ struct MCPPage: View {
                         LegendItem(look: .bar, text: "each time an app started the server")
                         Spacer()
                     }
-                    .font(.ui(size: 12))
+                    .font(.ui(size: 11.5))
                 }
                 ForEach(broken) { b in
                     Text("Couldn't read \(b.file.map(Folder.short) ?? b.title)\(b.reason.map { " (\($0))" } ?? "").")
-                        .font(.ui(size: 12)).foregroundStyle(Palette.amber).fixedSize(horizontal: false, vertical: true)
+                        .font(.ui(size: 11.5)).foregroundStyle(Palette.amber).fixedSize(horizontal: false, vertical: true)
                 }
             }
             .padding(.horizontal, 28).padding(.vertical, 20)
@@ -106,14 +106,14 @@ struct MCPPage: View {
         return VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 8) {
                 RoundedRectangle(cornerRadius: 2).fill(Palette.red).frame(width: 9, height: 9)
-                Text("\(s.title) keeps \(keys.isEmpty ? "a key" : keys) in plain text").font(.ui(size: 13.5, weight: .semibold)).foregroundStyle(Palette.ink).lineLimit(2)
+                Text("\(s.title) keeps \(keys.isEmpty ? "a key" : keys) in plain text").font(.ui(size: 13, weight: .semibold)).foregroundStyle(Palette.ink).lineLimit(2)
             }
             Text((s.file.map { "In \(Folder.short($0))" } ?? "In its settings file") + (s.appName.map { ", read by \($0)" } ?? "") + (s.in_git == true ? ". Git has the file too." : "."))
-                .font(.ui(size: 12.5)).foregroundStyle(Palette.soft).fixedSize(horizontal: false, vertical: true)
+                .font(.ui(size: 13)).foregroundStyle(Palette.soft).fixedSize(horizontal: false, vertical: true)
             if s.move != nil {
                 Button("Move key…") { store.sheet = .moveMCP(s) }.buttonStyle(MintButton())
             } else if let f = s.fix, !f.isEmpty {
-                Text(f).font(.system(size: 12, design: .monospaced)).foregroundStyle(Palette.soft).textSelection(.enabled)
+                Text(f).font(.ui(size: 13, design: .monospaced)).foregroundStyle(Palette.soft).textSelection(.enabled)
             }
         }
         .padding(14).frame(maxWidth: .infinity, alignment: .leading)
@@ -133,7 +133,7 @@ struct MCPPage: View {
             VStack(alignment: .leading, spacing: 3) {
                 Text("\(s.title) · \(s.appName ?? "an app")").font(.ui(size: 13, weight: .semibold)).foregroundStyle(Palette.ink).lineLimit(1).truncationMode(.middle)
                 HStack(spacing: 6) {
-                    Text(look.0).font(.ui(size: 11, weight: .medium)).foregroundStyle(look.1)
+                    Text(look.0).font(.ui(size: 11.5, weight: .medium)).foregroundStyle(look.1)
                         .padding(.horizontal, 6).frame(height: 18).background(look.1.opacity(0.12), in: RoundedRectangle(cornerRadius: 4))
                     if let f = s.folder { Text(Folder.short(f)).font(.ui(size: 11.5)).foregroundStyle(Palette.faint).lineLimit(1).truncationMode(.middle) }
                 }
@@ -150,12 +150,12 @@ struct MCPPage: View {
             Group {
                 if let k = s.keys, !k.isEmpty {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(k.joined(separator: ", ")).font(.system(size: 12, weight: .medium, design: .monospaced)).foregroundStyle(Palette.ink).lineLimit(1).truncationMode(.middle)
+                        Text(k.joined(separator: ", ")).font(.ui(size: 13, weight: .medium, design: .monospaced)).foregroundStyle(Palette.ink).lineLimit(1).truncationMode(.middle)
                         Text(s.status == "exposed" ? "in \(s.file.map { ($0 as NSString).lastPathComponent } ?? "its settings file")" : "handed over by ocluso")
                             .font(.ui(size: 11.5)).foregroundStyle(s.status == "exposed" ? Palette.red : Palette.faint)
                     }
                 } else {
-                    Text("—").font(.ui(size: 12)).foregroundStyle(Palette.faint)
+                    Text("—").font(.ui(size: 11.5)).foregroundStyle(Palette.faint)
                 }
             }
             .frame(width: 260, alignment: .leading)

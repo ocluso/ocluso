@@ -15,16 +15,16 @@ struct AlertsPage: View {
             VStack(alignment: .leading, spacing: 14) {
                 VStack(alignment: .leading, spacing: 6) {
                     (Text("Alerts ") + Text("· \(open.isEmpty ? "none open" : "\(open.count) open")").foregroundColor(Palette.faint).fontWeight(.regular))
-                        .font(.ui(size: 23, weight: .bold)).foregroundStyle(Palette.ink).accessibilityAddTraits(.isHeader)
+                        .font(.ui(size: 24, weight: .bold)).foregroundStyle(Palette.ink).accessibilityAddTraits(.isHeader)
                 }
                 SettingsChoice(options: [("Open", "Open"), ("Answered", "Answered")], value: $show)
                 if show == "Open" {
-                    if open.isEmpty { Text("Nothing to answer.").font(.ui(size: 12.5)).foregroundStyle(Palette.faint) }
+                    if open.isEmpty { Text("Nothing to answer.").font(.ui(size: 13)).foregroundStyle(Palette.faint) }
                     ForEach(open, id: \.first!.id) { g in card(g) }
                 } else {
                     let done = (answered ?? []).filter { $0.open == false }
                     if answered == nil { ProgressView().controlSize(.small) }
-                    else if done.isEmpty { Text("No alert has been answered yet.").font(.ui(size: 12.5)).foregroundStyle(Palette.faint) }
+                    else if done.isEmpty { Text("No alert has been answered yet.").font(.ui(size: 13)).foregroundStyle(Palette.faint) }
                     VStack(spacing: 0) {
                         ForEach(Array(groups(done).enumerated()), id: \.element.first!.id) { i, g in
                             if i > 0 { Rectangle().fill(Palette.separator).frame(height: 1) }
@@ -39,7 +39,7 @@ struct AlertsPage: View {
                     SettingsLink { Text("Alert settings").foregroundStyle(Palette.mint) }.buttonStyle(.plain)
                         .simultaneousGesture(TapGesture().onEnded { UserDefaults.standard.set("alerts", forKey: "settingsTab") })
                 }
-                .font(.ui(size: 12))
+                .font(.ui(size: 11.5))
             }
             .page()
         }
@@ -65,7 +65,7 @@ struct AlertsPage: View {
             HStack(alignment: .firstTextBaseline) {
                 HistoryMark(kind: ["refused", "touch-id", "protection"].contains(a.kind) ? .stopped : a.kind == "host" ? .newPlace : .asked)
                 Text(g.count > 1 ? "\(a.program) reached \(g.count) new \(Outside.name(a.owner?.label ?? "", max: 30)) addresses" : a.title)
-                    .font(.ui(size: 14, weight: .semibold)).foregroundStyle(Palette.ink).fixedSize(horizontal: false, vertical: true)
+                    .font(.ui(size: 13, weight: .semibold)).foregroundStyle(Palette.ink).fixedSize(horizontal: false, vertical: true)
                 Spacer()
                 Text(a.at.formatted(date: .abbreviated, time: .shortened)).font(.ui(size: 11.5)).foregroundStyle(Palette.faint)
                 if a.kind == "host" || a.kind == "new" { MapLink(title: "Open") { nav.open(.alert(a.id)) } }
@@ -81,14 +81,14 @@ struct AlertsPage: View {
     private func answeredRow(_ g: [AlertsResponse.Item]) -> some View {
         let a = g[0]
         return HStack(spacing: 14) {
-            Text("\(g.count)").font(.ui(size: 18, weight: .semibold)).foregroundStyle(Palette.soft).frame(width: 34, alignment: .leading)
+            Text("\(g.count)").font(.ui(size: 17, weight: .semibold)).foregroundStyle(Palette.soft).frame(width: 34, alignment: .leading)
             VStack(alignment: .leading, spacing: 2) {
                 Text(g.count > 1 ? "\(a.program) reached new \(Outside.name(a.owner?.label ?? "", max: 30)) addresses" : a.title)
                     .font(.ui(size: 13)).foregroundStyle(Palette.ink).lineLimit(2)
                 Text(a.last.formatted(date: .abbreviated, time: .shortened)).font(.ui(size: 11.5)).foregroundStyle(Palette.faint)
             }
             Spacer()
-            Text("Answered").font(.ui(size: 12.5)).foregroundStyle(Palette.green)
+            Text("Answered").font(.ui(size: 13)).foregroundStyle(Palette.green)
         }
         .padding(.horizontal, 16).padding(.vertical, 11)
     }

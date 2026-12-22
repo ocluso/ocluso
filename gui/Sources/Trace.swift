@@ -38,7 +38,7 @@ struct ViewSwitch: View {
             ForEach(Array(choices.enumerated()), id: \.offset) { i, c in
                 let on = picked == i
                 Button { picked = i } label: {
-                    Text(c).font(.ui(size: 12.5, weight: on ? .semibold : .medium)).foregroundStyle(on ? Theme.ink : Theme.soft).monospacedDigit()
+                    Text(c).font(.ui(size: 13, weight: on ? .semibold : .medium)).foregroundStyle(on ? Theme.ink : Theme.soft).monospacedDigit()
                         .padding(.horizontal, 12).frame(minHeight: S(26))
                         .background { if on { RoundedRectangle(cornerRadius: 4, style: .continuous).fill(Theme.raised).strokeBorder(Theme.edge) } }
                         .contentShape(Rectangle())

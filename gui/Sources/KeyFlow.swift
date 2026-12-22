@@ -135,7 +135,7 @@ struct KeyFlow: View {
 
     private func header(track: CGFloat, lines: CGFloat, wide: Bool) -> some View {
         HStack(spacing: 0) {
-            Text(title.uppercased()).font(.mono(size: 10, weight: .medium)).tracking(0.8).foregroundStyle(Palette.dim).frame(width: label, alignment: .leading)
+            Text(title.uppercased()).font(.ui(size: 10, weight: .medium)).tracking(0.8).foregroundStyle(Palette.dim).frame(width: label, alignment: .leading)
             HStack(spacing: 0) {
                 let all = axisLabels(lanes.first?.span ?? .day, now: now)
                 let axis = track < 220 ? [all.first, all.last].compactMap { $0 } : all
@@ -144,10 +144,10 @@ struct KeyFlow: View {
                     if i < axis.count - 1 { Spacer(minLength: 4) }
                 }
             }
-            .font(.mono(size: 10)).frame(width: track)
+            .font(.ui(size: 10)).monospacedDigit().frame(width: track)
             if wide {
                 Color.clear.frame(width: lines * 2 + box.width)
-                Text("WENT TO").font(.mono(size: 10, weight: .medium)).tracking(0.8).foregroundStyle(Palette.dim)
+                Text("WENT TO").font(.ui(size: 10, weight: .medium)).tracking(0.8).foregroundStyle(Palette.dim)
             }
         }
         .frame(height: 16)
@@ -156,7 +156,7 @@ struct KeyFlow: View {
 
     private func small(_ l: LaneData) -> some View {
         VStack(alignment: .leading, spacing: 1) {
-            Text(l.title).font(.ui(size: 12, weight: .semibold)).foregroundStyle(Palette.ink).lineLimit(1)
+            Text(l.title).font(.ui(size: 11.5, weight: .semibold)).foregroundStyle(Palette.ink).lineLimit(1)
             Text(l.folder).font(.mono(size: 10)).foregroundStyle(Palette.faint).lineLimit(1).truncationMode(.middle)
             Text(note(l)).font(.ui(size: 10, weight: .semibold)).foregroundStyle(l.id == lit ? Palette.blue : Palette.faint).lineLimit(1)
         }
@@ -179,8 +179,8 @@ struct KeyFlow: View {
     private var keyBox: some View {
         Button { openKey?() } label: {
             VStack(alignment: .leading, spacing: 4) {
-                Text(key).font(.mono(size: 12.5, weight: .semibold)).foregroundStyle(Palette.ink).lineLimit(2).truncationMode(.middle)
-                Text(keyLine).font(.ui(size: 11)).foregroundStyle(Palette.soft).lineLimit(2)
+                Text(key).font(.mono(size: 13, weight: .semibold)).foregroundStyle(Palette.ink).lineLimit(2).truncationMode(.middle)
+                Text(keyLine).font(.ui(size: 11.5)).foregroundStyle(Palette.soft).lineLimit(2)
             }
             .padding(16)
             .frame(width: box.width, height: box.height, alignment: .leading)
@@ -198,7 +198,7 @@ struct HostChips: View {
     var body: some View {
         if !hosts.isEmpty {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
-                Text("Went to:").font(.ui(size: 12)).foregroundStyle(Palette.soft)
+                Text("Went to:").font(.ui(size: 11.5)).foregroundStyle(Palette.soft)
                 FlowRow(spacing: 6) {
                     ForEach(hosts) { h in
                         Button { open?(h) } label: { CardChip(text: "\(h.host) · " + (h.new ? "new" : "\(h.uses)"), look: h.new ? .ask : .plain) }
@@ -240,7 +240,7 @@ struct KeyTop: View {
         VStack(alignment: .leading, spacing: 16) {
             header(t, now: now)
             if mode == .simple || lanes.isEmpty {
-                Text(sentence(lanes, hosts: hosts, total: total)).font(.ui(size: 13.5)).foregroundStyle(Palette.soft).fixedSize(horizontal: false, vertical: true)
+                Text(sentence(lanes, hosts: hosts, total: total)).font(.ui(size: 13)).foregroundStyle(Palette.soft).fixedSize(horizontal: false, vertical: true)
                 if mode == .simple, !lanes.isEmpty {
                     CardGrid { ForEach(lanes) { card($0, now: now) } }
                 }
@@ -287,7 +287,7 @@ struct KeyTop: View {
             }
             Spacer(minLength: 8)
             HStack(spacing: 8) {
-                Menu { MenuItems(entries: nav.actions(t)) } label: { Image(systemName: "ellipsis").font(.system(size: 13, weight: .bold)) }
+                Menu { MenuItems(entries: nav.actions(t)) } label: { Image(systemName: "ellipsis").font(.ui(size: 13, weight: .bold)) }
                     .menuStyle(.borderlessButton).menuIndicator(.hidden).frame(width: 30, height: 30).help("More actions (⇧⌘A)").accessibilityLabel("More actions")
                 if t.canReplace, main.title != "Replace" {
                     Button("Replace") { store.show(.key(t.name), sheet: .rotate(t)) }.buttonStyle(PillButton()).controlSize(.large)
@@ -389,9 +389,9 @@ struct PlacePage: View {
         Scroll {
             VStack(alignment: .leading, spacing: 16) {
                 VStack(alignment: .leading, spacing: 6) {
-                    Text((a.kind == "host" ? "New place · " : "First use · ") + a.at.formatted(date: .omitted, time: .shortened)).font(.ui(size: 12)).foregroundStyle(Palette.blue)
+                    Text((a.kind == "host" ? "New place · " : "First use · ") + a.at.formatted(date: .omitted, time: .shortened)).font(.ui(size: 11.5)).foregroundStyle(Palette.blue)
                     MapHeadline(text: a.kind != "host" ? "\(a.name) used \(a.keys) for the first time." : group.count > 1 ? "A key went to \(group.count) new places." : "A key went somewhere new.", warn: nil)
-                    if let p = a.place { Text(p.says).font(.ui(size: 15, weight: .semibold)).foregroundStyle(p.odd ? Palette.amber : Palette.faint) }
+                    if let p = a.place { Text(p.says).font(.ui(size: 17, weight: .semibold)).foregroundStyle(p.odd ? Palette.amber : Palette.faint) }
                 }
                 question(a, group: group)
                 if mode == .detailed, !lanes.isEmpty, !key.isEmpty {

@@ -56,6 +56,7 @@ struct ProjectsMap: View {
                     }
                     Spacer(minLength: 8)
                 }
+                BackToDetailed()
                 }
             }
             .page()
@@ -103,20 +104,20 @@ struct ProjectsMap: View {
             let detail = who.isEmpty ? (f.project.map { $0.tokens.isEmpty ? "lists no keys" : "lists \(Fmt.count($0.tokens.count, "key"))" } ?? "") : who
             let name = f.id == Lanes.scratch ? "Scratch folders" : Folder.name(f.id)
             let expanded = open.contains(f.id)
-            let label = BoxLabel(name: name, mono: f.id != Lanes.scratch, help: f.id == Lanes.scratch ? "/tmp and agents\u{2019} scratch space" : f.id, state: s, tone: tone, detail: detail, focused: focusLane == f.id) {
+            let label = BoxLabel(name: name, mono: false, help: f.id == Lanes.scratch ? "/tmp and agents\u{2019} scratch space" : f.id, state: s, tone: tone, detail: detail, focused: focusLane == f.id) {
                 focus = nil
                 focusLane = focusLane == f.id ? nil : f.id
             } trailing: {
                 if !mine.isEmpty {
                     Button { if expanded { open.remove(f.id) } else { open.insert(f.id) } } label: {
-                        Text("\(mine.count)").font(.ui(size: 11, weight: .semibold)).monospacedDigit().frame(minWidth: 14)
+                        Text("\(mine.count)").font(.ui(size: 11.5, weight: .semibold)).monospacedDigit().frame(minWidth: 14)
                     }
                     .buttonStyle(IconButton())
                     .help(expanded ? "Hide its conversations" : "Show its \(Fmt.count(mine.count, "conversation")) today")
                     .accessibilityLabel(expanded ? "Hide conversations" : "\(Fmt.count(mine.count, "conversation")) today")
                 }
                 if f.id != Lanes.scratch {
-                    Button { nav.open(.folder(f.id)) } label: { Image(systemName: "chevron.right").font(.system(size: 11, weight: .semibold)) }
+                    Button { nav.open(.folder(f.id)) } label: { Image(systemName: "chevron.right").font(.ui(size: 11, weight: .semibold)) }
                         .buttonStyle(IconButton()).help("Open \(name)").accessibilityLabel("Open \(name)")
                 }
             }
@@ -141,7 +142,7 @@ struct ProjectsMap: View {
         for k in f.project?.tokens ?? [] where lane.reach[k] == nil { chips.append(("\(k) · not used today", .quiet)) }
         for k in f.project?.notStored ?? [] { chips.append(("\(k) · missing", .missing)) }
         let name = f.id == Lanes.scratch ? "Scratch folders" : Folder.name(f.id)
-        return HealthCard(name: name, mono: f.id != Lanes.scratch, state: s, tone: tone, who: who.isEmpty ? (f.id == Lanes.scratch ? "/tmp" : f.id) : who,
+        return HealthCard(name: name, mono: false, state: s, tone: tone, who: who.isEmpty ? (f.id == Lanes.scratch ? "/tmp" : f.id) : who,
                           total: lane.total, lane: lane, chips: chips, now: now) {
             focus = nil
             focusLane = f.id
@@ -162,9 +163,9 @@ struct ProjectsMap: View {
         let label = HStack(spacing: 0) {
             Rectangle().fill(Palette.separator).frame(width: 2).padding(.trailing, 14)
             VStack(alignment: .leading, spacing: 1) {
-                (Text(lane.title).font(.ui(size: 11.5, weight: .semibold)) + Text(" · " + status).font(.ui(size: 10.5)).foregroundColor(recent ? Palette.green : Palette.dim))
+                (Text(lane.title).font(.ui(size: 11.5, weight: .semibold)) + Text(" · " + status).font(.ui(size: 10)).foregroundColor(recent ? Palette.green : Palette.dim))
                     .foregroundStyle(Palette.ink).lineLimit(1).truncationMode(.middle)
-                Text(Fmt.count(l.total, "use")).font(.ui(size: 10.5)).foregroundStyle(Palette.faint)
+                Text(Fmt.count(l.total, "use")).font(.ui(size: 10)).foregroundStyle(Palette.faint)
             }
             Spacer(minLength: 0)
         }

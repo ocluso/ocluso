@@ -48,7 +48,7 @@ struct TimeWindow {
 /// Blue fill, white text: "Back to now".
 struct BlueButton: ButtonStyle {
     func makeBody(configuration c: Configuration) -> some View {
-        c.label.font(.ui(size: 12, weight: .semibold)).foregroundStyle(.white)
+        c.label.font(.ui(size: 11.5, weight: .semibold)).foregroundStyle(.white)
             .padding(.horizontal, 10).frame(height: S(24))
             .background(Palette.blue.opacity(c.isPressed ? 0.8 : 1), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
     }
@@ -69,18 +69,18 @@ struct MinutePopover: View {
             Text(title).font(.ui(size: 13, weight: .semibold)).foregroundStyle(Palette.ink).padding(.bottom, 8)
             ForEach(groups, id: \.command) { g in
                 HStack(alignment: .firstTextBaseline, spacing: 10) {
-                    Text("\(g.count)×").font(.mono(size: 11, weight: .semibold)).foregroundStyle(Palette.soft).frame(width: 30, alignment: .leading)
-                    Text(g.command).font(.mono(size: 11)).foregroundStyle(g.stopped ? Palette.red : Palette.ink).lineLimit(1).truncationMode(.middle)
+                    Text("\(g.count)×").font(.ui(size: 11.5, weight: .semibold)).monospacedDigit().foregroundStyle(Palette.soft).frame(width: 30, alignment: .leading)
+                    Text(g.command).font(.mono(size: 11.5)).foregroundStyle(g.stopped ? Palette.red : Palette.ink).lineLimit(1).truncationMode(.middle)
                 }
                 .padding(.vertical, 5)
                 Divider()
             }
             if let loop = Self.loop(groups.first?.command, in: hour) {
-                Text(loop).font(.ui(size: 12)).foregroundStyle(Palette.amber).fixedSize(horizontal: false, vertical: true).padding(.top, 10)
+                Text(loop).font(.ui(size: 11.5)).foregroundStyle(Palette.amber).fixedSize(horizontal: false, vertical: true).padding(.top, 10)
             }
             HStack {
                 if let k = keys.first, let openKey {
-                    Button("Open \(k) →") { openKey(k) }.buttonStyle(.plain).font(.ui(size: 12, weight: .medium)).foregroundStyle(Palette.mint)
+                    Button("Open \(k) →") { openKey(k) }.buttonStyle(.plain).font(.ui(size: 11.5, weight: .medium)).foregroundStyle(Palette.mint)
                 }
                 Spacer()
                 if let s = session { PauseButton(session: s, compact: true) }

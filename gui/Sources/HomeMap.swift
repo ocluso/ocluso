@@ -9,7 +9,6 @@ struct HomeMap: View {
     @ObservedObject private var alerts = AlertWatch.shared
     @ObservedObject private var names = SessionNames.shared
     @AppStorage(ViewMode.key) private var mode = ViewMode.standard
-    @AppStorage(ViewMode.hintKey) private var hintDone = false
     @State private var width: CGFloat = 0
     /// The last 30 minutes or the whole hour, once picked.
     @State private var minutes: Int?
@@ -33,25 +32,25 @@ struct HomeMap: View {
         Scroll {
             VStack(alignment: .leading, spacing: 14) {
                 HomeOverview(width: width)
-                if SimpleHint.shows(mode: mode, done: hintDone, newHome: true) { SimpleHint() }
                 ForEach(store.asks.map(Need.ask)) { AskCard(need: $0) }
                 if let a = store.justAnswered { AskDone(done: a) }
                 head(groups).padding(.top, 10)
                 if groups.isEmpty {
                     HStack(spacing: 10) {
                         if store.dayState == .loading { ProgressView().controlSize(.small) }
-                        Text(store.dayState.says ?? "Nothing used a key.").font(.ui(size: 14)).foregroundStyle(store.dayState.failed ? Palette.amber : Palette.soft)
+                        Text(store.dayState.says ?? "Nothing used a key.").font(.ui(size: 13)).foregroundStyle(store.dayState.failed ? Palette.amber : Palette.soft)
                             .help({ if case .unreadable(let why) = store.dayState { return Outside.text(why, max: 400) }; return "" }())
                         Spacer()
-                        MapLink(title: "History") { nav.go(.activity) }
                     }
                     .padding(16).background(Palette.box, in: HomeTiles.shape).overlay(HomeTiles.shape.strokeBorder(Palette.separator))
                 } else if mode == .simple {
-                    HomeCards(groups: groups)
-                    HStack { BackToDetailed(); Spacer(); MapLink(title: "History") { nav.go(.activity) } }
+                    HomeCards(groups: groups, now: now)
+                    PageHint("home", "Click a conversation to see which keys it used. Paste a key into Search to add it.")
+                    HStack { BackToDetailed(); Spacer() }
                 } else {
                     HomeLanes(groups: groups, now: now, span: span, hosts: hosts, width: width)
                     foot(groups, span: span, now: now)
+                    HStack { BackToDetailed(); Spacer() }
                 }
             }
             .background(GeometryReader { g in Color.clear.onAppear { width = g.size.width }.onChange(of: g.size.width) { width = g.size.width } })
@@ -68,11 +67,11 @@ struct HomeMap: View {
         let warn = store.dayState.failed ? "The latest couldn\u{2019}t be read." : decoy ? "A decoy was used." : hot > 0 ? "\(hot) \(hot == 1 ? "is" : "are") far above \(hot == 1 ? "its" : "their") usual rate."
             : stopped > 0 ? "\(stopped) stopped or refused." : new > 0 ? "A key went to a new place." : ""
         return HStack(alignment: .firstTextBaseline, spacing: 12) {
-            Text("In the last hour").font(.ui(size: 18, weight: .bold)).foregroundStyle(Palette.ink).accessibilityAddTraits(.isHeader)
+            Text("In the last hour").font(.ui(size: 17, weight: .bold)).foregroundStyle(Palette.ink).accessibilityAddTraits(.isHeader)
             if !groups.isEmpty {
                 (Text(agents.isEmpty ? "No agent used a key." : Fmt.count(agents.count, "conversation") + (warn.isEmpty ? ". Nothing unusual." : ". "))
                     + Text(warn).foregroundColor(Palette.amber).fontWeight(.semibold))
-                    .font(.ui(size: 14)).foregroundStyle(Palette.soft)
+                    .font(.ui(size: 13)).foregroundStyle(Palette.soft)
             }
         }
     }
@@ -82,10 +81,10 @@ struct HomeMap: View {
         let from = 60 - span
         let marks = Set(groups.flatMap(\.rows).flatMap(\.lane.marks).filter { $0.slot >= from }.map(\.kind))
         return ViewThatFits(in: .horizontal) {
-            HStack(spacing: 18) { spans(span); legend(marks); Spacer(minLength: 8); links }
-            VStack(alignment: .leading, spacing: 8) { HStack(spacing: 18) { legend(marks) }; HStack(spacing: 18) { spans(span); Spacer(minLength: 8); links } }
+            HStack(spacing: 18) { spans(span); legend(marks); Spacer(minLength: 8) }
+            VStack(alignment: .leading, spacing: 8) { HStack(spacing: 18) { legend(marks) }; HStack(spacing: 18) { spans(span); Spacer(minLength: 8) } }
         }
-        .font(.ui(size: 12.5)).foregroundStyle(Palette.faint)
+        .font(.ui(size: 13)).foregroundStyle(Palette.faint)
     }
     private func spans(_ span: Int) -> some View {
         HStack(spacing: 8) { pick("Last 30 minutes", 30, span); Text("·").accessibilityHidden(true); pick("1 hour", 60, span) }
@@ -101,9 +100,6 @@ struct HomeMap: View {
         if marks.contains(.asking) { LegendItem(look: .asking, text: "asking now") }
         if marks.contains(.decoy) || marks.contains(.decoyQuiet) { LegendItem(look: .decoy, text: "touched a decoy") }
     }
-    private var links: some View {
-        HStack(spacing: 18) { MapLink(title: "Alerts") { nav.go(.alerts) }; MapLink(title: "History") { nav.go(.activity) } }
-    }
 }
 
 // MARK: - Simple
@@ -111,13 +107,16 @@ struct HomeMap: View {
 /// One card per project: a sentence, then its conversations with their uses.
 struct HomeCards: View {
     let groups: [HomeGroup]
+    var now = Date()
     @ObservedObject private var nav = Nav.shared
     @ObservedObject private var pause = PauseState.shared
+    @ObservedObject private var home = HomeState.shared
     @State private var open: Set<String> = []
     private static let few = 6
 
     var body: some View {
-        LazyVGrid(columns: [GridItem(.adaptive(minimum: 320), spacing: 14, alignment: .top)], spacing: 14) {
+        // Wide enough that an open row has room for its bars and the keys it reached.
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: 430), spacing: 14, alignment: .top)], spacing: 14) {
             ForEach(groups) { card($0) }
         }
     }
@@ -126,19 +125,32 @@ struct HomeCards: View {
         let all = open.contains(g.id), rows = all ? g.rows : Array(g.rows.prefix(Self.few))
         return VStack(alignment: .leading, spacing: 0) {
             GroupName(group: g, size: 15)
-            Text(Self.sentence(g)).font(.ui(size: 14)).foregroundStyle(Palette.soft).fixedSize(horizontal: false, vertical: true).padding(.top, 4).padding(.bottom, 12)
+            Text(Self.sentence(g)).font(.ui(size: 13)).foregroundStyle(Palette.soft).fixedSize(horizontal: false, vertical: true).padding(.top, 4).padding(.bottom, 12)
             ForEach(rows) { r in
                 Hairline()
-                Button { r.open() } label: {
+                let on = home.row == r.id
+                Button { withAnimation(.easeOut(duration: 0.2)) { home.row = on ? nil : r.id; home.key = nil; home.minute = nil } } label: {
                     let (note, bad) = r.note(paused: pause.sessions)
                     HStack(spacing: 10) {
-                        Text(r.title).lineLimit(1).truncationMode(.tail).frame(maxWidth: .infinity, alignment: .leading).foregroundStyle(Palette.ink)
-                        if !note.isEmpty { Text(note).font(.ui(size: 12, weight: .semibold)).foregroundStyle(bad ? Palette.red : Palette.amber).fixedSize() }
-                        Text(Fmt.count(r.lane.total, "use")).foregroundStyle(Palette.faint).monospacedDigit().fixedSize()
+                        LaneBadge(actor: r.lane.actor, size: S(16)).frame(width: S(22), height: S(22))
+                            .background(Palette.field, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+                        Text(r.title).fontWeight(on ? .semibold : .regular).lineLimit(1).truncationMode(.tail).foregroundStyle(Palette.ink)
+                        if !note.isEmpty { Text(note).font(.ui(size: 11.5, weight: .semibold)).foregroundStyle(bad ? Palette.red : Palette.amber).fixedSize() }
+                        Spacer(minLength: 0)
+                        Text(Fmt.count(r.lane.total, "use")).foregroundStyle(Palette.soft).monospacedDigit().fixedSize()
+                        Text(HomeRowOpen.ago(r.last, now)).font(.ui(size: 11.5)).foregroundStyle(Palette.faint).monospacedDigit().fixedSize().frame(minWidth: S(64), alignment: .trailing)
+                        Image(systemName: "chevron.right").font(.ui(size: 10, weight: .semibold)).foregroundStyle(Palette.faint).rotationEffect(.degrees(on ? 90 : 0)).accessibilityHidden(true)
                     }
                     .font(.ui(size: 13)).frame(minHeight: S(36)).contentShape(Rectangle())
                 }
                 .buttonStyle(.plain).help(r.title)
+                .accessibilityHint(on ? "Closes it" : "Opens it here, with the keys it used and its last commands")
+                .accessibilityAddTraits(on ? .isSelected : [])
+                if on {
+                    HomeRowOpen(row: r, now: now, since: now.addingTimeInterval(-3600), lines: true)
+                        .padding(.leading, S(32)).padding(.top, 4).padding(.bottom, 14)
+                        .transition(.opacity)
+                }
             }
             if g.rows.count > Self.few {
                 Hairline()
@@ -181,7 +193,7 @@ struct GroupName: View {
         } label: {
             HStack(alignment: .firstTextBaseline, spacing: 10) {
                 Text(group.name).font(.ui(size: size, weight: size > 14 ? .semibold : .bold)).foregroundStyle(Palette.ink)
-                if !group.sub.isEmpty { Text(group.sub).font(.ui(size: 12.5)).foregroundStyle(Palette.faint) }
+                if !group.sub.isEmpty { Text(group.sub).font(.ui(size: 13)).foregroundStyle(Palette.faint) }
             }
             .lineLimit(1).contentShape(Rectangle())
         }
@@ -245,8 +257,7 @@ struct HomeLanes: View {
 
     /// A line into a key, from a row or from the bracket round a project's rows.
     private struct Flow { let key: String; let x: CGFloat; let y: CGFloat; let n: Int; let uses: Int; var row: String?; var hot = false, asking = false, bad = false }
-    private struct Placed { let row: HomeRow; let y: CGFloat; let height: CGFloat; let reach: [String: Reach]; let commands: [Command] }
-    private struct Command: Identifiable { let id: String; let count: String; let ago: String; let tone: Color }
+    private struct Placed { let row: HomeRow; let y: CGFloat; let height: CGFloat; let reach: [String: Reach]; let commands: Int }
     private struct KeyBox: Identifiable { let id: String; var y: CGFloat; let uses: Int; let mine: Int; let lit: Bool; let stopped: Int; let asking: Bool; let times: Double? }
 
     var body: some View {
@@ -288,8 +299,8 @@ struct HomeLanes: View {
             for r in g.rows {
                 var reach = r.reach(from: from, to: to, hosts: hosts)
                 if window != nil { for k in reach.keys { reach[k]!.asking = 0 }; reach = reach.filter { $0.value.uses + $0.value.stopped > 0 } }
-                let cmds = home.row == r.id ? commands(r, since: start) : []
-                let h = home.row == r.id ? rowH + CGFloat(cmds.count) * S(24) + S(46) : rowH
+                let cmds = home.row == r.id ? HomeRowOpen.commands(r, since: start, now: now).count : 0
+                let h = home.row == r.id ? rowH + CGFloat(cmds) * S(24) + S(46) : rowH
                 rows.append(Placed(row: r, y: y, height: h, reach: reach, commands: cmds))
                 y += h
             }
@@ -372,7 +383,7 @@ struct HomeLanes: View {
             for (l, at) in zip(labels, Self.places(labels.map { ($0.0, $0.1, $0.2) })) {
                 guard let at else { continue }
                 let (n, colour) = (l.2, l.3)
-                let t = Text("\(n)").font(.mono(size: 11, weight: .semibold))
+                let t = Text("\(n)").font(.ui(size: 11.5, weight: .semibold)).monospacedDigit()
                 for d in [(-1.5, 0.0), (1.5, 0), (0, -1.5), (0, 1.5), (-1, -1), (1, 1), (-1, 1), (1, -1)] { ctx.draw(t.foregroundStyle(Palette.box), at: CGPoint(x: at.x + d.0, y: at.y + d.1)) }
                 ctx.draw(t.foregroundStyle(colour), at: at)
             }
@@ -411,11 +422,11 @@ struct HomeLanes: View {
                     HStack(spacing: 10) {
                         LaneBadge(actor: r.lane.actor, size: S(18)).frame(width: S(22), height: S(22))
                             .background(Palette.field, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
-                        Text(r.title).font(.ui(size: 13.5, weight: on ? .semibold : .regular)).foregroundStyle(Palette.ink).lineLimit(1).truncationMode(.tail)
-                        if !note.isEmpty { Text(note).font(.ui(size: 12, weight: .semibold)).foregroundStyle(bad ? Palette.red : Palette.amber).fixedSize() }
+                        Text(r.title).font(.ui(size: 13, weight: on ? .semibold : .regular)).foregroundStyle(Palette.ink).lineLimit(1).truncationMode(.tail)
+                        if !note.isEmpty { Text(note).font(.ui(size: 11.5, weight: .semibold)).foregroundStyle(bad ? Palette.red : Palette.amber).fixedSize() }
                         Spacer(minLength: 0)
-                        Text("\(uses)").font(.ui(size: 12.5, weight: .semibold)).foregroundStyle(Palette.ink).monospacedDigit().fixedSize()
-                        Text(c.wide ? ago : ago.replacingOccurrences(of: " ago", with: "")).font(.ui(size: 12)).foregroundStyle(Palette.faint).monospacedDigit().lineLimit(1).fixedSize().frame(width: S(c.wide ? 66 : 40), alignment: .trailing)
+                        Text("\(uses)").font(.ui(size: 13, weight: .semibold)).foregroundStyle(Palette.ink).monospacedDigit().fixedSize()
+                        Text(c.wide ? ago : ago.replacingOccurrences(of: " ago", with: "")).font(.ui(size: 11.5)).foregroundStyle(Palette.faint).monospacedDigit().lineLimit(1).fixedSize().frame(width: S(c.wide ? 66 : 40), alignment: .trailing)
                     }
                     .padding(.horizontal, 12).frame(width: c.label, height: rowH).contentShape(Rectangle())
                 }
@@ -486,8 +497,8 @@ struct HomeLanes: View {
         let top = p.reach.sorted { ($0.value.uses, $1.key) > ($1.value.uses, $0.key) }
         return HStack(spacing: 4) {
             if let (k, v) = top.first {
-                Text(k).font(.mono(size: 11)).foregroundStyle(v.uses == 0 ? Palette.red : Palette.soft).lineLimit(1).truncationMode(.middle)
-                if top.count > 1 { Text("+\(top.count - 1)").font(.ui(size: 11)).foregroundStyle(Palette.faint).fixedSize() }
+                Text(k).font(.mono(size: 11.5)).foregroundStyle(v.uses == 0 ? Palette.red : Palette.soft).lineLimit(1).truncationMode(.middle)
+                if top.count > 1 { Text("+\(top.count - 1)").font(.ui(size: 11.5)).foregroundStyle(Palette.faint).fixedSize() }
             }
         }
         .help(top.map { "\($0.key) \($0.value.uses)" }.joined(separator: "\n"))
@@ -496,49 +507,7 @@ struct HomeLanes: View {
     // MARK: A row, open
 
     private func opened(_ p: Placed) -> some View {
-        let r = p.row
-        return VStack(alignment: .leading, spacing: 0) {
-            ForEach(p.commands) { q in
-                HStack(spacing: 14) {
-                    Text(q.id).font(.mono(size: 12)).foregroundStyle(Palette.ink).lineLimit(1).truncationMode(.middle).frame(maxWidth: 330, alignment: .leading).help(q.id)
-                    Text(q.count).foregroundStyle(q.tone).monospacedDigit().fixedSize().frame(width: S(80), alignment: .leading)
-                    Text(q.ago).foregroundStyle(Palette.faint).fixedSize()
-                    Spacer(minLength: 0)
-                }
-                .font(.ui(size: 12.5)).frame(height: S(24))
-            }
-            HStack(spacing: 8) {
-                Button(r.isYou ? "Open in History" : "Open conversation") { r.open() }.buttonStyle(HomeButton(strong: true))
-                if !r.isYou, let s = r.lane.session {
-                    Button(pause.sessions.contains(s) ? "Resume its keys" : "Pause its keys") { Task { await pause.toggle(s) } }.buttonStyle(HomeButton()).disabled(pause.working || pause.all != nil)
-                        .help(pause.all != nil ? "All agents are paused" : pause.sessions.contains(s) ? "It gets keys again" : "It gets no key until you resume it. Terminals keep working")
-                }
-                Text(why(r)).font(.ui(size: 12.5)).foregroundStyle(Palette.amber).lineLimit(2).padding(.leading, 6)
-            }
-            .padding(.top, 8)
-        }
-    }
-
-    /// One reason, if it is unusual.
-    private func why(_ r: HomeRow) -> String {
-        guard let h = r.hot, r.lane.session.map({ !pause.sessions.contains($0) }) ?? true else { return "" }
-        return Lanes.loop(r.entries) ?? "\(h.uses) uses of \(h.key), usually \(Usual.said(Usual.shared.usual(h.key, at: now) ?? 0)) in this hour."
-    }
-
-    /// Its last three commands: how often, and when last.
-    private func commands(_ r: HomeRow, since: Date) -> [Command] {
-        var order: [String] = [], by: [String: [AuditEntry]] = [:]
-        for e in r.entries where e.time >= since { // newest first
-            let c = MinutePopover.command(e)
-            if by[c] == nil { order.append(c) }
-            by[c, default: []].append(e)
-        }
-        return order.prefix(3).map { c in
-            let all = by[c]!, no = all.filter { $0.event == "denied" }, asks = all.contains { $0.event == "request" }
-            let word = no.contains { ($0.result ?? "").hasPrefix("guard: ") } ? "stopped" : "refused"
-            let count = asks ? "asking" : no.isEmpty ? "\(all.count)×" : no.count == 1 ? word : "\(word) \(no.count)×"
-            return Command(id: c, count: count, ago: Self.ago(all[0].time, now), tone: asks ? Palette.amber : no.isEmpty ? Palette.soft : Palette.red)
-        }
+        HomeRowOpen(row: p.row, now: now, since: Lanes.time(of: firstSlot, span: .hour, now: now))
     }
 
     private func toggle(_ r: HomeRow) {
@@ -548,10 +517,7 @@ struct HomeLanes: View {
     }
 
     /// "now", "9 min ago".
-    static func ago(_ d: Date, _ now: Date) -> String {
-        let m = Int(now.timeIntervalSince(d) / 60)
-        return m < 1 ? "now" : "\(m) min ago"
-    }
+    static func ago(_ d: Date, _ now: Date) -> String { HomeRowOpen.ago(d, now) }
 
     // MARK: Keys
 
@@ -561,7 +527,7 @@ struct HomeLanes: View {
         let shape = RoundedRectangle(cornerRadius: 10, style: .continuous)
         return Button { home.key = on ? nil : k.id; home.row = nil; home.minute = nil } label: {
             VStack(alignment: .leading, spacing: 2) {
-                Text(k.id).font(.mono(size: 12, weight: .semibold)).foregroundStyle(Palette.ink).truncationMode(.middle)
+                Text(k.id).font(.mono(size: 13, weight: .semibold)).foregroundStyle(Palette.ink).truncationMode(.middle)
                 Text(state).font(.ui(size: 11.5)).foregroundStyle(tone == .bad ? Palette.red : tone == .warn ? Palette.amber : Palette.faint)
             }
             .lineLimit(1).padding(.horizontal, 12).frame(width: c.nodeW, height: Self.nodeH, alignment: .leading)
@@ -595,7 +561,7 @@ struct HomeLanes: View {
                 if i < 3 { Spacer(minLength: 2) }
             }
         }
-        .font(.mono(size: 11)).frame(width: c.barsW).offset(x: c.bars, y: 18).accessibilityHidden(true)
+        .font(.ui(size: 10)).monospacedDigit().frame(width: c.barsW).offset(x: c.bars, y: 18).accessibilityHidden(true)
     }
 
     @ViewBuilder private var corner: some View {
@@ -643,7 +609,7 @@ struct HomeLanes: View {
                 if c.wide { buttons.padding(.trailing, 16) }
             }
             HStack {
-                Text(note).font(.ui(size: 12.5)).foregroundStyle(at == nil ? Palette.faint : Palette.blue).lineLimit(c.wide ? 1 : 2).padding(.leading, 24)
+                Text(note).font(.ui(size: 13)).foregroundStyle(at == nil ? Palette.faint : Palette.blue).lineLimit(c.wide ? 1 : 2).padding(.leading, 24)
                     .frame(maxWidth: c.wide ? c.bars + c.barsW : .infinity, alignment: c.wide ? .trailing : .leading).help(note)
                 if !c.wide { Spacer(minLength: 10); buttons.padding(.trailing, 16) }
             }

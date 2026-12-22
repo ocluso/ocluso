@@ -83,7 +83,7 @@ struct SealedVaultPage: View {
                 ForEach(state.held.filter { ($0.policy?.hosts ?? []).contains { $0.hasPrefix("*.") } }) { h in
                     let wild = (h.policy?.hosts ?? []).first { $0.hasPrefix("*.") } ?? ""
                     HStack(spacing: 8) {
-                        Text("\(h.name) allows \(wild). Anyone can host there.").font(.ui(size: 12.5)).foregroundStyle(Palette.amber)
+                        Text("\(h.name) allows \(wild). Anyone can host there.").font(.ui(size: 13)).foregroundStyle(Palette.amber)
                         MapLink(title: "Name the host") { nav.open(.key(h.name)) }
                     }
                 }
@@ -100,14 +100,14 @@ struct SealedVaultPage: View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 8) {
                 Circle().fill(tone).frame(width: 8, height: 8)
-                Text(name).font(.ui(size: 15, weight: .semibold)).foregroundStyle(Palette.ink)
-                Text(on).font(.ui(size: 12.5)).foregroundStyle(tone)
+                Text(name).font(.ui(size: 17, weight: .semibold)).foregroundStyle(Palette.ink)
+                Text(on).font(.ui(size: 13)).foregroundStyle(tone)
             }
-            Text(what).font(.ui(size: 12.5)).foregroundStyle(Palette.soft)
+            Text(what).font(.ui(size: 13)).foregroundStyle(Palette.soft)
             ForEach(facts.indices, id: \.self) { i in
                 HStack(spacing: 6) {
-                    Text(facts[i].0).font(.ui(size: 12, weight: .bold)).foregroundStyle(facts[i].1).frame(width: 12)
-                    Text(facts[i].2).font(.ui(size: 12)).foregroundStyle(Palette.faint)
+                    Text(facts[i].0).font(.ui(size: 11.5, weight: .bold)).foregroundStyle(facts[i].1).frame(width: 12)
+                    Text(facts[i].2).font(.ui(size: 11.5)).foregroundStyle(Palette.faint)
                 }
             }
             Spacer(minLength: 0)
@@ -165,25 +165,25 @@ struct SealedVaultPage: View {
                 Text("TODAY").frame(width: 80, alignment: .trailing)
                 Text("REFUSED").frame(width: 80, alignment: .trailing)
             }
-            .font(.ui(size: 11, weight: .semibold)).tracking(0.5).foregroundStyle(Palette.faint).padding(.horizontal, 14).padding(.vertical, 8)
+            .font(.ui(size: 11.5, weight: .semibold)).tracking(0.5).foregroundStyle(Palette.faint).padding(.horizontal, 14).padding(.vertical, 8)
             ForEach(out, id: \.name) { l in
                 let uses = today.filter { $0.event == "access" && ($0.tokens ?? []).contains(l.name) }.count
                 let refused = today.filter { $0.event == "denied" && ($0.tokens ?? []).contains(l.name) }.count
                 let hosts = state.held(l.name)?.policy?.hosts ?? []
                 Button { nav.open(.key(l.name)) } label: {
                     HStack(spacing: 12) {
-                        Text(l.name).font(.system(size: 12.5, weight: .medium, design: .monospaced)).foregroundStyle(Palette.ink).lineLimit(1).truncationMode(.middle).frame(width: 190, alignment: .leading)
+                        Text(l.name).font(.ui(size: 13, weight: .medium, design: .monospaced)).foregroundStyle(Palette.ink).lineLimit(1).truncationMode(.middle).frame(width: 190, alignment: .leading)
                         VStack(alignment: .leading, spacing: 1) {
                             let raw = state.raw(l.name), falls = l.enforced != nil && l.enforced != l.level
                             Text(LevelPicker.title(l.level) + (falls ? " → \(LevelPicker.title(l.enforced!))" : raw.isEmpty ? "" : ", weaker"))
-                                .font(.ui(size: 12.5)).foregroundStyle(falls || !raw.isEmpty ? Palette.amber : Palette.soft)
+                                .font(.ui(size: 13)).foregroundStyle(falls || !raw.isEmpty ? Palette.amber : Palette.soft)
                             if !raw.isEmpty { Text("\(AgentPage.names(raw, max: 2)) can have the key").font(.ui(size: 11.5)).foregroundStyle(Palette.amber).lineLimit(1).help(raw.joined(separator: ", ")) }
                         }
                         .frame(width: 172, alignment: .leading)
-                        Text(hosts.isEmpty ? "—" : hosts.joined(separator: " · ")).font(.system(size: 12, design: .monospaced)).foregroundStyle(hosts.contains { $0.hasPrefix("*.") } ? Palette.amber : Palette.soft)
+                        Text(hosts.isEmpty ? "—" : hosts.joined(separator: " · ")).font(.ui(size: 13, design: .monospaced)).foregroundStyle(hosts.contains { $0.hasPrefix("*.") } ? Palette.amber : Palette.soft)
                             .lineLimit(1).truncationMode(.tail).frame(maxWidth: .infinity, alignment: .leading)
-                        Text(Fmt.count(uses, "use")).font(.ui(size: 12.5)).foregroundStyle(Palette.soft).frame(width: 80, alignment: .trailing)
-                        Text(refused == 0 ? "none" : "\(refused)").font(.ui(size: 12.5)).foregroundStyle(refused == 0 ? Palette.faint : Palette.red).frame(width: 80, alignment: .trailing)
+                        Text(Fmt.count(uses, "use")).font(.ui(size: 13)).foregroundStyle(Palette.soft).frame(width: 80, alignment: .trailing)
+                        Text(refused == 0 ? "none" : "\(refused)").font(.ui(size: 13)).foregroundStyle(refused == 0 ? Palette.faint : Palette.red).frame(width: 80, alignment: .trailing)
                     }
                     .padding(.horizontal, 14).padding(.vertical, 10).contentShape(Rectangle())
                 }
@@ -244,19 +244,19 @@ struct SealSheet: View {
                 }
             }
             VStack(alignment: .leading, spacing: 8) {
-                Text("Allowed").font(.ui(size: 12, weight: .semibold)).foregroundStyle(Palette.faint)
+                Text("Allowed").font(.ui(size: 11.5, weight: .semibold)).foregroundStyle(Palette.faint)
                 FlowLayout(spacing: 6) {
                     ForEach(hosts, id: \.self) { h in
                         let on = picked.contains(h)
                         Button { if on { picked.remove(h) } else { picked.insert(h) } } label: {
-                            Text(h).font(.system(size: 12, design: .monospaced)).foregroundStyle(on ? Palette.ink : Palette.faint)
+                            Text(h).font(.ui(size: 13, design: .monospaced)).foregroundStyle(on ? Palette.ink : Palette.faint)
                                 .padding(.horizontal, 10).frame(height: 26)
                                 .background(on ? Palette.mintBg : .clear, in: Capsule())
                                 .overlay(Capsule().strokeBorder(on ? Palette.mintFill : Palette.separator))
                         }
                         .buttonStyle(.plain)
                     }
-                    TextField("+ Host…", text: $newHost).textFieldStyle(.plain).font(.system(size: 12, design: .monospaced)).frame(width: 150)
+                    TextField("+ Host…", text: $newHost).textFieldStyle(.plain).font(.ui(size: 13, design: .monospaced)).frame(width: 150)
                         .padding(.horizontal, 10).frame(height: 26).overlay(Capsule().strokeBorder(Palette.separator, style: StrokeStyle(lineWidth: 1, dash: [3, 2])))
                         .onSubmit { addHost() }
                 }
@@ -272,7 +272,7 @@ struct SealSheet: View {
                             ForEach(others, id: \.self) { h in
                                 let on = picked.contains(h)
                                 Button { if on { picked.remove(h) } else { picked.insert(h) } } label: {
-                                    Text(h).font(.system(size: 11.5, design: .monospaced)).foregroundStyle(on ? Palette.ink : Palette.faint)
+                                    Text(h).font(.ui(size: 11.5, design: .monospaced)).foregroundStyle(on ? Palette.ink : Palette.faint)
                                         .padding(.horizontal, 9).frame(height: 24)
                                         .background(on ? Palette.amberBg : .clear, in: Capsule())
                                         .overlay(Capsule().strokeBorder(on ? Palette.amberEdge : Palette.separator))
@@ -284,14 +284,14 @@ struct SealSheet: View {
                     }
                 }
                 if picked.contains(where: { $0.hasPrefix("*.") }) {
-                    Text("A wildcard lets anyone who can host there get the key. Name the host if you can.").font(.ui(size: 12)).foregroundStyle(Palette.amber)
+                    Text("A wildcard lets anyone who can host there get the key. Name the host if you can.").font(.ui(size: 11.5)).foregroundStyle(Palette.amber)
                 }
             }
             HStack(spacing: 6) {
                 Text("Requests").font(.ui(size: 13)).foregroundStyle(Palette.ink)
                 InfoDot("Only reading lets GET and HEAD through. Paths are what the address must start with, such as /repos/me/*. Both hold at every host above.")
                 Spacer()
-                TextField("Any path", text: $paths).textFieldStyle(.plain).font(.system(size: 12, design: .monospaced)).padding(.horizontal, 10).frame(width: 190, height: 26)
+                TextField("Any path", text: $paths).textFieldStyle(.plain).font(.ui(size: 13, design: .monospaced)).padding(.horizontal, 10).frame(width: 190, height: 26)
                     .background(Palette.field, in: RoundedRectangle(cornerRadius: 6)).accessibilityLabel("Paths, separated by commas")
                 SettingsChoice(options: [(false, "Any"), (true, "Only reading")], value: $readOnly)
             }
@@ -299,18 +299,18 @@ struct SealSheet: View {
                 Text("Test request").font(.ui(size: 13)).foregroundStyle(Palette.ink)
                 InfoDot("Sent once with the key before it leaves your keychain. If the answer isn\u{2019}t a success, nothing moves. Use a page that needs the key. Empty: no test.")
                 Spacer()
-                TextField("No test", text: $test).textFieldStyle(.plain).font(.system(size: 12, design: .monospaced)).padding(.horizontal, 10).frame(width: 330, height: 26)
+                TextField("No test", text: $test).textFieldStyle(.plain).font(.ui(size: 13, design: .monospaced)).padding(.horizontal, 10).frame(width: 330, height: 26)
                     .background(Palette.field, in: RoundedRectangle(cornerRadius: 6)).accessibilityLabel("Address of the test request")
             }
             let cmds = token.commands ?? []
             if !cmds.isEmpty {
                 VStack(alignment: .leading, spacing: 6) {
-                    Text("Its commands").font(.ui(size: 12, weight: .semibold)).foregroundStyle(Palette.faint)
+                    Text("Its commands").font(.ui(size: 11.5, weight: .semibold)).foregroundStyle(Palette.faint)
                     ForEach(cmds, id: \.self) { c in
                         let ok = Self.throughApp.contains(c)
                         HStack(spacing: 10) {
-                            Text(c).font(.system(size: 12.5, design: .monospaced)).foregroundStyle(Palette.ink).frame(width: 110, alignment: .leading)
-                            Text(ok ? "Through the app" : "Refused if it needs the key itself").font(.ui(size: 12.5)).foregroundStyle(ok ? Palette.green : Palette.amber)
+                            Text(c).font(.ui(size: 13, design: .monospaced)).foregroundStyle(Palette.ink).frame(width: 110, alignment: .leading)
+                            Text(ok ? "Through the app" : "Refused if it needs the key itself").font(.ui(size: 13)).foregroundStyle(ok ? Palette.green : Palette.amber)
                         }
                     }
                 }
@@ -320,10 +320,10 @@ struct SealSheet: View {
                 Spacer()
                 SettingsChoice(options: [(true, "Can use it"), (false, "Never")], value: $agents)
             }
-            Text("Production key? Vault is stronger, once it's set up.").font(.ui(size: 12)).foregroundStyle(Palette.faint)
+            Text("Production key? Vault is stronger, once it's set up.").font(.ui(size: 11.5)).foregroundStyle(Palette.faint)
             if let e = error { InlineError(text: e) }
             HStack(spacing: 10) {
-                if done { Text("Sealed." + (tested.map { " The test request worked (\($0))." } ?? "") + " It left your login keychain.").font(.ui(size: 12.5, weight: .medium)).foregroundStyle(Palette.green) }
+                if done { Text("Sealed." + (tested.map { " The test request worked (\($0))." } ?? "") + " It left your login keychain.").font(.ui(size: 13, weight: .medium)).foregroundStyle(Palette.green) }
                 Spacer()
                 if working { ProgressView().controlSize(.small) }
                 Button(done ? "Done" : "Cancel") { dismiss() }.buttonStyle(MainButton(strong: false)).keyboardShortcut(.cancelAction)
@@ -430,9 +430,9 @@ struct SealedOnKey: View {
                     }
                     if !ssh { foot(raw).overlay(alignment: .top) { Palette.separator.frame(height: 1) } }
                     HStack(spacing: 10) {
-                        Text("Allowed").font(.ui(size: 12)).foregroundStyle(Palette.faint).frame(width: 107, alignment: .leading)
+                        Text("Allowed").font(.ui(size: 11.5)).foregroundStyle(Palette.faint).frame(width: 107, alignment: .leading)
                         Text(((h.policy?.hosts ?? []) + [(h.policy?.methods ?? []).joined(separator: ", "), (h.policy?.paths ?? []).joined(separator: ", ")]).filter { !$0.isEmpty }.joined(separator: " · "))
-                            .font(.system(size: 12, design: .monospaced)).foregroundStyle(Palette.soft).lineLimit(3)
+                            .font(.ui(size: 13, design: .monospaced)).foregroundStyle(Palette.soft).lineLimit(3)
                         Spacer()
                     }
                     .padding(.horizontal, 14).padding(.vertical, 9).overlay(alignment: .top) { Palette.separator.frame(height: 1) }
@@ -445,7 +445,7 @@ struct SealedOnKey: View {
                 if let e = error { InlineError(text: e) }
                 HStack(spacing: 10) {
                     Text("Sealed" + (h.added.map { " since \($0.formatted(.dateTime.day().month()))" } ?? "") + ". Not in your keychain.")
-                        .font(.ui(size: 12.5)).foregroundStyle(Palette.soft)
+                        .font(.ui(size: 13)).foregroundStyle(Palette.soft)
                     Spacer()
                     if working { ProgressView().controlSize(.small) }
                     Button("Raise to Vault…") { Task { await run(["edit", token.name, "--level", "vault"]) } }.buttonStyle(PillButton()).disabled(working || !state.brokerInstalled)
@@ -466,9 +466,9 @@ struct SealedOnKey: View {
         }
         return HStack(spacing: 10) {
             Circle().fill(tone).frame(width: 7, height: 7)
-            Text(c).font(.mono(size: 12.5, weight: .semibold)).foregroundStyle(Palette.ink).lineLimit(1).truncationMode(.middle).frame(width: S(96), alignment: .leading).help(c)
-            Text(says).font(.ui(size: 12.5)).foregroundStyle(way == .app ? Palette.soft : tone).lineLimit(1).frame(width: S(162), alignment: .leading)
-            Text(detail).font(.ui(size: 12.5)).foregroundStyle(Palette.faint).lineLimit(1).help(detail)
+            Text(c).font(.mono(size: 13, weight: .semibold)).foregroundStyle(Palette.ink).lineLimit(1).truncationMode(.middle).frame(width: S(96), alignment: .leading).help(c)
+            Text(says).font(.ui(size: 13)).foregroundStyle(way == .app ? Palette.soft : tone).lineLimit(1).frame(width: S(162), alignment: .leading)
+            Text(detail).font(.ui(size: 13)).foregroundStyle(Palette.faint).lineLimit(1).help(detail)
             Spacer(minLength: 8)
             if !ssh {
                 switch way {
@@ -488,7 +488,7 @@ struct SealedOnKey: View {
     private func foot(_ raw: [String]) -> some View {
         HStack(spacing: 8) {
             if adding {
-                TextField("terraform", text: $tool).textFieldStyle(.plain).font(.mono(size: 12)).focused($typing)
+                TextField("terraform", text: $tool).textFieldStyle(.plain).font(.mono(size: 13)).focused($typing)
                     .padding(.horizontal, 10).frame(width: 200, height: S(26)).background(Palette.field, in: RoundedRectangle(cornerRadius: 6))
                     .onSubmit { add() }.accessibilityLabel("Tool that may have the key itself")
                 Button("Allow\u{2026}") { add() }.buttonStyle(PillButton()).disabled(working || name.isEmpty)

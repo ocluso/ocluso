@@ -42,7 +42,7 @@ struct ProjectTop: View {
         VStack(alignment: .leading, spacing: 16) {
             header(own: k.own.count, shared: k.shared.count)
             if mode == .simple || lanes.isEmpty {
-                Text(sentence(lanes)).font(.ui(size: 13.5)).foregroundStyle(Palette.soft).fixedSize(horizontal: false, vertical: true)
+                Text(sentence(lanes)).font(.ui(size: 13)).foregroundStyle(Palette.soft).fixedSize(horizontal: false, vertical: true)
                 if mode == .simple, !lanes.isEmpty { CardGrid { ForEach(lanes) { card($0, now: now) } } }
             } else {
                 MapBox {
@@ -68,7 +68,7 @@ struct ProjectTop: View {
     private func header(own: Int, shared: Int) -> some View {
         HStack(alignment: .top, spacing: 16) {
             VStack(alignment: .leading, spacing: 6) {
-                Text(Folder.name(folder)).font(.mono(size: 24, weight: .semibold)).foregroundStyle(Palette.ink).lineLimit(1).truncationMode(.middle)
+                Text(Folder.name(folder)).font(.ui(size: 24, weight: .semibold)).foregroundStyle(Palette.ink).lineLimit(1).truncationMode(.middle)
                     .textSelection(.enabled).accessibilityAddTraits(.isHeader)
                 Text(gone ? "\(folder) · this folder is gone" : "\(folder) · " + summary(own: own, shared: shared))
                     .font(.ui(size: 13)).foregroundStyle(Palette.soft).lineLimit(2).truncationMode(.middle)
@@ -131,12 +131,12 @@ struct ProjectTop: View {
         VStack(alignment: .leading, spacing: 0) {
             VStack(alignment: .leading, spacing: 2) {
                 Text(title).font(.ui(size: 13, weight: .semibold)).foregroundStyle(Palette.ink)
-                Text(sub).font(.ui(size: 11)).foregroundStyle(Palette.faint)
+                Text(sub).font(.ui(size: 11.5)).foregroundStyle(Palette.faint)
             }
             .padding(.horizontal, 16).padding(.vertical, 12)
             Divider()
             if names.isEmpty {
-                Text(empty).font(.ui(size: 12)).foregroundStyle(Palette.faint).fixedSize(horizontal: false, vertical: true).padding(16)
+                Text(empty).font(.ui(size: 11.5)).foregroundStyle(Palette.faint).fixedSize(horizontal: false, vertical: true).padding(16)
             }
             ForEach(Array(names.enumerated()), id: \.element) { i, k in
                 if i > 0 { Divider().padding(.leading, 34) }
@@ -160,7 +160,7 @@ struct ProjectTop: View {
                 VStack(alignment: .leading, spacing: 1) {
                     Text(k).font(.mono(size: 11.5, weight: .semibold)).foregroundStyle(Palette.ink).lineLimit(1).truncationMode(.middle)
                     let how = p.map(FolderRow.how) ?? ((project?.tokens ?? []).contains(k) ? "listed in .ocluso.toml" : "")
-                    if !how.isEmpty { Text(how).font(.ui(size: 11)).foregroundStyle(Palette.faint).lineLimit(1) }
+                    if !how.isEmpty { Text(how).font(.ui(size: 11.5)).foregroundStyle(Palette.faint).lineLimit(1) }
                 }
                 Spacer(minLength: 8)
                 Text(missing ? "Add it" : state).font(.ui(size: 11.5)).foregroundStyle(missing ? Palette.mint : Palette.soft).fixedSize()
@@ -185,8 +185,8 @@ struct ProjectTop: View {
             }()
             VStack(alignment: .leading, spacing: 4) {
                 Text("What the repository asks for").font(.ui(size: 13, weight: .semibold)).foregroundStyle(Palette.ink)
-                (Text(".ocluso.toml").font(.mono(size: 12)) + Text(names.isEmpty ? " names no keys. " : " names \(names.formatted(.list(type: .and))). ") + Text(state))
-                    .font(.ui(size: 12.5)).foregroundStyle(Palette.soft).fixedSize(horizontal: false, vertical: true)
+                (Text(".ocluso.toml").font(.mono(size: 13)) + Text(names.isEmpty ? " names no keys. " : " names \(names.formatted(.list(type: .and))). ") + Text(state))
+                    .font(.ui(size: 13)).foregroundStyle(Palette.soft).fixedSize(horizontal: false, vertical: true)
                 Text("It can name keys; it can\u{2019}t choose one of yours that is kept to another project.").font(.ui(size: 11.5)).foregroundStyle(Palette.faint)
             }
             .padding(.horizontal, 16).padding(.vertical, 12)

@@ -18,7 +18,7 @@ struct SearchPopover: View {
                     .font(.ui(size: 13)).padding(.horizontal, 10).padding(.top, 14).padding(.bottom, 12)
             }
             ForEach(groups) { g in
-                Text(g.title.uppercased()).font(.ui(size: 10.5, weight: .semibold)).tracking(0.4).foregroundStyle(Palette.faint)
+                Text(g.title.uppercased()).font(.ui(size: 10, weight: .semibold)).tracking(0.4).foregroundStyle(Palette.faint)
                     .padding(.horizontal, 10).padding(.top, 8).padding(.bottom, 3).accessibilityAddTraits(.isHeader)
                 ForEach(g.items, id: \.self) { i in SearchRow(item: i, selected: i == selected, replacing: nav.caught != nil) }
             }
@@ -26,7 +26,7 @@ struct SearchPopover: View {
                 Text("↑↓ move"); Text("↩ open"); Text("Esc close")
                 Spacer(minLength: 0)
             }
-            .font(.ui(size: 11)).foregroundStyle(Palette.faint)
+            .font(.ui(size: 11.5)).foregroundStyle(Palette.faint)
             .padding(.horizontal, 10).padding(.top, 8).padding(.bottom, 4)
             .overlay(alignment: .top) { Palette.separator.frame(height: 1) }
             .padding(.top, 4)
@@ -43,10 +43,10 @@ struct SearchPopover: View {
     /// Where the toolbar has no room for the field, it is here.
     private var field: some View {
         HStack(spacing: 8) {
-            Image(systemName: "magnifyingglass").font(.system(size: 11, weight: .semibold)).foregroundStyle(Palette.faint).accessibilityHidden(true)
+            Image(systemName: "magnifyingglass").font(.ui(size: 11, weight: .semibold)).foregroundStyle(Palette.faint).accessibilityHidden(true)
             if preview { Text(nav.query.isEmpty ? nav.searchPrompt : nav.query).font(.ui(size: 13)).foregroundStyle(Palette.soft); Spacer() }
             else { SearchField(text: $nav.query, prompt: nav.searchPrompt, focus: nav.focusSearch).frame(height: 18) }
-            Text("⌘F").font(.ui(size: 11)).foregroundStyle(Palette.faint)
+            Text("⌘F").font(.ui(size: 11.5)).foregroundStyle(Palette.faint)
         }
         .padding(.horizontal, 10).frame(height: 30)
         .background(Palette.field, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
@@ -81,9 +81,9 @@ private struct SearchRow: View {
         Button { nav.openFound(item) } label: {
             HStack(spacing: 10) {
                 Image(systemName: l.icon).font(.ui(size: 12)).foregroundStyle(selected ? Palette.onMint : Palette.faint).frame(width: 18)
-                Text(l.title).font(l.mono ? .mono(size: 12.5) : .ui(size: 13)).lineLimit(1).truncationMode(.middle)
+                Text(l.title).font(l.mono ? .mono(size: 13) : .ui(size: 13)).lineLimit(1).truncationMode(.middle)
                 Spacer(minLength: 8)
-                Text(l.sub).font(.ui(size: 12)).foregroundStyle(selected ? Palette.onMint : l.warn ? Palette.amber : Palette.faint).lineLimit(1).layoutPriority(1)
+                Text(l.sub).font(.ui(size: 11.5)).foregroundStyle(selected ? Palette.onMint : l.warn ? Palette.amber : Palette.faint).lineLimit(1).layoutPriority(1)
             }
             .foregroundStyle(selected ? Palette.onMint : Palette.ink)
             .padding(.horizontal, 10).frame(minHeight: S(31))

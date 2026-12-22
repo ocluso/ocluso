@@ -25,12 +25,12 @@ struct HistoryPage: View {
         Scroll {
             VStack(alignment: .leading, spacing: 0) {
                 (Text("History ") + Text("· \(Fmt.count(rows.count, "command")) \(rangeWords)").foregroundColor(Palette.faint).fontWeight(.regular))
-                    .font(.ui(size: 23, weight: .bold)).foregroundStyle(Palette.ink).accessibilityAddTraits(.isHeader)
+                    .font(.ui(size: 24, weight: .bold)).foregroundStyle(Palette.ink).accessibilityAddTraits(.isHeader)
                 controls(all)
                     .padding(.top, 14)
                 if loading { ProgressView().controlSize(.small).padding(.top, 20) }
                 ForEach(days(rows), id: \.0) { day, list in
-                    Text(day).font(.ui(size: 12.5, weight: .semibold)).foregroundStyle(Palette.soft).padding(.top, 18).padding(.bottom, 8).padding(.leading, 4)
+                    Text(day).font(.ui(size: 13, weight: .semibold)).foregroundStyle(Palette.soft).padding(.top, 18).padding(.bottom, 8).padding(.leading, 4)
                     VStack(spacing: 0) {
                         ForEach(Array(list.enumerated()), id: \.element.id) { i, e in
                             if i > 0 { Rectangle().fill(Palette.separator).frame(height: 1) }
@@ -41,13 +41,13 @@ struct HistoryPage: View {
                 }
                 if rows.count > shown { MapLink(title: "\(rows.count - shown) more") { shown += 200 }.padding(.top, 12) }
                 if rows.isEmpty, !loading {
-                    Text(search.isEmpty ? "Nothing happened with a key in this time." : "Nothing matches \u{201C}\(search)\u{201D}.").font(.ui(size: 12.5)).foregroundStyle(Palette.faint).padding(.top, 24)
+                    Text(search.isEmpty ? "Nothing happened with a key in this time." : "Nothing matches \u{201C}\(search)\u{201D}.").font(.ui(size: 13)).foregroundStyle(Palette.faint).padding(.top, 24)
                 }
                 HStack(spacing: 14) {
                     Text("Each line is one command, never a key itself.").foregroundStyle(Palette.faint)
                     Spacer()
                 }
-                .font(.ui(size: 12)).padding(.top, 14)
+                .font(.ui(size: 11.5)).padding(.top, 14)
             }
             .page()
         }
@@ -136,8 +136,8 @@ struct HistoryPage: View {
         let (agents, more) = Self.tools(all, chosen: who)
         return FlowRow(spacing: 12) {
             HStack(spacing: 6) {
-                Image(systemName: "magnifyingglass").font(.system(size: 11, weight: .semibold)).foregroundStyle(Palette.faint)
-                TextField("Search commands, keys, folders", text: $nav.history.search).textFieldStyle(.plain).font(.ui(size: 12.5))
+                Image(systemName: "magnifyingglass").font(.ui(size: 11, weight: .semibold)).foregroundStyle(Palette.faint)
+                TextField("Search commands, keys, folders", text: $nav.history.search).textFieldStyle(.plain).font(.ui(size: 13))
             }
             .padding(.horizontal, 8).frame(width: 280, height: 28)
             .background(Palette.field, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
@@ -145,7 +145,7 @@ struct HistoryPage: View {
             if !more.isEmpty {
                 Menu {
                     ForEach(more, id: \.0) { t in Button("\(t.0) · \(Fmt.count(t.1, "command"))") { nav.history.who = t.0 } }
-                } label: { Text("\(more.count) more").font(.ui(size: 12)).foregroundColor(Palette.soft) }
+                } label: { Text("\(more.count) more").font(.ui(size: 11.5)).foregroundColor(Palette.soft) }
                     .menuStyle(.borderlessButton).fixedSize().frame(height: 28).help("Other AI tools in this time")
             }
             SettingsChoice(options: ["All", "Used", "Touch ID", "Stopped", "New place", "Asked"].map { ($0, $0) }, value: $nav.history.event)
@@ -156,7 +156,7 @@ struct HistoryPage: View {
                     SettingsLink { Text("Logs settings").foregroundStyle(Palette.mint) }.buttonStyle(.plain)
                         .simultaneousGesture(TapGesture().onEnded { UserDefaults.standard.set("logs", forKey: "settingsTab") })
                 }
-                .font(.ui(size: 12)).frame(height: 28)
+                .font(.ui(size: 11.5)).frame(height: 28)
             }
         }
     }
@@ -170,16 +170,16 @@ struct HistoryPage: View {
         f.dateFormat = "HH:mm"
         return VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 12) {
-                Text(f.string(from: e.time)).font(.mono(size: 11.5)).foregroundStyle(Palette.faint).fixedSize().frame(width: S(38), alignment: .leading)
+                Text(f.string(from: e.time)).font(.ui(size: 11.5)).monospacedDigit().foregroundStyle(Palette.faint).fixedSize().frame(width: S(38), alignment: .leading)
                 HistoryMark(kind: k)
-                Text(who(e)).font(.ui(size: 12.5, weight: .semibold)).foregroundStyle(Palette.ink).lineLimit(1).frame(width: 190, alignment: .leading)
-                Text(command(e)).font(.mono(size: 12)).foregroundStyle(Palette.ink).lineLimit(1).truncationMode(.middle).frame(maxWidth: .infinity, alignment: .leading)
+                Text(who(e)).font(.ui(size: 13, weight: .semibold)).foregroundStyle(Palette.ink).lineLimit(1).frame(width: 190, alignment: .leading)
+                Text(command(e)).font(.mono(size: 13)).foregroundStyle(Palette.ink).lineLimit(1).truncationMode(.middle).frame(maxWidth: .infinity, alignment: .leading)
                 if let key = (e.tokens ?? []).first {
-                    Text(key).font(.mono(size: 11, weight: .medium)).foregroundStyle(Palette.soft).lineLimit(1)
+                    Text(key).font(.mono(size: 11.5, weight: .medium)).foregroundStyle(Palette.soft).lineLimit(1)
                         .padding(.horizontal, 7).padding(.vertical, 2).background(Palette.field, in: RoundedRectangle(cornerRadius: 6))
                         .frame(maxWidth: 200, alignment: .trailing)
                 }
-                Text(result).font(.ui(size: 12)).foregroundStyle(tone).lineLimit(1).frame(width: 170, alignment: .trailing)
+                Text(result).font(.ui(size: 11.5)).foregroundStyle(tone).lineLimit(1).frame(width: 170, alignment: .trailing)
                 if !ref.isEmpty {
                     Button(isOpen ? "Close" : "Trace") { if isOpen { nav.historyOpen.remove(e.id) } else { nav.historyOpen.insert(e.id) } }.buttonStyle(PillButton())
                 }
@@ -263,21 +263,21 @@ struct InlineTrace: View {
             if let t = trace {
                 ForEach(Array(steps(t).enumerated()), id: \.offset) { _, e in
                     HStack(alignment: .firstTextBaseline, spacing: 12) {
-                        Text(e.time.formatted(.dateTime.hour().minute().second())).font(.mono(size: 11)).foregroundStyle(Palette.faint).frame(width: 64, alignment: .leading)
+                        Text(e.time.formatted(.dateTime.hour().minute().second())).font(.ui(size: 11.5)).monospacedDigit().foregroundStyle(Palette.faint).frame(width: 64, alignment: .leading)
                         HistoryMark(kind: HistoryPage.kind(e, newHosts: []))
-                        Text(TraceLine.say(e)).font(.ui(size: 12.5)).foregroundStyle(Palette.ink).fixedSize(horizontal: false, vertical: true)
+                        Text(TraceLine.say(e)).font(.ui(size: 13)).foregroundStyle(Palette.ink).fixedSize(horizontal: false, vertical: true)
                     }
                 }
-                Text(t.summary).font(.ui(size: 12.5)).foregroundStyle(Palette.ink).fixedSize(horizontal: false, vertical: true).padding(.top, 4)
+                Text(t.summary).font(.ui(size: 13)).foregroundStyle(Palette.ink).fixedSize(horizontal: false, vertical: true).padding(.top, 4)
                 HStack(alignment: .firstTextBaseline) {
-                    Text(t.why).font(.ui(size: 12)).foregroundStyle(Palette.blue).fixedSize(horizontal: false, vertical: true)
+                    Text(t.why).font(.ui(size: 11.5)).foregroundStyle(Palette.blue).fixedSize(horizontal: false, vertical: true)
                     Spacer(minLength: 12)
-                    Text("ocluso log --trace \(ref)").font(.mono(size: 11)).foregroundStyle(Palette.faint).textSelection(.enabled)
+                    Text("ocluso log --trace \(ref)").font(.mono(size: 11.5)).foregroundStyle(Palette.faint).textSelection(.enabled)
                 }
                 if let s = t.started_by, !s.isEmpty { StartedBy(programs: s, unknown: t.unknown) }
-                if let then = t.then { Text(then).font(.ui(size: 12)).foregroundStyle(Palette.soft).fixedSize(horizontal: false, vertical: true) }
+                if let then = t.then { Text(then).font(.ui(size: 11.5)).foregroundStyle(Palette.soft).fixedSize(horizontal: false, vertical: true) }
             } else if let failed {
-                Text(failed).font(.ui(size: 12)).foregroundStyle(Palette.red)
+                Text(failed).font(.ui(size: 11.5)).foregroundStyle(Palette.red)
             } else {
                 ProgressView().controlSize(.small)
             }

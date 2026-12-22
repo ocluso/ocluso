@@ -53,25 +53,25 @@ struct KeyWho: View {
         let hand = file.handWritten(token.name)
         panel("Who may use it", note: hand ? "Set by hand in rules.toml" : "Click a cell to change it") {
             Text(said(hand))
-                .font(.ui(size: 12.5)).foregroundStyle(Palette.soft).fixedSize(horizontal: false, vertical: true)
+                .font(.ui(size: 13)).foregroundStyle(Palette.soft).fixedSize(horizontal: false, vertical: true)
                 .padding(.horizontal, 14).padding(.vertical, 10)
             if !hand {
             Palette.separator.frame(height: 1)
             Grid(alignment: .leading, horizontalSpacing: 10, verticalSpacing: 8) {
                 GridRow {
-                    Text("Who").font(.ui(size: 11, weight: .semibold)).foregroundStyle(Palette.faint)
+                    Text("Who").font(.ui(size: 11.5, weight: .semibold)).foregroundStyle(Palette.faint)
                     ForEach(Self.classes, id: \.0) { c in
                         VStack(alignment: .leading, spacing: 1) {
-                            Text(c.1).font(.ui(size: 11, weight: .semibold)).foregroundStyle(Palette.faint)
-                            Text(c.2).font(.ui(size: 10.5)).foregroundStyle(Palette.dim).lineLimit(1)
+                            Text(c.1).font(.ui(size: 11.5, weight: .semibold)).foregroundStyle(Palette.faint)
+                            Text(c.2).font(.ui(size: 10)).foregroundStyle(Palette.dim).lineLimit(1)
                         }
                     }
                 }
                 ForEach(Self.rows, id: \.0) { r in
                     GridRow {
                         VStack(alignment: .leading, spacing: 1) {
-                            Text(r.1).font(.ui(size: 12.5, weight: .semibold)).foregroundStyle(Palette.ink)
-                            Text(r.2).font(.ui(size: 11)).foregroundStyle(Palette.faint)
+                            Text(r.1).font(.ui(size: 13, weight: .semibold)).foregroundStyle(Palette.ink)
+                            Text(r.2).font(.ui(size: 11.5)).foregroundStyle(Palette.faint)
                         }
                         ForEach(Self.classes, id: \.0) { c in cell(row: r.0, cls: c.0, locked: hand) }
                     }
@@ -82,7 +82,7 @@ struct KeyWho: View {
             if file != saved || error != nil || done {
                 Palette.separator.frame(height: 1)
                 HStack(spacing: 10) {
-                    if let e = error { InlineError(text: e) } else if done { Text("Saved and signed. Agents can't change it.").font(.ui(size: 12.5, weight: .medium)).foregroundStyle(Palette.green) }
+                    if let e = error { InlineError(text: e) } else if done { Text("Saved and signed. Agents can't change it.").font(.ui(size: 13, weight: .medium)).foregroundStyle(Palette.green) }
                     Spacer()
                     if working { ProgressView().controlSize(.small) }
                     if file != saved {
@@ -126,7 +126,7 @@ struct KeyWho: View {
             file.keys[token.name] = t
             done = false
         } label: {
-            Text(label).font(.ui(size: 12, weight: .medium)).foregroundStyle(ink).frame(width: 118, height: 26)
+            Text(label).font(.ui(size: 11.5, weight: .medium)).foregroundStyle(ink).frame(width: 118, height: 26)
                 .background(bg, in: RoundedRectangle(cornerRadius: 6))
                 .overlay { if v == "touch-id each" { RoundedRectangle(cornerRadius: 6).strokeBorder(Palette.amberEdge) } }
         }
@@ -201,11 +201,11 @@ struct KeyWhere: View {
                     Toggle(isOn: Binding(get: { other == "allow" || picked.contains(f) }, set: { on in
                         if other == "allow" { other = "touch-id"; picked = Set(folders) }
                         if on { picked.insert(f) } else { picked.remove(f) }
-                    })) { Text(Folder.short(f)).font(.ui(size: 12.5)).lineLimit(1).truncationMode(.middle) }
+                    })) { Text(Folder.short(f)).font(.ui(size: 13)).lineLimit(1).truncationMode(.middle) }
                     .toggleStyle(.checkbox)
                 }
                 HStack {
-                    Text(folders.isEmpty ? "Any folder" : "Any other folder").font(.ui(size: 12.5)).foregroundStyle(Palette.ink)
+                    Text(folders.isEmpty ? "Any folder" : "Any other folder").font(.ui(size: 13)).foregroundStyle(Palette.ink)
                     Spacer()
                     SettingsChoice(options: [("allow", "Allow"), ("touch-id", "Ask"), ("never", "Never")], value: $other)
                 }
@@ -245,9 +245,9 @@ struct KeyWhen: View {
         let times = file.mine.filter { $0.key == token.name && !$0.when.isEmpty }
         panel("When") {
             VStack(alignment: .leading, spacing: 8) {
-                Text(times.isEmpty ? "Always." : "Always, except:").font(.ui(size: 12.5)).foregroundStyle(Palette.soft)
+                Text(times.isEmpty ? "Always." : "Always, except:").font(.ui(size: 13)).foregroundStyle(Palette.soft)
                 ForEach(times.indices, id: \.self) { i in
-                    Text(times[i].sentence).font(.ui(size: 12.5)).foregroundStyle(Palette.ink).fixedSize(horizontal: false, vertical: true)
+                    Text(times[i].sentence).font(.ui(size: 13)).foregroundStyle(Palette.ink).fixedSize(horizontal: false, vertical: true)
                 }
                 Button("Add a time rule…") { UserDefaults.standard.set("rules", forKey: "settingsTab"); openSettings() }.buttonStyle(LinkButton())
             }
@@ -281,7 +281,7 @@ struct LevelPicker: View {
                     HStack(spacing: 10) {
                         Circle().strokeBorder(on ? Palette.mintFill : Palette.separator, lineWidth: on ? 4.5 : 1.5).frame(width: 15, height: 15)
                         Text(l.title).font(.ui(size: 13, weight: .semibold)).foregroundStyle(Palette.ink).lineLimit(1).frame(width: S(122), alignment: .leading)
-                        Text(unavailable[l.id] ?? l.help).font(.ui(size: 12.5)).foregroundStyle(unavailable[l.id] == nil ? Palette.soft : Palette.faint).lineLimit(1)
+                        Text(unavailable[l.id] ?? l.help).font(.ui(size: 13)).foregroundStyle(unavailable[l.id] == nil ? Palette.soft : Palette.faint).lineLimit(1)
                         Spacer(minLength: 8)
                         if !compact { Text(l.cost).font(.ui(size: 11.5)).foregroundStyle(Palette.faint) }
                     }
@@ -328,7 +328,7 @@ struct KeyLevelControl: View {
                     LevelPicker(value: Binding(get: { i.level }, set: { l in Task { await set(l) } }),
                                 unavailable: Dictionary((i.why_not ?? []).map { ($0.level, LevelPicker.short($0.level, $0.why)) }, uniquingKeysWith: { a, _ in a }))
                         .disabled(working)
-                    if fallsBack(i) { Text(sentence(i)).font(.ui(size: 12.5)).foregroundStyle(Palette.amber).fixedSize(horizontal: false, vertical: true) }
+                    if fallsBack(i) { Text(sentence(i)).font(.ui(size: 13)).foregroundStyle(Palette.amber).fixedSize(horizontal: false, vertical: true) }
                     if let e = error { InlineError(text: e) }
                 } else {
                     ProgressView().controlSize(.small)

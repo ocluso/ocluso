@@ -50,7 +50,7 @@ struct KeyPage: View {
                 SymbolMark(symbol: stage == .stored ? "key.slash" : "arrow.triangle.2.circlepath", tint: Theme.warn)
                 VStack(alignment: .leading, spacing: 1) {
                     Text(stage == .stored ? (unsure ? "The new key is stored, but not confirmed" : "The new key is stored. Revoke the old one") : "You started replacing this key").font(.ui(size: 13, weight: .semibold)).foregroundStyle(Theme.ink)
-                    Text(stage == .stored ? (unsure ? "Keep the old one until a check says the new one works." : "Until then the old key may still work.") : "Nothing has changed yet. The current key is still the one in use.").font(.ui(size: 12)).foregroundStyle(Theme.soft)
+                    Text(stage == .stored ? (unsure ? "Keep the old one until a check says the new one works." : "Until then the old key may still work.") : "Nothing has changed yet. The current key is still the one in use.").font(.ui(size: 11.5)).foregroundStyle(Theme.soft)
                 }
                 .fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 4)
@@ -79,7 +79,7 @@ struct KeyPage: View {
                 MapLink(title: "History") { nav.showHistory(search: t.name) }
             }
             VStack(alignment: .leading, spacing: 0) {
-                if places.isEmpty { Text("Not used yet.").font(.ui(size: 12.5)).foregroundStyle(Palette.faint).padding(.vertical, 7) }
+                if places.isEmpty { Text("Not used yet.").font(.ui(size: 13)).foregroundStyle(Palette.faint).padding(.vertical, 7) }
                 ForEach(Array((allFolders ? places : Array(places.prefix(shown))).enumerated()), id: \.element.id) { i, p in
                     if i > 0 { Hairline() }
                     FolderRow(place: p)
@@ -120,7 +120,7 @@ struct KeyPanel: View {
             }
             section("Kept in") {
                 Text(t.hasValue ? t.storeLabel : "Nowhere. Each use signs in through your AWS profile").fixedSize(horizontal: false, vertical: true)
-                if let f = t.from, !f.isEmpty { Text(Outside.text(f, max: 200)).font(.ui(size: 12, design: .monospaced)).foregroundStyle(Theme.soft).textSelection(.enabled).lineLimit(2) }
+                if let f = t.from, !f.isEmpty { Text(Outside.text(f, max: 200)).font(.ui(size: 13, design: .monospaced)).foregroundStyle(Theme.soft).textSelection(.enabled).lineLimit(2) }
             }
             if let k = t.key_file { section("Key file") { keyFile(t, k) } }
             if let c = t.copies, !c.isEmpty { section("Copies") { copies(t, c) } }
@@ -138,7 +138,7 @@ struct KeyPanel: View {
         VStack(alignment: .leading, spacing: 0) {
             Hairline()
             VStack(alignment: .leading, spacing: 5) {
-                Text(label).font(.ui(size: 12)).foregroundStyle(Theme.faint).accessibilityAddTraits(.isHeader)
+                Text(label).font(.ui(size: 11.5)).foregroundStyle(Theme.faint).accessibilityAddTraits(.isHeader)
                 content()
             }
             .padding(.horizontal, 14).padding(.vertical, 11)
@@ -156,7 +156,7 @@ struct KeyPanel: View {
             }
             if let shell = store.setupStatus["shell"], shell != "set up" {
                 HStack(spacing: 8) {
-                    Text("Your terminal isn't connected yet").font(.ui(size: 12)).foregroundStyle(Theme.warn)
+                    Text("Your terminal isn't connected yet").font(.ui(size: 11.5)).foregroundStyle(Theme.warn)
                     Button("Connect") { store.sheet = .agents }.buttonStyle(PillButton())
                 }
             }
@@ -164,16 +164,16 @@ struct KeyPanel: View {
             Text("ssh and git, by themselves")
         } else {
             CommandSnippet(command: "ocluso run -t \(t.name) -- COMMAND" + (t.key_file == nil ? "" : " {}"))
-            if t.key_file != nil { Text("{} becomes the path of a temporary copy, which goes when the command ends.").font(.ui(size: 12)).foregroundStyle(Theme.soft).fixedSize(horizontal: false, vertical: true) }
+            if t.key_file != nil { Text("{} becomes the path of a temporary copy, which goes when the command ends.").font(.ui(size: 11.5)).foregroundStyle(Theme.soft).fixedSize(horizontal: false, vertical: true) }
         }
     }
 
     @ViewBuilder private func keyFile(_ t: Token, _ k: KeyFileInfo) -> some View {
         Text(k.isSSH ? "Never on disk. Ocluso signs for ssh" : "On disk only while a command runs").fixedSize(horizontal: false, vertical: true)
-        if let p = k.print, !p.isEmpty { Text(p).font(.ui(size: 12, design: .monospaced)).foregroundStyle(Theme.soft).textSelection(.enabled).lineLimit(2).truncationMode(.middle) }
+        if let p = k.print, !p.isEmpty { Text(p).font(.ui(size: 13, design: .monospaced)).foregroundStyle(Theme.soft).textSelection(.enabled).lineLimit(2).truncationMode(.middle) }
         if (k.from as NSString?)?.lastPathComponent == "ocluso-\(t.name)" { Text("Made in Ocluso").foregroundStyle(Theme.soft) }
-        else if let f = k.from, !f.isEmpty { Text("From " + Folder.short(f)).font(.ui(size: 12)).foregroundStyle(Theme.soft).textSelection(.enabled).lineLimit(2).truncationMode(.middle) }
-        if let b = k.backup, !b.isEmpty { Text("Spare copy in " + Folder.short(b)).font(.ui(size: 12)).foregroundStyle(Theme.soft).textSelection(.enabled).lineLimit(2).truncationMode(.middle) }
+        else if let f = k.from, !f.isEmpty { Text("From " + Folder.short(f)).font(.ui(size: 11.5)).foregroundStyle(Theme.soft).textSelection(.enabled).lineLimit(2).truncationMode(.middle) }
+        if let b = k.backup, !b.isEmpty { Text("Spare copy in " + Folder.short(b)).font(.ui(size: 11.5)).foregroundStyle(Theme.soft).textSelection(.enabled).lineLimit(2).truncationMode(.middle) }
     }
 
     @ViewBuilder private func copies(_ t: Token, _ c: [Token.Copy]) -> some View {
@@ -184,7 +184,7 @@ struct KeyPanel: View {
             }
         }
         if !t.oldCopies.isEmpty {
-            Text("Bring them up to date in a terminal:").font(.ui(size: 12)).foregroundStyle(Theme.soft)
+            Text("Bring them up to date in a terminal:").font(.ui(size: 11.5)).foregroundStyle(Theme.soft)
             CommandSnippet(command: "ocluso send \(t.name)")
         }
     }
@@ -204,10 +204,10 @@ struct FolderRow: View {
                         PlaceMarks(place: place)
                     }
                     let d = Self.detail(place)
-                    if !d.isEmpty { Text(d).font(.ui(size: 12)).foregroundStyle(Theme.soft).lineLimit(1).truncationMode(.tail) }
+                    if !d.isEmpty { Text(d).font(.ui(size: 11.5)).foregroundStyle(Theme.soft).lineLimit(1).truncationMode(.tail) }
                 }
                 Spacer(minLength: 6)
-                Text(place.last.map { Fmt.ago($0) } ?? "not used yet").font(.ui(size: 12)).foregroundStyle(Theme.soft).fixedSize()
+                Text(place.last.map { Fmt.ago($0) } ?? "not used yet").font(.ui(size: 11.5)).foregroundStyle(Theme.soft).fixedSize()
             }
             .font(.ui(size: 13)).padding(.vertical, 7).frame(minHeight: S(30)).contentShape(Rectangle())
         }
@@ -243,8 +243,8 @@ struct LifeSummary: View {
         let tint = bad ? Theme.bad : (t.needsAttention ? Theme.warn : Theme.soft)
         VStack(alignment: .leading, spacing: 8) {
             VStack(alignment: .leading, spacing: 1) {
-                Text(headline(t)).font(.ui(size: 15, weight: .semibold)).foregroundStyle(bad || t.needsAttention ? tint : Theme.ink)
-                Text(detail(t)).font(.ui(size: 12)).foregroundStyle(Theme.soft).fixedSize(horizontal: false, vertical: true)
+                Text(headline(t)).font(.ui(size: 17, weight: .semibold)).foregroundStyle(bad || t.needsAttention ? tint : Theme.ink)
+                Text(detail(t)).font(.ui(size: 11.5)).foregroundStyle(Theme.soft).fixedSize(horizontal: false, vertical: true)
             }
             if t.ends != nil || t.isInvalid {
                 VStack(spacing: 5) {
@@ -254,7 +254,7 @@ struct LifeSummary: View {
                         Spacer()
                         Text(t.isInvalid ? "now" : (t.ends.map(Fmt.short) ?? ""))
                     }
-                    .font(.ui(size: 11)).monospacedDigit().foregroundStyle(Theme.faint)
+                    .font(.ui(size: 11.5)).monospacedDigit().foregroundStyle(Theme.faint)
                 }
             }
         }
@@ -332,10 +332,10 @@ struct FolderPage: View {
                     FileCard(path: Folder.full(f.file), looked: true).id(f.file)
                     // The file says the rest itself; here only what it can't: why a key stays, and what is missing.
                     ForEach(plain.filter { $0.reason?.isEmpty == false }, id: \.self) { p in
-                        Text("\(p.var) stays: \(p.reason ?? "")").font(.ui(size: 12)).foregroundStyle(Theme.soft).fixedSize(horizontal: false, vertical: true)
+                        Text("\(p.var) stays: \(p.reason ?? "")").font(.ui(size: 11.5)).foregroundStyle(Theme.soft).fixedSize(horizontal: false, vertical: true)
                     }
                     ForEach(refs.filter { $0.stored == false }, id: \.self) { r in
-                        Text("\(r.token ?? r.var) is not in Ocluso yet").font(.ui(size: 12)).foregroundStyle(Theme.warn)
+                        Text("\(r.token ?? r.var) is not in Ocluso yet").font(.ui(size: 11.5)).foregroundStyle(Theme.warn)
                     }
                     if plain.contains(where: { ($0.reason ?? "").isEmpty }) {
                         if store.canConvert {
@@ -345,8 +345,8 @@ struct FolderPage: View {
                             CommandSnippet(command: "ocluso convert \(Folder.quoted(f.file))")
                         }
                     }
-                    if let p = f.problem, !p.isEmpty { Text(KeyWords.sentence(p)).font(.ui(size: 12)).foregroundStyle(Theme.warn).fixedSize(horizontal: false, vertical: true) }
-                    if f.in_git == true, !plain.isEmpty { Text("Git has this file, so its history keeps the old keys. Replace them after moving.").font(.ui(size: 12)).foregroundStyle(Theme.warn).fixedSize(horizontal: false, vertical: true) }
+                    if let p = f.problem, !p.isEmpty { Text(KeyWords.sentence(p)).font(.ui(size: 11.5)).foregroundStyle(Theme.warn).fixedSize(horizontal: false, vertical: true) }
+                    if f.in_git == true, !plain.isEmpty { Text("Git has this file, so its history keeps the old keys. Replace them after moving.").font(.ui(size: 11.5)).foregroundStyle(Theme.warn).fixedSize(horizontal: false, vertical: true) }
                     if !refs.isEmpty, ["untrusted", "changed", "replaced"].contains(f.trust ?? "") {
                         Text(f.trust == "untrusted" ? "Commands here get these keys once you approve the folder:" : "This file changed since you approved it. Look at it, then approve it again:").font(.ui(size: 13)).foregroundStyle(Theme.soft).fixedSize(horizontal: false, vertical: true)
                         CommandSnippet(command: "ocluso trust \(Folder.quoted(folder))")
@@ -405,12 +405,12 @@ struct AgentAccess: View {
         let all = agents
         VStack(alignment: .leading, spacing: 7) {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
-                Text("AI agents").font(.ui(size: 12)).foregroundStyle(Theme.faint).accessibilityAddTraits(.isHeader)
+                Text("AI agents").font(.ui(size: 11.5)).foregroundStyle(Theme.faint).accessibilityAddTraits(.isHeader)
                 Spacer(minLength: 8)
                 Menu {
                     Button("Every Agent Can Use It") { Task { await set(["--agents"]) } }.disabled(token.agents == nil)
                     Button("No Agent Can Use It") { Task { await set(["--no-agents"]) } }.disabled(token.agents?.isEmpty == true)
-                } label: { Text("All or none").font(.ui(size: 12, weight: .medium)).foregroundStyle(Theme.accent) }
+                } label: { Text("All or none").font(.ui(size: 11.5, weight: .medium)).foregroundStyle(Theme.accent) }
                     .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
             }
             Text(summary).font(.ui(size: 13)).foregroundStyle(token.agents == nil ? Theme.ink : Theme.warn).fixedSize(horizontal: false, vertical: true)
@@ -422,7 +422,7 @@ struct AgentAccess: View {
                         Button { Task { await toggle(a) } } label: {
                             HStack(spacing: 5) {
                                 ActorMark(actor: a, size: 16).saturation(on ? 1 : 0)
-                                Text(Agents.label(a)).font(.ui(size: 12, weight: .medium)).foregroundStyle(Theme.ink).strikethrough(!on, color: Theme.soft).lineLimit(1)
+                                Text(Agents.label(a)).font(.ui(size: 11.5, weight: .medium)).foregroundStyle(Theme.ink).strikethrough(!on, color: Theme.soft).lineLimit(1)
                             }
                             .padding(.leading, 4).padding(.trailing, 8).frame(minHeight: S(26))
                             .background(Theme.raised, in: Theme.shape).overlay(Theme.shape.strokeBorder(on ? Theme.line : Theme.warn.opacity(0.5)))
@@ -505,7 +505,7 @@ struct Badge: View {
     let tint: Color?
     var help = ""
     var body: some View {
-        Text(text).font(.ui(size: 10.5, weight: .medium)).foregroundStyle(tint ?? Theme.faint).lineLimit(1).fixedSize()
+        Text(text).font(.ui(size: 10, weight: .medium)).foregroundStyle(tint ?? Theme.faint).lineLimit(1).fixedSize()
             .padding(.horizontal, 5).frame(minHeight: S(16))
             .overlay(RoundedRectangle(cornerRadius: 4, style: .continuous).strokeBorder(tint?.opacity(0.45) ?? Theme.edge, style: StrokeStyle(lineWidth: 1, dash: tint == nil ? [2, 2] : [])))
             .help(help)
@@ -535,7 +535,7 @@ struct ReplaceImpact: View {
                         Text([restart.isEmpty ? "nothing to restart" : "restart \(restart.count == 1 ? Folder.name(restart[0].folder) : Fmt.count(restart.count, "folder"))",
                               noCopies ? "no copies" : Fmt.count(impact.copies.count, "copy").replacingOccurrences(of: "copys", with: "copies"),
                               steps > 0 ? Fmt.count(steps, "step") : ""].filter { !$0.isEmpty }.joined(separator: " · "))
-                            .font(.ui(size: 12.5)).foregroundStyle(Theme.soft).lineLimit(1)
+                            .font(.ui(size: 13)).foregroundStyle(Theme.soft).lineLimit(1)
                     }
                     Spacer(minLength: 8)
                     if open { Text("Other uses are possible").font(.ui(size: 11.5)).foregroundStyle(Theme.faint).help(impact.coverage) }
@@ -552,14 +552,14 @@ struct ReplaceImpact: View {
                     if impact.copies.isEmpty { empty("No copies elsewhere") }
                     ForEach(impact.copies, id: \.self) { c in
                         HStack(alignment: .firstTextBaseline, spacing: 6) {
-                            Text(c.place).font(.ui(size: 12.5)).foregroundStyle(Theme.ink).lineLimit(1).truncationMode(.middle)
+                            Text(c.place).font(.ui(size: 13)).foregroundStyle(Theme.ink).lineLimit(1).truncationMode(.middle)
                             Spacer(minLength: 4)
                             Badge(text: c.by_hand ? "only you" : "Ocluso can", tint: c.by_hand ? Theme.warn : Theme.good,
                                   help: c.by_hand ? "Ocluso can't send the new value there; you paste it" : "Replacing sends the new value there")
                         }
                     }
                     if let idle = impact.idle_commands, !idle.isEmpty {
-                        Text("Gets it, never used it: " + idle.joined(separator: ", ")).font(.ui(size: 12)).foregroundStyle(Theme.soft).fixedSize(horizontal: false, vertical: true)
+                        Text("Gets it, never used it: " + idle.joined(separator: ", ")).font(.ui(size: 11.5)).foregroundStyle(Theme.soft).fixedSize(horizontal: false, vertical: true)
                             .help("Ocluso gives it to these commands, but none of them used it. You could take them off.")
                     }
                 } }
@@ -567,8 +567,8 @@ struct ReplaceImpact: View {
                     // The restart step is the line above, already.
                     ForEach(Array(impact.steps.filter { !$0.hasPrefix("Restart anything") }.enumerated()), id: \.offset) { i, s in
                         HStack(alignment: .firstTextBaseline, spacing: 6) {
-                            Text("\(i + 1)").font(.ui(size: 12, weight: .semibold)).foregroundStyle(Theme.faint).frame(width: S(14), alignment: .trailing)
-                            Text(s).font(.ui(size: 12.5)).foregroundStyle(Theme.ink).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
+                            Text("\(i + 1)").font(.ui(size: 11.5, weight: .semibold)).foregroundStyle(Theme.faint).frame(width: S(14), alignment: .trailing)
+                            Text(s).font(.ui(size: 13)).foregroundStyle(Theme.ink).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
                         }
                     }
                     if let p = provider, p.check != nil { abilities(p) }
@@ -589,12 +589,12 @@ struct ReplaceImpact: View {
 
     private func column(_ title: String, _ n: Int?, @ViewBuilder _ rows: () -> some View) -> some View {
         VStack(alignment: .leading, spacing: 7) {
-            Text(n.map { "\(title) · \($0)" } ?? title).font(.ui(size: 12, weight: .medium)).foregroundStyle(Theme.faint)
+            Text(n.map { "\(title) · \($0)" } ?? title).font(.ui(size: 11.5, weight: .medium)).foregroundStyle(Theme.faint)
             rows()
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
-    private func empty(_ t: String) -> some View { Text(t).font(.ui(size: 12.5)).foregroundStyle(Theme.soft) }
+    private func empty(_ t: String) -> some View { Text(t).font(.ui(size: 13)).foregroundStyle(Theme.soft) }
 
     /// "Ocluso can check it · see who it is · replace it · cancel: on their page"
     private func abilities(_ p: ProviderInfo) -> some View {
@@ -635,7 +635,7 @@ struct ConnectedTo: View {
                 }
                 if hosts.count > 5, !all { Button("\(hosts.count - 5) more") { all = true }.buttonStyle(LinkButton()).padding(.top, 6) }
                 if token.record_hosts != true, !hosts.isEmpty {
-                    Text("Not noted any more.").font(.ui(size: 12)).foregroundStyle(Theme.soft).padding(.top, 6)
+                    Text("Not noted any more.").font(.ui(size: 11.5)).foregroundStyle(Theme.soft).padding(.top, 6)
                 }
             }
         }
@@ -656,10 +656,10 @@ struct HostRow: View {
                         Button { AlertWatch.shared.review(a.id) } label: { Badge(text: "new", tint: Theme.warn, help: "No command with this key connected here before \(Fmt.ago(host.first)). Click to say whether that was you") }.buttonStyle(.plain)
                     }
                 }
-                Text(detail).font(.ui(size: 12)).foregroundStyle(Theme.soft).lineLimit(1).truncationMode(.tail)
+                Text(detail).font(.ui(size: 11.5)).foregroundStyle(Theme.soft).lineLimit(1).truncationMode(.tail)
             }
             Spacer(minLength: 6)
-            Text(Fmt.ago(host.last)).font(.ui(size: 12)).foregroundStyle(Theme.soft).fixedSize()
+            Text(Fmt.ago(host.last)).font(.ui(size: 11.5)).foregroundStyle(Theme.soft).fixedSize()
                 .help("First \(host.first.formatted(date: .abbreviated, time: .shortened)), last \(host.last.formatted(date: .abbreviated, time: .shortened))")
         }
         .font(.ui(size: 13)).padding(.vertical, 7).frame(minHeight: S(30))
@@ -683,7 +683,7 @@ struct RecordHosts: View {
         HStack(spacing: 10) {
             VStack(alignment: .leading, spacing: 2) {
                 Text("Note which hosts it reaches").font(.ui(size: 13)).foregroundStyle(Theme.ink)
-                Text(token.record_hosts == true ? "You get an alert for a new one" : "Off").font(.ui(size: 12)).foregroundStyle(Theme.soft)
+                Text(token.record_hosts == true ? "You get an alert for a new one" : "Off").font(.ui(size: 11.5)).foregroundStyle(Theme.soft)
             }
             Spacer(minLength: 8)
             Toggle("Note which hosts it reaches", isOn: Binding(get: { token.record_hosts == true }, set: { on in Task { await set(on) } }))

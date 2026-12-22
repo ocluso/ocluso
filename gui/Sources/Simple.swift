@@ -42,8 +42,10 @@ struct CardChip: View {
     enum Look { case plain, ask, refused, missing, quiet }
     let text: String
     var look: Look = .plain
+    /// False where the chip names an agent or a person, not a key or a host.
+    var mono = true
     var body: some View {
-        Text(text).font(.mono(size: 10.5, weight: .medium)).lineLimit(1)
+        Text(text).font(mono ? .mono(size: 10, weight: .medium) : .ui(size: 10, weight: .medium)).monospacedDigit().lineLimit(1)
             .foregroundStyle(tone)
             .padding(.horizontal, 7).padding(.vertical, 3)
             .background(fill, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
@@ -73,6 +75,8 @@ struct HealthCard: View {
     var unit = "uses today"
     let lane: LaneData
     var chips: [(String, CardChip.Look)] = []
+    /// False where the chips name agents (a key's card), true where they name keys.
+    var chipsMono = true
     var now = Date()
     let open: () -> Void
 
@@ -81,16 +85,16 @@ struct HealthCard: View {
             VStack(alignment: .leading, spacing: 10) {
                 HStack(alignment: .top, spacing: 12) {
                     VStack(alignment: .leading, spacing: 5) {
-                        Text(name).font(mono ? .mono(size: 12, weight: .semibold) : .ui(size: 13, weight: .semibold))
+                        Text(name).font(mono ? .mono(size: 13, weight: .semibold) : .ui(size: 13, weight: .semibold))
                             .foregroundStyle(Palette.ink).lineLimit(1).truncationMode(.middle)
                         HStack(spacing: 8) {
                             StateChip(text: state, tone: tone)
-                            Text(who).font(.ui(size: 11)).foregroundStyle(Palette.faint).lineLimit(1)
+                            Text(who).font(.ui(size: 11.5)).foregroundStyle(Palette.faint).lineLimit(1)
                         }
                     }
                     Spacer(minLength: 0)
                     VStack(alignment: .trailing, spacing: 0) {
-                        Text("\(total)").font(.ui(size: 20, weight: .semibold)).monospacedDigit().foregroundStyle(tone == .warn && total > UseBars.busy ? Palette.amber : Palette.ink)
+                        Text("\(total)").font(.ui(size: 24, weight: .semibold)).monospacedDigit().foregroundStyle(tone == .warn && total > UseBars.busy ? Palette.amber : Palette.ink)
                         Text(unit).font(.ui(size: 10)).foregroundStyle(Palette.faint)
                     }
                 }
@@ -98,9 +102,9 @@ struct HealthCard: View {
                 HStack {
                     Text("yesterday \(Self.hour(now))"); Spacer(); Text("now")
                 }
-                .font(.mono(size: 9.5)).foregroundStyle(Palette.dim)
+                .font(.ui(size: 10)).monospacedDigit().foregroundStyle(Palette.dim)
                 if !chips.isEmpty {
-                    FlowRow(spacing: 6) { ForEach(chips.indices, id: \.self) { CardChip(text: chips[$0].0, look: chips[$0].1) } }
+                    FlowRow(spacing: 6) { ForEach(chips.indices, id: \.self) { CardChip(text: chips[$0].0, look: chips[$0].1, mono: chipsMono) } }
                 }
             }
             .padding(16)
@@ -131,7 +135,7 @@ struct StateChip: View {
     let text: String
     var tone: Node.Tone = .plain
     var body: some View {
-        Text(text).font(.ui(size: 10.5, weight: .semibold)).foregroundStyle(colour)
+        Text(text).font(.ui(size: 10, weight: .semibold)).foregroundStyle(colour)
             .padding(.horizontal, 7).padding(.vertical, 1)
             .background(tone == .quiet ? Palette.field : colour.opacity(0.14), in: Capsule())
             .lineLimit(1).fixedSize()
@@ -159,22 +163,25 @@ struct StripLegend: View {
             item(Palette.track, "quiet")
             Text("Click a card to see its lanes.")
         }
-        .font(.ui(size: 11)).foregroundStyle(Palette.faint)
+        .font(.ui(size: 11.5)).foregroundStyle(Palette.faint)
     }
     private func item(_ c: Color, _ t: String) -> some View {
         HStack(spacing: 6) { RoundedRectangle(cornerRadius: 2).fill(c).frame(width: 14, height: 8); Text(t) }.fixedSize()
     }
 }
 
-/// "Simple view leaves out the timeline and lines. Show the detailed view"
+/// The way to the timeline and lines, and the way back, at the foot of a section's page. The toolbar has no
+/// switch any more, so each direction has to be on the page.
 struct BackToDetailed: View {
     @AppStorage(ViewMode.key) private var mode = ViewMode.standard
     var body: some View {
         HStack(spacing: 4) {
-            Text("Simple view leaves out the timeline and lines.").foregroundStyle(Palette.faint)
-            Button("Show the detailed view") { mode = .detailed }.buttonStyle(.plain).foregroundStyle(Palette.mint)
+            Text(mode == .simple ? "The timeline and lines are hidden." : "Showing the timeline and lines.").foregroundStyle(Palette.faint)
+            Button(mode == .simple ? "Show them" : "Hide them") { withAnimation(.easeOut(duration: 0.2)) { mode = mode == .simple ? .detailed : .simple } }
+                .buttonStyle(.plain).foregroundStyle(Palette.mint)
+                .help("Also in the View menu (⌘⇧S)")
         }
-        .font(.ui(size: 12))
+        .font(.ui(size: 11.5))
     }
 }
 

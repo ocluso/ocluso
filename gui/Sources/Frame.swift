@@ -62,8 +62,9 @@ extension Nav {
 enum ViewMode: String {
     case simple, detailed
     static let key = "viewMode"
-    /// Detailed is the default (decided 18 Dec 2026).
-    static let standard = ViewMode.detailed
+    /// Words first (decided 21 Dec 2026): cards and sentences are what every page opens on. The lanes and
+    /// lines stay one click away until each page shows them for the one thing you open.
+    static let standard = ViewMode.simple
     /// The one-time "Switch to Simple" hint has been answered.
     static let hintKey = "simpleHintDone"
 }
@@ -82,13 +83,11 @@ struct MainToolbar: ToolbarContent {
             ToolbarItem(placement: .navigation) { SectionSwitch(store: store, nav: nav).padding(.leading, 10) }.sharedBackgroundVisibility(.hidden)
             ToolbarSpacer(.flexible)
             ToolbarItem(placement: .primaryAction) { SettingsGear() }.sharedBackgroundVisibility(.hidden)
-            ToolbarItem(placement: .primaryAction) { ViewModeSwitch() }.sharedBackgroundVisibility(.hidden)
             ToolbarItem(placement: .primaryAction) { ToolbarSearch(nav: nav, busy: store.busy) }.sharedBackgroundVisibility(.hidden)
             ToolbarItem(placement: .primaryAction) { MainActionButton(store: store, section: nav.section) }.sharedBackgroundVisibility(.hidden)
         } else {
             ToolbarItem(placement: .navigation) { SectionSwitch(store: store, nav: nav).padding(.leading, 10) }
             ToolbarItem(placement: .primaryAction) { SettingsGear() }
-            ToolbarItem(placement: .primaryAction) { ViewModeSwitch() }
             ToolbarItem(placement: .primaryAction) { ToolbarSearch(nav: nav, busy: store.busy) }
             ToolbarItem(placement: .primaryAction) { MainActionButton(store: store, section: nav.section) }
         }
@@ -275,7 +274,7 @@ struct MainActionButton: View {
         Button(action: run) {
             Label(title, systemImage: "plus").font(.system(size: 13, weight: .medium))
         }
-        .buttonStyle(MintButton())
+        .buttonStyle(MintButton(fixed: true))
         .disabled(store.loadState == .cliMissing || store.presenting)
         .help(help)
     }
@@ -305,48 +304,98 @@ struct MainActionButton: View {
 
 /// Mint fill, dark text on it: the window's main button.
 struct MintButton: ButtonStyle {
-    func makeBody(configuration c: Configuration) -> some View { Face(c: c) }
+    /// True in the toolbar, whose controls keep one size. In a page the button grows with the text size.
+    var fixed = false
+    func makeBody(configuration c: Configuration) -> some View { Face(c: c, fixed: fixed) }
     private struct Face: View {
         let c: ButtonStyleConfiguration
+        let fixed: Bool
         @Environment(\.isEnabled) private var enabled
         @State private var over = false
         var body: some View {
-            c.label.labelStyle(Tight()).lineLimit(1).fixedSize()
+            c.label.labelStyle(Tight(fixed: fixed)).font(fixed ? .system(size: 13, weight: .medium) : .ui(size: 13, weight: .medium)).lineLimit(1).fixedSize()
                 .foregroundStyle(Palette.onMint)
-                .padding(.horizontal, 12).frame(height: 28)
+                .padding(.horizontal, fixed ? 12 : S(12)).frame(height: fixed ? 28 : S(28))
                 .background(Palette.mintFill.opacity(c.isPressed ? 0.8 : over ? 0.92 : 1), in: RoundedRectangle(cornerRadius: 7, style: .continuous))
                 .opacity(enabled ? 1 : 0.45)
                 .contentShape(Rectangle()).onHover { over = $0 }
         }
     }
     private struct Tight: LabelStyle {
+        let fixed: Bool
         func makeBody(configuration: Configuration) -> some View {
-            HStack(spacing: 5) { configuration.icon.font(.system(size: 11, weight: .heavy)); configuration.title.font(.system(size: 13, weight: .medium)) }
+            HStack(spacing: 5) {
+                configuration.icon.font(fixed ? .system(size: 11, weight: .heavy) : .ui(size: 11, weight: .heavy))
+                configuration.title.font(fixed ? .system(size: 13, weight: .medium) : .ui(size: 13, weight: .medium))
+            }
         }
     }
 }
 
 // MARK: - In the page
 
-/// "← Home": the way back from an older page to its section. Escape does the same.
-struct SectionBackBar: View {
+/// The pages of a section in one fixed row under the toolbar: always in the same place, with a count where
+/// something waits. It replaces the links that each page kept in a place of its own.
+struct SectionTabs: View {
     @ObservedObject var nav: Nav
-    let title: String
-    let back: () -> Void
-    var body: some View {
-        HStack(spacing: 6) {
-            Button(action: back) {
-                HStack(spacing: 5) {
-                    Image(systemName: "chevron.left").font(.system(size: 11, weight: .bold))
-                    Text(title).font(.system(size: 13, weight: .medium))
-                }
-                .foregroundStyle(Palette.mint).padding(.horizontal, 8).frame(minHeight: 28).contentShape(Rectangle())
-            }
-            .buttonStyle(.plain).help("Back (Esc)").accessibilityLabel("Back to \(title)")
-            Spacer(minLength: 0)
+    @EnvironmentObject var store: TokenStore
+    @ObservedObject private var alerts = AlertWatch.shared
+
+    struct Tab: Identifiable, Equatable {
+        let page: Nav.Page
+        let title: String
+        var count = 0
+        var id: String { page.rawValue }
+    }
+
+    /// Which pages a section has, in order. Projects has one page, so it has no row.
+    static func tabs(_ s: Nav.Section, plain: Int = 0, mcp: Int = 0, alerts: Int = 0) -> [Tab] {
+        switch s {
+        case .home: return [Tab(page: .keys, title: "Overview"), Tab(page: .activity, title: "History"), Tab(page: .alerts, title: "Alerts", count: alerts)]
+        case .keys: return [Tab(page: .vault, title: "All keys"), Tab(page: .clean, title: "Clean up", count: plain), Tab(page: .sealed, title: "Sealed and Vault"), Tab(page: .report, title: "Report")]
+        case .agents: return [Tab(page: .integrations, title: "Agents"), Tab(page: .mcp, title: "MCP servers", count: mcp)]
+        case .projects: return []
         }
-        .padding(.horizontal, 20).padding(.top, 10).padding(.bottom, -10)
-        .frame(maxWidth: S(1120)).frame(maxWidth: .infinity)
+    }
+
+    var body: some View {
+        let p = store.plainKeys
+        let tabs = Self.tabs(nav.section, plain: p.shell + p.env + p.mcp + p.files, mcp: p.mcp, alerts: alerts.items.filter { $0.open != false }.count)
+        if !tabs.isEmpty {
+            VStack(spacing: 0) {
+                HStack(spacing: 22) {
+                    ForEach(tabs) { tab($0) }
+                    Spacer(minLength: 8)
+                    if nav.section == .keys {
+                        Button("Think someone got in?") { nav.go(.breakIn) }.buttonStyle(.plain)
+                            .font(.ui(size: 13)).foregroundStyle(nav.page == .breakIn ? Palette.ink : Palette.faint)
+                            .help("Break-in: stop everything, then revoke and replace each key")
+                    }
+                }
+                .padding(.horizontal, 22)
+                Divider()
+            }
+            .background(Palette.window)
+            .accessibilityElement(children: .contain).accessibilityLabel("Pages of \(nav.section.rawValue)")
+        }
+    }
+
+    private func tab(_ t: Tab) -> some View {
+        let on = nav.page == t.page
+        return Button { nav.go(t.page) } label: {
+            HStack(spacing: 5) {
+                Text(t.title).foregroundStyle(on ? Palette.ink : Palette.faint)
+                if t.count > 0 { Text("\(t.count)").foregroundStyle(Palette.amber) }
+            }
+            .font(.ui(size: 13, weight: .medium))
+            .padding(.vertical, 9)
+            .overlay(alignment: .bottom) { Rectangle().fill(on ? Palette.mint : Color.clear).frame(height: 2) }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .animation(.easeOut(duration: 0.15), value: on)
+        .accessibilityLabel(t.count > 0 ? "\(t.title), \(t.count)" : t.title)
+        .accessibilityAddTraits(on ? [.isButton, .isSelected] : .isButton)
     }
 }
 
@@ -360,7 +409,7 @@ struct SimpleHint: View {
                 .font(.system(size: 13)).foregroundStyle(Palette.ink).fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 8)
             Button("Switch to Simple") { mode = .simple; done = true }.buttonStyle(MintButton())
-            Button("Keep Detailed") { done = true }.buttonStyle(.plain).font(.system(size: 12.5)).foregroundStyle(Palette.soft)
+            Button("Keep Detailed") { done = true }.buttonStyle(.plain).font(.ui(size: 13)).foregroundStyle(Palette.soft)
         }
         .padding(.horizontal, 14).padding(.vertical, 10)
         .background(Palette.mintBg, in: Palette.card)
@@ -384,7 +433,7 @@ struct InfoDot: View {
         Button { open.toggle() } label: { Image(systemName: "info.circle").font(.ui(size: 12)).foregroundStyle(Palette.faint).contentShape(Rectangle()) }
             .buttonStyle(.plain).help(text).accessibilityLabel("How this works").accessibilityHint(text)
             .popover(isPresented: $open, arrowEdge: .bottom) {
-                Text(text).font(.ui(size: 12.5)).foregroundStyle(Palette.ink).fixedSize(horizontal: false, vertical: true).padding(14).frame(width: 300, alignment: .leading)
+                Text(text).font(.ui(size: 13)).foregroundStyle(Palette.ink).fixedSize(horizontal: false, vertical: true).padding(14).frame(width: 300, alignment: .leading)
             }
     }
 }
@@ -403,7 +452,7 @@ struct SheetTop: View {
                 Text(title).font(.ui(size: 17, weight: .semibold)).foregroundStyle(Palette.ink).lineLimit(2).truncationMode(.middle).accessibilityAddTraits(.isHeader)
                 Spacer(minLength: 10)
                 if let same {
-                    Text(same).font(.system(size: 12, design: .monospaced)).foregroundStyle(Palette.faint).lineLimit(1).truncationMode(.middle)
+                    Text(same).font(.ui(size: 13, design: .monospaced)).foregroundStyle(Palette.faint).lineLimit(1).truncationMode(.middle)
                         .textSelection(.enabled).help("The same, in a terminal")
                 }
             }
@@ -422,10 +471,10 @@ struct SheetSteps: View {
             ForEach(labels.indices, id: \.self) { i in
                 let n = i + 1, done = n < current, on = n == current
                 HStack(spacing: 6) {
-                    Text(done ? "✓" : "\(n)").font(.system(size: 10.5, weight: .bold)).frame(width: 18, height: 18)
+                    Text(done ? "✓" : "\(n)").font(.ui(size: 10, weight: .bold)).frame(width: 18, height: 18)
                         .foregroundStyle(done ? Color.white : on ? Palette.onMint : Palette.faint)
                         .background(Circle().fill(done ? Palette.green : on ? Palette.mintFill : Palette.field))
-                    Text(labels[i]).font(.ui(size: 12, weight: on ? .semibold : .regular)).foregroundStyle(on ? Palette.ink : done ? Palette.soft : Palette.faint)
+                    Text(labels[i]).font(.ui(size: 11.5, weight: on ? .semibold : .regular)).foregroundStyle(on ? Palette.ink : done ? Palette.soft : Palette.faint)
                 }
                 .padding(.leading, 4).padding(.trailing, 10).frame(height: 26)
                 .overlay(Capsule().strokeBorder(on ? Palette.mintFill : Palette.separator))

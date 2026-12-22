@@ -69,9 +69,7 @@ struct MainLayout: View {
                     Welcome()
                 } else {
                     VStack(spacing: 0) {
-                        if nav.isSubpage, nav.opened == nil {
-                            SectionBackBar(nav: nav, title: nav.section.rawValue) { nav.go(section: nav.section) }
-                        }
+                        SectionTabs(nav: nav)
                         content.frame(maxWidth: .infinity, maxHeight: .infinity)
                     }
                 }

@@ -35,7 +35,7 @@ struct AgentPage: View {
             VStack(alignment: .leading, spacing: 18) {
                 top(talks, keys: keys)
                 if mode == .detailed, !talks.isEmpty { map(talks, now: now) }
-                if mode == .simple, !talks.isEmpty { Text(summary(talks)).font(.ui(size: 14)).foregroundStyle(Palette.soft).fixedSize(horizontal: false, vertical: true).frame(maxWidth: 760, alignment: .leading) }
+                if mode == .simple, !talks.isEmpty { Text(summary(talks)).font(.ui(size: 13)).foregroundStyle(Palette.soft).fixedSize(horizontal: false, vertical: true).frame(maxWidth: 760, alignment: .leading) }
                 protection
                 mayUse(keys)
             }
@@ -104,7 +104,7 @@ struct AgentPage: View {
         return MapBox {
             VStack(alignment: .leading, spacing: 8) {
                 HStack {
-                    Text("Last 24 hours").font(.ui(size: 12, weight: .semibold)).foregroundStyle(Palette.faint)
+                    Text("Last 24 hours").font(.ui(size: 11.5, weight: .semibold)).foregroundStyle(Palette.faint)
                     Spacer()
                     MapLink(title: "History") { nav.showHistory(actor: actor) }
                 }
@@ -112,8 +112,8 @@ struct AgentPage: View {
                         focus: $focus, focusLane: $focusLane, open: { n in nav.open(.key(n.id)) }, openLane: { nav.open(.conversation($0)) })
             }
         } foot: {
-            if stopped > 0 { Text("\(stopped) stopped").font(.ui(size: 12)).foregroundStyle(Palette.red) }
-            if quieter > 0 { Text("+ \(Fmt.count(quieter, "quieter conversation"))").font(.ui(size: 12)).foregroundStyle(Palette.faint) }
+            if stopped > 0 { Text("\(stopped) stopped").font(.ui(size: 11.5)).foregroundStyle(Palette.red) }
+            if quieter > 0 { Text("+ \(Fmt.count(quieter, "quieter conversation"))").font(.ui(size: 11.5)).foregroundStyle(Palette.faint) }
             Spacer()
         }
     }
@@ -181,7 +181,7 @@ struct AgentPage: View {
         VStack(alignment: .leading, spacing: 8) {
             Text("What to ask IT").font(.ui(size: 13, weight: .semibold))
             Text("Your company's settings for \(tool.name) switch off hooks, so ocluso's guard can't stop a command that would print a key. Ask whoever manages this Mac to allow ocluso's hooks in \(tool.name)'s managed settings.")
-                .font(.ui(size: 12.5)).foregroundStyle(Palette.soft).fixedSize(horizontal: false, vertical: true)
+                .font(.ui(size: 13)).foregroundStyle(Palette.soft).fixedSize(horizontal: false, vertical: true)
         }
         .padding(14).frame(width: 320)
     }
@@ -200,19 +200,19 @@ struct AgentPage: View {
             }
         return VStack(alignment: .leading, spacing: 8) {
             (Text("Keys it may use ").font(.ui(size: 13, weight: .semibold)).foregroundColor(Palette.ink)
-             + Text(verbatim: offLimits ? "\(may.count) of \(store.tokens.count)" : "all \(may.count)").font(.ui(size: 12.5)).foregroundColor(Palette.faint)
-             + Text(verbatim: offLimits ? " · \(not.count) off-limits" : "").font(.ui(size: 12.5)).foregroundColor(Palette.amber))
+             + Text(verbatim: offLimits ? "\(may.count) of \(store.tokens.count)" : "all \(may.count)").font(.ui(size: 13)).foregroundColor(Palette.faint)
+             + Text(verbatim: offLimits ? " · \(not.count) off-limits" : "").font(.ui(size: 13)).foregroundColor(Palette.amber))
             if !groups.isEmpty {
                 VStack(spacing: 0) {
                     ForEach(Array(groups.enumerated()), id: \.element.name) { i, g in
                         let used = g.keys.contains { usedToday.contains($0.name) }
                         HStack(spacing: 12) {
                             ProviderMark(provider: g.keys.first?.provider, name: g.keys.first?.name ?? g.name, size: 24)
-                            (Text(g.name).font(.ui(size: 13, weight: .semibold)).foregroundColor(Palette.ink) + Text("  \(g.keys.count)").font(.ui(size: 12)).foregroundColor(Palette.faint))
+                            (Text(g.name).font(.ui(size: 13, weight: .semibold)).foregroundColor(Palette.ink) + Text("  \(g.keys.count)").font(.ui(size: 11.5)).foregroundColor(Palette.faint))
                                 .frame(width: 170, alignment: .leading)
-                            Text(Self.names(g.keys.map(\.name))).font(.system(size: 12, design: .monospaced)).foregroundStyle(Palette.soft).lineLimit(1).truncationMode(.tail)
+                            Text(Self.names(g.keys.map(\.name))).font(.ui(size: 13, design: .monospaced)).foregroundStyle(Palette.soft).lineLimit(1).truncationMode(.tail)
                             Spacer(minLength: 8)
-                            Text(used ? "used today" : "not today").font(.ui(size: 12)).foregroundStyle(used ? Palette.mint : Palette.faint)
+                            Text(used ? "used today" : "not today").font(.ui(size: 11.5)).foregroundStyle(used ? Palette.mint : Palette.faint)
                         }
                         .padding(.horizontal, 14).padding(.vertical, 9)
                         .overlay(alignment: .top) { if i > 0 { Palette.separator.frame(height: 1) } }
@@ -223,7 +223,7 @@ struct AgentPage: View {
             }
             if !not.isEmpty {
                 HStack(spacing: 8) {
-                    Text("Off-limits: " + Self.names(not.map(\.name), max: 3)).font(.ui(size: 12.5)).foregroundStyle(Palette.soft).lineLimit(2)
+                    Text("Off-limits: " + Self.names(not.map(\.name), max: 3)).font(.ui(size: 13)).foregroundStyle(Palette.soft).lineLimit(2)
                     MapLink(title: "Change on each key's page") { nav.go(section: .keys) }
                 }
             }
@@ -261,7 +261,7 @@ private struct AgentChip: View {
     var body: some View {
         HStack(spacing: 6) {
             Circle().fill(tone).frame(width: 6, height: 6)
-            Text(text).font(.ui(size: 12)).foregroundStyle(tone == Palette.faint || tone == Palette.soft ? Palette.soft : tone)
+            Text(text).font(.ui(size: 11.5)).foregroundStyle(tone == Palette.faint || tone == Palette.soft ? Palette.soft : tone)
         }
         .padding(.horizontal, 9).frame(height: 24)
         .background(tone.opacity(0.12), in: Capsule())
@@ -278,7 +278,7 @@ private struct ProtectRow: View {
             Text(ok == true ? "✓" : ok == false ? "!" : "○").font(.ui(size: 13, weight: .bold)).foregroundStyle(ok == true ? Palette.green : ok == false ? Palette.amber : Palette.faint).frame(width: 14)
             VStack(alignment: .leading, spacing: 2) {
                 Text(text).font(.ui(size: 13, weight: .semibold)).foregroundStyle(Palette.ink)
-                if !sub.isEmpty { Text(sub).font(.ui(size: 12)).foregroundStyle(ok == false ? Palette.soft : Palette.faint).fixedSize(horizontal: false, vertical: true) }
+                if !sub.isEmpty { Text(sub).font(.ui(size: 11.5)).foregroundStyle(ok == false ? Palette.soft : Palette.faint).fixedSize(horizontal: false, vertical: true) }
             }
             Spacer(minLength: 8)
             if let a = action { Button(a.0, action: a.1).buttonStyle(PillButton()) }
