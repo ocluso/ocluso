@@ -1,0 +1,34 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: payments-api
+  namespace: payments
+  annotations:
+    acme-shop.io/build: "@@git-sha:build=git commit id@@"
+spec:
+  replicas: 3
+  selector:
+    matchLabels:
+      app: payments-api
+  template:
+    metadata:
+      labels:
+        app: payments-api
+    spec:
+      imagePullSecrets:
+        - name: ghcr-pull
+      containers:
+        - name: api
+          image: ghcr.io/acme-shop/payments-api@sha256:@@sha256-hex:image=container image digest@@
+          env:
+            - name: DATABASE_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: payments-api
+                  key: DATABASE_PASSWORD
+            - name: HF_TOKEN
+              value: @@huggingface@@
+            - name: TRACE_NAMESPACE
+              value: "@@uuid:trace_namespace@@"
+            - name: REDIS_PASSWORD
+              value: @@password:redis@@
