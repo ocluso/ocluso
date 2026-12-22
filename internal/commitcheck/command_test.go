@@ -38,6 +38,8 @@ func TestCommand(t *testing.T) {
 		"git push https://github.com/a/b": "", "npm run test:*": "", "gh auth token": "", "docker login --password-stdin": "",
 		"KEY_PASSWORD=/run/secrets/pw1 x": "", "tool --token ~/token1.txt": "", "curl -H 'Authorization: Bearer short1' x": "",
 		"GITHUB_TOKEN=ghp_... gh": "", "": "",
+		"OAUTH2_TOKEN_ENDPOINT=auth2.acme.io run": "", "TOKEN_HOST=auth2.acme.io run": "", "OIDC_TOKEN_URI=urn1:acme:token x": "",
+		`curl -d '{"tokenEndpoint":"auth2.acme.io/x"}' https://x.io`: "", `curl -d '{"token_scope":"repo,gist2"}' https://x.io`: "",
 	} {
 		var got []string
 		for _, x := range f.Command(cmd) {

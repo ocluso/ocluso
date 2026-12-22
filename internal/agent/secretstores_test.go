@@ -27,6 +27,7 @@ func TestSecretStoreCLIs(t *testing.T) {
 		"cat ~/.local/share/opencode/auth.json", `sqlite3 ~/.local/share/opencode/opencode.db "select value from credential"`, "strings ~/.local/share/opencode/opencode.db-wal", "opencode auth export", "opencode auth export anthropic > x.json",
 		`sqlite3 ~/.openclaw/state/openclaw.sqlite "select * from auth_profile_store"`, "cat ~/.openclaw/agents/main/agent/auth-profiles.json", "jq . ~/.openclaw/credentials/oauth.json", "strings ~/.openclaw/agents/main/agent/openclaw-agent.sqlite",
 		"cat ~/.hermes/auth.json", "grep KEY ~/.hermes/.env", "cat ~/.hermes/profiles/work/.env",
+		"jq .RefreshToken ~/.azure/msal_token_cache.json", "cat $HOME/.azure/service_principal_entries.json", "grep -r refreshToken ~/.azure/accessTokens.json",
 	}
 	for _, c := range deny {
 		if d := Evaluate(c, GuardContext{}); !d.Deny {
@@ -47,7 +48,7 @@ func TestSecretStoreCLIs(t *testing.T) {
 		"lpass login me@example.com", "lpass ls --long", "lpass status", "lpass sync", "lpass logout", "lpass --version", "GH_TOKEN=$(lpass show --password 1) ./release.sh", "docker login --password-stdin <<< $(lpass show -p 1)", "cat docs/aws-secretsmanager.md",
 		"docker login ghcr.io", "docker-credential-osxkeychain list", "crane digest ghcr.io/a/b", "crane auth login ghcr.io -u x --password-stdin", "hf auth whoami", "uv auth login x", "wrangler whoami", "gcloud config list", "terraform login",
 		`grep -rn ".docker/config.json" docs`, "ls -l ~/.docker/config.json", "rm ~/.pypirc", "cat docker/config.json", "cat docs/huggingface/tokens.md", "cat tokenizer/huggingface/token.py", "docker --config x info", "cat .wrangler/state/v3/x.toml",
-		"ls -l ~/.codex/auth.json", "cat ~/.claude/settings.json", "cat ~/.codex/config.toml", "cat ~/.gemini/settings.json", "codex login status",
+		"ls -l ~/.codex/auth.json", "cat ~/.claude/settings.json", "az account show", "cat ~/.azure/config", "rm ~/.azure/accessTokens.json", "cat ~/.codex/config.toml", "cat ~/.gemini/settings.json", "codex login status",
 		"opencode auth list", "opencode auth login", "cat ~/.config/opencode/opencode.json", "cat ~/.openclaw/openclaw.json", "openclaw secrets audit --check", "cat ~/.hermes/config.yaml", "hermes auth list", "cat src/opencode/auth.json",
 	}
 	for _, c := range allow {
@@ -64,7 +65,8 @@ func TestLoginFiles(t *testing.T) {
 		"/Users/u/.claude/.credentials.json": true, "/home/u/.codex/auth.json": true, "/home/u/.gemini/oauth_creds.json": true, "/home/u/.claude/settings.json": false,
 		"/Users/u/.local/share/opencode/opencode.db": true, "/Users/u/.local/share/opencode/auth.json": true, "/Users/u/.local/share/opencode/opencode-beta.db-wal": true, "/Users/u/.local/share/opencode/log/x.log": false,
 		"/Users/u/.openclaw/state/openclaw.sqlite": true, "/Users/u/.openclaw/agents/main/agent/openclaw-agent.sqlite": true, "/Users/u/.openclaw/agents/main/agent/auth-profiles.json": true, "/Users/u/.openclaw/openclaw.json": false,
-		"/Users/u/.hermes/auth.json": true, "/Users/u/.hermes/.env": true, "/Users/u/.hermes/profiles/work/auth.json": true, "/Users/u/.hermes/config.yaml": false} {
+		"/Users/u/.hermes/auth.json": true, "/Users/u/.hermes/.env": true, "/Users/u/.hermes/profiles/work/auth.json": true, "/Users/u/.hermes/config.yaml": false,
+		"/Users/u/.azure/msal_token_cache.json": true, "/home/u/.azure/service_principal_entries.json": true, "/Users/u/.azure/azureProfile.json": false} {
 		if EvaluatePath(p, GuardContext{}).Deny != want {
 			t.Errorf("%s: want %v", p, want)
 		}

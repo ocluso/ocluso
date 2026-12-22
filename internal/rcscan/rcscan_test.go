@@ -16,6 +16,9 @@ export ANTHROPIC_API_KEY=$(security find-generic-password -s anthropic -w)
 export SSH_AUTH_SOCK=/tmp/agent.sock
 export MY_TOKEN_PATH=/etc/token
 export EDITOR=vim
+export OAUTH2_TOKEN_ENDPOINT=auth2.acme-internal.io
+export TOKEN_HOST=auth2.acme-internal.io
+export GITHUB_TOKEN_URL=$(cat ~/.gh-url)
 # export OLD_TOKEN=ghp_commentedout000000000000000000000000
 source ~/.secrets.sh
 # >>> ocluso >>>
@@ -34,7 +37,7 @@ source ~/.secrets.sh
 			t.Errorf("%s: got %q want %q (all: %v)", k, got[k], v, got)
 		}
 	}
-	for _, k := range []string{"PATH", "SSH_AUTH_SOCK", "MY_TOKEN_PATH", "EDITOR", "OLD_TOKEN"} {
+	for _, k := range []string{"PATH", "SSH_AUTH_SOCK", "MY_TOKEN_PATH", "EDITOR", "OLD_TOKEN", "OAUTH2_TOKEN_ENDPOINT", "TOKEN_HOST", "GITHUB_TOKEN_URL"} {
 		if _, ok := got[k]; ok {
 			t.Errorf("false positive %s", k)
 		}

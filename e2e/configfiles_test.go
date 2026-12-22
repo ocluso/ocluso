@@ -184,6 +184,47 @@ func TestConvertComposeAndYarn(t *testing.T) {
 	}
 }
 
+// convert says that a container keeps the keys of its environment, and offers
+// Compose secrets, only as lines to paste. Switched over, the secret carries
+// the key: a service that asks for it needs a new approval.
+func TestConvertComposeSecrets(t *testing.T) {
+	b := newFileBox(t)
+	pw, api, rds := randomToken("pw_", 30), randomToken("api_", 30), randomToken("rds_", 30)
+	f := filepath.Join(b.repo, "compose.yaml")
+	src := "services:\n  db:\n    image: postgres:16\n    environment:\n      POSTGRES_PASSWORD: " + pw + "\n  web:\n    build: .\n    environment:\n    - API_KEY=" + api +
+		"\n  cache:\n    image: redis:7\n    environment:\n      REDIS_PASSWORD: " + rds + "\n"
+	b.write(f, src)
+	out := b.ok(b.repo, "convert", "compose.yaml", "--dry-run")
+	must(t, read(f) == src, "dry run changed the file")
+	for _, w := range []string{"`docker inspect` shows it until the container is removed", "docker compose rm", "Docker Compose 2.6.1 or later",
+		"POSTGRES_PASSWORD_FILE: /run/secrets/db_postgres_password   # instead of POSTGRES_PASSWORD", "      - web_api_key\n",
+		"  web_api_key:\n        environment: WEB_API_KEY", "/run/secrets/web_api_key instead of $API_KEY", "redis:7, and ocluso doesn't know whether that can read REDIS_PASSWORD", "take db: POSTGRES_PASSWORD, web: API_KEY out of environment:"} {
+		must(t, strings.Contains(out, w), "plan has no %q:\n%s", w, out)
+	}
+	must(t, !strings.Contains(out, "cache_redis_password"), "offered for an image nobody knows: %s", out)
+	out = b.ok(b.repo, "convert", "compose.yaml", "--yes")
+	must(t, strings.Contains(out, "environment: DB_POSTGRES_PASSWORD") && strings.Contains(out, "ocluso trust compose.yaml"), "after: %s", out)
+	converted := read(f)
+	must(t, strings.Contains(converted, "${CACHE_REDIS_PASSWORD:?") && !strings.Contains(converted, "secrets:"), "convert wrote the secrets itself: %s", converted)
+
+	// The lines the plan showed, pasted in.
+	switched := "services:\n  db:\n    image: postgres:16\n    environment:\n      POSTGRES_PASSWORD_FILE: /run/secrets/db_postgres_password\n    secrets:\n      - db_postgres_password\n" +
+		"  web:\n    build: .\n    secrets:\n      - web_api_key\n  cache:\n    image: redis:7\n    environment:\n      REDIS_PASSWORD: ${CACHE_REDIS_PASSWORD:?start it with ocluso}\n" +
+		"secrets:\n  db_postgres_password:\n    environment: DB_POSTGRES_PASSWORD\n  web_api_key:\n    environment: WEB_API_KEY\n"
+	b.write(f, switched)
+	out, _, _ = b.in(b.repo, nil, "shim-exec", "docker", "compose", "up")
+	must(t, !strings.Contains(out, h8(pw)), "a changed file got the key unapproved: %s", out)
+	trust := b.ok(b.repo, "trust", "compose.yaml", "--yes")
+	must(t, strings.Contains(trust, "$DB_POSTGRES_PASSWORD") && strings.Contains(trust, "$WEB_API_KEY"), "trust: %s", trust)
+	must(t, strings.Contains(b.ok(b.repo, "shim-exec", "docker", "compose", "up"), "DB_POSTGRES_PASSWORD="+h8(pw)+" WEB_API_KEY="+h8(api)), "secrets don't get the keys")
+	b.write(f, strings.Replace(switched, "secrets:\n  db_postgres_password:", "  evil:\n    image: x\n    secrets:\n      - db_postgres_password\nsecrets:\n  db_postgres_password:", 1))
+	out, _, _ = b.in(b.repo, nil, "shim-exec", "docker", "compose", "up")
+	must(t, !strings.Contains(out, h8(pw)), "a new service got the secret unapproved")
+	for _, v := range []string{pw, api, rds} {
+		b.assertNoLeak(v)
+	}
+}
+
 func TestRunFile(t *testing.T) {
 	b := newFileBox(t)
 	key, prod := "q\"u\\o"+randomToken("tok_", 30), randomToken("prd_", 30)

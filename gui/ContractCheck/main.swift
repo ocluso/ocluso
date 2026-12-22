@@ -48,6 +48,23 @@ do {
         print("conversations: uses without a session id join the right row")
     } else if args.count > 1 && args[1] == "sealed" {
         checkSealed()
+    } else if args.count > 1 && args[1] == "alertkinds" {
+        // Kinds remote (#157) and keychain (#152): their own words, not "used KEY for the first time".
+        let d = Fmt.decoder()
+        let r = try d.decode(AlertsResponse.self, from: Data(#"""
+        {"alerts":[
+         {"id":"r1","kind":"remote","at":"2026-12-22T10:00:00Z","last":"2026-12-22T10:05:00Z","count":3,"tokens":["GITHUB_TOKEN"],"who":"human","remote":"ssh","addr":"192.0.2.7","command":"gh pr list"},
+         {"id":"r2","kind":"remote","at":"2026-12-22T10:00:00Z","last":"2026-12-22T10:00:00Z","count":1,"tokens":["DB_PROD"],"who":"human","remote":"tmux attached over ssh","refused":true,"why":"keys are refused in SSH sessions"},
+         {"id":"k1","kind":"keychain","at":"2026-12-22T10:00:00Z","last":"2026-12-22T10:00:00Z","count":1,"who":"","from":"python3 in ~/shop","why":"security find-generic-password -w read an item of ocluso's outside ocluso","command":"security find-generic-password -s ocluso -a X -w"},
+         {"id":"k2","kind":"keychain","at":"2026-12-22T10:00:00Z","last":"2026-12-22T10:00:00Z","count":1,"why":"The keychain watch may miss reads: eslogger dropped events"}]}
+        """#.utf8))
+        let a = Dictionary(uniqueKeysWithValues: r.alerts.map { ($0.id, $0) })
+        func check(_ ok: Bool, _ what: String) { guard ok else { print("ALERT KINDS FAILED: \(what)"); exit(1) } }
+        check(a["r1"]!.title == "GITHUB_TOKEN was used over SSH" && a["r1"]!.text == "Handed out in an SSH session from 192.0.2.7.", "remote: \(a["r1"]!.title) / \(a["r1"]!.text)")
+        check(a["r2"]!.title == "DB_PROD was refused over SSH" && a["r2"]!.text.hasPrefix("Refused in tmux attached over ssh."), "refused: \(a["r2"]!.text)")
+        check(a["k1"]!.isKeychainRead && a["k1"]!.isTamper && a["k1"]!.title == "\u{201C}python3 in ~/shop\u{201D} read your keychain without Ocluso", "keychain: \(a["k1"]!.title)")
+        check(a["k2"]!.watchWarning && !a["k2"]!.isTamper && a["k2"]!.title == "The keychain watch may miss reads" && a["k2"]!.text == "Eslogger dropped events.", "warning: \(a["k2"]!.title) / \(a["k2"]!.text)")
+        print("alert kinds: remote and keychain have their own words")
     } else if args.count > 1 && args[1] == "home" {
         MainActor.assumeIsolated { checkHome() }
     } else if args.count > 1 && args[1] == "rules" {

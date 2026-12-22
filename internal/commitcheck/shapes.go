@@ -20,6 +20,10 @@ const alnum = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789"
 
 const awsSecret = "AWS secret key"
 
+// pgpKey is what gpg --export-secret-keys --armor writes. Its public key and
+// its signatures look alike, and are no secret.
+const pgpKey = "PGP private key"
+
 // shapes are made on first use, so that other commands start without them.
 var shapes = sync.OnceValue(func() []shape {
 	var out []shape
@@ -76,6 +80,7 @@ var shapes = sync.OnceValue(func() []shape {
 	// On one line, as in a Google service account file.
 	add("private key", true, pemGap+`([A-Za-z0-9+/=\\]{60,400})`, "-----BEGIN PRIVATE KEY-----", "-----BEGIN RSA PRIVATE KEY-----",
 		"-----BEGIN EC PRIVATE KEY-----", "-----BEGIN DSA PRIVATE KEY-----", "-----BEGIN OPENSSH PRIVATE KEY-----")
+	add(pgpKey, true, pemGap+`([A-Za-z0-9+/=\\]{60,400})`, "-----BEGIN PGP PRIVATE KEY BLOCK-----")
 	// The same format is a public identifier in every Firebase web app.
 	out = append(out, shape{kind: "Gemini key", prefix: "AIza", mixed: true, re: regexp.MustCompile(`^AIza[A-Za-z0-9_-]{35}`),
 		near: regexp.MustCompile(`(?i)gemini|genai|generativelanguage|google_api_key`)})
@@ -107,7 +112,7 @@ func (s *shape) match(b []byte) (start, end int, ok bool) {
 	// A longer word is something else.
 	more := alnum + "_"
 	switch s.kind {
-	case "private key":
+	case "private key", pgpKey:
 		more = ""
 	case awsSecret:
 		more += "/+="
@@ -121,7 +126,7 @@ func (s *shape) match(b []byte) (start, end int, ok bool) {
 	if len(m) <= 2 {
 		start = 0
 	}
-	if s.kind == "private key" { // all of it, not only the first line
+	if s.kind == "private key" || s.kind == pgpKey { // all of it, not only the first line
 		for n := 0; n < 400; n++ {
 			x := pemMore.FindIndex(b[end:min(len(b), end+400)])
 			if x == nil {
@@ -167,7 +172,11 @@ func placeholder(body string, mixed bool) bool {
 // start after NAME=" and each line may be a quoted string of its own.
 var (
 	pemHeader = regexp.MustCompile(`-----BEGIN (?:RSA |EC |DSA |OPENSSH )?PRIVATE KEY-----` + pemEnd)
-	pemBody   = regexp.MustCompile(`^` + pemGap + `([A-Za-z0-9+/]{60,76}={0,2})` + pemEnd)
+	pgpHeader = regexp.MustCompile(`-----BEGIN PGP PRIVATE KEY BLOCK-----` + pemEnd)
+	// Between the header and the key: an empty line, and maybe lines such as
+	// "Comment: my laptop".
+	pgpArmor = regexp.MustCompile(`^` + pemGap + `(?:[A-Za-z][A-Za-z-]{1,30}: [^\r\n]*)?\s*$`)
+	pemBody  = regexp.MustCompile(`^` + pemGap + `([A-Za-z0-9+/]{60,76}={0,2})` + pemEnd)
 	// Throwaway keys for tests are committed on purpose all the time.
 	testPath = regexp.MustCompile(`(?i)(?:^|[/_.-])(?:tests?|testdata|fixtures?|examples?|mocks?|specs?|e2e|samples?|docs?)(?:[/_.-]|$)`)
 )

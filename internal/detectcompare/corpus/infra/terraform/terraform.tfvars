@@ -1,0 +1,6 @@
+environment      = "prod"
+db_password      = "@@password:db_password@@"
+github_token     = "@@github-classic:github_token@@"
+databricks_token = "@@databricks@@"
+grafana_url      = "https://grafana.acme-shop.io"
+vpc_id           = "vpc-0a5e4c1b2d3f40112"
