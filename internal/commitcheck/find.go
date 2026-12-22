@@ -79,6 +79,7 @@ type span struct {
 	start, end int
 	token      string // a stored token, or
 	kind       string // what a key looks like
+	possible   string // why it is only a possible key; "" if sure
 }
 
 func (f *Finder) find(line []byte) []span {

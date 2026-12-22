@@ -18,6 +18,9 @@ type Hit struct {
 	Token string `json:"token,omitempty"` // the stored token with this value
 	Kind  string `json:"kind,omitempty"`  // what the key looks like, if it is not a stored one
 	Old   bool   `json:"old,omitempty"`   // a value Token used to have
+	// Possible says why it is only a possible key, which warns and lets the
+	// commit through; "" for a sure one, which stops it.
+	Possible string `json:"possible,omitempty"`
 	// Decoy: one of ocluso's decoys. Not in the JSON, which agents read: to
 	// them it is a key like any other.
 	Decoy     bool   `json:"-"`
@@ -29,6 +32,19 @@ type Hit struct {
 type Scan struct {
 	Hits    []Hit
 	Allowed int // lines with a key that are marked ocluso:allow
+}
+
+// Split parts the hits into sure keys, which stop a commit, and possible ones,
+// which only warn.
+func (s Scan) Split() (sure, possible []Hit) {
+	for _, h := range s.Hits {
+		if h.Possible != "" && !h.Decoy {
+			possible = append(possible, h)
+		} else {
+			sure = append(sure, h)
+		}
+	}
+	return sure, possible
 }
 
 // AllowMark on a line says that what looks like a key there is meant to be committed.
@@ -200,7 +216,7 @@ func (s *scanner) look(b []byte, n int, whole bool) {
 		}
 		more = append(more, passwords(string(b), append(known, more...))...)
 		for _, x := range more {
-			found = append(found, span{start: x.Start, end: x.End, kind: commandKind(x.Kind)})
+			found = append(found, span{start: x.Start, end: x.End, kind: commandKind(x.Kind), possible: x.Possible})
 		}
 	}
 	if whole && s.yaml && !s.binary && len(b) <= commandLine && !testPath.MatchString(s.file) {
@@ -210,7 +226,7 @@ func (s *scanner) look(b []byte, n int, whole bool) {
 	}
 	var hits []Hit
 	for _, x := range found {
-		h := Hit{File: s.file, Line: n, Token: x.token, Kind: x.kind}
+		h := Hit{File: s.file, Line: n, Token: x.token, Kind: x.kind, Possible: x.possible}
 		if x.kind != "" && !s.binary && s.old != nil {
 			if t := s.old(string(b[x.start:x.end])); t != "" {
 				h.Token, h.Old = t, true

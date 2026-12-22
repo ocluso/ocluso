@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"strings"
 	"testing"
+
+	"github.com/DeeAjayi/ocluso/internal/commitcheck"
 )
 
 func TestFindKeys(t *testing.T) {
@@ -104,5 +106,22 @@ func TestMoveMCP(t *testing.T) {
 		if _, err := scanMCP("f", bad); err == nil {
 			t.Errorf("must be reported: %s", bad)
 		}
+	}
+}
+
+// A key is sure only when its value has a known format.
+func TestMCPPossible(t *testing.T) {
+	lin := "lin_api_" + strings.Repeat("aB3dE5gH7j", 4)
+	src := `{"mcpServers":{"a":{"command":"srv","env":{"LINEAR_API_KEY":"` + lin + `","OTHER_API_KEY":"abcd1234efgh5678","DB":"postgresql://u:p4ssw0rd@db.x.io/a"}}}}`
+	servers, err := scanMCP("f", src)
+	if err != nil || len(servers) != 1 {
+		t.Fatal(servers, err)
+	}
+	got := map[string]string{}
+	for _, k := range servers[0].Keys {
+		got[k.Name] = k.Possible
+	}
+	if len(got) != 3 || got["LINEAR_API_KEY"] != "" || got["OTHER_API_KEY"] != commitcheck.ByName || got["DB_password"] != commitcheck.InAddress {
+		t.Fatalf("%v", got)
 	}
 }

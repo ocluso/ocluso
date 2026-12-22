@@ -40,7 +40,9 @@ type convertChange struct {
 	Hazard string `json:"hazard,omitempty"`
 	entry  int
 	plain  string // what a config file holds, whether it can be moved or not
-	value  string // to store; for "add", what the user typed
+	// possible: why plain is only a possible key; "" if it is sure
+	possible string
+	value    string // to store; for "add", what the user typed
 }
 
 type convertFile struct {

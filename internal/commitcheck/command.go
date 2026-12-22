@@ -61,7 +61,7 @@ func snake(n string) string {
 
 // Command returns the keys in a command line: stored ones, those with a known
 // format, and passwords that the command names as such. Found.Kind is then the
-// variable, flag or header.
+// variable, flag or header, and such a password is only a possible key.
 func (f *Finder) Command(cmd string) []Found {
 	out := f.Spans([]byte(cmd))
 	out = append(out, passwords(cmd, out)...)
@@ -91,7 +91,7 @@ func passwords(cmd string, found []Found) []Found {
 		if !typed(v) || random && !(len(v) >= 16 && letterRe.MatchString(v) && digitRe.MatchString(v)) || !free(start, end) {
 			return
 		}
-		out = append(out, Found{Start: start, End: end, Kind: kind})
+		out = append(out, Found{Start: start, End: end, Kind: kind, Possible: InCommand})
 	}
 	for _, m := range cmdAssignRe.FindAllStringSubmatchIndex(cmd, -1) {
 		if n := cmd[m[2]:m[3]]; cmdNameRe.MatchString(n) && !cmdNotRe.MatchString(n) && !dotenv.SettingName(n) {
@@ -156,7 +156,7 @@ func yamlPasswords(line string, found []Found) []Found {
 			return nil
 		}
 	}
-	return []Found{{Start: start, End: end, Kind: n}}
+	return []Found{{Start: start, End: end, Kind: n, Possible: InCommand}}
 }
 
 // yamlFile reports whether a file that holds commands is YAML.
