@@ -56,7 +56,10 @@ struct ProjectCard: View {
     let no: (stopped: Int, refused: Int)
     let isOpen: Bool
     let now: Date
+    /// The card, or one part of it alone for the project's own page: its line, or its sentence.
+    var show = Part.card
     let toggle: () -> Void
+    enum Part { case card, line, says }
     @EnvironmentObject private var store: TokenStore
     @ObservedObject private var nav = Nav.shared
     @ObservedObject private var usual = Usual.shared
@@ -68,6 +71,14 @@ struct ProjectCard: View {
     private var state: (String, Node.Tone) { ProjectsMap.state(folder) }
 
     var body: some View {
+        switch show {
+        case .card: card
+        case .line: line
+        case .says: says
+        }
+    }
+
+    private var card: some View {
         VStack(alignment: .leading, spacing: 0) {
             Button(action: toggle) { closed }
                 .buttonStyle(.plain)
