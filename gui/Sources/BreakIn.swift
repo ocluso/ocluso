@@ -401,7 +401,8 @@ private struct SignOutList: View {
                             VStack(alignment: .leading, spacing: 4) {
                                 Toggle(Outside.text(t.name, max: 60), isOn: Binding(get: { done.contains(id) }, set: { if $0 { done.insert(id) } else { done.remove(id) } }))
                                     .toggleStyle(.checkbox).font(.ui(size: 13)).foregroundStyle(done.contains(id) ? Theme.soft : Theme.ink)
-                                Text(t.page == nil ? KeyWords.sentence(Outside.text(t.end, max: 400)) : Outside.text(t.end, max: 400)) // an address keeps its small letter.font(.ui(size: 12)).foregroundStyle(Theme.soft).fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
+                                // An address keeps its small letter.
+                                Text(t.page == nil ? KeyWords.sentence(Outside.text(t.end, max: 400)) : Outside.text(t.end, max: 400)).font(.ui(size: 12)).foregroundStyle(Theme.soft).fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
                                 if let f = t.file, !f.isEmpty {
                                     Text("Its login was in plain text in \(Outside.name(f, max: 120)), the easiest to take.").font(.ui(size: 12)).foregroundStyle(Theme.warn).fixedSize(horizontal: false, vertical: true)
                                 }
