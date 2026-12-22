@@ -19,6 +19,7 @@ import (
 	"github.com/DeeAjayi/ocluso/internal/health"
 	"github.com/DeeAjayi/ocluso/internal/keyring"
 	"github.com/DeeAjayi/ocluso/internal/policy"
+	"github.com/DeeAjayi/ocluso/internal/rules"
 	"github.com/DeeAjayi/ocluso/internal/shims"
 	"github.com/DeeAjayi/ocluso/internal/standin"
 	"github.com/DeeAjayi/ocluso/internal/store"
@@ -1114,6 +1115,30 @@ type tokenView struct {
 	*store.Token
 	StoreLabel string        `json:"store_label"` // where the value lives, for people
 	Health     health.Report `json:"health"`
+	// Packs: the programs that get the key whose commands ocluso's rules sort
+	// into read, write and admin. Anything else it gets is an "unknown" action.
+	Packs []string `json:"packs"`
+}
+
+// keyPacks are the programs of t that a rules pack classifies.
+func keyPacks(t *store.Token) []string {
+	progs := append([]string{}, t.Commands...)
+	if t.Login != "" {
+		progs = append(progs, strings.SplitN(t.Login, ":", 2)[0])
+	}
+	if t.AWSProfile != "" {
+		progs = append(progs, "aws")
+	}
+	if t.Kube != nil {
+		progs = append(progs, "kubectl")
+	}
+	out := []string{}
+	for _, p := range rules.Packs() {
+		if contains(progs, p) {
+			out = append(out, p)
+		}
+	}
+	return out
 }
 
 func (a *App) views(f *store.File) []tokenView {
@@ -1123,7 +1148,7 @@ func (a *App) views(f *store.File) []tokenView {
 		c := *t
 		c.Replaced, c.LastPrint, c.LoginUndo = nil, "", nil // only for ocluso itself, not for output
 		t = &c
-		out = append(out, tokenView{Token: t, StoreLabel: storeLabel(firstNonEmpty(t.Store, keyring.PlatformDefault())), Health: health.Evaluate(t, now, f.EffectiveWarnDays(t))})
+		out = append(out, tokenView{Token: t, StoreLabel: storeLabel(firstNonEmpty(t.Store, keyring.PlatformDefault())), Health: health.Evaluate(t, now, f.EffectiveWarnDays(t)), Packs: keyPacks(t)})
 	}
 	return out
 }

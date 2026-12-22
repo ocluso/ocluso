@@ -46,6 +46,17 @@ do {
         let n = HomeTiles.refusals(AuditEntry.joined(log.entries))
         guard n == (1, 2) else { print("REFUSALS FAILED: \(n)"); exit(1) }
         print("conversations: uses without a session id join the right row")
+    } else if args.count > 1 && args[1] == "who" {
+        // Who may use it: columns by what the rules can tell apart, and "unknown" kept in the app's own tables.
+        let cols = MainActor.assumeIsolated { [KeyWho.columns(["gh", "git"]), KeyWho.columns([]), KeyWho.columns(["aws"])].map { $0.map(\.1) } }
+        guard cols == [["Read", "Push", "Admin"], ["Use"], ["Read", "Change", "Admin"]] else { print("WHO FAILED: \(cols)"); exit(1) }
+        var f = RulesFile()
+        f.keys["K"] = RulesFile.KeyTable(all: ["unknown": "deny"], agents: ["unknown": "touch-id each"])
+        try f.write()
+        let back = RulesFile.read()
+        try? FileManager.default.removeItem(atPath: RulesFile.path)
+        guard back.keys["K"] == f.keys["K"], back.others == 0 else { print("WHO FAILED: \(String(describing: back.keys["K"])), \(back.others) by hand"); exit(1) }
+        print("who: columns follow the packs, and unknown stays the app's to edit")
     } else if args.count > 1 && args[1] == "sealed" {
         checkSealed()
     } else if args.count > 1 && args[1] == "alertkinds" {

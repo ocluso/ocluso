@@ -17,6 +17,7 @@ echo '{"ref":"abcd","summary":"s","why":"w","who":"You","started_by":["zsh","new
 "$T/contract" alertkinds </dev/null
 "$T/contract" home </dev/null
 "$T/contract" sealed </dev/null
+"$T/contract" who </dev/null
 "$T/contract" plainfix </dev/null
 # Saving Settings > Rules changes no rule the app doesn't know, wherever it is.
 mkdir -p "$OCLUSO_HOME"
