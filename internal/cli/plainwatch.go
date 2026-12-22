@@ -107,9 +107,15 @@ func (s *plainState) learn(l *plainLook) (news []plainSpot) {
 		old := s.Spots[sp.id()]
 		n := sp
 		n.Names, n.More = nil, max(0, sp.More-old.More)
-		for _, x := range sp.Names {
-			if !contains(old.Names, x) {
-				n.Names = append(n.Names, x)
+		if (len(sp.Names) == 0) != (len(old.Names) == 0) && len(old.Names)+old.More > 0 {
+			// Read another way than last time (kubectl came or went): names
+			// and a count can't be compared, so only more keys are news.
+			n.More = max(0, len(sp.Names)+sp.More-len(old.Names)-old.More)
+		} else {
+			for _, x := range sp.Names {
+				if !contains(old.Names, x) {
+					n.Names = append(n.Names, x)
+				}
 			}
 		}
 		if len(n.Names)+n.More > 0 && (s.Scopes[scope] || sp.added && !s.Since.IsZero()) {
@@ -296,13 +302,25 @@ func (l *plainLook) savedFile(file, scope string) {
 func (l *plainLook) kubernetes(_ string, _ []string) {
 	files := kubeFiles()
 	users := l.a.kubeUsers(files)
+	seen := map[string]bool{}
 	for _, k := range files {
-		if k.err != nil { // without kubectl too
-			continue
-		}
 		sp := plainSpot{Place: "kubernetes", File: k.path, KubectlReads: ptr(true)}
 		if othersCanRead(k.real) {
 			sp.OthersCanRead, sp.KeepOut = true, "chmod 600 "+shellPath(k.path)
+		}
+		seen[sp.id()] = true
+		if k.err != nil {
+			// Without kubectl, or a file it can't read: its logins are
+			// counted as report counts them, and as the copies below.
+			found := map[string]bool{}
+			for _, m := range kubePlain.FindAllStringSubmatch(k.text, -1) {
+				found[m[1]] = true
+			}
+			if sp.More = len(found); sp.More > 0 {
+				sp.Fix, sp.FixCommand = "kubectl is needed to move them. Install it, then: ocluso kube move", "ocluso kube move"
+			}
+			l.add(sp)
+			continue
 		}
 		for _, u := range users {
 			if u.f != k || len(u.plain) == 0 || localCluster(u.clusters) {
@@ -327,6 +345,14 @@ func (l *plainLook) kubernetes(_ string, _ []string) {
 			sp.OthersCanRead, sp.KeepOut = true, "chmod 600 "+shellPath(o.File)
 		}
 		l.add(sp)
+		seen[sp.id()] = true
+	}
+	// A file that is gone, or no longer holds a login, is forgotten: so that
+	// Clean up doesn't keep what an earlier look found.
+	for id, sp := range l.known {
+		if sp.Place == "kubernetes" && !seen[id] {
+			l.add(plainSpot{Place: sp.Place, File: sp.File})
+		}
 	}
 }
 
