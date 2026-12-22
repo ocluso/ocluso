@@ -168,8 +168,9 @@ func (a *App) cmdReport(in []string) error {
 			temporary += x.Keys
 		}
 	}
+	held := a.runningCount(f)
 	if p.has("json") {
-		return json.NewEncoder(a.Stdout).Encode(map[string]any{"total": total, "places": places.list(), "folders_looked_in": looked, "removed_keys": removedKeys(f)})
+		return json.NewEncoder(a.Stdout).Encode(map[string]any{"total": total, "places": places.list(), "folders_looked_in": looked, "removed_keys": removedKeys(f), "running_not_from_ocluso": held})
 	}
 	if p.has("share") { // safe to post: no names, no paths
 		a.printf("%s\n", shareLine(removedKeys(f), total))
@@ -217,10 +218,13 @@ func (a *App) cmdReport(in []string) error {
 	if own.Keys+aws.Keys > 0 {
 		a.printf("\nOcluso can take over the logins of gh, npm, aws, docker and terraform, and says what to do about others, such as az and the logins of AI tools: ocluso logins. For the rest, sign in again with their own keychain option.\n")
 	}
+	if held > 0 {
+		a.printf("\nPrograms and containers holding keys ocluso didn't give them: %d. Which, and how to fix each: ocluso running\n", held)
+	}
 	if n := removedKeys(f); n > 0 {
 		a.printf("\nTaken out of plain-text files with ocluso since %s: %s.\n", f.Settings.Removed.Since.Local().Format("2 Jan 2006"), plural(n, "key"))
 	}
-	a.printf("\nLooked at your shell files and history, this terminal, MCP settings, Claude Code's saved commands, known sign-in files, the small files in ~/.aws and %s.\n"+
+	a.printf("\nLooked at your shell files and history, this terminal, running programs and containers (names only), MCP settings, Claude Code's saved commands, known sign-in files, the small files in ~/.aws and %s.\n"+
 		"Not the whole disk, and nothing was changed, stored or sent. Keys in the keychain are safer, not out of reach:\n"+
 		"a determined program running as you can still ask for them. Has an AI agent seen one already? ocluso seen\n", plural(looked, "project folder"))
 	return nil
@@ -583,12 +587,13 @@ func (a *App) reportSummary(f *store.File, asJSON bool) error {
 		Guarded   int            `json:"ai_agents_guarded"`
 		Looked    int            `json:"folders_looked_in"`
 		Skipped   int            `json:"folders_skipped"`
-	}{1, Version, a.Now().UTC().Format("2006-01-02T15:04Z"), total, removedKeys(f), by, len(f.Tokens), due, offLimits, agents, guarded, looked, skipped}
+		Running   int            `json:"running_not_from_ocluso"`
+	}{1, Version, a.Now().UTC().Format("2006-01-02T15:04Z"), total, removedKeys(f), by, len(f.Tokens), due, offLimits, agents, guarded, looked, skipped, a.runningCount(f)}
 	// The person whose computer this is can see that it was asked for.
 	a.audit(audit.Entry{Event: "report", Via: "cli", Cwd: "/", Command: "ocluso report --summary", Result: fmt.Sprintf("numbers only: %d in plain text, %d overdue", total, due)})
 	if asJSON {
 		return json.NewEncoder(a.Stdout).Encode(out)
 	}
-	a.printf("plain-text keys: %d, taken out so far: %d, overdue keys: %d of %d, AI agents guarded: %d of %d\n", out.Plain, out.Removed, out.Due, out.Stored, out.Guarded, out.Agents)
+	a.printf("plain-text keys: %d, taken out so far: %d, overdue keys: %d of %d, AI agents guarded: %d of %d, programs and containers holding keys ocluso didn't give them: %d\n", out.Plain, out.Removed, out.Due, out.Stored, out.Guarded, out.Agents, out.Running)
 	return nil
 }
