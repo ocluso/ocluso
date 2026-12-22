@@ -38,6 +38,9 @@ type plainSpot struct {
 	Names []string `json:"names,omitempty"` // variables, servers, logins
 	More  int      `json:"more,omitempty"`  // keys without a name
 	Fix   string   `json:"fix,omitempty"`
+	// FixCommand is the runnable part of Fix, if it has one: what the app
+	// offers to copy. Fix stays the words.
+	FixCommand string `json:"fix_command,omitempty"`
 	// Other users of this computer can read it, and the command that stops
 	// that, as in report.
 	OthersCanRead bool   `json:"others_can_read,omitempty"`
@@ -136,7 +139,12 @@ type plainLook struct {
 	known  map[string]plainSpot // what the last looks found, if known
 }
 
-func (l *plainLook) add(p plainSpot) { l.spots = append(l.spots, p) }
+func (l *plainLook) add(p plainSpot) {
+	if p.FixCommand == "" && strings.HasPrefix(p.Fix, "ocluso ") { // the fix is a command
+		p.FixCommand = p.Fix
+	}
+	l.spots = append(l.spots, p)
+}
 
 func isFile(path string) bool {
 	fi, err := os.Stat(path)
@@ -310,7 +318,8 @@ func (l *plainLook) kubernetes(_ string, _ []string) {
 	// Copies kubectl does not use: named, never changed.
 	for _, o := range l.a.kubeOthers(files, false) { // no kubectl: this runs in the background
 		sp := plainSpot{Place: "kubernetes", File: o.File, Names: append([]string{}, o.Users...), KubectlReads: ptr(false),
-			Fix: "If it is an old copy, delete it: " + printable("rm "+anywhere(o.File))}
+			FixCommand: printable("rm " + anywhere(o.File))}
+		sp.Fix = "If it is an old copy, delete it: " + sp.FixCommand
 		if len(sp.Names) == 0 {
 			sp.More = o.Logins
 		}
@@ -330,7 +339,7 @@ func (l *plainLook) aws(home string, _ []string) {
 		if s.where == awsCredentials() {
 			continue
 		}
-		sp := plainSpot{Place: "aws", File: s.where, Names: s.names, Fix: awsFix(s)}
+		sp := plainSpot{Place: "aws", File: s.where, Names: s.names, Fix: awsFix(s), FixCommand: awsFixCommand(s)}
 		if s.temporary {
 			sp.Place = "aws_temporary"
 		}

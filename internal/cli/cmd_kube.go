@@ -17,6 +17,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"regexp"
+	"runtime"
 	"strings"
 	"sync"
 	"syscall"
@@ -236,26 +237,43 @@ func (a *App) kubeOthers(used []*kubeFile, withKubectl bool) []*kubeOther {
 }
 
 // othersCanRead reports whether another user of this computer could open the
-// file: its group or everyone may read it, and every folder above lets them
-// through. On a Mac every user is in the group staff.
-func othersCanRead(path string) bool {
-	var modes []os.FileMode
-	for p := path; ; p = filepath.Dir(p) {
-		fi, err := os.Stat(p)
+// file: its group or everyone may read it, and every folder above it, up to
+// and including the home folder, lets them through. Folders above home are
+// the system's own. On a Mac every user is in the group staff; elsewhere a
+// user's group is usually their own, so it doesn't count. Every place that
+// says "other users can read it" asks this.
+func othersCanRead(path string) bool { return othersCanReadIn(config.Home(), path) }
+
+func othersCanReadIn(home, path string) bool {
+	fi, err := os.Stat(path)
+	if err != nil {
+		return false
+	}
+	group := runtime.GOOS == "darwin"
+	if st, ok := fi.Sys().(*syscall.Stat_t); ok && !group && int(st.Gid) != os.Getgid() {
+		group = true // a group that isn't the user's own
+	}
+	var dirs []os.FileMode
+	for d := filepath.Dir(path); ; d = filepath.Dir(d) {
+		di, err := os.Stat(d)
 		if err != nil {
 			return false
 		}
-		modes = append(modes, fi.Mode().Perm())
-		if p == filepath.Dir(p) {
+		dirs = append(dirs, di.Mode().Perm())
+		if d == home || d == filepath.Dir(d) {
 			break
 		}
 	}
-	return openTo(modes[0], modes[1:])
+	return openTo(fi.Mode().Perm(), dirs, group)
 }
 
-// openTo: file is the file's mode, dirs those of the folders above it.
-func openTo(file os.FileMode, dirs []os.FileMode) bool {
+// openTo: file is the file's mode, dirs those of the folders above it; group
+// says whether the file's group holds other users.
+func openTo(file os.FileMode, dirs []os.FileMode, group bool) bool {
 	for _, shift := range []uint{3, 0} { // its group, everyone
+		if shift == 3 && !group {
+			continue
+		}
 		ok := file>>shift&4 != 0
 		for _, d := range dirs {
 			ok = ok && d>>shift&1 != 0

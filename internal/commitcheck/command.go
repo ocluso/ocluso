@@ -164,6 +164,12 @@ func yamlFile(path string) bool {
 	return strings.HasSuffix(strings.ToLower(path), ".yml") || strings.HasSuffix(strings.ToLower(path), ".yaml")
 }
 
+// SecretName reports whether a variable's name plainly says it holds a secret,
+// by the rules commands are checked with.
+func SecretName(name string) bool {
+	return cmdNameRe.MatchString(name) && !cmdNotRe.MatchString(name) && !dotenv.SettingName(name)
+}
+
 // Files that hold commands, where a password the command names is looked for
 // too: scripts, build files and CI settings. Notes and docs are left out:
 // their commands are examples, often with a made-up password in them.
