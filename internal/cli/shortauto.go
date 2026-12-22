@@ -133,6 +133,8 @@ func shortKind(f *store.File, t *store.Token) string {
 		return "cloudflare"
 	case t.Provider == "vault":
 		return "vault"
+	case t.Provider == "jfrog":
+		return "jfrog"
 	case tsOther(f, t) != nil:
 		return "tailscale"
 	}
@@ -148,7 +150,7 @@ func shortParent(f *store.File, t *store.Token) *store.Token {
 	return t
 }
 
-var shortLabel = map[string]string{"aws": "AWS", "tailscale": "Tailscale", "cloudflare": "Cloudflare", "github": "GitHub", "gitlab": "GitLab", "vault": "Vault"}
+var shortLabel = map[string]string{"aws": "AWS", "tailscale": "Tailscale", "cloudflare": "Cloudflare", "github": "GitHub", "gitlab": "GitLab", "vault": "Vault", "jfrog": "JFrog"}
 
 // shortChild is a key made for the hour.
 type shortChild struct {
@@ -230,7 +232,7 @@ func (a *App) shortValue(f *store.File, t *store.Token, values map[string]string
 // gets a key made for the hour in place of t, never t itself.
 func (a *App) shortenOther(f *store.File, r *resolved, t *store.Token, values map[string]string, done map[string]bool) error {
 	kind := shortKind(f, t)
-	if kind != "tailscale" && kind != "cloudflare" {
+	if kind != "tailscale" && kind != "cloudflare" && kind != "jfrog" {
 		return fmt.Errorf("%s is short-lived, and ocluso can't make keys from it", t.Name)
 	}
 	parent := shortParent(f, t)
@@ -257,7 +259,7 @@ func (a *App) shortenOther(f *store.File, r *resolved, t *store.Token, values ma
 	given := false
 	for k, x := range r.env {
 		switch {
-		case x == v && kind == "cloudflare":
+		case x == v && (kind == "cloudflare" || kind == "jfrog"):
 			r.env[k], given = c.Value, true
 		case x == v:
 			// The Terraform provider refuses an API key next to an OAuth
@@ -310,6 +312,12 @@ func (a *App) hourKey(t *store.Token, kind, id, secret string) (shortChild, erro
 		c, err = cloudflareMint(ctx, a.shortHTTP(), firstNonEmpty(t.APIURL, cloudflareAPI()), t, secret, a.Now())
 		if err == nil {
 			noteMinted(t.Name, c)
+		}
+	case "jfrog":
+		if base := strings.TrimRight(t.APIURL, "/"); base == "" {
+			err = fmt.Errorf("ocluso doesn't know %s's JFrog address: ocluso edit %s --api-url https://ACME.jfrog.io", t.Name, t.Name)
+		} else {
+			c, err = jfrogMint(ctx, a.shortHTTP(), base, secret, jfrogLife, a.Now())
 		}
 	}
 	if err != nil {
@@ -734,7 +742,7 @@ func (a *App) guardParent(name string, p *args) error {
 	if t != nil && t.SignIn != "" {
 		return a.guardSignIn(t, p)
 	}
-	if t == nil || !t.ShortLived || kind != "tailscale" && kind != "cloudflare" && kind != "vault" {
+	if t == nil || !t.ShortLived || kind != "tailscale" && kind != "cloudflare" && kind != "vault" && kind != "jfrog" {
 		return nil
 	}
 	s := shortParent(f, t)
@@ -744,6 +752,8 @@ func (a *App) guardParent(name string, p *args) error {
 		as = ", as $TAILSCALE_API_KEY"
 	case "vault":
 		as = " and is revoked when the command ends, with what it read (at " + vaultAddr(t) + " only)"
+	case "jfrog":
+		as = ", with its user's permissions (made at " + strings.TrimRight(t.APIURL, "/") + " only)"
 	}
 	a.printf("  Commands get a key made from %s that ends within the hour%s, never %s itself.\n", s.Name, as, s.Name)
 	if isTouch(s) || p.has("no-touch-id") || p.has("touch-id") {
@@ -776,7 +786,7 @@ func shortCandidates(f *store.File) (out []shortOffer) {
 		if t.ShortLived || kind == "tailscale" && shortParent(f, t).Name != t.Name {
 			continue // a client is listed by its secret
 		}
-		if kind == "tailscale" || kind == "cloudflare" && t.MakesKeys || kind == "github" || kind == "gitlab" || kind == "vault" {
+		if kind == "tailscale" || kind == "cloudflare" && t.MakesKeys || kind == "github" || kind == "gitlab" || kind == "vault" || kind == "jfrog" {
 			out = append(out, shortOffer{t.Name, kind, "ocluso edit " + t.Name + " --short-lived"})
 		}
 	}
@@ -828,6 +838,8 @@ func (a *App) offerShort(name, value string, flag bool) error {
 			through = "ocluso's GitLab application"
 		}
 		a.printf("%s can give commands keys that end after %s in place of this token: you sign in once in the browser, through %s, and ocluso keeps the sign-in %s Then delete this token at %s.\n", signInLabel[kind], signInLife[kind], through, strings.TrimSuffix(guard, ","), signInLabel[kind])
+	case "jfrog":
+		a.printf("JFrog can make a token from this one that ends after an hour, with its user's permissions. ocluso can keep this token %s and give commands those instead.\n", guard)
 	case "vault":
 		if strings.HasPrefix(value, "hvb.") { // a batch token can't make tokens
 			return nil

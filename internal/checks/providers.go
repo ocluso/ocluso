@@ -42,7 +42,8 @@ var table = []Provider{
 	{Name: "gemini", Label: "Gemini", Page: "https://aistudio.google.com/apikey", API: "https://generativelanguage.googleapis.com"},
 	{Name: "aws", Label: "AWS", Page: "https://console.aws.amazon.com/iam/home#/security_credentials", API: "https://sts.amazonaws.com"},
 	{Name: "jwt", Label: "JWT"},
-	// Vault has no address of its own: a key's is --api-url (vault.go).
+	// JFrog and Vault have no address of their own: a key's is --api-url (jfrog.go, vault.go).
+	{Name: "jfrog", Label: "JFrog", Envs: []string{"JFROG_ACCESS_TOKEN", "JF_ACCESS_TOKEN", "JFROG_CLI_ACCESS_TOKEN", "ARTIFACTORY_ACCESS_TOKEN"}},
 	{Name: "vault", Label: "HashiCorp Vault", Prefixes: []string{"hvs.", "hvb."}, Envs: []string{"VAULT_TOKEN", "BAO_TOKEN"}},
 	{Name: "custom", Label: "Custom check"},
 
@@ -180,6 +181,12 @@ func Capabilities(name string) Can {
 		c.Notes["expiry"] = "from the token itself"
 	case "custom":
 		c.Notes["check"] = "runs your --check-cmd or --check-url"
+	case "jfrog":
+		c.Identity, c.Scopes, c.Expiry = true, true, true
+		c.Notes["check"] = "at the key's --api-url"
+		c.Notes["identity"] = "from the token itself"
+		c.Notes["scopes"] = "from the token itself"
+		c.Notes["expiry"] = "from the token itself"
 	case "vault":
 		c.Identity, c.Scopes, c.Expiry = true, true, true
 		c.Notes["check"] = "at the key's --api-url"

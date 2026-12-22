@@ -86,7 +86,7 @@ func keySnap(t *store.Token) record.Key {
 // shortAt is where a short-lived key's parent is sent to make keys, for the
 // record: a hand-made change there would send it elsewhere.
 func shortAt(t *store.Token) string {
-	if !t.ShortLived || t.SignIn != "" || t.Provider != "vault" && t.Provider != "cloudflare" && !tsName(t) {
+	if !t.ShortLived || t.SignIn != "" || t.Provider != "vault" && t.Provider != "jfrog" && t.Provider != "cloudflare" && !tsName(t) {
 		return ""
 	}
 	return firstNonEmpty(t.APIURL, "-")

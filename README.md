@@ -788,6 +788,20 @@ ocluso edit VAULT_TOKEN --short-lived --api-url https://vault.example:8200    # 
   makes one token and revokes it, to see that both work. The command's token has the same policies as the one in
   ocluso; a batch token (`hvb.`) can't make tokens.
 
+**JFrog.** A JFrog access token in ocluso (`JFROG_ACCESS_TOKEN`, `JF_ACCESS_TOKEN`) can give commands one that ends
+after an hour, made from it for its own user. `ocluso add` offers it.
+
+```bash
+ocluso edit JFROG_ACCESS_TOKEN --short-lived --api-url https://acme.jfrog.io
+```
+
+- The tokens commands get have the user's permissions (`applied-permissions/user`, the only scope a user who isn't an
+  admin may ask for), so an admin's token gives commands no admin rights. JFrog keeps no record of a token that short
+  and can't revoke one; it ends after the hour. One is used again while the approval is open, as for Cloudflare.
+- The token in ocluso asks for Touch ID once an hour, and goes only to the platform address it was set up with.
+  Turning it on makes one token for 5 minutes, to see that JFrog allows it; an admin can forbid it or set a shorter
+  maximum.
+
 **GitHub and GitLab, by signing in.** In place of a token, you sign in once in the browser through an app (the device
 flow: ocluso shows an address and a code). ocluso keeps what the sign-in gave, and commands get keys that end by themselves:
 after 8 hours from a GitHub App, after 2 hours from GitLab. Once ocluso knows an app for the address, `ocluso add`,
@@ -1765,6 +1779,7 @@ a copy of it; `ocluso providers --json` has the same for scripts.
 | `groq` | yes | - | - | - | - | - |  |
 | `heroku` | yes | yes | - | - | - | - |  |
 | `huggingface` | yes | yes | - | - | - | - |  |
+| `jfrog` | yes* | yes* | yes* | yes* | - | - | check: at the key's --api-url; identity: from the token itself; scopes: from the token itself; expiry: from the token itself |
 | `jwt` | yes* | yes* | - | yes* | - | - | check: reads it here, without verifying the signature; identity: from the token itself; expiry: from the token itself |
 | `linear` | yes | yes | - | - | - | - |  |
 | `mistral` | yes | - | - | - | - | - |  |

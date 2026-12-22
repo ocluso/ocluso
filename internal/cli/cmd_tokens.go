@@ -663,6 +663,13 @@ func (a *App) cmdEdit(in []string) error {
 			}
 			p.set["api-url"], p.vals["api-url"] = true, []string{vaultAt} // pinned: the token goes there only
 		}
+		if t := f.Get(name); t != nil && shortKind(f, t) == "jfrog" && !p.has("like") {
+			at, err := a.prepareJFrog(t, p.str("api-url"))
+			if err != nil {
+				return err
+			}
+			p.set["api-url"], p.vals["api-url"] = true, []string{at}
+		}
 		if k := signInKind(f, f.Get(name)); k != "" {
 			if p.has("like") {
 				return usagef("--like is for Cloudflare tokens that make tokens for the hour")
