@@ -63,8 +63,8 @@ type checkResult struct {
 	OK       bool
 	Hits     []checkHit
 	Possible []checkHit
-	Allowed int
-	Skipped []string
+	Allowed  int
+	Skipped  []string
 }
 
 func (r *gitRepo) check(extra ...string) checkResult {
