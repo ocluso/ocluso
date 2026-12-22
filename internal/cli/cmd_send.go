@@ -32,7 +32,7 @@ import (
 var sendSpecs = []spec{{"as", "", kString}, {"app", "", kString}, {"env", "", kString}, {"login", "", kString}, {"all-branches", "", kBool}, {"by-hand", "", kString}, {"forget", "", kString}, {"force", "f", kBool}, {"dry-run", "n", kBool}, {"json", "", kBool}, {"server", "", kString}, {"yes", "y", kBool}}
 
 func (a *App) cmdSend(in []string) error {
-	if err := a.refuseAgent("sending a key to another place"); err != nil {
+	if err := a.loosen("sending a key to another place"); err != nil {
 		return err
 	}
 	p, err := parse(in, sendSpecs, false)

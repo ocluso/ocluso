@@ -68,7 +68,7 @@ func (a *App) cmdBackend(in []string) error {
 		return err
 	}
 	if len(p.pos) >= 1 && p.pos[0] == "set" {
-		if err := a.refuseAgent("changing the storage backend"); err != nil {
+		if err := a.loosen("changing the storage backend"); err != nil {
 			return err
 		}
 		if len(p.pos) != 2 {
@@ -164,7 +164,7 @@ func (a *App) cmdBackend(in []string) error {
 //
 //	ocluso migrate --to 1password [NAME...] [--keep-old]
 func (a *App) cmdMigrate(in []string) error {
-	if err := a.refuseAgent("migrating tokens"); err != nil {
+	if err := a.loosen("migrating tokens"); err != nil {
 		return err
 	}
 	p, err := parse(in, []spec{{"to", "", kString}, {"keep-old", "", kBool}, {"from-tokenward", "", kBool}, {"remove-old", "", kBool}}, false)

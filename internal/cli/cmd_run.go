@@ -87,7 +87,7 @@ func (a *App) cmdRun(in []string) (int, error) {
 		return exitUsage, usagef("usage: ocluso run [-t NAME]... -- COMMAND [ARGS...]")
 	}
 	if p.has("no-mask") {
-		if err := a.refuseAgent("--no-mask"); err != nil {
+		if err := a.loosen("--no-mask"); err != nil {
 			return exitErr, err
 		}
 		if !a.stdinTTY() {
@@ -627,7 +627,7 @@ func (a *App) cmdShimExec(in []string) (int, error) {
 }
 
 func (a *App) cmdCopy(in []string) error {
-	if err := a.refuseAgent("copying a value to the clipboard"); err != nil {
+	if err := a.loosen("copying a value to the clipboard"); err != nil {
 		return err
 	}
 	p, err := parse(in, []spec{{"clear-after", "", kString}}, false)

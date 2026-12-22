@@ -126,7 +126,7 @@ func (a *App) cmdHolder(in []string) error {
 		}
 		return a.holderPolicy(p.pos[0], p)
 	case "back":
-		if err := a.refuseAgent("moving keys out of the key holder"); err != nil {
+		if err := a.loosen("moving keys out of the key holder"); err != nil {
 			return err
 		}
 		return a.holderBack(p.pos[0])

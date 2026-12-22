@@ -264,7 +264,7 @@ func (a *App) cmdAsks(in []string) error {
 // cmdAsk is `ocluso _ask store ID` (the key on standard input) and `ocluso
 // _ask decline ID`: the user's answer, given in the app.
 func (a *App) cmdAsk(in []string) error {
-	if err := a.refuseAgent("answering a request for a key"); err != nil {
+	if err := a.refuseOrLoosen(len(in) > 0 && in[0] == "store", "answering a request for a key"); err != nil {
 		return err
 	}
 	if len(in) != 2 || in[0] != "store" && in[0] != "decline" {

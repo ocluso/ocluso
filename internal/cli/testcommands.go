@@ -4,6 +4,7 @@ package cli
 
 import (
 	"os"
+	"strconv"
 	"time"
 
 	"github.com/DeeAjayi/ocluso/internal/checks"
@@ -29,6 +30,14 @@ func init() {
 	}
 	if u := os.Getenv("OCLUSO_TEST_CLOUDFLARE"); u != "" {
 		cloudflareAPI = func() string { return u }
+	}
+	// Only what the test started, never this machine's programs.
+	testProcRoot = func() int {
+		n, err := strconv.Atoi(os.Getenv("OCLUSO_TEST_PROCS_UNDER"))
+		if err != nil {
+			return 0
+		}
+		return n
 	}
 	testCommands = map[string]func(*App) error{
 		"_join": func(a *App) error {

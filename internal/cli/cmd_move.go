@@ -50,7 +50,7 @@ type moveFile struct {
 }
 
 func (a *App) cmdMove(in []string) error {
-	if err := a.refuseAgent("moving to another computer"); err != nil {
+	if err := a.loosen("moving to another computer"); err != nil {
 		return err
 	}
 	p, err := parse(in, []spec{{"save", "", kBool}, {"dry-run", "n", kBool}}, false)
