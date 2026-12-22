@@ -638,12 +638,27 @@ func (a *App) cmdEdit(in []string) error {
 			return err
 		}
 	}
-	var short json.RawMessage // a Cloudflare token's rights for the tokens it makes
+	var short json.RawMessage  // a Cloudflare token's rights for the tokens it makes
+	var signIn *preparedSignIn // a GitHub or GitLab sign-in that takes the place of the token
+	if f, err := a.load(); err == nil && f.Get(name) != nil && f.Get(name).SignIn != "" && p.has("no-short-lived") {
+		return fmt.Errorf("%s's value only opens a sign-in to %s, so it can't go back to being a token. To have one again: ocluso add %s", name, signInLabel[f.Get(name).SignIn], name)
+	}
 	if p.has("short-lived") || p.has("like") {
 		if !p.has("short-lived") {
 			return usagef("--like goes with --short-lived")
 		}
-		if short, err = a.prepareShort(name, p.str("like")); err != nil {
+		f, err := a.load()
+		if err != nil {
+			return err
+		}
+		if k := signInKind(f, f.Get(name)); k != "" {
+			if p.has("like") {
+				return usagef("--like is for Cloudflare tokens that make tokens for the hour")
+			}
+			if signIn, err = a.prepareSignIn(f, f.Get(name), k); err != nil {
+				return err
+			}
+		} else if short, err = a.prepareShort(name, p.str("like")); err != nil {
 			return err
 		}
 	}
@@ -688,6 +703,9 @@ func (a *App) cmdEdit(in []string) error {
 		if o := shortPartner(f, t); o != nil && (p.has("short-lived") || p.has("no-short-lived")) {
 			o.ShortLived = t.ShortLived // one key
 		}
+		if signIn != nil {
+			t.SignIn = signIn.kind
+		}
 		if short != nil {
 			t.ShortPolicies, t.MakesKeys = short, true
 		} else if p.has("no-short-lived") {
@@ -728,6 +746,12 @@ func (a *App) cmdEdit(in []string) error {
 			return err
 		}
 	}
+	undoSignIn := func() {}
+	if signIn != nil {
+		if undoSignIn, err = a.storeSignIn(signIn); err != nil {
+			return err
+		}
+	}
 	err = a.update(func(f *store.File) error {
 		if err := apply(f); err != nil {
 			return err
@@ -736,7 +760,16 @@ func (a *App) cmdEdit(in []string) error {
 		return nil
 	})
 	if err != nil {
+		undoSignIn()
 		return err
+	}
+	if signIn != nil {
+		a.audit(audit.Entry{Event: "edit", Via: "cli", Tokens: []string{name}, Command: cmdline(), Result: "signed in to " + signInLabel[signIn.kind] + " as " + signIn.state.Who})
+		where := signInLabel[signIn.kind] + " until you delete it there"
+		if t := mustGet(a, name); t != nil && t.Login == loginGH {
+			where = "GitHub until you take back GitHub CLI's access at " + signIn.state.Web + "/settings/applications"
+		}
+		a.printf("Signed in to %s as %s. %s's old value is gone from ocluso, but it still works at %s.\n", signInLabel[signIn.kind], signIn.state.Who, name, where)
 	}
 	if len(p.set) == 0 {
 		a.printf("Nothing to change: say what, for example --for npm. All options: ocluso help edit\n")
@@ -811,6 +844,9 @@ func (a *App) cmdRotate(in []string) error {
 	}
 	if t.AWSProfile != "" {
 		return fmt.Errorf("%s has no stored value to rotate; sign in again with: ocluso login %s", name, name)
+	}
+	if t.SignIn != "" {
+		return fmt.Errorf("%s is a sign-in to %s, and the keys commands get from it change by themselves. To sign in again: ocluso edit %s --short-lived", name, signInLabel[t.SignIn], name)
 	}
 	if t.From != "" {
 		return a.rotateFrom(t, p)
@@ -1091,6 +1127,15 @@ func (a *App) cmdRemove(in []string) (err error) {
 		}
 	}
 	a.audit(audit.Entry{Event: "remove", Via: "cli", Tokens: []string{name}})
+	if t := f.Get(name); t.SignIn != "" {
+		removeSignIn(name)
+		web, _ := signInWeb(t.SignIn, t)
+		end := web + "/settings/apps/authorizations"
+		if t.SignIn == "gitlab" {
+			end = web + "/-/user_settings/applications"
+		}
+		defer a.printf("The sign-in still works at %s until you take back the app's access: %s\n", signInLabel[t.SignIn], end)
+	}
 	if t := f.Get(name); t.From != "" {
 		a.printf("Removed %s from ocluso. The value is still in %s.\n", name, storeLabel(t.Store))
 		return nil
@@ -1290,6 +1335,8 @@ func (a *App) runChecks(names []string, asJSON, quiet bool) (health.Level, error
 				r = checks.Result{Status: "error", Message: kept(t, err)}
 			} else if err != nil {
 				r = checks.Result{Status: "error", Message: "cannot read value: " + err.Error()}
+			} else if t.SignIn != "" {
+				r = a.checkSignIn(t, v)
 			} else {
 				r = a.checkValue(f, kr, t, v, "")
 				if t.From != "" && r.Status == "skipped" {

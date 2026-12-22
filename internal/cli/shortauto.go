@@ -117,9 +117,13 @@ func shortPartner(f *store.File, t *store.Token) *store.Token {
 	return tsOther(f, t)
 }
 
-// shortKind says how commands can get a key that ends within the hour made
-// from t: "aws", "tailscale", "cloudflare", or "" if they can't.
+// shortKind says how commands can get a key that ends by itself made from t:
+// "aws", "tailscale", "cloudflare", "github" or "gitlab" (shortsignin.go), or
+// "" if they can't.
 func shortKind(f *store.File, t *store.Token) string {
+	if k := signInKind(f, t); k != "" {
+		return k
+	}
 	switch {
 	case t == nil || t.AWSProfile != "" || t.From != "" || t.KeyFile != nil || t.Login != "":
 		return ""
@@ -142,7 +146,7 @@ func shortParent(f *store.File, t *store.Token) *store.Token {
 	return t
 }
 
-var shortLabel = map[string]string{"aws": "AWS", "tailscale": "Tailscale", "cloudflare": "Cloudflare"}
+var shortLabel = map[string]string{"aws": "AWS", "tailscale": "Tailscale", "cloudflare": "Cloudflare", "github": "GitHub", "gitlab": "GitLab"}
 
 // shortChild is a key made for the hour.
 type shortChild struct {
@@ -725,6 +729,9 @@ func (a *App) guardParent(name string, p *args) error {
 	}
 	t := f.Get(name)
 	kind := shortKind(f, t)
+	if t != nil && t.SignIn != "" {
+		return a.guardSignIn(t, p)
+	}
 	if t == nil || !t.ShortLived || kind != "tailscale" && kind != "cloudflare" {
 		return nil
 	}
@@ -755,15 +762,16 @@ type shortOffer struct {
 	Command string `json:"command"`
 }
 
-// shortCandidates lists them: Tailscale OAuth clients, and Cloudflare tokens
-// that Cloudflare said may create tokens.
+// shortCandidates lists them: Tailscale OAuth clients, Cloudflare tokens
+// that Cloudflare said may create tokens, and GitHub and GitLab tokens where
+// ocluso knows an app to sign in through.
 func shortCandidates(f *store.File) (out []shortOffer) {
 	for _, t := range f.Tokens {
 		kind := shortKind(f, t)
 		if t.ShortLived || kind == "tailscale" && shortParent(f, t).Name != t.Name {
 			continue // a client is listed by its secret
 		}
-		if kind == "tailscale" || kind == "cloudflare" && t.MakesKeys {
+		if kind == "tailscale" || kind == "cloudflare" && t.MakesKeys || kind == "github" || kind == "gitlab" {
 			out = append(out, shortOffer{t.Name, kind, "ocluso edit " + t.Name + " --short-lived"})
 		}
 	}
@@ -795,7 +803,7 @@ func (a *App) offerShort(name, value string, flag bool) error {
 		a.printf("  --short-lived needs the OAuth client's other half in ocluso. Once it is there: ocluso edit %s --short-lived\n", name)
 		return nil
 	}
-	if kind != "tailscale" && kind != "cloudflare" || t.ShortLived && !flag {
+	if kind == "" || kind == "aws" || t.ShortLived && !flag {
 		return nil
 	}
 	if flag {
@@ -806,6 +814,15 @@ func (a *App) offerShort(name, value string, flag bool) error {
 		guard = "where it is (this computer can't ask for Touch ID),"
 	}
 	switch kind {
+	case "github", "gitlab":
+		app, _ := signInApp(f, kind, t)
+		through := "ocluso's app"
+		if kind == "github" && app.Name != "" {
+			through = "the GitHub App " + app.Name
+		} else if kind == "gitlab" {
+			through = "ocluso's GitLab application"
+		}
+		a.printf("%s can give commands keys that end after %s in place of this token: you sign in once in the browser, through %s, and ocluso keeps the sign-in %s Then delete this token at %s.\n", signInLabel[kind], signInLife[kind], through, strings.TrimSuffix(guard, ","), signInLabel[kind])
 	case "tailscale":
 		if s := shortParent(f, t); s.Name == name && !strings.HasPrefix(value, "tskey-client-") {
 			return nil

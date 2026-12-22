@@ -771,6 +771,35 @@ ocluso edit CF_MAKER --short-lived --like CLOUDFLARE_API_TOKEN         # tokens 
   made, as it can use any key you opened. A key made for the hour works anywhere until it ends. An ocluso older than 0.16
   that is still running (an MCP server started before the update) can't read the key at all, rather than hand it out.
 
+**GitHub and GitLab, by signing in.** In place of a token, you sign in once in the browser through an app (the device
+flow: ocluso shows an address and a code). ocluso keeps what the sign-in gave, and commands get keys that end by themselves:
+after 8 hours from a GitHub App, after 2 hours from GitLab. Once ocluso knows an app for the address, `ocluso add`,
+`ocluso logins move` and `ocluso report` offer it for GitHub and GitLab tokens, gh's own sign-in included.
+
+```bash
+ocluso sign-in-app github Iv23abc... --name my-app                    # the GitHub App to sign in through
+ocluso sign-in-app gitlab 8f3c... --host https://gitlab.example.com   # a GitLab application, on your own GitLab
+ocluso edit GITHUB_TOKEN --short-lived                                # sign in; commands get keys for 8 hours
+```
+
+- **The app.** A GitHub App with *Enable Device Flow* ticked and expiring user tokens (the default), with the
+  permissions your commands need. A key from it only reaches repositories where the app is installed, and only what
+  both you and the app may do; an organization's owner installs or approves it. On GitLab, an application that is not
+  confidential, with the rights your tokens have; GitLab 17.3 or later. No client secret is needed or kept. Changing the
+  app can't be done by AI agents, and an app named by editing `tokens.json` doesn't count.
+- **What ocluso keeps.** A refresh token works once: each refresh gives a new one. It stays in a file sealed with the
+  key's value, and the value is behind what guarded the token: a GitHub key under ocluso's GitHub rules keeps them
+  (reads go through, pushes ask), gh's own sign-in keeps Touch ID, and anything else asks for Touch ID once an hour. All
+  terminals and agents use the one sign-in, one at a time, so no refresh token is used twice. Signing in, a person checks
+  the account: where GitHub or GitLab says whose the token is, ocluso refuses a sign-in as anyone else.
+- **After.** The old token still works at GitHub or GitLab until you delete it there. If the sign-in ends (GitHub's
+  refresh token after 6 months unused, or you take back the app's access), commands get nothing and are told to sign in
+  again: `ocluso edit NAME --short-lived`. `ocluso check NAME` refreshes it. `ocluso rm` forgets the sign-in; taking back
+  the app's access is at the provider.
+- Limits: a key from the sign-in works anywhere until it ends, with everything the app may do. GitLab gives a sign-in the
+  rights of the token it replaces, as far as an application can have them. `github-app://` (your own App's installation
+  tokens, for scripts and CI) works as before.
+
 ### Kubernetes
 
 A kubeconfig often holds a token or private key that any program can read.
