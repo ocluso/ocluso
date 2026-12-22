@@ -1860,6 +1860,7 @@ Passing the token as a Terraform/OpenTofu input variable is worse:
 make test            # all unit + end-to-end tests (no real keychain touched)
 make test-keychain   # round-trips a throwaway item through the real Keychain/Secret Service
 make app             # build/Ocluso.app
+make detector-compare  # the key detector over made-up files; GITLEAKS=/path/to/gitleaks compares
 gui/check-contract.sh  # the GUI's Swift model decodes the CLI's JSON
 (cd raycast && npm ci && npm test)  # the Raycast extension; Go tests and gofmt skip this folder
 ```
@@ -1868,7 +1869,7 @@ The end-to-end tests build the binary with `-tags testkeyring`, which adds a fil
 keyring for the test sandbox. Release builds can't store values on disk.
 
 Docs: [threat model](docs/THREAT_MODEL.md) · [design decisions](docs/DESIGN.md) ·
-[security policy](SECURITY.md)
+[detector comparison](docs/DETECTOR-COMPARE.md) · [security policy](SECURITY.md)
 
 ## License
 
