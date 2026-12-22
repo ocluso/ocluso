@@ -357,6 +357,9 @@ func (a *App) moveLogins(f *store.File, tools []string, p *args) error {
 		a.audit(audit.Entry{Event: "edit", Via: "cli", Tokens: []string{l.Token}, Result: "took over the login of " + l.Tool})
 		moved++
 		a.printf("Moved the login of %s to %s.\n", l.Tool, l.Token)
+		if l.Tool == loginGH {
+			a.protectLogin(l.Token, l.value)
+		}
 	}
 	if moved > 0 {
 		a.printf("They could be read until now. To be sure, replace them once: ocluso rotate NAME\n")

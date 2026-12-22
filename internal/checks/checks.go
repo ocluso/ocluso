@@ -291,6 +291,10 @@ func github(ctx context.Context, t *store.Token, value string, e Env) Result {
 	return r
 }
 
+// GitHubAppAccepted is the message of a check that found a GitHub App's
+// installation token: one that ends by itself within the hour.
+const GitHubAppAccepted = "GitHub App token accepted (these expire within an hour)"
+
 // GitHub App installation tokens (and Actions' GITHUB_TOKEN) belong to no
 // user, so /user always refuses them.
 func githubApp(ctx context.Context, t *store.Token, value string, e Env) Result {
@@ -307,7 +311,7 @@ func githubApp(ctx context.Context, t *store.Token, value string, e Env) Result 
 		r = Result{Status: "valid"} // authenticated, just not allowed to list repositories
 	}
 	if r.Status == "valid" {
-		r.Message = "GitHub App token accepted (these expire within an hour)"
+		r.Message = GitHubAppAccepted
 	}
 	return r
 }
