@@ -21,6 +21,7 @@ struct PlainPage: View {
         let button: String
         var open: (@MainActor () -> Void)? // more about it
         var files: [(path: String, server: String?)] = [] // to look into
+        var said: [(text: String, warn: Bool, command: String?)] = [] // who else can read it, and its fix
         let run: @MainActor () -> Void
     }
 
@@ -65,15 +66,29 @@ struct PlainPage: View {
     private func other(_ s: PlainResponse.Spot) -> Place {
         let file = (s.file as NSString).lastPathComponent
         let (symbol, title, note): (String, String, String) = switch s.place {
-        case "kubernetes": ("server.rack", "Kubernetes logins", "kubectl reads them from this file, and so can any program.")
+        case "kubernetes": s.kubectl_reads == false ? ("server.rack", "Kubernetes logins, a copy", "kubectl doesn\u{2019}t use this file, but any program can read it.")
+                                                     : ("server.rack", "Kubernetes logins", "kubectl reads them from this file, and so can any program.")
+        case "aws": ("cloud.fill", "AWS keys in \(file)", "A file in ~/.aws besides credentials. Any program can read it.")
+        case "aws_temporary": ("hourglass", "Temporary AWS keys", "They end by themselves. Until then any program can read them.")
         case "history": ("clock.arrow.circlepath", "Shell history", "Typed in a command once. Replace each at its provider; ocluso cleanup takes out those Ocluso stores.")
         case "saved_commands": ("sparkles", "Commands Claude Code saved", "Saved when you chose \u{201C}don\u{2019}t ask again\u{201D}.")
         case "passwords": ("key.fill", "Passwords in \(file)", "Take out those you no longer need.")
         default: ("doc.text.fill", "\(file) in \(Folder.name((s.file as NSString).deletingLastPathComponent))", "")
         }
+        // The button copies Ocluso's own command. Advice is said in words, and any other command (chmod, rm) gets a Copy beside it.
+        let fix = s.fix.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.flatMap { $0.isEmpty ? nil : $0 }
+        let command = Fix.command(fix, given: s.fix_command), whole = command?.hasPrefix("ocluso ") == true
+        let words = fix == command ? nil : fix
+        var said: [(text: String, warn: Bool, command: String?)] = []
+        if s.others_can_read == true {
+            said.append(("Other users of this Mac can read it." + (s.keep_out.map { " Keep them out: \(Outside.text($0, max: 200))" } ?? ""), true, Fix.command(s.keep_out)))
+        }
+        let inWords = command.map { words?.contains($0) == true } ?? false // the words already show the command
+        if let w = words { said.append((KeyWords.sentence(Outside.text(w, max: 300)), false, inWords && !whole ? command : nil)) }
+        if let c = command, !inWords { said.append(("Fix: \(Outside.text(c, max: 200))", false, whole ? nil : c)) }
         return Place(id: "other-" + s.id, symbol: symbol, title: title, detail: Folder.short(s.file), keys: s.names ?? [], unnamed: s.more ?? 0, what: s.isLogin ? s.what : "",
-                     note: note, button: s.fix == nil ? "Show in Finder" : "Copy Command") { [store] in
-            guard let fix = s.fix else { return Nav.reveal(s.file) }
+                     note: note, button: whole ? "Copy Command" : "Show in Finder", said: said) { [store] in
+            guard whole, let fix = command else { return Nav.reveal(s.file) }
             NSPasteboard.general.clearContents()
             NSPasteboard.general.setString(fix, forType: .string)
             store.succeeded("Copied. Paste it in a terminal: \(fix)")
@@ -143,6 +158,7 @@ struct PlainPage: View {
                 if !p.detail.isEmpty { Text(p.detail).font(.ui(size: 11.5)).foregroundStyle(Palette.faint).lineLimit(1).truncationMode(.middle).help(p.detail) }
                 if p.keys.count > 1 { Text((p.keys.prefix(6) + (p.keys.count > 6 ? ["+\(p.keys.count - 6)"] : [])).joined(separator: "  ")).font(.ui(size: 13, design: .monospaced)).foregroundStyle(Palette.soft).lineLimit(1).truncationMode(.tail) }
                 if !p.note.isEmpty { Text(p.note).font(.ui(size: 11.5)).foregroundStyle(Palette.soft).fixedSize(horizontal: false, vertical: true) }
+                ForEach(Array(p.said.enumerated()), id: \.offset) { _, x in SaidLine(text: x.text, warn: x.warn, command: x.command) }
             }
             Spacer(minLength: 10)
             HStack(spacing: 14) {

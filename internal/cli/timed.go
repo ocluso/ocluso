@@ -610,7 +610,7 @@ func (a *App) cmdLock(in []string) error {
 	if p.has("list") || p.has("json") {
 		return usagef("--list goes alone: ocluso lock --list")
 	}
-	if err := a.refuseAgent("choosing what asks for Touch ID"); err != nil {
+	if err := a.refuseOrLoosen(p.has("off") || p.has("every"), "choosing what asks for Touch ID"); err != nil {
 		return err
 	}
 	dir := p.pos[0]

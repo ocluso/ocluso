@@ -4,6 +4,8 @@ import (
 	"regexp"
 	"sort"
 	"strings"
+
+	"github.com/DeeAjayi/ocluso/internal/dotenv"
 )
 
 // Passwords in a command have no format of their own: what is around them says
@@ -14,7 +16,7 @@ const word = `("[^"]*"|'[^']*'|[^\s;&|"'` + "`" + `]+)`
 var (
 	cmdAssignRe = regexp.MustCompile(`(?:^|[\s;&|("'` + "`" + `])([A-Za-z_][A-Za-z0-9_]*)=` + word)
 	cmdNameRe   = regexp.MustCompile(`(?i)(?:TOKEN|SECRET|API_?KEY|ACCESS_KEY|PRIVATE_KEY|PASSWORD|PASSWD|PASSPHRASE|_PWD$|_PASS$|_PAT$|^PAT_)`)
-	cmdNotRe    = regexp.MustCompile(`(?i)TOKENS|TOKENIZ|_(?:FILE|PATH|URL|ID|NAME|DIR|TTL)$`)
+	cmdNotRe    = regexp.MustCompile(`(?i)TOKENS|TOKENIZ`) // and dotenv.SettingName
 	cmdFlagRe   = regexp.MustCompile(`(?i)(?:^|\s)--?((?:[a-z0-9]+-)*(?:password|passwd|passphrase|token|api-?key|access-?key|secret-?key)|(?:[a-z0-9]+-)+secret)(?:=|\s+)` + word)
 	cmdHeaderRe = regexp.MustCompile(`(?i)\b((?:proxy-)?authorization|x-api-key|api-key|apikey|private-token|x-auth-token|x-access-token)\s*:\s*(?:(?:bearer|basic|token|digest)\s+)?([^\s"'` + "`" + `\\,;&|]+)`)
 	cmdSSHRe    = regexp.MustCompile(`\bsshpass\s+-p\s*` + word)
@@ -26,13 +28,15 @@ var (
 	localHostRe = regexp.MustCompile(`(?i)^(?:localhost|127(?:\.\d+){3}|0\.0\.0\.0|\[::1?\]|host\.docker\.internal)$`)
 	letterRe    = regexp.MustCompile(`[A-Za-z]`)
 	digitRe     = regexp.MustCompile(`[0-9]`)
+	camelRe     = regexp.MustCompile(`([a-z0-9])([A-Z])`)
 	oneCaseRe   = regexp.MustCompile(`^(?:[a-z]+|[A-Z]+|[0-9:.,/-]+)$`) // also a port, a date or an address
+	varNameRe   = regexp.MustCompile(`^[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+$`) // the name of another variable
 )
 
 // typed reports whether v can be a password that somebody gave a command. A
 // variable, a placeholder or an ordinary word is not.
 func typed(v string) bool {
-	if len(v) < 8 || strings.ContainsAny(v, "$<>{}") || strings.Contains(v, "...") || strings.Contains(v, "***") || oneCaseRe.MatchString(v) {
+	if len(v) < 8 || strings.ContainsAny(v, "$<>{}") || strings.Contains(v, "...") || strings.Contains(v, "***") || oneCaseRe.MatchString(v) || varNameRe.MatchString(v) {
 		return false
 	}
 	l := strings.ToLower(v)
@@ -41,11 +45,17 @@ func typed(v string) bool {
 			return false
 		}
 	}
-	// A path to a file with the key in it.
-	if strings.HasPrefix(v, "/") || strings.HasPrefix(v, "./") || strings.HasPrefix(v, "~/") || strings.HasPrefix(v, "@") {
+	// A path to a file with the key in it, or the next option.
+	if strings.HasPrefix(v, "-") || strings.HasPrefix(v, "/") || strings.HasPrefix(v, "./") || strings.HasPrefix(v, "~/") || strings.HasPrefix(v, "@") {
 		return false
 	}
 	return true
+}
+
+// snake writes a JSON key as a variable's name: tokenEndpoint is TOKEN_ENDPOINT.
+func snake(n string) string {
+	n = camelRe.ReplaceAllString(n, "${1}_$2")
+	return strings.ToUpper(strings.ReplaceAll(n, "-", "_"))
 }
 
 // Command returns the keys in a command line: stored ones, those with a known
@@ -53,8 +63,17 @@ func typed(v string) bool {
 // variable, flag or header.
 func (f *Finder) Command(cmd string) []Found {
 	out := f.Spans([]byte(cmd))
+	out = append(out, passwords(cmd, out)...)
+	sort.Slice(out, func(i, j int) bool { return out[i].Start < out[j].Start })
+	return out
+}
+
+// passwords returns the passwords that cmd names as such, outside the keys
+// already found in it.
+func passwords(cmd string, found []Found) []Found {
+	var out []Found
 	free := func(start, end int) bool {
-		for _, x := range out {
+		for _, x := range append(found, out...) {
 			if start < x.End && x.Start < end {
 				return false
 			}
@@ -74,12 +93,12 @@ func (f *Finder) Command(cmd string) []Found {
 		out = append(out, Found{Start: start, End: end, Kind: kind})
 	}
 	for _, m := range cmdAssignRe.FindAllStringSubmatchIndex(cmd, -1) {
-		if n := cmd[m[2]:m[3]]; cmdNameRe.MatchString(n) && !cmdNotRe.MatchString(n) {
+		if n := cmd[m[2]:m[3]]; cmdNameRe.MatchString(n) && !cmdNotRe.MatchString(n) && !dotenv.SettingName(n) {
 			add(n, m[4], m[5], false)
 		}
 	}
 	for _, m := range cmdJSONRe.FindAllStringSubmatchIndex(cmd, -1) {
-		if n := cmd[m[2]:m[3]]; cmdNameRe.MatchString(strings.ReplaceAll(n, "-", "_")) && !cmdNotRe.MatchString(n) {
+		if n := cmd[m[2]:m[3]]; cmdNameRe.MatchString(strings.ReplaceAll(n, "-", "_")) && !cmdNotRe.MatchString(n) && !dotenv.SettingName(snake(n)) {
 			add(n, m[4], m[5], false)
 		}
 	}
@@ -98,10 +117,69 @@ func (f *Finder) Command(cmd string) []Found {
 		}
 	}
 	for _, m := range cmdURLRe.FindAllStringSubmatchIndex(cmd, -1) {
-		if !localHostRe.MatchString(cmd[m[4]:m[5]]) {
+		// Not docker://${IMAGE}:tag@${DIGEST}, nor a pattern: an address has no [ ] before its @.
+		if !localHostRe.MatchString(cmd[m[4]:m[5]]) && !strings.ContainsAny(cmd[m[0]:m[1]], "${") && !strings.ContainsAny(cmd[m[0]:m[3]], "[]") {
 			add("password in an address", m[2], m[3], false)
 		}
 	}
-	sort.Slice(out, func(i, j int) bool { return out[i].Start < out[j].Start })
 	return out
+}
+
+// SecretName reports whether a variable's name plainly says it holds a secret,
+// by the rules commands are checked with.
+func SecretName(name string) bool {
+	return cmdNameRe.MatchString(name) && !cmdNotRe.MatchString(name) && !dotenv.SettingName(name)
+}
+
+// Files that hold commands, where a password the command names is looked for
+// too: scripts, build files and CI settings. Notes and docs are left out:
+// their commands are examples, often with a made-up password in them.
+var (
+	commandExt   = []string{".sh", ".bash", ".zsh", ".ksh", ".fish", ".command", ".bat", ".cmd", ".mk", ".just", ".dockerfile"}
+	commandNames = []string{
+		".envrc", ".profile", ".bashrc", ".bash_profile", ".bash_login", ".bash_aliases", ".zshrc", ".zshenv", ".zprofile", ".zlogin",
+		"makefile", "gnumakefile", "dockerfile", "containerfile", "justfile", ".justfile", "package.json", "jenkinsfile",
+		".gitlab-ci.yml", ".travis.yml", ".drone.yml", "bitbucket-pipelines.yml", "azure-pipelines.yml", "appveyor.yml",
+		"action.yml", "action.yaml", "taskfile.yml", "taskfile.yaml",
+	}
+	commandDirs = regexp.MustCompile(`(?i)(?:^|/)(?:\.github/workflows|\.circleci|\.buildkite)/[^/]+\.ya?ml$`)
+	// #!/bin/sh, #!/usr/bin/env bash, #!/usr/bin/env -S zsh -e
+	shebangRe = regexp.MustCompile(`^#!\s*(?:\S*/)?(?:env\s+(?:-\S+\s+)*)?(?:ba|z|k|da|fi)?sh\b`)
+)
+
+// commandFile reports whether the file at path holds commands.
+func commandFile(path string) bool {
+	if commandDirs.MatchString(path) {
+		return true
+	}
+	base := strings.ToLower(path[strings.LastIndexByte(path, '/')+1:])
+	for _, n := range commandNames {
+		if base == n {
+			return true
+		}
+	}
+	for _, p := range []string{"dockerfile.", "containerfile.", "makefile."} {
+		if strings.HasPrefix(base, p) {
+			return true
+		}
+	}
+	for _, e := range commandExt {
+		if strings.HasSuffix(base, e) {
+			return true
+		}
+	}
+	return false
+}
+
+// commandLine is the longest line read as a command. Longer ones were made by
+// a program, and the names in them say nothing.
+const commandLine = 4 << 10
+
+// commandKind says what a password found by passwords is, in the list of
+// things a commit would add.
+func commandKind(k string) string {
+	if k == "password in an address" {
+		return k
+	}
+	return k + " in a command"
 }

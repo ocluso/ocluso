@@ -63,19 +63,19 @@ struct AlertsPage: View {
         let a = g[0]
         return VStack(alignment: .leading, spacing: 8) {
             HStack(alignment: .firstTextBaseline) {
-                HistoryMark(kind: ["refused", "touch-id", "protection"].contains(a.kind) ? .stopped : a.kind == "host" ? .newPlace : .asked)
+                HistoryMark(kind: ["refused", "touch-id", "protection"].contains(a.kind) || a.isKeychainRead || a.wasRefused ? .stopped : a.kind == "host" ? .newPlace : .asked)
                 Text(g.count > 1 ? "\(a.program) reached \(g.count) new \(Outside.name(a.owner?.label ?? "", max: 30)) addresses" : a.title)
                     .font(.ui(size: 13, weight: .semibold)).foregroundStyle(Palette.ink).fixedSize(horizontal: false, vertical: true)
                 Spacer()
                 Text(a.at.formatted(date: .abbreviated, time: .shortened)).font(.ui(size: 11.5)).foregroundStyle(Palette.faint)
-                if a.kind == "host" || a.kind == "new" { MapLink(title: "Open") { nav.open(.alert(a.id)) } }
+                if a.kind == "host" || a.kind == "new" || a.kind == "remote" { MapLink(title: "Open") { nav.open(.alert(a.id)) } }
             }
             if g.count > 1 { AlertGroupDetail(items: g).padding(.leading, -40).padding(.trailing, -14) }
             else { AlertDetail(item: a).padding(.leading, -40).padding(.trailing, -14) }
         }
         .padding(16)
         .background(Palette.box, in: Palette.card)
-        .overlay(Palette.card.strokeBorder(a.kind == "host" ? Palette.blue.opacity(0.5) : ["refused", "touch-id", "protection"].contains(a.kind) ? Palette.red.opacity(0.5) : Palette.amberEdge))
+        .overlay(Palette.card.strokeBorder(a.kind == "host" ? Palette.blue.opacity(0.5) : ["refused", "touch-id", "protection"].contains(a.kind) || a.isKeychainRead ? Palette.red.opacity(0.5) : Palette.amberEdge))
     }
 
     private func answeredRow(_ g: [AlertsResponse.Item]) -> some View {

@@ -397,10 +397,14 @@ func TestDoctorManagerMissing(t *testing.T) {
 	b = []byte(strings.Replace(string(b), `"tokens": [`, `"tokens": [{"name":"AWAY","env":["AWAY"],"store":"doppler","from":"doppler://p/c/AWAY","created_at":"2026-12-01T00:00:00Z"},`, 1))
 	os.WriteFile(tokens, b, 0o600)
 	bad, _ := s.doctor("")
+	// The entry was written by hand, so ocluso's record of its settings says so too.
+	must(t, len(bad) == 2 && bad[1].ID == "record" && strings.Contains(bad[1].Fix, "ocluso changes"), "%+v", bad)
+	bad = bad[:1]
 	must(t, len(bad) == 1 && bad[0].ID == "sources" && strings.Contains(bad[0].Detail, "AWAY") && strings.Contains(bad[0].Fix, "doppler"), "%+v", bad)
 	ran := filepath.Join(s.root, "ran")
 	os.WriteFile(filepath.Join(s.fakebin, "doppler"), []byte("#!/bin/sh\ntouch '"+ran+"'\n"), 0o755)
-	must(t, s.countBad("") == 0, "still reported")
+	bad, _ = s.doctor("")
+	must(t, len(bad) == 1 && bad[0].ID == "record", "still reported: %+v", bad)
 	_, err := os.Stat(ran)
 	must(t, err != nil, "doctor ran the manager's tool")
 }

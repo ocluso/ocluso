@@ -14,6 +14,10 @@ type plainAnswer struct {
 		Place, File, Fix string
 		Names            []string
 		More             int
+		OthersCanRead    bool   `json:"others_can_read"`
+		KeepOut          string `json:"keep_out"`
+		KubectlReads     *bool  `json:"kubectl_reads"`
+		FixCommand       string `json:"fix_command"`
 	}
 	Watch *struct {
 		Files, Folders []string
@@ -181,6 +185,45 @@ func TestPlainKube(t *testing.T) {
 	s.put(".kube/config", conf("ada@far", "kind@near", "prod@far"))
 	a := s.plain(s.home + "/.kube/config")
 	must(t, a.news() == "kubernetes prod" && a.New[0].Fix == "ocluso kube move", "kube: %+v", a)
+}
+
+// Clean up gets what report says of a file: copies in ~/.aws and ~/.kube,
+// who else can read them, and whether kubectl reads a kubeconfig.
+func TestPlainAWSAndKubeCopies(t *testing.T) {
+	s := newSandbox(t)
+	realKubectl(t, s)
+	kube := func(user string) string {
+		return "apiVersion: v1\nkind: Config\nclusters:\n- {name: far, cluster: {server: 'https://k8s.example.com'}}\ncontexts:\n" +
+			"- {name: " + user + ", context: {cluster: far, user: " + user + "}}\nusers:\n- name: " + user + "\n  user:\n    token: " + randomToken("tok", 40) + "\n"
+	}
+	s.put(".kube/config", kube("ada"))
+	os.Chmod(s.put(".kube/config.bak", kube("old")), 0o644)
+	old := s.put(".aws/old_secret", randomToken("zz", 38)+"\n")
+	os.Chmod(old, 0o644)
+	a := s.plain()
+	must(t, a.news() == "", "first look: %+v", a)
+	got := map[string]int{}
+	for i, o := range a.Others {
+		got[strings.TrimPrefix(o.File, s.home)] = i
+	}
+	i, ok := got["/.aws/old_secret"]
+	must(t, ok && a.Others[i].Place == "aws" && a.Others[i].OthersCanRead && a.Others[i].KeepOut == "chmod 600 ~/.aws/old_secret" && strings.HasPrefix(a.Others[i].Fix, "if nothing uses this copy, delete it") && a.Others[i].FixCommand == "rm ~/.aws/old_secret", "aws: %+v", a.Others)
+	i, ok = got["/.kube/config"]
+	must(t, ok && a.Others[i].KubectlReads != nil && *a.Others[i].KubectlReads && a.Others[i].FixCommand == "ocluso kube move", "kubeconfig: %+v", a.Others)
+	i, ok = got["/.kube/config.bak"]
+	must(t, ok && a.Others[i].KubectlReads != nil && !*a.Others[i].KubectlReads && a.Others[i].FixCommand == "rm ~/.kube/config.bak" && a.Others[i].More == 1, "copy: %+v", a.Others)
+	// Both places decide "other users can read it" the same way.
+	must(t, a.Others[i].OthersCanRead && a.Others[i].KeepOut == "chmod 600 ~/.kube/config.bak", "copy readable: %+v", a.Others[i])
+
+	// A new copy is news; a file whose key is gone is forgotten.
+	s.put(".aws/backup", randomToken("zz", 38)+"\n")
+	a = s.plain()
+	must(t, len(a.New) == 1 && a.New[0].Place == "aws" && strings.HasSuffix(a.New[0].File, "/.aws/backup"), "new copy: %+v", a.New)
+	os.WriteFile(old, []byte("gone\n"), 0o600)
+	a = s.plain()
+	for _, o := range a.Others {
+		must(t, !strings.HasSuffix(o.File, "/.aws/old_secret"), "still listed: %+v", o)
+	}
 }
 
 // An open terminal says so when a key is exported in it.

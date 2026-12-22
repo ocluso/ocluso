@@ -29,17 +29,32 @@ type reportPlace struct {
 	Keys  int          `json:"keys"`
 	Items []reportItem `json:"items"`
 	Fix   string       `json:"fix,omitempty"`
-	all   map[string]bool
-	order int
+	// Temporary keys end by themselves. They are listed, but not in the total.
+	Temporary bool `json:"temporary,omitempty"`
+	all       map[string]bool
+	order     int
 }
 
 type reportItem struct {
 	Where string   `json:"where"`
 	Names []string `json:"names,omitempty"` // variable names, never values
 	Keys  int      `json:"keys"`
+	Note  string   `json:"note,omitempty"` // shown in place of the names
+	// Other users of this computer can read it, and the command that stops that.
+	OthersCanRead bool   `json:"others_can_read,omitempty"`
+	KeepOut       string `json:"keep_out,omitempty"`
+	Fix           string `json:"fix,omitempty"` // for this one, when the place's fix does not do
+	// FixCommand is the runnable part of Fix, if it has one: what the app
+	// offers to copy. Fix stays the words.
+	FixCommand string `json:"fix_command,omitempty"`
+	// Kubernetes only: kubectl itself reads this file, or it is a copy that
+	// nothing uses.
+	KubectlReads *bool `json:"kubectl_reads,omitempty"`
 }
 
-func (p *reportPlace) add(where string, names []string, values ...string) {
+// add lists one file, if a key is in it. What it returns may be filled in
+// further until the next add.
+func (p *reportPlace) add(where string, names []string, values ...string) *reportItem {
 	if m := decoy.Known(); !m.Empty() { // ocluso's own decoys are not keys in plain text
 		var ns, vs []string
 		for i, v := range values {
@@ -60,10 +75,12 @@ func (p *reportPlace) add(where string, names []string, values ...string) {
 	for _, v := range values {
 		set[v], p.all[v] = true, true
 	}
-	if len(set) > 0 {
-		p.Items = append(p.Items, reportItem{where, names, len(set)})
-	}
 	p.Keys = len(p.all)
+	if len(set) == 0 {
+		return &reportItem{}
+	}
+	p.Items = append(p.Items, reportItem{Where: where, Names: names, Keys: len(set)})
+	return &p.Items[len(p.Items)-1]
 }
 
 // Other programs' own files. Each pattern's group is the secret.
@@ -72,13 +89,12 @@ var ownFiles = []struct {
 	re         *regexp.Regexp
 }{
 	{".npmrc", "npm", regexp.MustCompile(`(?m)^[^#;\n]*_(?:authToken|password|auth)\s*=\s*"?([^\s"$]{8,})`)},
-	{".aws/credentials", "AWS", regexp.MustCompile(`(?mi)^\s*aws_secret_access_key\s*=\s*(\S{16,})`)},
 	{".git-credentials", "git", regexp.MustCompile(`(?m)^https?://[^:/\s]*:([^@\s]{6,})@`)},
 	{".netrc", "netrc", regexp.MustCompile(`\bpassword\s+(\S{6,})`)},
 	{".pypirc", "PyPI", regexp.MustCompile(`(?m)^\s*password\s*[=:]\s*(\S{6,})`)},
 	{".docker/config.json", "Docker", regexp.MustCompile(`"auth"\s*:\s*"([^"]{8,})"`)},
 	{".config/gh/hosts.yml", "GitHub CLI", regexp.MustCompile(`oauth_token:\s*(\S{16,})`)},
-	{".kube/config", "Kubernetes", regexp.MustCompile(`(?m)^\s*(?:token|password|client-key-data):\s*(\S{8,})`)},
+	{".kube/config", "Kubernetes", kubePlain},
 }
 
 // readPlain reads a regular file of reasonable size without ever blocking.
@@ -145,21 +161,27 @@ func (a *App) cmdReport(in []string) error {
 		return a.reportSummary(f, p.has("json"))
 	}
 	places, total, looked, _ := a.reportPlaces(f, false)
-	sh, term, mcp, own := places["shell_files"], places["terminal"], places["mcp"], places["programs"]
-	n := 0
+	sh, term, mcp, own, aws := places["shell_files"], places["terminal"], places["mcp"], places["programs"], places["aws"]
+	n, temporary := 0, 0
 	for _, x := range places.list() {
-		if x.Keys > 0 {
+		if x.Keys > 0 && !x.Temporary {
 			n++
 		}
+		if x.Temporary {
+			temporary += x.Keys
+		}
 	}
+	held := a.runningCount(f)
 	if p.has("json") {
-		return json.NewEncoder(a.Stdout).Encode(map[string]any{"total": total, "places": places.list(), "folders_looked_in": looked, "removed_keys": removedKeys(f)})
+		return json.NewEncoder(a.Stdout).Encode(map[string]any{"total": total, "places": places.list(), "folders_looked_in": looked, "removed_keys": removedKeys(f), "running_not_from_ocluso": held})
 	}
 	if p.has("share") { // safe to post: no names, no paths
 		a.printf("%s\n", shareLine(removedKeys(f), total))
 		return nil
 	}
-	if total == 0 {
+	if total == 0 && temporary > 0 {
+		a.printf("No keys that last found in plain text.\n")
+	} else if total == 0 {
 		a.printf("No keys found in plain text.\n")
 	} else {
 		a.printf("%s in plain text, in %s.\nAny program you start can read them: an npm package, an editor extension, an AI agent.\n", plural(total, "key"), plural(n, "place"))
@@ -178,7 +200,16 @@ func (a *App) cmdReport(in []string) error {
 			if what == "" {
 				what = plural(it.Keys, "key")
 			}
+			if it.Note != "" {
+				what = it.Note
+			}
 			a.printf("  %-28s %s\n", it.Where, shortenText(what, 90))
+			if it.OthersCanRead {
+				a.printf("    Other users of this computer can read it. Keep them out: %s\n", it.KeepOut)
+			}
+			if it.Fix != "" {
+				a.printf("    Fix: %s\n", it.Fix)
+			}
 		}
 		if x.Fix != "" && x.Fix != "ocluso" {
 			a.printf("  Fix: %s\n", x.Fix)
@@ -187,13 +218,16 @@ func (a *App) cmdReport(in []string) error {
 	if sh.Keys+term.Keys+mcp.Keys > 0 {
 		a.printf("\nMove most of them in one go (it shows a plan first): ocluso\n")
 	}
-	if own.Keys > 0 {
-		a.printf("\nOcluso can take over the logins of gh, npm, aws, docker and terraform, and says what to do about others, such as Claude Code, Codex and Gemini CLI: ocluso logins. For the rest, sign in again with their own keychain option.\n")
+	if own.Keys+aws.Keys > 0 {
+		a.printf("\nOcluso can take over the logins of gh, npm, aws, docker and terraform, and says what to do about others, such as az and the logins of AI tools: ocluso logins. For the rest, sign in again with their own keychain option.\n")
+	}
+	if held > 0 {
+		a.printf("\nPrograms and containers holding keys ocluso didn't give them: %d. Which, and how to fix each: ocluso running\n", held)
 	}
 	if n := removedKeys(f); n > 0 {
 		a.printf("\nTaken out of plain-text files with ocluso since %s: %s.\n", f.Settings.Removed.Since.Local().Format("2 Jan 2006"), plural(n, "key"))
 	}
-	a.printf("\nLooked at your shell files and history, this terminal, MCP settings, Claude Code's saved commands, known sign-in files and %s.\n"+
+	a.printf("\nLooked at your shell files and history, this terminal, running programs and containers (names only), MCP settings, Claude Code's saved commands, known sign-in files, the small files in ~/.aws and %s.\n"+
 		"Not the whole disk, and nothing was changed, stored or sent. Keys in the keychain are safer, not out of reach:\n"+
 		"a determined program running as you can still ask for them. Has an AI agent seen one already? ocluso seen\n", plural(looked, "project folder"))
 	return nil
@@ -410,9 +444,11 @@ func (a *App) reportPlaces(f *store.File, unattended bool) (places reportPlaces,
 	// kubectl knows best which logins its files hold. It is not started for a
 	// company's summary, which may run as another user.
 	kubeRead := false
+	kube := place("kubernetes", "Kubernetes logins", "ocluso kube move")
+	var used []*kubeFile
 	if !unattended {
-		kube := place("kubernetes", "Kubernetes logins", "ocluso kube move")
 		files := kubeFiles()
+		used = files
 		kubeRead = len(files) > 0
 		for _, k := range files {
 			kubeRead = kubeRead && k.err == nil
@@ -426,7 +462,30 @@ func (a *App) reportPlaces(f *store.File, unattended bool) (places reportPlaces,
 						ns, vs = append(ns, printable(u.User)), append(vs, u.plain...)
 					}
 				}
-				kube.add(printable(tilde(k.path)), ns, vs...)
+				if it := kube.add(printable(tilde(k.path)), ns, vs...); it.Keys > 0 {
+					it.KubectlReads = ptr(true)
+					if othersCanRead(k.real) {
+						it.OthersCanRead, it.KeepOut = true, "chmod 600 "+shellPath(k.path)
+					}
+				}
+			}
+		}
+	}
+	if !kubeRead { // ~/.kube/config is counted below, then
+		used = append(used, &kubeFile{real: realPath(filepath.Join(home, ".kube", "config"))})
+	}
+	// Copies kubectl does not use: they are not moved, only named.
+	for _, o := range a.kubeOthers(used, !unattended) {
+		n := len(kube.Items)
+		kube.add(printable(tilde(o.File)), o.Users, o.values...)
+		if len(kube.Items) > n {
+			it := &kube.Items[n]
+			it.Note = plural(o.Logins, "login") + ", not used by kubectl"
+			it.KubectlReads = ptr(false)
+			it.FixCommand = printable("rm " + anywhere(o.File))
+			it.Fix = "If it is an old copy, delete it: " + it.FixCommand
+			if o.OthersCanRead {
+				it.OthersCanRead, it.KeepOut = true, "chmod 600 "+shellPath(o.File)
 			}
 		}
 	}
@@ -443,12 +502,35 @@ func (a *App) reportPlaces(f *store.File, unattended bool) (places reportPlaces,
 	for _, l := range aiLogins() {
 		own.add(printable(tilde(l.path)), []string{l.name}, l.values()...)
 	}
+	signIns, secrets := azureSignIns(), []string(nil)
+	for _, p := range azureSecrets() {
+		secrets = append(secrets, p.Secret)
+	}
+	for i, x := range []struct {
+		what   string
+		values []string
+	}{
+		{"Azure, " + plural(len(signIns), "sign-in"), signIns},
+		{"Azure, " + plural(len(secrets), "service principal") + " with a secret", secrets},
+		{"Azure, left over from az before 2.30", azureLeftOver()},
+	} {
+		file := azureFiles()[i]
+		if it := own.add(printable(tilde(file)), []string{x.what}, x.values...); it.Keys > 0 && othersCanRead(file) {
+			it.OthersCanRead, it.KeepOut = true, "chmod 600 "+shellPath(file)
+		}
+	}
+	a.reportAWS(home, place("aws", "AWS keys in ~/.aws", ""), place("aws_temporary", "Temporary AWS keys, which end by themselves", ""))
 
 	_, _, _, _, _ = sh, term, hist, mcp, own
 	all := map[string]bool{}
 	for _, x := range places {
 		for v := range x.all {
-			all[v] = true
+			all[v] = !x.Temporary || all[v]
+		}
+	}
+	for v, lasting := range all {
+		if !lasting {
+			delete(all, v)
 		}
 	}
 	return places, len(all), looked, skipped
@@ -509,12 +591,13 @@ func (a *App) reportSummary(f *store.File, asJSON bool) error {
 		Guarded   int            `json:"ai_agents_guarded"`
 		Looked    int            `json:"folders_looked_in"`
 		Skipped   int            `json:"folders_skipped"`
-	}{1, Version, a.Now().UTC().Format("2006-01-02T15:04Z"), total, removedKeys(f), by, len(f.Tokens), due, offLimits, agents, guarded, looked, skipped}
+		Running   int            `json:"running_not_from_ocluso"`
+	}{1, Version, a.Now().UTC().Format("2006-01-02T15:04Z"), total, removedKeys(f), by, len(f.Tokens), due, offLimits, agents, guarded, looked, skipped, a.runningCount(f)}
 	// The person whose computer this is can see that it was asked for.
 	a.audit(audit.Entry{Event: "report", Via: "cli", Cwd: "/", Command: "ocluso report --summary", Result: fmt.Sprintf("numbers only: %d in plain text, %d overdue", total, due)})
 	if asJSON {
 		return json.NewEncoder(a.Stdout).Encode(out)
 	}
-	a.printf("plain-text keys: %d, taken out so far: %d, overdue keys: %d of %d, AI agents guarded: %d of %d\n", out.Plain, out.Removed, out.Due, out.Stored, out.Guarded, out.Agents)
+	a.printf("plain-text keys: %d, taken out so far: %d, overdue keys: %d of %d, AI agents guarded: %d of %d, programs and containers holding keys ocluso didn't give them: %d\n", out.Plain, out.Removed, out.Due, out.Stored, out.Guarded, out.Agents, out.Running)
 	return nil
 }

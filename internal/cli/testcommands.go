@@ -4,6 +4,7 @@ package cli
 
 import (
 	"os"
+	"strconv"
 	"time"
 
 	"github.com/DeeAjayi/ocluso/internal/checks"
@@ -24,6 +25,14 @@ func init() {
 		approveTimes = func() (time.Duration, time.Duration) { return d, 100 * time.Millisecond }
 	}
 	awsAPI = func() string { return os.Getenv("OCLUSO_TEST_AWS") }
+	// Only what the test started, never this machine's programs.
+	testProcRoot = func() int {
+		n, err := strconv.Atoi(os.Getenv("OCLUSO_TEST_PROCS_UNDER"))
+		if err != nil {
+			return 0
+		}
+		return n
+	}
 	testCommands = map[string]func(*App) error{
 		"_join": func(a *App) error {
 			did, err := a.joinRepo(".")

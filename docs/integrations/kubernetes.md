@@ -36,6 +36,10 @@ ocluso kube
 
 It lists every context in `~/.kube/config` and the files in `KUBECONFIG`, and says which logins are a plain token or key, which already use a command (EKS, GKE, AKS), and which it would leave alone.
 
+It also names other kubeconfig files in `~/.kube` that kubectl doesn't use, such as an old `config.bak` or a copy in a folder there (not kubectl's `cache` and `http-cache`), with how many logins each holds in plain text and whether other users of the Mac can read it. A forgotten copy keeps its logins long after you have moved the ones in use. Ocluso leaves these files as they are: delete an old copy, or `chmod 600` one you keep.
+
+**Tailscale:** `tailscale configure kubeconfig` writes a user called `tailscale-auth` whose token is the stand-in `unused`. The token is never used: Tailscale's API server proxy knows who you are from your Tailscale identity. So there is nothing to protect, and ocluso leaves it out of `move`.
+
 ## Move the logins
 
 ```bash
@@ -54,6 +58,8 @@ k9s
 ```
 
 **When a cluster changes.** If a cluster gets a new address or certificate, ocluso stops answering for it until you confirm with `ocluso kube approve`. A client ocluso doesn't recognise, such as Lens or a Terraform provider, needs `ocluso kube allow /path/of/program` once.
+
+**Test clusters.** kind, Docker Desktop and similar tools add a context, a cluster and a login for each cluster on your computer, and they often stay after the cluster is deleted. The plan shows them on one line. If one is gone (its server is at an address on this computer, and nothing answers there now), `ocluso kube move` offers to take its context out of kubeconfig, with the cluster and login no other context uses. It asks first, in a terminal, and keeps a copy of the file as it was (`config.before-ocluso-DATE`). It never tries an address that is not on this computer, never takes out the current context, and leaves a cluster at 127.0.0.1 alone unless its context name is a test tool's, since that may be a real cluster through a tunnel.
 
 **Left alone, with the reason:** user name and password logins (kubectl can't get those from a command), kubeconfigs inside a git repository, unusual layouts, and logins that already use a command.
 

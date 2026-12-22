@@ -165,6 +165,9 @@ func (a *App) unchecked(t *store.Token) string {
 // allow is called before a key is read for use. It returns nil at once unless
 // an agent asks and its keys are paused or the company's rule is for this key.
 func (a *App) allow(name string) error {
+	if err := a.remoteGate(name); err != nil { // before anything asks: nobody can answer there
+		return err
+	}
 	if err := a.pauseGate(name); err != nil {
 		return err
 	}

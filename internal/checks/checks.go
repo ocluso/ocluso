@@ -75,14 +75,6 @@ func Detect(value string, envs ...string) string {
 		}
 	}
 	switch {
-	case hasAny(value, "ghp_", "github_pat_", "gho_", "ghu_", "ghs_", "ghr_"):
-		return "github"
-	case hasAny(value, "glpat-", "gloas-", "gldt-", "glrt-", "glptt-"):
-		return "gitlab"
-	case strings.HasPrefix(value, "sk-ant-"):
-		return "anthropic"
-	case hasAny(value, "sk-proj-", "sk-svcacct-", "sk-admin-"):
-		return "openai"
 	case strings.HasPrefix(value, "AIza") && len(value) == 39:
 		return "gemini"
 	case hasAny(value, "AKIA", "ASIA") && len(value) == 20:
@@ -95,12 +87,8 @@ func Detect(value string, envs ...string) string {
 		if strings.HasPrefix(have, "AWS_SECRET_ACCESS_KEY") && len(value) == 40 {
 			return "aws"
 		}
-		for _, p := range table {
-			for _, e := range p.Envs {
-				if e == have {
-					return p.Name
-				}
-			}
+		if p := byEnv(have); p != "" { // also CLOUDFLARE_API_TOKEN_2
+			return p
 		}
 	}
 	if strings.HasPrefix(value, "sk-") && len(value) > 30 {
@@ -303,6 +291,10 @@ func github(ctx context.Context, t *store.Token, value string, e Env) Result {
 	return r
 }
 
+// GitHubAppAccepted is the message of a check that found a GitHub App's
+// installation token: one that ends by itself within the hour.
+const GitHubAppAccepted = "GitHub App token accepted (these expire within an hour)"
+
 // GitHub App installation tokens (and Actions' GITHUB_TOKEN) belong to no
 // user, so /user always refuses them.
 func githubApp(ctx context.Context, t *store.Token, value string, e Env) Result {
@@ -319,7 +311,7 @@ func githubApp(ctx context.Context, t *store.Token, value string, e Env) Result 
 		r = Result{Status: "valid"} // authenticated, just not allowed to list repositories
 	}
 	if r.Status == "valid" {
-		r.Message = "GitHub App token accepted (these expire within an hour)"
+		r.Message = GitHubAppAccepted
 	}
 	return r
 }

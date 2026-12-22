@@ -168,5 +168,5 @@ func TestDoctorProgress(t *testing.T) {
 
 	s.write(".config/ocluso/tokens.json", "{broken")
 	out, _, code = s.tw("", nil, "doctor", "--json", "--progress")
-	must(t, code == 2 && strings.Contains(out, "it can't be read") && strings.Contains(out, `{"done":0,"of":7,`), "a damaged list: %d %s", code, out)
+	must(t, code == 2 && strings.Contains(out, "it can't be read") && strings.Contains(out, `{"done":0,"of":8,`), "a damaged list: %d %s", code, out)
 }

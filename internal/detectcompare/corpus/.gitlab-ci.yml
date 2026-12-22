@@ -1,0 +1,22 @@
+stages: [test, publish]
+
+variables:
+  GITLAB_TOKEN: @@gitlab-pat@@
+  POSTGRES_PASSWORD: @@password:postgres@@
+  MYSQL_ROOT_PASSWORD: $CI_MYSQL_PASSWORD
+
+test:
+  stage: test
+  image: ruby:3.3
+  services: [postgres:16, mysql:8]
+  script:
+    - mysql -h mysql -u root -p@@password:mysql_root@@ -e "CREATE DATABASE billing_ci"
+    - bundle exec rspec
+  cache:
+    key: @@sha256-hex:cache_key=cache key (a checksum)@@
+
+publish:
+  stage: publish
+  script:
+    - 'curl --fail --header "PRIVATE-TOKEN: @@gitlab-pat:private_token@@" "https://gitlab.acme-shop.io/api/v4/projects/42/packages"'
+    - 'curl --fail --header "JOB-TOKEN: @@text:job_token=reference to a variable|$CI_JOB_TOKEN@@" "https://gitlab.acme-shop.io/api/v4/projects/42/jobs"'

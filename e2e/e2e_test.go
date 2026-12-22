@@ -30,6 +30,10 @@ import (
 var twBin, fakeOpBin string
 
 func TestMain(m *testing.M) {
+	if os.Getenv("E2E_SLEEPER") != "" { // a program of the tests' own: macOS hides the variables of its own programs
+		time.Sleep(time.Minute)
+		return
+	}
 	dir, err := os.MkdirTemp("", "tw-e2e-bin")
 	if err != nil {
 		panic(err)
