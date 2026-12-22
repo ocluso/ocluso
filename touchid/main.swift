@@ -21,6 +21,8 @@
 //   {"do":"seal","service":…,"account":…,"value":…} -> {"sealed":"ocluso-enc-1:…"}   a Standard key's
 //                                              value, that only this helper opens (seal.swift); asks nothing
 //   {"do":"unseal","service":…,"account":…,"sealed":…} -> {"value":…}   asks nothing
+//   {"do":"mac","data":…}                  -> {"mac":…}              a check value of ocluso's record of its
+//                                              settings (internal/record); asks nothing, only for ocluso
 //   {"do":"broker","socket":…,"id":…,"wait":60} -> {"ok":true}   asks you, for the broker (broker.swift)
 //
 // A signature is checked with the public key alone, so ocluso can check its
@@ -144,6 +146,26 @@ case "tie":
         let tied = try Tie.tie(blob)
         guard try Tie.untie(tied) == Tie.untie(blob) else { throw Tie.Failure.damaged }
         answer(["blob": tied.base64EncodedString()])
+    } catch { answer(Tie.answered(error)) }
+case "mac":
+    // A check value that no other program can make: with this helper's own secret
+    // (tie.swift), and only for ocluso signed by the same team. An ad-hoc helper has
+    // no secret of its own, and says so.
+    var team = ownTeam()
+    #if TESTS
+    if let t = ProcessInfo.processInfo.environment["OCLUSO_TEST_TEAM"], !t.isEmpty { team = t }
+    #endif
+    guard let team else { answer(["error": "tied"]) }
+    if !callerIsOcluso(team: team) {
+        logNotOcluso()
+        answer(["error": "not-ocluso"])
+    }
+    guard let data = Data(base64Encoded: r.data ?? "") else { answer(["error": "bad request"]) }
+    do {
+        let s = try Tie.secret(create: true)
+        // Its own key, so that a check value is never also something the secret seals.
+        let key = HKDF<SHA256>.deriveKey(inputKeyMaterial: s, info: Data("ocluso-record-1".utf8), outputByteCount: 32)
+        answer(["mac": Data(HMAC<SHA256>.authenticationCode(for: data, using: key)).base64EncodedString()])
     } catch { answer(Tie.answered(error)) }
 case "new":
     guard SecureEnclave.isAvailable else { answer(["error": "no-enclave"]) }

@@ -302,7 +302,7 @@ func (a *App) cmdUse(in []string) error {
 	if len(p.pos) == 0 && !p.has("remove") {
 		return a.printUses(f, root, p.has("all"), p.has("json"))
 	}
-	if err := a.refuseAgent("choosing a repository's tokens"); err != nil {
+	if err := a.loosen("choosing a repository's tokens"); err != nil {
 		return err
 	}
 	set := map[string]string{}

@@ -140,7 +140,7 @@ func (a *App) migrateSealing(seal bool, names []string) error {
 // a pipe, never a terminal, is refused to agents, and is logged, as reading
 // through ocluso always is. The app puts it on the clipboard and logs the copy.
 func (a *App) cmdValue(in []string) error {
-	if err := a.refuseAgent("reading a key's value"); err != nil {
+	if err := a.loosen("reading a key's value"); err != nil { // the app opened by launchd passes; agents and programs ocluso can't trace don't
 		return err
 	}
 	if len(in) != 1 || strings.HasPrefix(in[0], "-") {

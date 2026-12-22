@@ -12,6 +12,7 @@ import (
 	"encoding/pem"
 	"fmt"
 	"math/big"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -472,4 +473,141 @@ users:
 	must(t, strings.Contains(out, "[REDACTED:work-aws]"), "not masked: %s", out)
 	b, _ := json.Marshal(s.list())
 	must(t, strings.Contains(string(b), "work-aws"), "list")
+}
+
+// Copies in ~/.kube are named, never changed; Tailscale's stand-in token is
+// not a login.
+func TestKubeOtherFiles(t *testing.T) {
+	s := newSandbox(t)
+	realKubectl(t, s)
+	one, two := fakeCluster(t), fakeCluster(t)
+	tok, old := randomToken("tok-", 60), randomToken("tok-", 60)
+	crt, key := clientCert(t)
+	dir := filepath.Join(s.home, ".kube")
+	os.MkdirAll(filepath.Join(dir, "cache", "discovery"), 0o700)
+	// As `tailscale configure kubeconfig` writes it, beside a real login.
+	conf := fmt.Sprintf(`apiVersion: v1
+kind: Config
+clusters:
+- cluster:
+    server: https://k8s-proxy.example-tailnet.ts.net
+  name: k8s-proxy.example-tailnet.ts.net
+- cluster:
+    certificate-authority-data: %s
+    server: %s
+  name: one
+contexts:
+- context:
+    cluster: k8s-proxy.example-tailnet.ts.net
+    user: tailscale-auth
+  name: k8s-proxy.example-tailnet.ts.net
+- context: {cluster: one, user: admin}
+  name: dev
+current-context: dev
+users:
+- name: admin
+  user:
+    token: %s
+- name: tailscale-auth
+  user:
+    token: unused
+`, one.ca, one.url, tok)
+	backup := kubeConfig(one, two, old, crt, key)
+	os.WriteFile(filepath.Join(dir, "config"), []byte(conf), 0o600)
+	os.WriteFile(filepath.Join(dir, "config.bak"), []byte(backup), 0o600)
+	os.WriteFile(filepath.Join(dir, "cache", "discovery", "config"), []byte(backup), 0o600)
+	os.WriteFile(filepath.Join(dir, "notes.txt"), []byte("users: see the wiki\n"), 0o600)
+
+	out, errb, code := s.tw("", nil, "kube")
+	must(t, code == 0 && strings.Count(out, "LOGIN IN PLAIN TEXT") == 1 && strings.Contains(out, "tailscale-auth               nothing to protect: Tailscale signs you in"), "status: %s %s", out, errb)
+	must(t, strings.Contains(out, "~/.kube/config.bak           3 logins\n") && strings.Contains(out, "If it is an old copy, delete it: rm ~/.kube/config.bak\n") && !strings.Contains(out, "cache") && !strings.Contains(out, "notes"), "other files: %s", out)
+	js, _, _ := s.tw("", nil, "kube", "--json")
+	var m struct {
+		Other []struct {
+			File   string
+			Users  []string
+			Logins int
+		} `json:"other_files"`
+	}
+	must(t, json.Unmarshal([]byte(js), &m) == nil && len(m.Other) == 1 && m.Other[0].Logins == 3 && strings.HasSuffix(m.Other[0].File, "/.kube/config.bak"), "json: %s", js)
+
+	out, _, _ = s.run(s.home, "", s.env(), twBin, "report")
+	must(t, strings.Contains(out, "~/.kube/config.bak           3 logins, not used by kubectl\n") && strings.Contains(out, "rm ~/.kube/config.bak") && strings.Contains(out, "~/.kube/config               admin\n"), "report: %s", out)
+	js, _, _ = s.run(s.home, "", s.env(), twBin, "report", "--json")
+	must(t, strings.Contains(js, `"note":"3 logins, not used by kubectl"`) && strings.Contains(js, `rm ~/.kube/config.bak","kubectl_reads":false`) && strings.Contains(js, `"names":["admin"],"keys":1,"kubectl_reads":true`) && !strings.Contains(js, "unused"), "report json: %s", js)
+
+	out, _, _ = s.tw("", nil, "kube", "move", "--dry-run")
+	must(t, strings.Contains(out, "~/.kube/config\n  admin ") && strings.Contains(out, "~/.kube/config.bak") && !strings.Contains(out, "tailscale-auth"), "dry run: %s", out)
+	out, errb, code = s.tw("", nil, "kube", "move", "--yes")
+	b, _ := os.ReadFile(filepath.Join(dir, "config.bak"))
+	now, _ := os.ReadFile(filepath.Join(dir, "config"))
+	must(t, code == 0 && strings.Contains(out, "stored as kube-admin") && string(b) == backup && strings.Contains(string(now), "    token: unused\n") && !strings.Contains(string(now), tok), "move: %s %s", out, errb)
+	l := s.list()
+	must(t, len(l.Tokens) == 1, "stored: %+v", l)
+	for _, o := range s.outputs {
+		must(t, !strings.Contains(o, tok) && !strings.Contains(o, old) && !strings.Contains(o, key), "a login was printed: %s", o)
+	}
+}
+
+// Test clusters are one line in the plan; those that are gone may be taken
+// out, with a copy of the file kept first.
+func TestKubeTestClusters(t *testing.T) {
+	s := newSandbox(t)
+	realKubectl(t, s)
+	one, two := fakeCluster(t), fakeCluster(t)
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	must(t, err == nil, "listen: %v", err)
+	closed := "https://" + l.Addr().String()
+	l.Close()
+	crt, key := clientCert(t)
+	tok := randomToken("tok-", 60)
+	head := fmt.Sprintf(`apiVersion: v1
+kind: Config
+clusters:
+- cluster:
+    certificate-authority-data: %s
+    server: %s
+  name: prod
+- cluster:
+    certificate-authority-data: %s
+    server: %s
+  name: kind-dev
+`, two.ca, two.url, one.ca, one.url)
+	oldCluster := fmt.Sprintf("- cluster:\n    certificate-authority-data: %s\n    server: %s\n  name: kind-old\n", one.ca, closed)
+	mid := "- cluster:\n    server: https://kubernetes.docker.internal:6443\n  name: docker-desktop\n" +
+		"- cluster:\n    server: " + closed + "\n  name: tunnel\n" +
+		"contexts:\n- context: {cluster: prod, user: admin}\n  name: prod\n- context: {cluster: kind-dev, user: kind-dev}\n  name: kind-dev\n"
+	oldContext := "- context: {cluster: kind-old, user: kind-old}\n  name: kind-old\n"
+	rest := "- context: {cluster: docker-desktop, user: docker-desktop}\n  name: docker-desktop\n- context: {cluster: tunnel, user: admin}\n  name: tunnel\ncurrent-context: prod\n" +
+		"users:\n- name: admin\n  user:\n    token: " + tok + "\n- name: kind-dev\n  user:\n    client-certificate-data: " + crt + "\n    client-key-data: " + key + "\n"
+	oldUser := "- name: kind-old\n  user:\n    client-certificate-data: " + crt + "\n    client-key-data: " + key + "\n"
+	tail := "- name: docker-desktop\n  user:\n    client-certificate-data: " + crt + "\n    client-key-data: " + key + "\n"
+	orig := head + oldCluster + mid + oldContext + rest + oldUser + tail
+	dir := filepath.Join(s.home, ".kube")
+	conf := filepath.Join(dir, "config")
+	os.MkdirAll(dir, 0o700)
+	os.WriteFile(conf, []byte(orig), 0o600)
+	read := func() string { b, _ := os.ReadFile(conf); return string(b) }
+
+	// One line for the test clusters; a cluster through a tunnel is not one.
+	out, errb, code := s.tw("", nil, "kube", "move", "--dry-run")
+	must(t, code == 0 && strings.Contains(out, "  test clusters                3 logins, for docker-desktop, kind-dev, kind-old\n") && strings.Contains(out, "  admin                        for prod, tunnel\n"), "dry run: %s %s", out, errb)
+	must(t, strings.Contains(out, "not running now: kind-old\n") && strings.Contains(out, "run ocluso kube move in a terminal") && read() == orig, "gone: %s", out)
+	out, _, _ = s.tw("", nil, "kube", "move", "--yes", "--no-check", "--context", "prod", "--dry-run")
+	must(t, !strings.Contains(out, "not running"), "--context: %s", out)
+
+	// Taken out, the rest as it was; then the move itself is declined.
+	out, code = s.tty("y\nn\n", "kube", "move")
+	must(t, code != 0 && strings.Contains(out, "Taken out.") && strings.Contains(out, "2 logins, for docker-desktop, kind-dev"), "forget: %s", out)
+	must(t, read() == head+mid+rest+tail, "file: %s", read())
+	copies, _ := filepath.Glob(conf + ".before-ocluso-*")
+	must(t, len(copies) == 1, "copies: %v", copies)
+	b, _ := os.ReadFile(copies[0])
+	fi, _ := os.Stat(copies[0])
+	must(t, string(b) == orig && fi.Mode().Perm() == 0o600, "copy: %v", fi.Mode())
+	out, _, _ = s.tw("", nil, "kube", "move", "--dry-run")
+	must(t, !strings.Contains(out, "not running"), "again: %s", out)
+	for _, o := range s.outputs {
+		must(t, !strings.Contains(o, tok) && !strings.Contains(o, key), "a login was printed: %s", o)
+	}
 }

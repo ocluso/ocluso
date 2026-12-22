@@ -52,7 +52,10 @@ type Item struct {
 	// touch-id (a program that isn't ocluso asked the Touch ID helper) |
 	// rule (a rule said to tell the user) | proposal (an AI agent proposed or added a rule) |
 	// protection (a guard hook, a shim or the shell lines went or changed) |
-	// decoy (something used one of ocluso's decoys; Decoy says how)
+	// decoy (something used one of ocluso's decoys; Decoy says how) |
+	// remote (a key was used, or refused, in an SSH session; Remote says how)
+	// keychain (a program read a secret with security, op or secret-tool
+	// outside ocluso, as the keychain watch saw it; docs/KEYCHAIN_WATCH.md)
 	Kind    string    `json:"kind"`
 	Host    string    `json:"host,omitempty"` // with kind host
 	Cluster *Cluster  `json:"cluster,omitempty"`
@@ -81,6 +84,12 @@ type Item struct {
 	Happened time.Time `json:"happened,omitzero"`
 	// Decoy: with kind decoy, which decoy and how it was touched.
 	Decoy *Decoy `json:"decoy,omitempty"`
+	// Remote, with kind remote: how it came in ("ssh", "tmux attached over
+	// ssh"), and Addr the address SSH_CONNECTION gave, if any. Refused says
+	// whether the key was refused.
+	Remote  string `json:"remote,omitempty"`
+	Addr    string `json:"addr,omitempty"`
+	Refused bool   `json:"refused,omitempty"`
 }
 
 // Decoy is what the alert for a decoy says about it.
@@ -264,10 +273,23 @@ func (s *State) Learn(u Use, now time.Time) (news bool) {
 }
 
 // Tell adds it. Within a day the same refusal only counts up, and is no news.
-// So does the same program refused by the Touch ID helper.
+// So does the same program refused by the Touch ID helper, and the same read
+// the keychain watch saw.
 func (s *State) Tell(it Item) (news bool) {
 	it.Count, it.Last, it.Open = 1, it.At, true
-	if it.Kind == "refused" || it.Kind == "touch-id" || it.Kind == "decoy" {
+	// One a day for each key and address, so that your own ssh doesn't
+	// flood. An answer to it holds for the rest of that day.
+	if it.Kind == "remote" {
+		for i := len(s.Items) - 1; i >= 0; i-- {
+			o := &s.Items[i]
+			if o.Kind == "remote" && o.Addr == it.Addr && o.Refused == it.Refused && same(o.Tokens, it.Tokens) && it.At.Sub(o.At) < 24*time.Hour {
+				o.Count++
+				o.Last = it.At
+				return false
+			}
+		}
+	}
+	if it.Kind == "refused" || it.Kind == "touch-id" || it.Kind == "decoy" || it.Kind == "keychain" {
 		for i := len(s.Items) - 1; i >= 0; i-- {
 			o := &s.Items[i]
 			if o.Kind == it.Kind && o.Who == it.Who && o.From == it.From && o.Why == it.Why && o.Folder == it.Folder && same(o.Tokens, it.Tokens) && it.At.Sub(o.At) < 24*time.Hour {

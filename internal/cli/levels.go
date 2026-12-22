@@ -503,7 +503,7 @@ func (a *App) setFloor(want string) error {
 		return nil
 	}
 	if rank(to) < rank(from) {
-		if err := a.refuseAgent("lowering the floor for all keys"); err != nil {
+		if err := a.loosen("lowering the floor for all keys"); err != nil {
 			return err
 		}
 		if rank(from) >= rankAsk {
@@ -534,14 +534,20 @@ func (a *App) setFloor(want string) error {
 	a.audit(audit.Entry{Event: "edit", Via: "cli", Command: cmdline(), Result: "floor " + from + " -> " + to})
 	a.printf("Every key is now at least %s. Keys keep their own level if it is higher.\n", store.LevelTitle(to))
 	if asking > 0 {
-		a.printf("%s ask for Touch ID before ocluso hands %s out. Commands that run while you are away can't use %s.\n  To seal them in this Mac's keychain as well: ocluso edit NAME --level ask. The list: ocluso level\n",
-			plural(asking, "key"), map[bool]string{true: "it", false: "them"}[asking == 1], map[bool]string{true: "it", false: "them"}[asking == 1])
+		if asking == 1 {
+			a.printf("1 key asks for Touch ID before ocluso hands it out. Commands that run while you are away can't use it. Which one: ocluso level\n")
+		} else {
+			a.printf("%d keys ask for Touch ID before ocluso hands them out. Commands that run while you are away can't use them. Which ones: ocluso level\n", asking)
+		}
 	}
 	return nil
 }
 
 // confirmLower has the person approve a lower level with Touch ID.
 func (a *App) confirmLower(what, from, to string) error {
+	if a.alreadyAsked() {
+		return nil
+	}
 	b, err := a.touch()
 	if err != nil {
 		return fmt.Errorf("nothing was changed: %w", err)
@@ -605,7 +611,8 @@ func (a *App) editLevel(p *args) error {
 // lowerLevel takes away what gives t more than want, after the person said so.
 func (a *App) lowerLevel(f *store.File, t *store.Token, before, want string) error {
 	name := t.Name
-	if err := a.refuseAgent("lowering a key's level"); err != nil {
+	// Opening a sealed key asks by itself: then that is the one question.
+	if err := a.loosenAsks("lowering a key's level", rank(want) < rankAsk && isTouch(t)); err != nil {
 		return err
 	}
 	m, _ := keyMech(t)

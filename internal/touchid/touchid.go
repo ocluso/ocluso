@@ -33,6 +33,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/DeeAjayi/ocluso/internal/agent"
 	"github.com/DeeAjayi/ocluso/internal/keyring"
 )
 
@@ -175,7 +176,7 @@ type request struct {
 	Items  []item  `json:"items,omitempty"`
 	Blob   []byte  `json:"blob,omitempty"`
 	Eph    []byte  `json:"eph,omitempty"`
-	Data   []byte  `json:"data,omitempty"` // what "sign" signs
+	Data   []byte  `json:"data,omitempty"` // what "sign" signs, and "mac" makes a check value of
 	Reason string  `json:"reason,omitempty"`
 	Socket string  `json:"socket,omitempty"` // "broker": where the broker listens
 	ID     string  `json:"id,omitempty"`     // "broker": the request it asks about
@@ -206,6 +207,7 @@ type reply struct {
 	Seal    int      `json:"seal"` // the newest format of sealed values it opens; 0: none
 	Sealed  string   `json:"sealed"`
 	Value   []byte   `json:"value"`
+	MAC     []byte   `json:"mac"` // "mac": the check value
 	Error   string   `json:"error"`
 	Detail  string   `json:"detail"`
 }
@@ -285,7 +287,8 @@ func Ready() error {
 	if _, err := Helper(); err != nil {
 		return err
 	}
-	if os.Getenv("SSH_CONNECTION") != "" || os.Getenv("SSH_TTY") != "" {
+	// The variables can be unset; the processes behind this one still lead to sshd.
+	if os.Getenv("SSH_CONNECTION") != "" || os.Getenv("SSH_TTY") != "" || agent.RemoteHere().SSH {
 		return nobody("ssh")
 	}
 	s, err := call(request{Do: "status"}, 10*time.Second)

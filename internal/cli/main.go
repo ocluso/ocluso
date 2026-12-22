@@ -5,10 +5,13 @@ import (
 	"fmt"
 	"os"
 	"strings"
+
+	"github.com/DeeAjayi/ocluso/internal/keyformat"
 )
 
 // Main runs the CLI and returns the process exit code.
 func Main(argv []string) int {
+	keyformat.SetLoader(loadFormats) // read the first time a check needs them
 	return NewApp().Run(argv)
 }
 
@@ -99,6 +102,8 @@ func (a *App) Run(argv []string) int {
 		err = a.cmdRefused(rest)
 	case "_sweep":
 		err = a.cmdSweep(rest)
+	case "_keychain-watch": // a prototype: docs/KEYCHAIN_WATCH.md
+		err = a.cmdKeychainWatch(rest)
 	case "_audit-copy":
 		err = a.cmdAuditCopy(rest)
 	case "_value":
@@ -154,6 +159,8 @@ func (a *App) Run(argv []string) int {
 	case "guard-ai":
 		a.retired("guard-ai", "ocluso run --stand-in -t KEY -- claude", rest)
 		code, err = a.cmdGuardAI(rest)
+	case "formats":
+		err = a.cmdFormats(rest)
 	case "policy":
 		err = a.cmdPolicy(rest)
 	case "providers":
@@ -207,6 +214,8 @@ func (a *App) Run(argv []string) int {
 		err = a.cmdLevel(rest)
 	case "notify":
 		err = a.cmdNotify(rest)
+	case "remote":
+		err = a.cmdRemote(rest)
 	case "broker":
 		err = a.cmdBroker(rest)
 	case "holder":
@@ -244,6 +253,8 @@ func (a *App) Run(argv []string) int {
 		err = a.cmdScanRC(rest)
 	case "guard":
 		err = a.cmdGuard(rest)
+	case "changes":
+		err = a.cmdChanges(rest)
 	case "hook":
 		err = a.cmdHook(rest)
 	case "mcp":

@@ -16,6 +16,7 @@ import (
 	"github.com/DeeAjayi/ocluso/internal/agent"
 	"github.com/DeeAjayi/ocluso/internal/audit"
 	"github.com/DeeAjayi/ocluso/internal/config"
+	"github.com/DeeAjayi/ocluso/internal/record"
 )
 
 // ocluso knows many AI tools by what they set or by their program's name. One
@@ -29,7 +30,17 @@ type addedAgents struct {
 	Programs map[string]string `json:"programs"` // program or app -> the name it has as an agent
 }
 
+// readAgents reads the AI tools the user named, held to ocluso's record of
+// its settings (record.go): one that was removed by hand still counts.
 func readAgents() (addedAgents, error) {
+	s, err := readAgentsAsIs()
+	if err != nil {
+		return s, err
+	}
+	return agentsHeld(s), nil
+}
+
+func readAgentsAsIs() (addedAgents, error) {
 	s := addedAgents{Programs: map[string]string{}}
 	b, err := os.ReadFile(agentsFile())
 	if errors.Is(err, os.ErrNotExist) {
@@ -56,7 +67,11 @@ func writeAgents(s addedAgents) error {
 	if err := os.WriteFile(tmp, append(b, '\n'), 0o600); err != nil {
 		return err
 	}
-	return os.Rename(tmp, agentsFile())
+	if err := os.Rename(tmp, agentsFile()); err != nil {
+		return err
+	}
+	updateRecord(func(r *record.Snapshot) { r.Agents = s.Programs })
+	return nil
 }
 
 // typedIn are apps people have terminals in, in small letters. Marking one
@@ -125,7 +140,7 @@ func (a *App) cmdAgents(in []string) error {
 		}
 		return a.addAgent(program, p.str("name"))
 	case "remove", "rm":
-		if err := a.refuseAgent("removing an AI tool"); err != nil {
+		if err := a.loosen("removing an AI tool"); err != nil {
 			return err
 		}
 		s, err := readAgents()

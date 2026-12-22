@@ -13,6 +13,7 @@ import (
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/hkdf"
+	"crypto/hmac"
 	"crypto/rand"
 	"crypto/sha256"
 	"crypto/x509"
@@ -105,6 +106,14 @@ func main() {
 			out(map[string]any{"error": "tied"})
 		}
 		out(map[string]any{"blob": append([]byte(mark+tie+":"), r.Blob...)})
+	case "mac": // with the secret named in "tie"; without one, it is an unsigned helper
+		if tie == "" {
+			out(map[string]any{"error": "tied"})
+		}
+		k := sha256.Sum256([]byte("fake-tie:" + tie))
+		m := hmac.New(sha256.New, k[:])
+		m.Write(r.Data)
+		out(map[string]any{"mac": m.Sum(nil)})
 	case "new":
 		k, _ := ecdh.P256().GenerateKey(rand.Reader)
 		id := make([]byte, 140)

@@ -83,6 +83,12 @@ type App struct {
 	scopeTitle             map[string]string // Touch ID keys kept to other folders: what their prompt says
 	checking               bool              // reads are for checking keys with their providers, not for a command
 	decoySeen              map[string]bool   // decoy signals this process raised already (decoys.go)
+	behind                 *agent.Behind     // who is behind this command (loosen.go), once looked at
+	personSeen             bool              // a person was seen behind it, or said yes (loosen.go)
+	personAsked            bool              // with Touch ID: the next question about the same command is skipped
+	recState, recWhy       string            // how ocluso's record of its settings stands (record.go), once looked at
+	recAt                  time.Time         // when
+	came                   *agent.Where      // how this command came in: at the Mac or over SSH (remote.go)
 }
 
 // NewApp builds an App from the real environment.
@@ -133,11 +139,16 @@ func (a *App) audit(e audit.Entry, secrets ...redact.Secret) {
 	if e.Via == "mcp" {
 		e.Client = a.Client
 	}
-	if e.Session == "" && e.Actor != "human" {
+	if e.Session == "" && e.Actor != "human" && e.Via != "watch" { // the keychain watch writes about other processes
 		e.Session = a.session
 	}
 	if m := decoy.Known(); !m.Empty() { // a decoy in the log would tell which values are decoys
 		e.Command, e.Result = m.Mask(e.Command), m.Mask(e.Result)
+	}
+	if e.Remote == "" && (e.Event == "access" || e.Event == "denied" || e.Event == "failed" || e.Event == "end") {
+		if w := a.where(); w.SSH {
+			e.Remote = remoteText(w)
+		}
 	}
 	a.addKeys(&e)
 	a.addProject(&e)
@@ -242,6 +253,11 @@ func (a *App) refuseAgent(what string) error {
 func (a *App) barred(t *store.Token) string {
 	if pol, _ := policy.Current(); a.Agent && pol.NotForAgents(t.Name) {
 		return "off-limits to agents" + pol.Ask()
+	}
+	if a.Agent {
+		if why := a.recordBars(); why != "" {
+			return why
+		}
 	}
 	switch {
 	case !a.Agent || t.AllowsAgent(a.AgentName):

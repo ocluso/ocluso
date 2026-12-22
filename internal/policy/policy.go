@@ -19,6 +19,7 @@ import (
 	"strings"
 	"syscall"
 
+	"github.com/DeeAjayi/ocluso/internal/keyformat"
 	"github.com/DeeAjayi/ocluso/internal/shiplog"
 	"github.com/DeeAjayi/ocluso/internal/standin"
 )
@@ -51,6 +52,10 @@ type Policy struct {
 	LogToken string `json:"log_token,omitempty"`
 	// When entries were given up unsent: warn, or block (no key is used).
 	LogRequired string `json:"log_required,omitempty"`
+	// The company's own key formats, in the shape of Gitleaks rules: found
+	// and masked like the formats ocluso knows. One that can't be used is
+	// skipped, and ocluso formats says why.
+	KeyFormats []keyformat.Format `json:"key_formats,omitempty"`
 }
 
 // Path is where the file belongs.

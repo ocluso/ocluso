@@ -44,7 +44,7 @@ import (
 //
 // Human-only on the command line; agents talk to the socket directly.
 func (a *App) cmdBroker(in []string) error {
-	if err := a.refuseAgent("broker"); err != nil {
+	if err := a.refuseOrLoosen(len(in) > 0 && (in[0] == "raw" || in[0] == "uninstall"), "broker"); err != nil {
 		return err
 	}
 	if len(in) == 0 {

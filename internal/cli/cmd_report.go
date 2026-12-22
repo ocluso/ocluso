@@ -39,10 +39,14 @@ type reportItem struct {
 	Where string   `json:"where"`
 	Names []string `json:"names,omitempty"` // variable names, never values
 	Keys  int      `json:"keys"`
+	Note  string   `json:"note,omitempty"` // shown in place of the names
 	// Other users of this computer can read it, and the command that stops that.
 	OthersCanRead bool   `json:"others_can_read,omitempty"`
 	KeepOut       string `json:"keep_out,omitempty"`
-	Fix           string `json:"fix,omitempty"`
+	Fix           string `json:"fix,omitempty"` // for this one, when the place's fix does not do
+	// Kubernetes only: kubectl itself reads this file, or it is a copy that
+	// nothing uses.
+	KubectlReads *bool `json:"kubectl_reads,omitempty"`
 }
 
 // add lists one file, if a key is in it. What it returns may be filled in
@@ -87,7 +91,7 @@ var ownFiles = []struct {
 	{".pypirc", "PyPI", regexp.MustCompile(`(?m)^\s*password\s*[=:]\s*(\S{6,})`)},
 	{".docker/config.json", "Docker", regexp.MustCompile(`"auth"\s*:\s*"([^"]{8,})"`)},
 	{".config/gh/hosts.yml", "GitHub CLI", regexp.MustCompile(`oauth_token:\s*(\S{16,})`)},
-	{".kube/config", "Kubernetes", regexp.MustCompile(`(?m)^\s*(?:token|password|client-key-data):\s*(\S{8,})`)},
+	{".kube/config", "Kubernetes", kubePlain},
 }
 
 // readPlain reads a regular file of reasonable size without ever blocking.
@@ -192,6 +196,9 @@ func (a *App) cmdReport(in []string) error {
 			if what == "" {
 				what = plural(it.Keys, "key")
 			}
+			if it.Note != "" {
+				what = it.Note
+			}
 			a.printf("  %-28s %s\n", it.Where, shortenText(what, 90))
 			if it.OthersCanRead {
 				a.printf("    Other users of this computer can read it. Keep them out: %s\n", it.KeepOut)
@@ -208,7 +215,7 @@ func (a *App) cmdReport(in []string) error {
 		a.printf("\nMove most of them in one go (it shows a plan first): ocluso\n")
 	}
 	if own.Keys+aws.Keys > 0 {
-		a.printf("\nOcluso can take over the logins of gh, npm, aws, docker and terraform, and says what to do about others, such as Claude Code, Codex and Gemini CLI: ocluso logins. For the rest, sign in again with their own keychain option.\n")
+		a.printf("\nOcluso can take over the logins of gh, npm, aws, docker and terraform, and says what to do about others, such as az and the logins of AI tools: ocluso logins. For the rest, sign in again with their own keychain option.\n")
 	}
 	if n := removedKeys(f); n > 0 {
 		a.printf("\nTaken out of plain-text files with ocluso since %s: %s.\n", f.Settings.Removed.Since.Local().Format("2 Jan 2006"), plural(n, "key"))
@@ -430,9 +437,11 @@ func (a *App) reportPlaces(f *store.File, unattended bool) (places reportPlaces,
 	// kubectl knows best which logins its files hold. It is not started for a
 	// company's summary, which may run as another user.
 	kubeRead := false
+	kube := place("kubernetes", "Kubernetes logins", "ocluso kube move")
+	var used []*kubeFile
 	if !unattended {
-		kube := place("kubernetes", "Kubernetes logins", "ocluso kube move")
 		files := kubeFiles()
+		used = files
 		kubeRead = len(files) > 0
 		for _, k := range files {
 			kubeRead = kubeRead && k.err == nil
@@ -446,7 +455,29 @@ func (a *App) reportPlaces(f *store.File, unattended bool) (places reportPlaces,
 						ns, vs = append(ns, printable(u.User)), append(vs, u.plain...)
 					}
 				}
-				kube.add(printable(tilde(k.path)), ns, vs...)
+				if it := kube.add(printable(tilde(k.path)), ns, vs...); it.Keys > 0 {
+					it.KubectlReads = ptr(true)
+					if othersCanRead(k.real) {
+						it.OthersCanRead, it.KeepOut = true, "chmod 600 "+shellPath(k.path)
+					}
+				}
+			}
+		}
+	}
+	if !kubeRead { // ~/.kube/config is counted below, then
+		used = append(used, &kubeFile{real: realPath(filepath.Join(home, ".kube", "config"))})
+	}
+	// Copies kubectl does not use: they are not moved, only named.
+	for _, o := range a.kubeOthers(used, !unattended) {
+		n := len(kube.Items)
+		kube.add(printable(tilde(o.File)), o.Users, o.values...)
+		if len(kube.Items) > n {
+			it := &kube.Items[n]
+			it.Note = plural(o.Logins, "login") + ", not used by kubectl"
+			it.KubectlReads = ptr(false)
+			it.Fix = "If it is an old copy, delete it: " + printable("rm "+anywhere(o.File))
+			if o.OthersCanRead {
+				it.OthersCanRead, it.KeepOut = true, "chmod 600 "+shellPath(o.File)
 			}
 		}
 	}
@@ -462,6 +493,23 @@ func (a *App) reportPlaces(f *store.File, unattended bool) (places reportPlaces,
 	}
 	for _, l := range aiLogins() {
 		own.add(printable(tilde(l.path)), []string{l.name}, l.values()...)
+	}
+	signIns, secrets := azureSignIns(), []string(nil)
+	for _, p := range azureSecrets() {
+		secrets = append(secrets, p.Secret)
+	}
+	for i, x := range []struct {
+		what   string
+		values []string
+	}{
+		{"Azure, " + plural(len(signIns), "sign-in"), signIns},
+		{"Azure, " + plural(len(secrets), "service principal") + " with a secret", secrets},
+		{"Azure, left over from az before 2.30", azureLeftOver()},
+	} {
+		file := azureFiles()[i]
+		if it := own.add(printable(tilde(file)), []string{x.what}, x.values...); it.Keys > 0 && othersRead(home, file) {
+			it.OthersCanRead, it.KeepOut = true, "chmod 600 "+shellPath(file)
+		}
 	}
 	a.reportAWS(home, place("aws", "AWS keys in ~/.aws", ""), place("aws_temporary", "Temporary AWS keys, which end by themselves", ""))
 
