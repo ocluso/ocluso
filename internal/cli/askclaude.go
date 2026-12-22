@@ -4,11 +4,15 @@ import (
 	"bytes"
 	"cmp"
 	"context"
+	"crypto/rand"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
 	"os/exec"
+	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"time"
@@ -21,10 +25,11 @@ import (
 	"github.com/DeeAjayi/ocluso/internal/store"
 )
 
-// `ocluso alerts ask` asks Claude what it makes of an alert. Claude only talks:
-// it is started without any tool but a web search, so whatever an alert's
-// command says to it, it can read, change and answer nothing here. What can be
-// looked up for certain, ocluso looks up itself.
+// `ocluso alerts ask` asks Claude what it makes of an alert, or Gemini where
+// Claude Code is missing. It only talks: it is started without any tool but a
+// web search, so whatever an alert's command says to it, it can read, change
+// and answer nothing here. What can be looked up for certain, ocluso looks up
+// itself.
 
 // askFacts are all Claude gets. No key is in it, only names.
 type askFacts struct {
@@ -112,9 +117,9 @@ func (a *App) cmdAlertsAsk(s *alerts.State, p *args) error {
 	if it == nil {
 		return errors.New("there is no alert to ask about")
 	}
-	claude, err := exec.LookPath("claude")
+	who, err := findAsker()
 	if err != nil && !p.has("show") {
-		return errors.New("this needs Claude Code, and there is no program called claude on PATH")
+		return err
 	}
 	f, err := a.load()
 	if err != nil {
@@ -140,16 +145,16 @@ func (a *App) cmdAlertsAsk(s *alerts.State, p *args) error {
 		if cloud != nil {
 			a.printf("%s\n", cloud.Text)
 		}
-		a.printf("Asking Claude. It gets what `ocluso alerts ask --show` prints, and no key.\n")
+		a.printf("Asking %s. It gets what `ocluso alerts ask --show` prints, and no key.\n", who.name)
 	}
-	answer, err := askClaude(ctx, claude, askSystem, text, 1500)
+	answer, err := who.ask(ctx, askSystem, text, 1500)
 	if err != nil {
 		return err
 	}
 	if p.has("json") {
-		return json.NewEncoder(a.Stdout).Encode(map[string]any{"answer": answer, "cloud": cloud, "sent": text})
+		return json.NewEncoder(a.Stdout).Encode(map[string]any{"answer": answer, "by": who.name, "cloud": cloud, "sent": text})
 	}
-	a.printf("\n%s\n\nThis is Claude's opinion, and it can be wrong. All fine: ocluso alerts ok   Not you: ocluso hacked\n", answer)
+	a.printf("\n%s\n\nThis is %s's opinion, and it can be wrong. All fine: ocluso alerts ok   Not you: ocluso hacked\n", answer, who.name)
 	return nil
 }
 
@@ -280,6 +285,107 @@ func askClaude(ctx context.Context, claude, system, text string, most int) (stri
 	return shortenText(safeText(answer), most), nil
 }
 
+// asker is the program that gives the opinion.
+type asker struct{ name, path string }
+
+// findAsker picks Claude Code, and Gemini CLI where there is none. Not Codex:
+// it has no list of the only tools allowed, just a switch for each, and new
+// ones come on with its releases, so flags can't keep it to a web search.
+func findAsker() (asker, error) {
+	if p, err := exec.LookPath("claude"); err == nil {
+		return asker{"Claude", p}, nil
+	}
+	if p, err := exec.LookPath("gemini"); err == nil {
+		return asker{"Gemini", p}, nil
+	}
+	return asker{}, errors.New("this needs Claude Code or Gemini CLI, and there is no program called claude or gemini on PATH")
+}
+
+func (w asker) ask(ctx context.Context, system, text string, most int) (string, error) {
+	if w.name == "Gemini" {
+		return askGemini(ctx, w.path, system, text, most)
+	}
+	return askClaude(ctx, w.path, system, text, most)
+}
+
+// geminiPolicy lets Gemini search the web and refuses every other tool,
+// MCP servers' and subagents' too. Refused tools aren't even offered to it.
+const geminiPolicy = `# ocluso alerts ask: a web search and nothing else.
+[[rule]]
+toolName = "google_web_search"
+decision = "allow"
+priority = 999
+
+[[rule]]
+toolName = "*"
+decision = "deny"
+priority = 998
+`
+
+// geminiSystemPolicies is where an administrator's Gemini policies are. Gemini
+// ignores --admin-policy when there are any.
+var geminiSystemPolicies = func() string {
+	if runtime.GOOS == "darwin" {
+		return "/Library/Application Support/GeminiCli/policies"
+	}
+	return "/etc/gemini-cli/policies"
+}()
+
+// askGemini starts Gemini CLI for one answer, in an empty folder. A policy at
+// the administrator's level, above all that settings, extensions and the user's
+// own policies can say, is what limits it to a web search. No MCP server or
+// extension starts. Gemini reads a file itself for an @ in what it is asked, so
+// none gets there: in the JSON an @ is written \u0040.
+func askGemini(ctx context.Context, gemini, system, text string, most int) (string, error) {
+	if l, err := os.ReadDir(geminiSystemPolicies); err == nil && slices.ContainsFunc(l, func(e os.DirEntry) bool { return strings.HasSuffix(e.Name(), ".toml") }) {
+		return "", fmt.Errorf("Gemini CLI can't be kept to a web search here: it leaves out ocluso's limits when %s has policies. Install Claude Code to ask", geminiSystemPolicies)
+	}
+	dir, err := os.MkdirTemp("", "ocluso-ask-")
+	if err != nil {
+		return "", err
+	}
+	defer os.RemoveAll(dir)
+	work, policy, prompt := filepath.Join(dir, "work"), filepath.Join(dir, "ocluso-ask.toml"), filepath.Join(dir, "system.md")
+	if err := errors.Join(os.Mkdir(work, 0o700), os.WriteFile(policy, []byte(geminiPolicy), 0o600), os.WriteFile(prompt, []byte(system), 0o600)); err != nil {
+		return "", err
+	}
+	b := make([]byte, 8)
+	_, _ = rand.Read(b)
+	cmd := exec.CommandContext(ctx, gemini, "--prompt", "Answer as your instructions say, about the facts above.", "--output-format", "json",
+		"--approval-mode", "default", "--admin-policy", policy, "--allowed-mcp-server-names", "ocluso-none-"+hex.EncodeToString(b), "--extensions", "none",
+		"--skip-trust") // the empty folder: without, Gemini stops in a folder it doesn't trust
+	cmd.Dir, cmd.WaitDelay = work, 2*time.Second
+	cmd.Env = append(os.Environ(), "GEMINI_SYSTEM_MD="+prompt) // instead of its own, a coding agent's
+	cmd.Stdin = strings.NewReader("<facts>\n" + strings.ReplaceAll(text, "@", `\u0040`) + "\n</facts>\n")
+	var out, errb bytes.Buffer
+	cmd.Stdout, cmd.Stderr = &out, &errb
+	err = cmd.Run()
+	if ctx.Err() != nil {
+		return "", errors.New("Gemini did not answer in time")
+	}
+	var r struct {
+		Response string `json:"response"`
+		Error    *struct {
+			Message string `json:"message"`
+		} `json:"error"`
+	}
+	o := out.String()
+	bad := true
+	if i, j := strings.Index(o, "{"), strings.LastIndex(o, "}"); i >= 0 && j > i { // it can print a line before
+		bad = json.Unmarshal([]byte(o[i:j+1]), &r) != nil
+	}
+	answer := strings.TrimSpace(r.Response)
+	if err != nil || bad || r.Error != nil || answer == "" {
+		why := answer
+		if r.Error != nil {
+			why = r.Error.Message
+		}
+		why = firstNonEmpty(firstNonEmpty(strings.TrimSpace(why), strings.TrimSpace(errb.String())), "it gave no answer")
+		return "", fmt.Errorf("Gemini could not answer: %s", shortenText(printable(why), 300))
+	}
+	return shortenText(safeText(answer), most), nil
+}
+
 // safeText leaves out what plays tricks in a terminal.
 func safeText(s string) string {
 	return strings.Map(func(r rune) rune {
@@ -290,7 +396,7 @@ func safeText(s string) string {
 	}, s)
 }
 
-// cmdAlertsAskGroup answers `alerts ask [ID] --group`: Claude's word on each
+// cmdAlertsAskGroup answers `alerts ask [ID] --group`: Claude's (or Gemini's) word on each
 // open host alert of that program with that key at that company.
 func (a *App) cmdAlertsAskGroup(s *alerts.State, p *args) error {
 	it, err := pickAlert(s, p.pos[1:], func(x *alerts.Item) bool { return x.Kind == "host" })
@@ -313,9 +419,9 @@ func (a *App) cmdAlertsAskGroup(s *alerts.State, p *args) error {
 		}
 	}
 	l = l[:min(len(l), 40)]
-	claude, err := exec.LookPath("claude")
+	who, err := findAsker()
 	if err != nil && !p.has("show") {
-		return errors.New("this needs Claude Code, and there is no program called claude on PATH")
+		return err
 	}
 	f, err := a.load()
 	if err != nil {
@@ -343,11 +449,11 @@ func (a *App) cmdAlertsAskGroup(s *alerts.State, p *args) error {
 		return nil
 	}
 	if !p.has("json") {
-		a.printf("About: %s\nAsking Claude. It gets what `ocluso alerts ask --group --show` prints, and no key.\n", facts.What)
+		a.printf("About: %s\nAsking %s. It gets what `ocluso alerts ask --group --show` prints, and no key.\n", facts.What, who.name)
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	defer cancel()
-	answer, err := askClaude(ctx, claude, askGroupSystem, text, 64000)
+	answer, err := who.ask(ctx, askGroupSystem, text, 64000)
 	if err != nil {
 		return err
 	}
@@ -356,7 +462,7 @@ func (a *App) cmdAlertsAskGroup(s *alerts.State, p *args) error {
 		Hosts   []askVerdict `json:"hosts"`
 	}
 	if i, j := strings.Index(answer, "{"), strings.LastIndex(answer, "}"); i < 0 || j < i || json.Unmarshal([]byte(answer[i:j+1]), &r) != nil {
-		return fmt.Errorf("Claude's answer was not in the form asked for: %s", shortenText(printable(answer), 300))
+		return fmt.Errorf("%s's answer was not in the form asked for: %s", who.name, shortenText(printable(answer), 300))
 	}
 	verdicts := []askVerdict{}
 	for _, v := range r.Hosts {
@@ -372,13 +478,13 @@ func (a *App) cmdAlertsAskGroup(s *alerts.State, p *args) error {
 	}
 	summary := shortenText(safeText(r.Summary), 600)
 	if p.has("json") {
-		return json.NewEncoder(a.Stdout).Encode(map[string]any{"summary": summary, "hosts": verdicts, "sent": text})
+		return json.NewEncoder(a.Stdout).Encode(map[string]any{"summary": summary, "hosts": verdicts, "by": who.name, "sent": text})
 	}
 	a.printf("\n%s\n\n", summary)
 	words := map[string]string{"expected": "Looks expected", "cant_tell": "Can't tell", "wrong": "Looks wrong"}
 	for _, v := range verdicts {
 		a.printf("  %-15s %s  %s\n", words[v.Verdict], v.Address, v.Why)
 	}
-	a.printf("\nThis is Claude's opinion, and it can be wrong. Fine: ocluso alerts ok ID...   Not you: ocluso hacked\n")
+	a.printf("\nThis is %s's opinion, and it can be wrong. Fine: ocluso alerts ok ID...   Not you: ocluso hacked\n", who.name)
 	return nil
 }

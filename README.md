@@ -447,7 +447,7 @@ shows the same in a terminal: which key, the command, the folder it ran in, and 
   safe from that. Malware can also pass for a program you use.
 - For a Kubernetes login it names the cluster. Ocluso gives such a login only to the clusters it was saved for, so the
   address was checked already. Whether you wanted it used is still yours to say.
-- All of this stays on your computer, unless you ask Claude or look in your cloud account.
+- All of this stays on your computer, unless you ask Claude (or Gemini) or look in your cloud account.
 
 **Look in My Azure Account** (or AWS, or Google Cloud), or `ocluso alerts cloud`, looks whether your own account has the
 cluster in the alert. It needs no AI. Ocluso runs `az`, `aws` or `gcloud` as you are signed in there, with commands that
@@ -456,10 +456,18 @@ program uses now. A Google cluster's address is only a number, so there it can a
 
 **Ask Claude** in an alert, or `ocluso alerts ask`, gets you an opinion from Claude Code: whose address it is, who probably
 started it, and what would settle it. The button shows if Claude Code is installed; everything else in an alert works without.
+Without Claude Code, Gemini CLI gives it, and the button says **Ask Gemini**.
 
 - Claude gets the address, the command, the folder, what started it, and what else used keys within ten minutes in the same
   conversation or folder. It gets names of keys, never a key. `ocluso alerts ask --show` prints it all and sends nothing.
 - Claude can search the web and nothing else. It can't read files, run commands or answer the alert.
+- Gemini is held to a Google search the same way, by Gemini CLI's own policy engine: ocluso gives it a policy at the
+  administrator's level that allows the search and refuses every other tool, which is above anything your settings,
+  extensions or your own policies say. No MCP server or extension starts. If your company has Gemini policies in
+  `/Library/Application Support/GeminiCli/policies`, Gemini leaves ocluso's out, so ocluso doesn't ask it. Unlike Claude,
+  your Gemini hooks and `~/.gemini/GEMINI.md` still apply.
+- Not Codex: it has a switch for each tool but no list of the only ones allowed, and its releases add tools, so flags can't
+  keep it to a web search.
 - For a cluster at Azure, AWS or Google Cloud, Ocluso first looks in your own account as above, and tells Claude the answer.
 - It is an opinion. The command in an alert was written by the program in question, and can try to mislead Claude.
 
@@ -500,7 +508,7 @@ program with one key at one company are one alert: *tofu with GITHUB_TOKEN reach
 ```bash
 ocluso alerts                    # each group with its hosts
 ocluso alerts ok --group ID      # all of them; for a company Ocluso knows, its services from now on
-ocluso alerts ask ID --group     # Claude's word on each host
+ocluso alerts ask ID --group     # Claude's (or Gemini's) word on each host
 ocluso alerts allowed            # what you allowed that way; --remove ID takes it back
 ```
 
@@ -513,7 +521,7 @@ ocluso alerts allowed            # what you allowed that way; --remove ID takes 
 - Ocluso sees host names only. A request to `s3.us-east-1.amazonaws.com` names its bucket inside, and one to
   `sqs.us-east-1.amazonaws.com` can go to somebody else's account; Ocluso can't look inside either. That was so before
   for any host it knew, and an answer for a company makes it so for all of that company's services.
-- In the app, tick hosts and answer only those. **Ask Claude** ticks the ones Claude calls expected and says why for
+- In the app, tick hosts and answer only those. **Ask Claude** (or **Ask Gemini**) ticks the ones it calls expected and says why for
   each; nothing is answered until you click.
 
 ### Hosts contacted while using a key

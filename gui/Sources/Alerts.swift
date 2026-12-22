@@ -203,17 +203,20 @@ struct AlertsResponse: Codable {
         var answer: String
         var cloud: Cloud? // the CLI looked in the user's own cloud account
         var sent: String
+        var by: String? // Claude, or Gemini where Claude Code is missing
     }
     enum Asking { case waiting, said(Asked), failed(String) }
     @Published private(set) var asking: [String: Asking] = [:]
-    /// Claude's app alone can't answer here: this takes Claude Code's command.
-    static var hasClaude: Bool { CLI.finds("claude") }
+    /// Claude's app alone can't answer here: this takes Claude Code's command, or Gemini CLI's where there is none.
+    /// Not Codex: flags can't keep it to a web search.
+    static var asker: String? { CLI.finds("claude") ? "Claude" : CLI.finds("gemini") ? "Gemini" : nil }
+    static func program(_ name: String) -> String { name == "Gemini" ? "Gemini CLI" : "Claude Code" }
 
     func ask(_ id: String) async {
         if case .waiting = asking[id] { return }
         asking[id] = .waiting
         let r = await CLI.run(["alerts", "ask", id, "--json"], timeout: 150) // the CLI gives up after two minutes
-        if let a = r.json(Asked.self) { asking[id] = .said(a) } else { asking[id] = .failed(r.timedOut ? "Claude did not answer in time" : r.message) }
+        if let a = r.json(Asked.self) { asking[id] = .said(a) } else { asking[id] = .failed(r.timedOut ? "\(AlertWatch.asker ?? "Claude") did not answer in time" : r.message) }
     }
 
     /// What the user's own cloud account says about an alert's cluster. Kept while the app runs.
@@ -240,6 +243,7 @@ struct AlertsResponse: Codable {
         var summary: String
         var hosts: [Host]
         var sent: String
+        var by: String?
     }
     enum GroupAsking { case waiting, said(GroupAsked), failed(String) }
     @Published private(set) var groupAsking: [String: GroupAsking] = [:]
@@ -249,7 +253,7 @@ struct AlertsResponse: Codable {
         if case .waiting = groupAsking[g] { return nil }
         groupAsking[g] = .waiting
         let r = await CLI.run(["alerts", "ask", a.id, "--group", "--json"], timeout: 150) // the CLI gives up after two minutes
-        guard let x = r.json(GroupAsked.self) else { groupAsking[g] = .failed(r.timedOut ? "Claude did not answer in time" : r.message); return nil }
+        guard let x = r.json(GroupAsked.self) else { groupAsking[g] = .failed(r.timedOut ? "\(AlertWatch.asker ?? "Claude") did not answer in time" : r.message); return nil }
         groupAsking[g] = .said(x)
         return x
     }
@@ -367,9 +371,9 @@ struct AlertDetail: View {
                     .help("It was you or something you expect: don't mention it again")
                 Button("Not Me: Revoke Keys\u{2026}") { watch.opened = nil; Nav.shared.go(.breakIn) }.buttonStyle(MainButton(strong: false)).foregroundStyle(Theme.bad)
                     .help("Revoke the keys it could have used, and replace them")
-                if AlertWatch.hasClaude, canAsk {
-                    Button("Ask Claude") { Task { await watch.ask(item.id) } }.buttonStyle(MainButton(strong: false))
-                        .help("Claude Code gives its opinion. It gets the address, the command, the folder and what else used keys around then, never a key")
+                if let who = AlertWatch.asker, canAsk {
+                    Button("Ask \(who)") { Task { await watch.ask(item.id) } }.buttonStyle(MainButton(strong: false))
+                        .help("\(AlertWatch.program(who)) gives its opinion. It gets the address, the command, the folder and what else used keys around then, never a key")
                 }
                 Spacer(minLength: 8)
                 if let u = item.use, !u.isEmpty {
@@ -417,14 +421,14 @@ struct ClaudeSays: View {
         VStack(alignment: .leading, spacing: 5) {
             switch state {
             case .waiting:
-                HStack(spacing: 7) { ProgressView().controlSize(.small); Text("Asking Claude\u{2026}").foregroundStyle(Theme.soft) }
+                HStack(spacing: 7) { ProgressView().controlSize(.small); Text("Asking \(AlertWatch.asker ?? "Claude")\u{2026}").foregroundStyle(Theme.soft) }
             case .failed(let why):
                 Text(Outside.text(why, lines: true, max: 400)).foregroundStyle(Theme.warn)
             case .said(let a):
                 if let c = a.cloud, !looked { Text((c.ok ? "\u{2713} " : "") + Outside.text(c.text, max: 300)).foregroundStyle(Theme.ink) }
                 Text(Outside.text(a.answer, lines: true, max: 1600)).foregroundStyle(Theme.ink).textSelection(.enabled)
                 HStack(spacing: 10) {
-                    Text("Claude\u{2019}s opinion, which can be wrong").foregroundStyle(Theme.faint)
+                    Text("\(a.by ?? "Claude")\u{2019}s opinion, which can be wrong").foregroundStyle(Theme.faint)
                     Button(shows ? "Hide What It Got" : "Show What It Got") { shows.toggle() }.buttonStyle(LinkButton())
                 }
                 if shows {
@@ -504,12 +508,12 @@ struct AlertGroupDetail: View {
                 }
                 Button("Not Me: Revoke Keys\u{2026}") { watch.opened = nil; Nav.shared.go(.breakIn) }.buttonStyle(MainButton(strong: false)).foregroundStyle(Theme.bad)
                     .help("Revoke the keys it could have used, and replace them")
-                if AlertWatch.hasClaude, canAsk {
-                    Button("Ask Claude") {
+                if let who = AlertWatch.asker, canAsk {
+                    Button("Ask \(who)") {
                         Task { if let x = await watch.askGroup(lead) { picked = Set(x.hosts.filter { $0.verdict == "expected" }.map(\.id)) } }
                     }
                     .buttonStyle(MainButton(strong: false))
-                    .help("Claude Code gives its opinion on each host and ticks the ones it expects. Nothing is answered until you click. It gets the addresses, the command, the folder and what else used keys around then, never a key")
+                    .help("\(AlertWatch.program(who)) gives its opinion on each host and ticks the ones it expects. Nothing is answered until you click. It gets the addresses, the command, the folder and what else used keys around then, never a key")
                 }
                 Spacer(minLength: 8)
                 if let u = lead.use, !u.isEmpty {
@@ -552,13 +556,13 @@ struct ClaudeGroupSays: View {
         VStack(alignment: .leading, spacing: 5) {
             switch state {
             case .waiting:
-                HStack(spacing: 7) { ProgressView().controlSize(.small); Text("Asking Claude\u{2026}").foregroundStyle(Theme.soft) }
+                HStack(spacing: 7) { ProgressView().controlSize(.small); Text("Asking \(AlertWatch.asker ?? "Claude")\u{2026}").foregroundStyle(Theme.soft) }
             case .failed(let why):
                 Text(Outside.text(why, lines: true, max: 400)).foregroundStyle(Theme.warn)
             case .said(let a):
                 Text(Outside.text(a.summary, lines: true, max: 800)).foregroundStyle(Theme.ink).textSelection(.enabled)
                 HStack(spacing: 10) {
-                    Text("Claude\u{2019}s opinion, which can be wrong. It ticked what it expects; nothing is answered until you click").foregroundStyle(Theme.faint)
+                    Text("\(a.by ?? "Claude")\u{2019}s opinion, which can be wrong. It ticked what it expects; nothing is answered until you click").foregroundStyle(Theme.faint)
                     Button(shows ? "Hide What It Got" : "Show What It Got") { shows.toggle() }.buttonStyle(LinkButton())
                 }
                 if shows {
