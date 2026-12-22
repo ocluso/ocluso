@@ -246,7 +246,7 @@ struct KeyTop: View {
                     let width = min(nav.width, S(1120)) - 56 - 36
                     KeyLine(key: t.name, day: day, hour: Lanes.keys(store.activity, span: .hour, now: now)[t.name], hosts: hosts,
                             times: usual.farAbove(t.name, uses: store.usesThisHour(t.name, now: now), at: now), width: width,
-                            openHost: { if let a = $0.alert { nav.open(.alert(a)) } })
+                            waiting: Pulse.waiting(t.name, store), openHost: { if let a = $0.alert { nav.open(.alert(a)) } })
                         .padding(18).frame(maxWidth: .infinity, alignment: .leading)
                         .background(Palette.box, in: HomeTiles.shape).overlay(HomeTiles.shape.strokeBorder(Palette.separator))
                         .accessibilityElement(children: .contain).accessibilityLabel(sentence(lanes, hosts: hosts, total: total))
@@ -255,6 +255,7 @@ struct KeyTop: View {
                 }
                 if !lanes.isEmpty { BackToDetailed() }
             } else {
+                KeyHotBar(token: t, now: now)
                 MapBox {
                     KeyFlow(key: t.name, lanes: allLanes ? lanes : Array(lanes.prefix(Self.shown)), hosts: hosts, title: "Conversations · 24 h", keyLine: "\(Fmt.count(total, "use")) today" + stops(lanes),
                             now: now, openHost: { if let a = $0.alert { nav.open(.alert(a)) } })

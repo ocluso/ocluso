@@ -154,7 +154,7 @@ struct KeyPanel: View {
             if let c = t.copies, !c.isEmpty { section("Copies") { copies(t, c) } }
             if let s = t.last_check?.scopes, !s.isEmpty { section("Allowed to") { ChipRow(items: s) } }
             if let n = t.note, !n.isEmpty { section("Note") { Text(n).textSelection(.enabled).fixedSize(horizontal: false, vertical: true) } }
-            if t.hasValue, !t.isElsewhere { Hairline(); KeyUse(token: t).padding(14) }
+            if KeyUse.shows(t) { Hairline(); KeyUse(token: t).padding(14) }
             if t.hasValue { Hairline(); AgentAccess(token: t).padding(14) }
             if t.hasValue, t.aws_profile == nil { Hairline(); RecordHosts(token: t).padding(14) }
         }
