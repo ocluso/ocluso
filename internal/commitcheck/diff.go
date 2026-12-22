@@ -79,6 +79,8 @@ type scanner struct {
 	cmds    bool // the file holds commands: see commandFile
 	pgp     int  // the line of a PGP private key header, if only armor lines came after it
 	pgpLast int  // the last of those lines
+	yaml    bool // the file is YAML
+	secret  k8sSecret
 }
 
 var errDiff = errors.New("git printed a diff ocluso does not understand")
@@ -100,6 +102,7 @@ func (s *scanner) run() error {
 				return err
 			}
 			s.cmds = commandFile(s.file)
+			s.yaml = yamlFile(s.file)
 		case strings.HasPrefix(line, "@@ "):
 			del, start, add, ok := hunk(line)
 			if !ok || s.file == "" {
@@ -128,7 +131,7 @@ func (s *scanner) header() (string, error) {
 // hunk reads exactly the lines the hunk header announced, so a committed line
 // that looks like a diff header cannot confuse the reader.
 func (s *scanner) hunk(del, line, add int) error {
-	s.pem, s.pgp = 0, 0
+	s.pem, s.pgp, s.secret = 0, 0, k8sSecret{}
 	for del > 0 || add > 0 {
 		c, err := s.r.ReadByte()
 		if err != nil {
@@ -206,8 +209,19 @@ func (s *scanner) look(b []byte, n int, whole bool) {
 		for _, x := range found {
 			known = append(known, Found{Start: x.start, End: x.end})
 		}
-		for _, x := range passwords(string(b), known) {
+		// A CI setting's own name says more than a header's.
+		var more []Found
+		if s.yaml {
+			more = yamlPasswords(string(b), known)
+		}
+		more = append(more, passwords(string(b), append(known, more...))...)
+		for _, x := range more {
 			found = append(found, span{start: x.Start, end: x.End, kind: commandKind(x.Kind), possible: x.Possible})
+		}
+	}
+	if whole && s.yaml && !s.binary && len(b) <= commandLine && !testPath.MatchString(s.file) {
+		if x, ok := s.secret.line(b); ok && !overlaps(found, x) {
+			found = append(found, x)
 		}
 	}
 	var hits []Hit
@@ -286,7 +300,7 @@ func (s *scanner) endFile() {
 		}
 	}
 	s.out.Allowed += len(s.allowed)
-	s.file, s.binary, s.wide, s.hits, s.allowed, s.cmds, s.pgp = "", false, false, nil, nil, false, 0
+	s.file, s.binary, s.wide, s.hits, s.allowed, s.pgp, s.cmds, s.yaml, s.secret = "", false, false, nil, nil, 0, false, false, k8sSecret{}
 }
 
 // hunk parses "@@ -1,2 +3,4 @@".
