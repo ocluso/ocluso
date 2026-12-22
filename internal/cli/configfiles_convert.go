@@ -32,6 +32,9 @@ type configConvert struct {
 	Error   string           `json:"error,omitempty"`
 	Unread  string           `json:"unread,omitempty"` // parts that could not be looked into
 	Done    bool             `json:"done"`
+	// Secrets are a Compose file's keys that containers get in their
+	// environment, and whether they could be Compose secrets instead.
+	Secrets []*composeSecret `json:"compose_secrets,omitempty"`
 	doc     *configDoc
 	state   string            // approval before; "" = it asked for nothing
 	env     map[string]string // variable -> token, for what is linked now
@@ -242,6 +245,11 @@ func (a *App) planConfig(f *store.File, tr *project.Trust, st *convertStore, d *
 		}
 		ch.Token, ch.value = token, e.Value
 	}
+	approved := map[string]string{}
+	if cc.state == project.TrustOK {
+		approved = old.Env
+	}
+	cc.Secrets = d.composeSecrets(cc.vars, approved)
 	if why != "" && len(cc.Changes) == 0 && d.kind == kindFile {
 		cc.Error = fmt.Sprintf("%s was left alone: it %s", shown(d.path), why)
 	}
@@ -729,6 +737,7 @@ func (a *App) applyOneConfig(cc *configConvert, st *convertStore) error {
 		return same(err)
 	}
 	cc.Done = true
+	cc.Secrets = d.composeSecrets(cc.vars, grant.Env)
 	a.audit(audit.Entry{Event: "edit", Via: "cli", Tokens: keys(used), Cwd: filepath.Dir(d.path), Result: "moved keys out of " + d.path})
 	a.countRemoved(keys(used))
 	if approve {
@@ -826,9 +835,11 @@ func (a *App) convertConfig(p *args) (done bool, err error) {
 	case err != nil:
 		return true, err
 	case todo == 0:
+		a.printComposeSecrets(pl)
 		a.printConfigStart(pl)
 		return true, nil
 	case p.has("dry-run"):
+		a.printComposeSecrets(pl)
 		a.printf("\nDry run: nothing was changed.\n")
 		return true, nil
 	case !p.has("yes") && !a.stdinTTY():
@@ -882,7 +893,10 @@ func (a *App) printConfigPlan(pl *configPlan, todo int) {
 				"  Started without ocluso, every yarn command there stops and names the variable.\n", dir)
 		case kindCompose:
 			a.printf("\n  The file keeps ${NAME:?...}, and docker gets the key in %s and below.\n"+
-				"  Started without ocluso, every docker compose command there stops and names the variable.\n", dir)
+				"  Started without ocluso, every docker compose command there stops and names the variable.\n"+
+				"  A container still gets the key in its environment, and keeps it as long as the container exists,\n"+
+				"  stopped or not: `docker inspect` shows it until the container is removed. The same goes for the\n"+
+				"  containers started before with the key in the file. Remove the stopped ones there: docker compose rm\n", dir)
 		default:
 			a.printf("\n  The file keeps ocluso://NAME. From then on the program has to be started with\n    %s\n"+
 				"  which hands it the real file through a pipe. Don't do this if the program finds the file by itself,\n"+
@@ -931,6 +945,7 @@ func (a *App) printConfigDone(pl *configPlan) {
 	if done {
 		a.printf("\nKeys that were in plain text should be replaced at their provider, then: ocluso rotate NAME\n" +
 			"To put one back by hand: ocluso copy NAME, paste it into the file, then ocluso untrust FILE.\n")
+		a.printComposeSecrets(pl)
 	}
 	a.printConfigStart(pl)
 }

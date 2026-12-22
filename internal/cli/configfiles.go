@@ -157,6 +157,10 @@ func (d *configDoc) asks(f *store.File) (vars []string, near map[string]string) 
 				continue
 			}
 		case kindCompose:
+			if _, ok := composeSecretFrom(d, v); ok {
+				text = "${" + v.Text + "}"
+				break
+			}
 			_, _, val, ok := composeEntry(v)
 			if !ok {
 				continue
@@ -197,13 +201,18 @@ func composeEntry(v conffile.Value) (service, key, val string, ok bool) {
 
 // uses returns every line that names one of vars, with its place, and which of
 // them the file really fills in. A line without a $ counts too: in a Compose
-// file, "- NAME" hands the variable to a container. In a package manager's
-// settings every line counts: a registry, proxy or plugin decides who gets the key.
+// file, "- NAME" hands the variable to a container, and so does every line that
+// names a secret made from it. In a package manager's settings every line
+// counts: a registry, proxy or plugin decides who gets the key.
 func (d *configDoc) uses(vars map[string]string) (lines []string, found map[string]bool) {
 	found = map[string]bool{}
 	place := map[int]string{}
+	var secrets []*regexp.Regexp
 	for _, v := range d.conf.Values {
 		place[v.Line] = v.Path
+		if name, ok := composeSecretFrom(d, v); ok && vars[v.Text] != "" {
+			secrets = append(secrets, regexp.MustCompile(`(?:^|[^A-Za-z0-9_.-])`+regexp.QuoteMeta(name)+`(?:[^A-Za-z0-9_.-]|$)`))
+		}
 	}
 	res := map[string]*regexp.Regexp{}
 	for v := range vars {
@@ -212,6 +221,9 @@ func (d *configDoc) uses(vars map[string]string) (lines []string, found map[stri
 	for i, l := range strings.Split(d.file.Src, "\n") {
 		l = strings.TrimSpace(l)
 		hit := false
+		for _, re := range secrets {
+			hit = hit || re.MatchString(l)
+		}
 		for v := range vars {
 			if !strings.Contains(l, v) {
 				continue
@@ -226,6 +238,17 @@ func (d *configDoc) uses(vars map[string]string) (lines []string, found map[stri
 		}
 	}
 	return lines, found
+}
+
+// composeSecretFrom tells whether v is the source of a Compose secret, as
+// "secrets: NAME: environment: VAR", and returns NAME.
+func composeSecretFrom(d *configDoc, v conffile.Value) (string, bool) {
+	rest, ok := strings.CutPrefix(v.Path, "secrets.")
+	if d.kind != kindCompose || !ok {
+		return "", false
+	}
+	name, ok := strings.CutSuffix(rest, ".environment")
+	return name, ok && name != "" && store.ValidEnvName(v.Text)
 }
 
 // request works out what the file asks for. Variables keep the tokens the user

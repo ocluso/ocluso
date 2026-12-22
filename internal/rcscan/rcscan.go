@@ -201,7 +201,7 @@ func classify(name, raw string) (Finding, bool) {
 	f := Finding{Name: name, Trailing: hasTrailing(raw)}
 	switch {
 	case strings.Contains(val, "$(") || strings.Contains(val, "`"):
-		if !nameRe.MatchString(name) && !strings.Contains(val, "security") && !strings.Contains(val, "secret-tool") && !strings.Contains(val, " op ") {
+		if (!nameRe.MatchString(name) || dotenv.SettingName(name)) && !strings.Contains(val, "security") && !strings.Contains(val, "secret-tool") && !strings.Contains(val, " op ") {
 			return Finding{}, false
 		}
 		f.Kind = "command-substitution"
@@ -217,7 +217,7 @@ func classify(name, raw string) (Finding, bool) {
 	case name == "AWS_SECRET_ACCESS_KEY" && len(val) == 40 && !strings.ContainsAny(val, " $"): // may contain "/"
 		f.Kind, f.Value = "literal", val
 		f.Reason = "AWS secret key"
-	case nameRe.MatchString(name) && len(val) >= 8 && !strings.ContainsAny(val, " /$"):
+	case nameRe.MatchString(name) && !dotenv.SettingName(name) && len(val) >= 8 && !strings.ContainsAny(val, " /$"):
 		f.Kind, f.Value = "literal", val
 		f.Reason = "variable name suggests a secret"
 	default:

@@ -1,0 +1,34 @@
+name: deploy
+
+on:
+  push:
+    branches: [main]
+
+env:
+  AWS_REGION: eu-west-2
+  NPM_TOKEN: @@npm:workflow_npm@@
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@@@git-sha:checkout_pin=action pinned to a commit@@
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci && npm run build
+      - name: upload
+        run: aws s3 sync dist s3://acme-shop-web --delete
+        env:
+          AWS_ACCESS_KEY_ID: @@aws-access-key:gha_key_id@@
+          AWS_SECRET_ACCESS_KEY: @@aws-secret-key:gha_secret@@
+      - name: tell the deploy service
+        env:
+          GH_TOKEN: @@text:gh_token=reference to a secret|${{ secrets.GH_TOKEN }}@@
+          DEPLOY_TOKEN: @@github-fine-grained@@
+        run: |
+          curl -fsS -H "Authorization: Bearer @@opaque-token:deploy_hook@@" https://deploy.acme-shop.io/hooks/web
+          gh release create "v${GITHUB_RUN_NUMBER}" --generate-notes
+      - name: notify
+        if: always()
+        run: curl -fsS -X POST -d '{"text":"web deployed"}' @@slack-webhook:notify@@
