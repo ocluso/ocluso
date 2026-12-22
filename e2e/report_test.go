@@ -32,6 +32,20 @@ func TestReport(t *testing.T) {
 	must(t, code != 0, "agents may not ask")
 }
 
+// A project's own MCP settings are read too, as `integrations` reads them.
+func TestReportProjectMCP(t *testing.T) {
+	s := newSandbox(t)
+	key := randomToken("ghp_", 35) + "1"
+	s.put("app/.mcp.json", `{"mcpServers":{"github":{"command":"npx","args":["-y","x"],"env":{"GITHUB_PERSONAL_ACCESS_TOKEN":"`+key+`"}}}}`)
+	out, errb, code := s.run(s.home+"/app", "", s.env(), twBin, "report")
+	must(t, code == 0 && strings.HasPrefix(out, "1 key in plain text") && strings.Contains(out, ".mcp.json"), "a project's .mcp.json: %s %s", out, errb)
+	js, _, _ := s.run(s.home+"/app", "", s.env(), twBin, "report", "--json")
+	must(t, strings.Contains(js, `"total":1`) && !strings.Contains(out+js, key), "%s", js)
+	// The same file is not counted twice when the user's own settings name it.
+	out, _, _ = s.run(s.home, "", s.env(), twBin, "report")
+	must(t, !strings.Contains(out, "2 keys"), "counted twice: %s", out)
+}
+
 // Keys that no export sets are still keys.
 func TestReportFindsKeysInFunctions(t *testing.T) {
 	s := newSandbox(t)

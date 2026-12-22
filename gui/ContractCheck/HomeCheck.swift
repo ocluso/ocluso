@@ -3,6 +3,16 @@ import Foundation
 /// What Home may say and keep, without a window.
 @MainActor func checkHome() {
     func check(_ ok: Bool, _ what: String) { guard ok else { print("HOME FAILED: \(what)"); exit(1) } }
+
+    // What the app shows of a refusal is for a person: the CLI's instructions to an agent stay out of the window.
+    let refused = "ocluso: first-time setup is not available to AI agents (detected: claude-code). Ask the user to run it.\n\nHow to use tokens with ocluso (values are never readable, only usable):\n  \u{2022} Just run the command that needs the token"
+    let said = CLI.Result.forPeople(refused)
+    check(!said.contains("How to use tokens") && !said.contains("Just run the command"), "a refusal shows the CLI's words to agents: \(said)")
+    check(said.contains("Claude Code") && said.contains("Dock or Finder"), "a refusal doesn't say what to do: \(said)")
+    check(CLI.Result.forPeople("ocluso: no key named X\n") == "ocluso: no key named X", "an ordinary error is changed: \(CLI.Result.forPeople("ocluso: no key named X\n"))")
+    check(CLI.Result(code: 1, stdout: "", stderr: "ocluso: decoy is not available to AI agents (detected: codex). Ask the user to run it.\n\nHow to use tokens with ocluso").message.hasPrefix("Ocluso was started from Codex"), "the message of a refused command")
+    // Break-in says why a key replaced earlier is already done.
+    check(BreakIn.words("24h") == "in the last 24 hours" && BreakIn.words("7d") == "in the last 7 days", "Break-in's words for its range")
     // A picked key or row that left the map is let go; one still there stays.
     let h = HomeState.shared
     (h.row, h.key) = ("s:one", "GH"); h.keep(rows: ["s:one"], keys: ["GH", "NPM"]); check(h.row == "s:one" && h.key == "GH", "let go of what is there")
