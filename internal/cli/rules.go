@@ -42,7 +42,7 @@ func (a *App) ruleSets() ([]*rules.Set, error) {
 // ruleWho says who is asking: a person or which agent, whether over SSH, and
 // whether a person started it at all.
 func (a *App) ruleWho() rules.Who {
-	w := rules.Who{Remote: overSSH(), Nobody: !agent.Attended()}
+	w := rules.Who{Remote: a.where().SSH, Nobody: !agent.Attended()}
 	if a.Agent {
 		w.Agent = a.AgentName
 	}
@@ -50,20 +50,6 @@ func (a *App) ruleWho() rules.Who {
 		w.Tree = a.parent.Agent
 	}
 	return w
-}
-
-// overSSH reports whether this command came in over SSH. The variables can be
-// unset, so the processes behind it count too.
-func overSSH() bool {
-	if os.Getenv("SSH_CONNECTION") != "" || os.Getenv("SSH_CLIENT") != "" {
-		return true
-	}
-	for _, n := range chainNames(chainFrom(os.Getppid())) {
-		if n == "sshd" || strings.HasPrefix(n, "sshd-") {
-			return true
-		}
-	}
-	return false
 }
 
 // ruleWords splits a shell command for the rules. Anything a shell would do
