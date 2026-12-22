@@ -175,3 +175,11 @@ func TestStricterNewMarks(t *testing.T) {
 		t.Fatalf("%+v %q", s, why)
 	}
 }
+
+// A Cloudflare parent's child rights changed by hand stay as recorded.
+func TestStricterShortRights(t *testing.T) {
+	eff, why := StricterKey(Key{ShortRight: `[{"effect":"allow"}]`}, true, Key{ShortRight: `[{"effect":"allow","resources":{"*":"*"}}]`})
+	if eff.ShortRight != `[{"effect":"allow"}]` || len(why) != 1 {
+		t.Fatalf("%+v %q", eff, why)
+	}
+}

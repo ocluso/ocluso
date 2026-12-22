@@ -52,8 +52,10 @@ func keyMech(t *store.Token) (level, how string) {
 		return store.LevelNever, "ocluso signs for ssh; the key never leaves it"
 	case t.StandIn:
 		return store.LevelNever, "programs get a stand-in, never the key"
-	case t.ShortLived:
+	case t.ShortLived && t.Provider == "aws":
 		return store.LevelNever, "programs get an AWS key that ends within the hour"
+	case t.ShortLived:
+		return store.LevelNever, "programs get a key made from it that ends within the hour"
 	case strings.HasPrefix(t.Login, "aws:"):
 		return store.LevelNever, "AWS tools get a key that ends within the hour"
 	case isTouch(t):
@@ -651,8 +653,8 @@ func (a *App) lowerLevel(f *store.File, t *store.Token, before, want string) err
 		if rank(want) < rankNever {
 			x.StandIn = false
 			if x.ShortLived {
-				x.ShortLived = false
-				if o := awsOther(f, x); o != nil {
+				x.ShortLived, x.ShortPolicies = false, nil
+				if o := shortPartner(f, x); o != nil {
 					o.ShortLived = false
 				}
 			}

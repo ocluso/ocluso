@@ -364,6 +364,9 @@ func (a *App) moveLogins(f *store.File, tools []string, p *args) error {
 	if moved > 0 {
 		a.printf("They could be read until now. To be sure, replace them once: ocluso rotate NAME\n")
 	}
+	if !p.has("json") {
+		a.hintShort()
+	}
 	if failed > 0 {
 		return exitError{exitErr, ""}
 	}
