@@ -31,20 +31,21 @@ type Provider struct {
 	Expiry   string   `json:"-"` // JSON path to its expiry
 	Bad      string   `json:"-"` // text in a non-401 answer that means the token is invalid
 	Limited  string   `json:"-"` // text in a 401 answer that means valid but restricted
+	Shortest int      `json:"-"` // the length of its shortest keys, from its own documentation
 }
 
 var table = []Provider{
-	{Name: "github", Label: "GitHub", Page: "https://github.com/settings/tokens", API: "https://api.github.com"},
-	{Name: "gitlab", Label: "GitLab", Page: "https://gitlab.com/-/user_settings/personal_access_tokens", API: "https://gitlab.com"},
-	{Name: "openai", Label: "OpenAI", Page: "https://platform.openai.com/api-keys", API: "https://api.openai.com"},
-	{Name: "anthropic", Label: "Anthropic", Page: "https://console.anthropic.com/settings/keys", API: "https://api.anthropic.com"},
+	{Name: "github", Label: "GitHub", Page: "https://github.com/settings/tokens", Prefixes: []string{"ghp_", "github_pat_", "gho_", "ghu_", "ghs_", "ghr_"}, API: "https://api.github.com"},
+	{Name: "gitlab", Label: "GitLab", Page: "https://gitlab.com/-/user_settings/personal_access_tokens", Prefixes: []string{"glpat-", "gloas-", "gldt-", "glrt-", "glptt-"}, API: "https://gitlab.com"},
+	{Name: "openai", Label: "OpenAI", Page: "https://platform.openai.com/api-keys", Prefixes: []string{"sk-proj-", "sk-svcacct-", "sk-admin-"}, API: "https://api.openai.com"},
+	{Name: "anthropic", Label: "Anthropic", Page: "https://console.anthropic.com/settings/keys", Prefixes: []string{"sk-ant-"}, API: "https://api.anthropic.com"},
 	{Name: "gemini", Label: "Gemini", Page: "https://aistudio.google.com/apikey", API: "https://generativelanguage.googleapis.com"},
 	{Name: "aws", Label: "AWS", Page: "https://console.aws.amazon.com/iam/home#/security_credentials", API: "https://sts.amazonaws.com"},
 	{Name: "jwt", Label: "JWT"},
 	{Name: "custom", Label: "Custom check"},
 
 	// Cloud and hosting
-	{Name: "cloudflare", Label: "Cloudflare", Page: "https://dash.cloudflare.com/profile/api-tokens", Prefixes: []string{"cfut_"}, Envs: []string{"CLOUDFLARE_API_TOKEN", "CF_API_TOKEN"},
+	{Name: "cloudflare", Label: "Cloudflare", Page: "https://dash.cloudflare.com/profile/api-tokens", Prefixes: []string{"cfut_"}, Envs: []string{"CLOUDFLARE_API_TOKEN", "CF_API_TOKEN"}, Shortest: 37,
 		API: "https://api.cloudflare.com", Path: "/client/v4/user/tokens/verify", Identity: []string{"result.id"}, Expiry: "result.expires_on"},
 	{Name: "vercel", Label: "Vercel", Page: "https://vercel.com/account/settings/tokens", Prefixes: []string{"vcp_"}, Envs: []string{"VERCEL_TOKEN"},
 		API: "https://api.vercel.com", Path: "/v5/user/tokens/current", Identity: []string{"token.name"}, Expiry: "token.expiresAt", Bad: `"invalidToken":true`},

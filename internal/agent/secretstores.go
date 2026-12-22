@@ -45,6 +45,7 @@ var secretStores = []struct{ name, pattern string }{
 // text (see logins.go). Looking for them and deleting them is fine.
 const loginFiles = `(?:\.docker/config\.json|\.terraform\.d/credentials\.tfrc\.json|\.pypirc|huggingface/(?:token|stored_tokens)|uv/credentials/credentials\.toml|com\.vercel\.cli/auth\.json|\.wrangler/config/[^\s/"']*\.toml` +
 	`|gcloud/(?:credentials\.db|access_tokens\.db|application_default_credentials\.json|legacy_credentials/[^\s"']+)` +
+	`|\.azure/(?:msal_token_cache|service_principal_entries|accessTokens)\.json` +
 	`|\.claude/\.credentials\.json|\.codex/auth\.json|\.gemini/oauth_creds\.json)`
 
 const loginFileMsg = "This file holds a program's login, so agents can't read it. Run the program itself (docker info, terraform, gcloud auth list, ...), or ask the user."

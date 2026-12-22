@@ -267,6 +267,12 @@ func (a *App) watch(e *audit.Entry, secrets []redact.Secret) {
 	}
 	folder, path := whereUsed(e)
 	from, window, why := origin(c, folder)
+	if e.Remote != "" && (e.Event == "access" || strings.HasPrefix(e.Result, "remote: ")) {
+		a.watchRemote(e, from, audit.MaskCommand(e.Command, secrets))
+		if e.Event == "denied" { // its own alert says it
+			return
+		}
+	}
 	now := a.Now().UTC()
 	it := alerts.Item{ID: audit.NewID(), At: now, Who: e.Actor, Client: e.Client, From: from, Why: why, Chain: e.Chain, Command: audit.MaskCommand(e.Command, secrets), Folder: folder, Path: path, Session: firstNonEmpty(e.Session, agentSession(e)), Use: e.ID}
 	if e.Event == "denied" {

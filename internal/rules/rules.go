@@ -22,6 +22,7 @@ import (
 	"time"
 
 	"github.com/DeeAjayi/ocluso/internal/agent"
+	"github.com/DeeAjayi/ocluso/internal/keyformat"
 )
 
 // Class is how much power an action needs.
@@ -366,6 +367,9 @@ type Set struct {
 	Project string
 	// Entries are the file's tables in its order, with their place in it.
 	Entries []*Entry
+	// Formats are the user's own key formats ([[format]]): they only add to
+	// what ocluso looks for, so they count whether the file was applied or not.
+	Formats []keyformat.Format
 }
 
 var projectModes = map[string]int{"off": 0, "ask": 1, "refuse": 2}
@@ -744,6 +748,24 @@ func (s *Set) Covers(name, provider string) bool {
 	}
 	for i := range s.Rules {
 		if s.Rules[i].coversKey(name, provider) {
+			return true
+		}
+	}
+	return false
+}
+
+// Names reports whether s says something about this key in particular: a
+// table that is on for its name or provider, or a [[rule]] that names it. A
+// [[rule]] for every key doesn't count.
+func (s *Set) Names(name, provider string) bool {
+	for _, k := range s.Keys {
+		if k.on() && k.Covers(name, provider) {
+			return true
+		}
+	}
+	for i := range s.Rules {
+		x := &s.Rules[i]
+		if !x.Off && (len(x.Keys) > 0 || x.Provider != "") && x.coversKey(name, provider) {
 			return true
 		}
 	}

@@ -1,4 +1,4 @@
-.PHONY: build touchid test test-keychain logtools-test logtools-down app app-signed app-release app-publish install clean
+.PHONY: build touchid test test-keychain detector-compare detector-baseline logtools-test logtools-down app app-signed app-release app-publish install clean
 build:
 	go build -o build/ocluso ./cmd/ocluso
 # The helper for --touch-id keys; macOS only. It must sit next to the CLI.
@@ -9,6 +9,15 @@ test:
 # Round-trips a throwaway item through the REAL macOS keychain / Secret Service.
 test-keychain:
 	OCLUSO_KEYCHAIN_IT=1 go test ./internal/keyring/ -run RealKeychain -v
+# ocluso's detector over made-up files (internal/detectcompare), and Gitleaks
+# too if GITLEAKS names its binary: make detector-compare GITLEAKS=/path/to/gitleaks
+# The table goes to build/detector-compare.md. See docs/DETECTOR-COMPARE.md.
+detector-compare:
+	mkdir -p build
+	GITLEAKS=$(if $(findstring /,$(GITLEAKS)),$(abspath $(GITLEAKS)),$(GITLEAKS)) DETECTOR_REPORT=$(CURDIR)/build/detector-compare.md go test ./internal/cli -run '^TestDetectorCompare$$' -count=1 -v
+# Writes internal/detectcompare/baseline.txt again, with the keys ocluso finds now.
+detector-baseline:
+	go test ./internal/cli -run '^TestDetectorCompare$$' -count=1 -update
 # Sends to real Loki, Elasticsearch, OpenTelemetry Collector and Splunk in
 # Docker, and reads the lines back. Splunk is slow to start. Stop them: make logtools-down
 LOGTOOLS = docker compose -f internal/shiplog/testdata/logtools/compose.yaml

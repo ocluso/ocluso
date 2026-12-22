@@ -30,6 +30,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/DeeAjayi/ocluso/internal/keyformat"
 	"github.com/DeeAjayi/ocluso/internal/redact"
 )
 
@@ -37,16 +38,20 @@ import (
 type Entry struct {
 	Time    time.Time `json:"time"`
 	ID      string    `json:"id,omitempty"`     // links an "access" to its "end"
-	Event   string    `json:"event"`            // access | end | denied | failed | read | check | copy | add | rotate | cancel | edit | remove | setup | teardown | pause | resume
+	Event   string    `json:"event"`            // access | end | denied | failed | read | check | copy | add | rotate | cancel | edit | remove | setup | teardown | pause | resume | keychain-read | keychain-watch
 	Actor   string    `json:"actor"`            // "human" or the agent's name (claude-code, codex, cursor, mcp-client…)
 	Client  string    `json:"client,omitempty"` // what an MCP client calls itself, e.g. "Zed 1.2"
-	Via     string    `json:"via,omitempty"`    // run | shim | mcp | check | cli | gui | hook
+	Via     string    `json:"via,omitempty"`    // run | shim | mcp | check | cli | gui | hook | watch
 	Tokens  []string  `json:"tokens,omitempty"` // token NAMES
 	Command string    `json:"command,omitempty"`
 	Cwd     string    `json:"cwd,omitempty"`
 	PID     int       `json:"pid,omitempty"`
 	Parent  string    `json:"parent,omitempty"` // parent process name and pid, e.g. "zsh[123]"
 	Chain   []string  `json:"chain,omitempty"`  // the programs behind it, nearest first: sh, node, npm install, zsh, Terminal
+	// Remote: the command came in over SSH, and how: "ssh from 192.0.2.7",
+	// "tmux attached over ssh", "ssh (only the variables say so)". The address
+	// is what SSH_CONNECTION said, which a program can change.
+	Remote string `json:"remote,omitempty"`
 	// Session is the agent's own id for the conversation it runs in, when it
 	// says so. It tells two sessions of one agent apart. Only level trace sends it.
 	Session string `json:"session,omitempty"`
@@ -181,6 +186,7 @@ func MaskCommand(cmd string, secrets []redact.Secret) string {
 		cmd = redact.String(cmd, secrets)
 	}
 	cmd = shapes.ReplaceAllString(cmd, "[REDACTED]")
+	cmd = keyformat.Mask(cmd, "[REDACTED]") // the company's and the user's own
 	cmd = authLike.ReplaceAllStringFunc(cmd, func(m string) string {
 		sub := authLike.FindStringSubmatch(m)
 		v := strings.Trim(sub[4], `"'`)
@@ -212,7 +218,7 @@ func Log(e Entry, secrets ...redact.Secret) {
 	if e.Cwd == "" {
 		e.Cwd, _ = os.Getwd()
 	}
-	if e.Session == "" && e.Actor != "human" {
+	if e.Session == "" && e.Actor != "human" && e.Via != "watch" { // the watch writes about other processes
 		e.Session = session()
 	}
 	e.Command = MaskCommand(e.Command, secrets)
