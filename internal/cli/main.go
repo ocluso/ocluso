@@ -5,10 +5,13 @@ import (
 	"fmt"
 	"os"
 	"strings"
+
+	"github.com/DeeAjayi/ocluso/internal/keyformat"
 )
 
 // Main runs the CLI and returns the process exit code.
 func Main(argv []string) int {
+	keyformat.SetLoader(loadFormats) // read the first time a check needs them
 	return NewApp().Run(argv)
 }
 
@@ -152,6 +155,8 @@ func (a *App) Run(argv []string) int {
 	case "guard-ai":
 		a.retired("guard-ai", "ocluso run --stand-in -t KEY -- claude", rest)
 		code, err = a.cmdGuardAI(rest)
+	case "formats":
+		err = a.cmdFormats(rest)
 	case "policy":
 		err = a.cmdPolicy(rest)
 	case "providers":
