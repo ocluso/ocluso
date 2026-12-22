@@ -489,3 +489,29 @@ func dirNames(dir string) (out []string) {
 	}
 	return out
 }
+
+// A sure key stops the commit. One that only its name says is a key does not:
+// commit-check lists possible keys apart, as warnings, and exits as for a
+// clean commit.
+func TestCommitCheckSureOrPossible(t *testing.T) {
+	s := newSandbox(t)
+	r := s.newRepo("repo")
+	_, errb, code := r.run(r.dir, "", r.env, twBin, "commit-check", "--install")
+	must(t, code == 0, "install: %s", errb)
+
+	r.write("config.sh", "export INTERNAL_API_KEY="+randomToken("", 32)+"\n")
+	r.git("add", "-A")
+	out, errb, code := r.run(r.dir, "", r.env, twBin, "commit-check", "--json")
+	var res struct {
+		OK             bool
+		Hits, Possible []checkHit
+	}
+	must(t, code == 0 && json.Unmarshal([]byte(out), &res) == nil && res.OK && len(res.Hits) == 0 && res.Possible != nil, "possible: %d %s %s", code, out, errb)
+	r.git("commit", "-qm", "possible")
+
+	gh := randomToken("ghp_", 36)
+	r.write("deploy.sh", "GITHUB_TOKEN="+gh+" ./deploy\n")
+	r.git("add", "-A")
+	out, code = r.try("commit", "-qm", "sure")
+	must(t, code != 0 && strings.Contains(out, "deploy.sh:1  GitHub token") && !strings.Contains(out, gh), "sure: %d %s", code, out)
+}

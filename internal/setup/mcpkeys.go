@@ -9,6 +9,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/DeeAjayi/ocluso/internal/commitcheck"
 	"github.com/DeeAjayi/ocluso/internal/store"
 )
 
@@ -28,6 +29,9 @@ import (
 type MCPKey struct {
 	Name  string // the variable, flag or parameter it was found under
 	Value string
+	// Possible says why it is only a possible key: a name or an address says
+	// so, not its value. "" if it is sure.
+	Possible string
 }
 
 // MCPServer is one server entry that holds at least one key.
@@ -106,15 +110,23 @@ func plausible(name, v string) bool {
 type found struct {
 	start, end int
 	name       string
+	why        string // what found it, if its value has no known format
+}
+
+// key is the credential k found in s.
+func (k found) key(name, s string) MCPKey {
+	v := s[k.start:k.end]
+	return MCPKey{Name: name, Value: v, Possible: commitcheck.Possible(k.name, v, k.why)}
 }
 
 // findKeys locates the credentials in one string of a server entry. name is
 // the variable or flag the whole string belongs to ("" if none).
 func findKeys(name, s string) []found {
 	if plausible(name, s) && !strings.ContainsAny(s, " \t\"'") {
-		return []found{{0, len(s), name}}
+		return []found{{0, len(s), name, commitcheck.ByName}}
 	}
 	var out []found
+	why := commitcheck.ByName
 	add := func(start, end int, n string) {
 		v := s[start:end]
 		if strings.ContainsAny(v, "${}") || mcpFakeRe.MatchString(v) {
@@ -125,7 +137,7 @@ func findKeys(name, s string) []found {
 				return
 			}
 		}
-		out = append(out, found{start, end, n})
+		out = append(out, found{start, end, n, why})
 	}
 	or := func(a, b string) string {
 		if a != "" {
@@ -138,11 +150,13 @@ func findKeys(name, s string) []found {
 			add(m[2], m[3], or(name, "token"))
 		}
 	}
+	why = commitcheck.InAddress
 	for _, m := range mcpURLRe.FindAllStringSubmatchIndex(s, -1) {
 		if h := s[m[4]:m[5]]; h != "localhost" && h != "127.0.0.1" { // a local database's default password
 			add(m[2], m[3], or(name, "database")+"_password")
 		}
 	}
+	why = commitcheck.ByName
 	for _, m := range mcpPairRe.FindAllStringSubmatchIndex(s, -1) {
 		if n := strings.TrimLeft(s[m[2]:m[3]], "-"); plausible(n, s[m[4]:m[5]]) {
 			add(m[4], m[5], n)
@@ -303,7 +317,7 @@ func scanMCP(file, src string) ([]MCPServer, error) {
 			}
 			for _, st := range sites {
 				for _, k := range st.keys {
-					s.Keys = append(s.Keys, MCPKey{k.name, st.text[k.start:k.end]})
+					s.Keys = append(s.Keys, k.key(k.name, st.text))
 				}
 			}
 			out = append(out, s)
@@ -348,7 +362,7 @@ func MoveMCP(src, bin string, launch []string, servers []MCPServer, tokens map[s
 			pos := 0
 			for _, k := range st.keys {
 				v := st.text[k.start:k.end]
-				now = append(now, MCPKey{k.name, v})
+				now = append(now, k.key(k.name, st.text))
 				b.WriteString(st.text[pos:k.start] + Placeholder(tokens[v]))
 				pos = k.end
 			}

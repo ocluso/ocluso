@@ -13,6 +13,7 @@ import (
 	"strings"
 	"syscall"
 
+	"github.com/DeeAjayi/ocluso/internal/commitcheck"
 	"github.com/DeeAjayi/ocluso/internal/config"
 	"github.com/DeeAjayi/ocluso/internal/decoy"
 	"github.com/DeeAjayi/ocluso/internal/dotenv"
@@ -25,6 +26,9 @@ type Finding struct {
 	Name   string `json:"name"`
 	Kind   string `json:"kind"`   // literal | command-substitution | reference
 	Reason string `json:"reason"` // why it was flagged
+	// Possible says why a literal is only a possible key: its name says
+	// secret, but its value has no known format. "" if it is sure.
+	Possible string `json:"possible,omitempty"`
 	// Value is used internally to compare with stored tokens; never serialised.
 	Value string `json:"-"`
 	// Trailing is true when more text follows the closing quote, as in
@@ -215,13 +219,26 @@ func classify(name, raw string) (Finding, bool) {
 	default:
 		return Finding{}, false
 	}
+	if f.Kind == "literal" {
+		f.Possible = commitcheck.Possible(name, val, commitcheck.ByName)
+	}
 	return f, true
 }
 
 // LooksSecret reports whether a variable holds what Scan would call a key.
 func LooksSecret(name, value string) bool {
+	_, ok := Key(name, value)
+	return ok
+}
+
+// Key is LooksSecret, and says why the key is only a possible one ("" if it
+// is sure).
+func Key(name, value string) (possible string, ok bool) {
 	f, ok := classify(name, value)
-	return ok && f.Kind == "literal" && !strings.ContainsAny(value, "\n ")
+	if !ok || f.Kind != "literal" || strings.ContainsAny(value, "\n ") {
+		return "", false
+	}
+	return f.Possible, true
 }
 
 // FilesWithFindings returns the distinct files containing findings.

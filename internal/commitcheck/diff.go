@@ -18,6 +18,9 @@ type Hit struct {
 	Token string `json:"token,omitempty"` // the stored token with this value
 	Kind  string `json:"kind,omitempty"`  // what the key looks like, if it is not a stored one
 	Old   bool   `json:"old,omitempty"`   // a value Token used to have
+	// Possible says why it is only a possible key, which warns and lets the
+	// commit through; "" for a sure one, which stops it.
+	Possible string `json:"possible,omitempty"`
 	// Decoy: one of ocluso's decoys. Not in the JSON, which agents read: to
 	// them it is a key like any other.
 	Decoy     bool   `json:"-"`
@@ -29,6 +32,19 @@ type Hit struct {
 type Scan struct {
 	Hits    []Hit
 	Allowed int // lines with a key that are marked ocluso:allow
+}
+
+// Split parts the hits into sure keys, which stop a commit, and possible ones,
+// which only warn.
+func (s Scan) Split() (sure, possible []Hit) {
+	for _, h := range s.Hits {
+		if h.Possible != "" && !h.Decoy {
+			possible = append(possible, h)
+		} else {
+			sure = append(sure, h)
+		}
+	}
+	return sure, possible
 }
 
 // AllowMark on a line says that what looks like a key there is meant to be committed.

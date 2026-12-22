@@ -4,7 +4,7 @@
 Intune…) can collect it. There is no Ocluso server, and Ocluso sends nothing itself.
 
 ```json
-{"schema":1,"ocluso":"0.3.0","at":"2026-12-07T09:00Z","plain_text_keys":3,"removed_keys":9,
+{"schema":1,"ocluso":"0.3.0","at":"2026-12-07T09:00Z","plain_text_keys":3,"possible_keys":1,"removed_keys":9,
  "places":{"config_files":0,"env_files":1,"history":1,"mcp":0,"programs":0,"saved_commands":0,"shell_files":1},
  "stored_keys":7,"overdue_keys":1,"keys_off_limits_to_agents":2,
  "ai_agents":2,"ai_agents_guarded":2,"folders_looked_in":12,"folders_skipped":1}
@@ -12,7 +12,8 @@ Intune…) can collect it. There is no Ocluso server, and Ocluso sends nothing i
 
 | Number | Meaning |
 |---|---|
-| `plain_text_keys` | Different keys that any program on the laptop could read |
+| `plain_text_keys` | Different keys that any program on the laptop could read. Only keys Ocluso is sure of: a stored key's value, a known key format or a private key |
+| `possible_keys` | Values that only a variable's name, or a command, says are keys. Not in `plain_text_keys` or `places` |
 | `removed_keys` | Keys Ocluso has taken out of such files on this laptop, counted from version 0.6 on. A key that lay in several files counts once, until it is replaced |
 | `places` | Where: shell files, shell history, `.env` files, other project config files (from 0.6: tfvars, `.npmrc`, `.yarnrc.yml`, compose), MCP settings, commands Claude Code saved with "don't ask again" (from 0.15), other programs' sign-in files. One key can count in several |
 | `overdue_keys` | Keys in Ocluso that have expired, were rejected or are past their replacement date |

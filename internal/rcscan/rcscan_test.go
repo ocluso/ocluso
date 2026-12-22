@@ -3,7 +3,10 @@ package rcscan
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
+
+	"github.com/DeeAjayi/ocluso/internal/commitcheck"
 )
 
 func TestScan(t *testing.T) {
@@ -41,5 +44,28 @@ source ~/.secrets.sh
 	}
 	if len(FilesWithFindings(fs)) != 2 {
 		t.Errorf("files: %v", FilesWithFindings(fs))
+	}
+}
+
+// A name alone makes a possible key; a known format a sure one.
+func TestPossible(t *testing.T) {
+	home := t.TempDir()
+	body := strings.Repeat("aB3dE5gH7jK9", 3)
+	os.WriteFile(filepath.Join(home, ".zshrc"), []byte("export GITHUB_TOKEN=ghp_"+body+"\nexport INTERNAL_API_KEY=9f8a"+body+"\n"), 0o644)
+	got := map[string]string{}
+	for _, f := range Scan(home) {
+		got[f.Name] = f.Possible
+	}
+	if len(got) != 2 || got["GITHUB_TOKEN"] != "" || got["INTERNAL_API_KEY"] != commitcheck.ByName {
+		t.Fatalf("%v", got)
+	}
+	if why, ok := Key("INTERNAL_API_KEY", "9f8a"+body); !ok || why != commitcheck.ByName {
+		t.Errorf("Key: %q %v", why, ok)
+	}
+	if why, ok := Key("GITHUB_TOKEN", "ghp_"+body); !ok || why != "" {
+		t.Errorf("Key: %q %v", why, ok)
+	}
+	if _, ok := Key("EDITOR", "vim"); ok {
+		t.Error("EDITOR")
 	}
 }
