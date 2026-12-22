@@ -188,10 +188,12 @@ func (a *App) cmdImport(in []string) error {
 				}
 				cl.report()
 				a.hintProtect()
+				a.hintShort()
 			}
 		} else if !p.has("json") {
 			a.printf("Imported %s. The files were not changed and still hold the values in plain text.\n", plural(todo, "token"))
 			a.hintProtect()
+			a.hintShort()
 		}
 	}
 	if p.has("json") {

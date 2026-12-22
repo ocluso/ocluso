@@ -24,7 +24,7 @@ func (a *App) storeNewToken(t *store.Token, value, storeName string, detect bool
 	if err := checkStandIn(&store.File{}, t); err != nil {
 		return "", "", err
 	}
-	if err := checkShort(t); err != nil {
+	if err := checkShort(&store.File{}, t); err != nil {
 		return "", "", err
 	}
 	jwtExpiry(t, value)
@@ -55,7 +55,7 @@ func (a *App) storeNewToken(t *store.Token, value, storeName string, detect bool
 		} else if t.Store == keyring.OnePasswordName {
 			f.Remember(t, value)
 		}
-		if o := awsOther(f, t); o != nil && (o.ShortLived || t.ShortLived) { // one key
+		if o := shortPartner(f, t); o != nil && (o.ShortLived || t.ShortLived) { // one key
 			o.ShortLived, t.ShortLived = true, true
 		}
 		f.Put(t)

@@ -4,6 +4,7 @@
 package store
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -72,7 +73,7 @@ type Token struct {
 	KeyFile       *KeyFile            `json:"key_file,omitempty"`       // the value opens a key file (see package keyfile)
 	StandIn       bool                `json:"stand_in,omitempty"`       // commands never get the value, only a stand-in (see package standin)
 	RecordHosts   bool                `json:"record_hosts,omitempty"`   // note which hosts commands connect to while they have it (see package hostlog)
-	ShortLived    bool                `json:"short_lived,omitempty"`    // an AWS key: commands get a temporary one made from it
+	ShortLived    bool                `json:"short_lived,omitempty"`    // commands get a key made from it that ends within the hour
 	Login         string              `json:"login,omitempty"`          // the sign-in of another program: gh, npm, aws:PROFILE, docker:HOST or terraform:HOST (see logins.go)
 	LoginUser     string              `json:"login_user,omitempty"`     // with Login: the user name that goes with it
 	LoginUndo     *LoginUndo          `json:"login_undo,omitempty"`     // with Login: how it was taken out of its file
@@ -83,6 +84,11 @@ type Token struct {
 	// LockedOnly: AI agents get it only while they are locked down and tested
 	// (ocluso lockdown); people at a terminal are not affected.
 	LockedOnly bool `json:"locked_only,omitempty"`
+	// ShortPolicies: with ShortLived, a Cloudflare token's rights for the
+	// tokens made from it, as Cloudflare writes policies. Read when it was
+	// turned on. MakesKeys: Cloudflare said the token may create tokens.
+	ShortPolicies json.RawMessage `json:"short_policies,omitempty"`
+	MakesKeys     bool            `json:"makes_keys,omitempty"`
 	// Only: the folders (real paths) the key is given in, with what is under
 	// them and their git worktrees. None: every folder.
 	Only []string `json:"only,omitempty"`
