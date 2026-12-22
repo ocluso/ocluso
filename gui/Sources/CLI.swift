@@ -95,11 +95,15 @@ enum CLI {
         (childEnv["PATH"] ?? "").split(separator: ":").contains { FileManager.default.isExecutableFile(atPath: "\($0)/\(command)") }
     }
 
+    /// What AI tools set to say that a command is theirs, as the CLI reads them (internal/agent/detect.go). The app is
+    /// a person's, also when an AI tool opened it, so none of these reach the CLI. A Go test keeps the two lists equal.
+    static let agentMarkers = ["OCLUSO_AGENT", "CLAUDECODE", "CLAUDE_CODE_ENTRYPOINT", "CODEX_SANDBOX", "CODEX_SANDBOX_NETWORK_DISABLED", "CODEX_CI",
+                               "CODEX_THREAD_ID", "CODEX_MANAGED_BY_NPM", "CURSOR_AGENT", "GEMINI_CLI", "AIDER_MODEL", "OPENCODE", "AMP_AGENT", "GOOSE_TERMINAL",
+                               "COPILOT_CLI", "COPILOT_AGENT_SESSION_ID", "ANTIGRAVITY_AGENT", "GROK_AGENT", "AI_AGENT", "AGENT"]
+
     static var childEnv: [String: String] {
         var env = ProcessInfo.processInfo.environment
-        for k in ["SHLVL", /* this is no shell, so `doctor` leaves out shell checks */ "OCLUSO_AGENT", "CLAUDECODE", "CLAUDE_CODE_ENTRYPOINT", "CODEX_SANDBOX",
-                  "CODEX_SANDBOX_NETWORK_DISABLED", "CODEX_CI", "CODEX_THREAD_ID", "CODEX_MANAGED_BY_NPM",
-                  "CURSOR_AGENT", "GEMINI_CLI", "AIDER_MODEL", "OPENCODE", "AMP_AGENT", "GOOSE_TERMINAL", "AGENT"] {
+        for k in ["SHLVL"] /* this is no shell, so `doctor` leaves out shell checks */ + agentMarkers {
             env.removeValue(forKey: k)
         }
         if env["SHELL"] == nil { env["SHELL"] = "/bin/zsh" }
