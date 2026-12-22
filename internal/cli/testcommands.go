@@ -31,6 +31,9 @@ func init() {
 	if u := os.Getenv("OCLUSO_TEST_CLOUDFLARE"); u != "" {
 		cloudflareAPI = func() string { return u }
 	}
+	if d := os.Getenv("OCLUSO_TEST_WATCH_DIR"); d != "" { // the keychain watch's root folder, made up
+		keychainWatchDir = func() string { return d }
+	}
 	// Only what the test started, never this machine's programs.
 	testProcRoot = func() int {
 		n, err := strconv.Atoi(os.Getenv("OCLUSO_TEST_PROCS_UNDER"))

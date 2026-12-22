@@ -90,6 +90,9 @@ type Item struct {
 	Remote  string `json:"remote,omitempty"`
 	Addr    string `json:"addr,omitempty"`
 	Refused bool   `json:"refused,omitempty"`
+	// User, with kind keychain: the account the program ran as ("root", a
+	// name, "uid N").
+	User string `json:"user,omitempty"`
 }
 
 // Decoy is what the alert for a decoy says about it.

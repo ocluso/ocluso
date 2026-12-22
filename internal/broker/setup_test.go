@@ -243,3 +243,26 @@ func TestStored(t *testing.T) {
 		t.Errorf("listed %q", got)
 	}
 }
+
+// The app asks for the keychain watch with keychain_watch: the install it
+// runs as root then has it.
+func TestSetupWithKeychainWatch(t *testing.T) {
+	r := newScriptRig(t)
+	r.plan.Policy = filepath.Join(r.dir, "broker.json")
+	for _, want := range []bool{false, true} {
+		var got string
+		run := func(script string, stdin io.Reader, stdout, stderr io.Writer) error {
+			if strings.Contains(script, "# ocluso broker: run the daemon as its own user") {
+				got = script
+			}
+			return r.runner("")(script, stdin, stdout, stderr)
+		}
+		var out strings.Builder
+		if err := Setup(r.plan, SetupRequest{V: 1, OwnerUID: 501, KeychainWatch: want}, &out, run); err != nil {
+			t.Fatal(err)
+		}
+		if strings.Contains(got, `launchctl bootstrap system "$WPLIST"`) != want {
+			t.Errorf("keychain_watch %v, but the script says otherwise", want)
+		}
+	}
+}

@@ -46,6 +46,10 @@ type Proc struct {
 	TeamID    string   `json:"team_id,omitempty"`
 	Valid     bool     `json:"valid,omitempty"` // its signature was checked (CS_VALID)
 	UID       int      `json:"uid"`             // its real user id; -1 when not known
+	// Start is when the process started: es_process_t's start_time, or the
+	// time of its exec event. Zero when neither was seen. With the pid it
+	// tells one process from a later one that got the same pid.
+	Start time.Time `json:"start,omitzero"`
 }
 
 // Finding is one command that read, or may have read, a secret.
@@ -68,7 +72,10 @@ type Finding struct {
 	Repeats int `json:"repeats,omitempty"`
 	// Ocluso: ocluso started it, but it is not ocluso reading its own key:
 	// "asked" (ocluso run or a shim was asked to run this command) or "item"
-	// (an item that isn't ocluso's).
+	// (an item that isn't ocluso's). "unproven": a program that may be ocluso
+	// read one of ocluso's own items, but nothing the system checked says it
+	// is ocluso (see Trust.Unproven). The person's ocluso decides, from its
+	// log: a line from that process (its pid, after its start) makes it ocluso's.
 	Ocluso string `json:"ocluso,omitempty"`
 }
 
@@ -86,6 +93,12 @@ type Trust struct {
 	// running as the person can replace a file in ~/.local/bin or Homebrew's
 	// folders with another program.
 	Paths []string
+	// Unproven are files of ocluso that anything running as the person can
+	// replace: Homebrew's, ~/.local/bin, a developer's build. A read of
+	// ocluso's own item by one of these, or by any program whose file is named
+	// ocluso, is not left out here but marked "unproven", for the person's
+	// ocluso to check against its log.
+	Unproven []string
 	// Services are the keychain services ocluso keeps its own items under.
 	// ocluso is trusted only with these: started with OCLUSO_SERVICE set to
 	// another app's service it would read that app's item.
@@ -119,6 +132,7 @@ type Stats struct {
 	Ours      int         `json:"ours"`      // ocluso reading its own keys: in ocluso's log already
 	NoValue   int         `json:"no_value"`  // lookups that show no value, such as find-generic-password without -w
 	Quiet     int         `json:"quiet"`     // quiet reads left out, as they were repeats
+	Unproven  int         `json:"unproven"`  // reads of ocluso's items by a program that may be ocluso: for the log to decide
 	Malformed int         `json:"malformed"` // lines that are not JSON
 	Missing   int         `json:"missing"`   // events without a field the watch needs
 	Dropped   uint64      `json:"dropped"`   // events the system dropped, by the gaps in global_seq_num
@@ -181,6 +195,7 @@ type esToken struct {
 
 type esProcess struct {
 	AuditToken *esToken `json:"audit_token"`
+	StartTime  *string  `json:"start_time"`
 	PPID       *int     `json:"ppid"`
 	SigningID  *string  `json:"signing_id"`
 	TeamID     *string  `json:"team_id"`
@@ -227,6 +242,11 @@ func proc(p *esProcess) (Proc, bool) {
 		out.UID = *p.AuditToken.RUID
 	}
 	out.Valid = p.Flags != nil && *p.Flags&csValid != 0
+	if p.StartTime != nil {
+		if t, err := time.Parse(time.RFC3339Nano, *p.StartTime); err == nil {
+			out.Start = t.UTC()
+		}
+	}
 	return out, true
 }
 
@@ -402,12 +422,18 @@ func (w *Watcher) exec(at time.Time, by *esProcess, target *esProcess, args []st
 	known := w.procs[reader.PID]
 	if known != nil && known.Exe == reader.Exe {
 		reader.Args = known.Args
+		if reader.Start.IsZero() {
+			reader.Start = known.Start
+		}
 	} else if p := w.procs[reader.PPID]; p != nil && p.Exe == reader.Exe { // posix_spawn: no fork event of its own
 		reader.Args = p.Args
 	}
 	t.Args = args
 	if t.PPID == 0 {
 		t.PPID = reader.PPID
+	}
+	if t.Start.IsZero() {
+		t.Start = at
 	}
 	w.put(t)
 	tool := Tool(t.Exe, t.SigningID)
@@ -427,11 +453,15 @@ func (w *Watcher) exec(at time.Time, by *esProcess, target *esProcess, args []st
 		return
 	}
 	f := Finding{Time: at, Match: m, Args: args, PID: t.PID, UID: t.UID, Reader: reader, Chain: w.chain(reader.PPID)}
-	if w.Trust.trusted(reader) {
+	switch {
+	case w.Trust.trusted(reader):
 		f.Ocluso = "item"
 		if runsFor(reader.Args, args) {
 			f.Ocluso = "asked"
 		}
+	case w.Trust.unproven(reader) && !runsFor(reader.Args, args) && w.ownItem(m):
+		f.Ocluso = "unproven"
+		w.stats.Unproven++
 	}
 	if cwd != nil {
 		f.Cwd = str(cwd.Path)
@@ -478,6 +508,12 @@ func (t Trust) trusted(p Proc) bool {
 	return slices.Contains(t.Paths, p.Exe)
 }
 
+// unproven reports whether p may be ocluso, though nothing the system
+// checked says so: a file of ocluso's that others can replace, or one named so.
+func (t Trust) unproven(p Proc) bool {
+	return slices.Contains(t.Unproven, p.Exe) || filepath.Base(p.Exe) == "ocluso"
+}
+
 // ours reports whether ocluso read one of its own keys. ocluso also starts the
 // person's own commands (ocluso run, the shims): a command it was asked to run
 // is theirs, not ocluso's, and so is anything started below that.
@@ -485,6 +521,11 @@ func (w *Watcher) ours(reader Proc, m Match, args []string) bool {
 	if !w.Trust.trusted(reader) || runsFor(reader.Args, args) {
 		return false
 	}
+	return w.ownItem(m)
+}
+
+// ownItem reports whether m reads what ocluso reads for itself.
+func (w *Watcher) ownItem(m Match) bool {
 	switch {
 	case m.Tool == "security" && m.Verb == "interactive":
 		return true // the broker unlocks its keychain so; the password goes on its input

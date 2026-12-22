@@ -48,6 +48,16 @@ type InstallPlan struct {
 	// uninstall script brings back to the login keychain. Only these: a
 	// script never touches a key nobody named.
 	Names []string
+	// KeychainWatch: the install adds the keychain watch, a second
+	// LaunchDaemon run as root that follows starts of security, op and
+	// secret-tool with eslogger (docs/KEYCHAIN_WATCH.md). Off unless asked
+	// for. Update and uninstall look for it themselves.
+	KeychainWatch bool
+	WatchLabel    string // its launchd label
+	WatchExe      string // its own root-owned copy of ocluso: the one that gets Full Disk Access
+	WatchDir      string // root-owned folder: what it found, and its status
+	WatchPlist    string // its LaunchDaemon
+	Eslogger      string // /usr/bin/eslogger
 }
 
 // DefaultPlan fills in the conventional paths for a daemon user named user,
@@ -70,6 +80,11 @@ func DefaultPlan(user string, ownerUID int, exe string) InstallPlan {
 		PlistPath:    "/Library/LaunchDaemons/com.ocluso.broker.plist",
 		Service:      "ocluso",
 		Security:     "/usr/bin/security",
+		WatchLabel:   "com.ocluso.keychain-watch",
+		WatchExe:     "/Library/PrivilegedHelperTools/com.ocluso.keychain-watch",
+		WatchDir:     "/var/db/ocluso-watch",
+		WatchPlist:   "/Library/LaunchDaemons/com.ocluso.keychain-watch.plist",
+		Eslogger:     "/usr/bin/eslogger",
 	}
 }
 
@@ -84,7 +99,7 @@ func (p InstallPlan) Validate() error {
 	if !userRe.MatchString(p.DaemonUser) {
 		return fmt.Errorf("%q is not a usable account name (lowercase letters, digits, _ and -)", p.DaemonUser)
 	}
-	if !labelRe.MatchString(p.Label) || !labelRe.MatchString(p.Service) {
+	if !labelRe.MatchString(p.Label) || !labelRe.MatchString(p.Service) || !labelRe.MatchString(p.WatchLabel) {
 		return errors.New("the launchd label and keychain service may hold only letters, digits, '.', '_' and '-'")
 	}
 	if p.OwnerUID <= 0 {
@@ -95,7 +110,8 @@ func (p InstallPlan) Validate() error {
 			return fmt.Errorf("%q can't be used in the script: not a key name", n)
 		}
 	}
-	for _, path := range []string{p.UserHome, p.SourceExe, p.Exe, p.StateDir, p.Socket, p.Policy, p.Home, p.Keychain, p.PasswordFile, p.PlistPath, p.Security} {
+	for _, path := range []string{p.UserHome, p.SourceExe, p.Exe, p.StateDir, p.Socket, p.Policy, p.Home, p.Keychain, p.PasswordFile, p.PlistPath, p.Security,
+		p.WatchExe, p.WatchDir, p.WatchPlist, p.Eslogger} {
 		if !filepath.IsAbs(path) || strings.ContainsFunc(path, func(r rune) bool { return r < ' ' || r == 0x7f || r == '"' || r == '\\' }) {
 			return fmt.Errorf("%q can't be used in the install script: it must be a full path without quotes or backslashes", path)
 		}
@@ -157,6 +173,43 @@ var plistTmpl = template.Must(template.New("plist").Funcs(funcs).Parse(`<?xml ve
 // Plist is the LaunchDaemon that runs the broker as the daemon user.
 func (p InstallPlan) Plist() string { return render(plistTmpl, p) }
 
+// The keychain watch's LaunchDaemon: root, no UserName, as eslogger needs.
+// It starts eslogger itself (not sh -c 'eslogger | ocluso': then the shell
+// would be the program that needs Full Disk Access). Its copy of ocluso and
+// the broker's are trusted by their path, which only root can change; the
+// person's own ocluso only when its log backs a read up (eswatch.Trust).
+var watchPlistTmpl = template.Must(template.New("watch").Funcs(funcs).Parse(`<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key><string>{{xml .WatchLabel}}</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>{{xml .WatchExe}}</string>
+    <string>_keychain-watch</string>
+    <string>--eslogger</string><string>{{xml .Eslogger}}</string>
+    <string>--spool</string><string>{{xml .WatchDir}}/keychain-reads.jsonl</string>
+    <string>--status</string><string>{{xml .WatchDir}}/status.json</string>
+    <string>--vault</string><string>{{xml .PlistPath}}</string>
+    <string>--ocluso-path</string><string>{{xml .Exe}}</string>
+    <string>--ocluso-path</string><string>{{xml .SourceExe}}</string>
+    <string>--service</string><string>{{xml .Service}}</string>
+  </array>
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>HOME</key><string>/var/root</string>
+    <key>OCLUSO_HOME</key><string>{{xml .WatchDir}}/home</string>
+  </dict>
+  <key>StandardErrorPath</key><string>{{xml .WatchDir}}/watch.log</string>
+  <key>KeepAlive</key><true/>
+  <key>RunAtLoad</key><true/>
+</dict>
+</plist>
+`))
+
+// WatchPlistText is the LaunchDaemon of the keychain watch.
+func (p InstallPlan) WatchPlistText() string { return render(watchPlistTmpl, p) }
+
 // vars is the head every script shares: each value quoted once, here.
 const vars = `SVC={{sh .DaemonUser}}
 HOMEDIR={{sh .UserHome}}
@@ -174,6 +227,10 @@ SERVICE={{sh .Service}}
 SECURITY={{sh .Security}}
 OCLUSO={{sh .SourceExe}}
 NAMES={{words .Names}}
+WLABEL={{sh .WatchLabel}}
+WEXE={{sh .WatchExe}}
+WDIR={{sh .WatchDir}}
+WPLIST={{sh .WatchPlist}}
 `
 
 var installTmpl = template.Must(template.New("install").Funcs(funcs).Parse(`#!/bin/sh
@@ -241,7 +298,24 @@ chown root:wheel "$PLIST"
 chmod 644 "$PLIST"
 launchctl bootout "system/$LABEL" 2>/dev/null || true
 launchctl bootstrap system "$PLIST"
-
+{{if .KeychainWatch}}
+echo "keychain watch: a second LaunchDaemon, as root"
+# 7. The keychain watch (docs/KEYCHAIN_WATCH.md): it follows every start of
+#    security, op and secret-tool with eslogger, and tells you of the reads
+#    ocluso didn't make. It only tells; it never stops anything. Its own copy
+#    of ocluso, root's: that one alone gets Full Disk Access, not the broker.
+install -o root -g wheel -m 755 "$SRC" "$WEXE"
+install -d -o root -g wheel -m 755 "$WDIR"
+cat > "$WPLIST" <<'OCLUSO_PLIST'
+{{.WatchPlistText}}OCLUSO_PLIST
+chown root:wheel "$WPLIST"
+chmod 644 "$WPLIST"
+launchctl bootout "system/$WLABEL" 2>/dev/null || true
+launchctl bootstrap system "$WPLIST"
+echo "keychain watch installed. It reads nothing until an administrator gives it Full Disk Access:"
+echo "  System Settings > Privacy & Security > Full Disk Access, +, Cmd-Shift-G, $WEXE"
+echo "  then: sudo launchctl kickstart -k system/$WLABEL, and ocluso broker status"
+{{end}}
 echo "broker installed: socket $SOCKET, for uid {{.OwnerUID}}"
 echo "next: sudo nano $POLICY, then: ocluso broker migrate"
 `))
@@ -264,6 +338,13 @@ if [ "$(id -u)" != 0 ]; then echo "run this with sudo" >&2; exit 1; fi
 if [ ! -f "$PLIST" ]; then echo "no broker is installed here (no $PLIST): ocluso broker install" >&2; exit 1; fi
 install -o root -g wheel -m 755 "$SRC" "$EXE"
 launchctl kickstart -k "system/$LABEL"
+if [ -f "$WPLIST" ]; then
+  # The keychain watch's copy too. A Full Disk Access grant for a build that
+  # isn't Developer ID signed is for that build only: give it again after this.
+  install -o root -g wheel -m 755 "$SRC" "$WEXE"
+  launchctl kickstart -k "system/$WLABEL"
+  echo "keychain watch updated. If ocluso broker status says it has no Full Disk Access, give it again: $WEXE"
+fi
 echo "broker updated and restarted: ocluso broker status"
 `))
 
@@ -389,7 +470,7 @@ fi
 
 sudo /bin/sh -c "$DAEMON_REMOVE" remove $BACK || exit 1
 
-echo "broker daemon removed. Left in place: the policy and audit log in $STATE,"
+echo "broker daemon removed. Left in place: the policy and audit log in $STATE, what a keychain watch found in $WDIR,"
 echo "and the account $SVC with its home. Remove them yourself if you want:"
 echo "  sudo rm -r $STATE && sudo sysadminctl -deleteUser $SVC"
 `))
@@ -466,7 +547,8 @@ if [ -e "$KEYCHAIN" ]; then
   if [ $? -ne 44 ]; then echo "the keychain of the daemon still holds something, so the daemon stays" >&2; exit 1; fi
 fi
 launchctl bootout "system/$LABEL" 2>/dev/null || true
-rm -f "$PLIST" "$EXE" "$SOCKET" "$(dirname "$SOCKET")"/gh-*.sock
+launchctl bootout "system/$WLABEL" 2>/dev/null || true
+rm -f "$PLIST" "$EXE" "$SOCKET" "$(dirname "$SOCKET")"/gh-*.sock "$WPLIST" "$WEXE" "$WDIR/status.json"
 sudo -H -u "$SVC" "$SECURITY" delete-keychain "$KEYCHAIN" 2>/dev/null || true
 rm -f "$KEYCHAIN" "$PWFILE"
 `

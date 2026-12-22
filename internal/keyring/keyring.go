@@ -20,6 +20,19 @@ import (
 	"sync"
 )
 
+// BeforeRead, when set, is called before ocluso starts a tool that the
+// keychain watch counts as a read (security -w and -i, op, secret-tool). The keychain watch sees those starts
+// from the root side; the CLI uses this to write one line to its log first,
+// so that the watch can tell ocluso's own reads by the process's pid
+// (docs/KEYCHAIN_WATCH.md). It gets no name and no value.
+var BeforeRead func()
+
+func beforeRead() {
+	if f := BeforeRead; f != nil {
+		f()
+	}
+}
+
 // ErrNotFound is returned when no value is stored under a name.
 var ErrNotFound = errors.New("not found in keychain")
 

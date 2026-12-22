@@ -27,6 +27,8 @@ type SetupRequest struct {
 	OwnerUID int        `json:"owner_uid"`         // the person the broker answers
 	Service  string     `json:"service,omitempty"` // keychain service; "ocluso" if empty
 	Keys     []SetupKey `json:"keys"`
+	// KeychainWatch adds the keychain watch's LaunchDaemon too.
+	KeychainWatch bool `json:"keychain_watch,omitempty"`
 }
 
 // SetupKey is one key to move: its value, hex-encoded, and where it may go.
@@ -106,6 +108,7 @@ func Setup(plan InstallPlan, req SetupRequest, out io.Writer, run Runner) error 
 		return err
 	}
 	plan.Names = nil
+	plan.KeychainWatch = plan.KeychainWatch || req.KeychainWatch
 	for _, k := range req.Keys {
 		plan.Names = append(plan.Names, k.Name)
 	}

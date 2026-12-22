@@ -104,6 +104,9 @@ func newScriptRig(t *testing.T) *scriptRig {
 	p.Exe = filepath.Join(dir, "exe")
 	p.StateDir = filepath.Join(dir, "state")
 	p.Socket = filepath.Join(dir, "run", "broker.sock")
+	p.WatchPlist = filepath.Join(dir, "watch.plist")
+	p.WatchExe = filepath.Join(dir, "watch-exe")
+	p.WatchDir = filepath.Join(dir, "watch")
 	must(t, os.WriteFile(p.PasswordFile, []byte("kcpw\n"), 0o600))
 	must(t, os.MkdirAll(filepath.Dir(p.Keychain), 0o755))
 	must(t, os.WriteFile(p.Keychain, nil, 0o600)) // the scripts look whether it is there; its items are in kc
@@ -180,6 +183,11 @@ func TestUninstallAsksTwiceAndBringsKeysBack(t *testing.T) {
 	r.put("ocluso.keychain-db", "A", awkward)
 	r.put("ocluso.keychain-db", "B", "plain-123")
 	must(t, os.WriteFile(r.plan.PlistPath, nil, 0o644))
+	// A keychain watch beside it goes with it; what it found stays.
+	must(t, os.MkdirAll(r.plan.WatchDir, 0o755))
+	for _, f := range []string{r.plan.WatchPlist, r.plan.WatchExe, filepath.Join(r.plan.WatchDir, "status.json"), filepath.Join(r.plan.WatchDir, "keychain-reads.jsonl")} {
+		must(t, os.WriteFile(f, nil, 0o644))
+	}
 	r.plan.Names = []string{"A", "B"}
 	out, ok, prompts := r.run(r.plan.UninstallScript())
 	if !ok || prompts != 2 {
@@ -193,10 +201,13 @@ func TestUninstallAsksTwiceAndBringsKeysBack(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(r.dir, "kc", "ocluso.keychain-db")); err == nil {
 		t.Error("the daemon's keychain is still there")
 	}
-	for _, f := range []string{r.plan.PlistPath, r.plan.PasswordFile} {
+	for _, f := range []string{r.plan.PlistPath, r.plan.PasswordFile, r.plan.WatchPlist, r.plan.WatchExe, filepath.Join(r.plan.WatchDir, "status.json")} {
 		if _, err := os.Stat(f); err == nil {
 			t.Errorf("%s is still there", f)
 		}
+	}
+	if _, err := os.Stat(filepath.Join(r.plan.WatchDir, "keychain-reads.jsonl")); err != nil {
+		t.Error("what the watch found went too")
 	}
 }
 

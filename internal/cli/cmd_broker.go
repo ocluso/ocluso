@@ -647,6 +647,7 @@ func (a *App) brokerStatus(in []string) error {
 		return usagef("broker status [--json]")
 	}
 	st := a.brokerReport()
+	st.KeychainWatch = a.keychainWatchReport()
 	if p.has("json") {
 		enc := json.NewEncoder(a.Stdout)
 		enc.SetIndent("", "  ")
@@ -656,11 +657,18 @@ func (a *App) brokerStatus(in []string) error {
 	switch {
 	case !st.Installed:
 		a.printf("No broker (the Vault) is installed on this Mac (no socket at %s). To set one up: %s\n", st.Socket, st.Fix)
+		if st.KeychainWatch.Installed {
+			a.printf("%s\n", watchLine(st.KeychainWatch))
+		}
 		return nil
 	case !st.Answering:
+		if st.KeychainWatch.Installed {
+			a.eprintf("%s\n", watchLine(st.KeychainWatch))
+		}
 		return fmt.Errorf("a broker is installed (%s) but did not answer: %s. %s", st.Socket, st.Error, st.Fix)
 	}
 	a.printf("Broker: installed, running as %s, socket %s\n", st.Account, st.Socket)
+	a.printf("%s\n", watchLine(st.KeychainWatch))
 	if note := staleBroker(st.Version); note != "" {
 		a.printf("ocluso: %s (%s)\n", st.Version, note)
 	} else {
@@ -710,6 +718,28 @@ type brokerStatusReport struct {
 	Warnings      []string         `json:"warnings,omitempty"` // policy entries over shared hosting
 	Keys          []brokerKeyState `json:"keys"`
 	Fix           string           `json:"fix,omitempty"`
+	// KeychainWatch is the root side's watch for keychain tools, which the
+	// Vault's install adds with --keychain-watch (docs/KEYCHAIN_WATCH.md).
+	KeychainWatch keychainWatchReport `json:"keychain_watch"`
+}
+
+// watchLine is the keychain watch in one line, for broker status.
+func watchLine(w keychainWatchReport) string {
+	switch {
+	case !w.Installed:
+		return "Keychain watch: not installed (" + w.Fix + ")"
+	case w.On:
+		s := "Keychain watch: on since " + w.Since.Local().Format("2 Jan 15:04") + ", " + plural(int(w.Reads), "read") + " found"
+		if w.Warning != "" {
+			s += ". Warning: " + w.Warning
+		}
+		return s
+	}
+	s := "Keychain watch off: " + w.Reason
+	if w.Fix != "" {
+		s += ". " + w.Fix
+	}
+	return s
 }
 
 // brokerKeyState is one key: what the policy lets it reach, whether the
@@ -831,15 +861,21 @@ func staleBroker(v string) string {
 func (a *App) brokerInstall(sub string, in []string) error {
 	user := brokerAccount
 	var names []string
+	watch := false
 	for i := 0; i < len(in); i++ {
 		switch {
 		case in[i] == "--user" && i+1 < len(in):
 			user, i = in[i+1], i+1
+		case in[i] == "--keychain-watch" && sub == "install":
+			watch = true
 		case sub == "migrate" && !strings.HasPrefix(in[i], "-"):
 			names = append(names, in[i])
 		default:
 			if sub == "migrate" {
 				return usagef("broker migrate [--user NAME] KEY...")
+			}
+			if sub == "install" {
+				return usagef("broker install [--user NAME] [--keychain-watch]")
 			}
 			return usagef("broker %s [--user NAME]", sub)
 		}
@@ -886,12 +922,16 @@ func (a *App) brokerInstall(sub string, in []string) error {
 	plan := broker.DefaultPlan(user, os.Getuid(), exe)
 	plan.Service = config.KeychainService()
 	plan.Names = names
+	plan.KeychainWatch = watch
 	if err := plan.Validate(); err != nil {
 		return usagef("broker %s: %v", sub, err)
 	}
 	switch sub {
 	case "install":
 		a.eprintf("# Review this, then run it with sudo. ocluso does not run it for you.\n# It creates the %s account, a root-owned copy of ocluso, a dedicated keychain, and a LaunchDaemon.\n", user)
+		if watch {
+			a.eprintf("# With --keychain-watch: a second LaunchDaemon, as root, that follows starts of security, op and secret-tool with eslogger.\n# It needs Full Disk Access, which only an administrator can give: the script ends by saying how.\n")
+		}
 		a.printf("%s", plan.Script())
 	case "update":
 		a.eprintf("# Review this, then run it with sudo. It gives the broker this ocluso (%s) and restarts it; keys and policy stay.\n", Version)
