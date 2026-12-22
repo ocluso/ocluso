@@ -59,6 +59,7 @@ func TestCIFixes(t *testing.T) {
 	}{
 		{"github", "GITHUB_TOKEN", "${{ secrets.GH_TOKEN }}", "gh secret set GH_TOKEN", false},
 		{"github", "NPM_TOKEN", "Settings > Secrets and variables > Actions", "gh secret set NPM_TOKEN", true},
+		{"github", "NPM_TOKEN", "ask for Touch ID", "gh secret set NPM_TOKEN", true},
 		{"gitlab", "POSTGRES_PASSWORD", "Settings > CI/CD > Variables, masked", "", false},
 		{"circleci", "API_KEY", "Environment Variables", "", false},
 		{"other", "API_KEY", "your CI's secret settings", "", false},

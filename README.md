@@ -1168,7 +1168,8 @@ These passwords are possible keys: they warn and don't stop the commit.
   - in an env or config file that `ocluso convert` can change, `ocluso convert FILE` stores the key and leaves a
     placeholder in its place: the program's own `${VAR}` in a linked file, `ocluso://NAME` elsewhere;
   - in CI settings (GitHub Actions, GitLab CI, CircleCI and others), the CI's own variable and where to set it,
-    such as `${{ secrets.NAME }}` and `gh secret set NAME`. A CI server runs without ocluso, so the CI keeps the key;
+    such as `${{ secrets.NAME }}` and `gh secret set NAME` (which asks for Touch ID when gh's key is protected: it
+    changes the repository's secrets). A CI server runs without ocluso, so the CI keeps the key;
     `ocluso add NAME` keeps a copy here too if you want one;
   - a password in a command, such as `docker login -p` or `PGPASSWORD=`: `ocluso add NAME`, then the stdin or
     environment form (`--password-stdin`, `sshpass -e`), run with `ocluso run -t NAME`.

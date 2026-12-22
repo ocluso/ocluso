@@ -236,7 +236,7 @@ func ciFix(ci, n string, stored bool) (fix, command string) {
 		if strings.HasPrefix(n, "GITHUB_") { // GitHub keeps such names for itself
 			n = "GH_" + strings.TrimPrefix(n, "GITHUB_")
 		}
-		where = fmt.Sprintf("write ${{ secrets.%s }} in its place, and set %s in the repository's Settings > Secrets and variables > Actions (or: gh secret set %s)", n, n, n)
+		where = fmt.Sprintf("write ${{ secrets.%s }} in its place, and set %s in the repository's Settings > Secrets and variables > Actions (or: gh secret set %s; when gh's key is protected, ocluso's GitHub rules ask for Touch ID for that, as for any change to secrets)", n, n, n)
 		command = "gh secret set " + n
 	case "gitlab":
 		where = fmt.Sprintf("take the value out (jobs get $%s from the project), and set %s in the project's Settings > CI/CD > Variables, masked", n, n)
