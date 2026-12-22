@@ -53,8 +53,8 @@ const (
 	npmMoved                    = "; npm's token for " + npmRegistry + " is kept by ocluso. To put it back: ocluso logins restore npm"
 )
 
-// Those after terraform are only shown; see logins_left.go and logins_ai.go.
-var loginTools = []string{loginGH, loginNPM, loginAWS, loginDocker, loginTerraform, "hf", "pypi", "vercel", "wrangler", "gcloud", loginClaude, loginCodex, loginGemini}
+// Those after terraform are only shown; see logins_left.go, logins_azure.go and logins_ai.go.
+var loginTools = []string{loginGH, loginNPM, loginAWS, loginDocker, loginTerraform, "hf", "pypi", "vercel", "wrangler", "gcloud", loginAzure, loginClaude, loginCodex, loginGemini}
 
 var loginMoves, leftTools = loginTools[:5], loginTools[5:]
 

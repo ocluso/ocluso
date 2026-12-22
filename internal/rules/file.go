@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/DeeAjayi/ocluso/internal/agent"
+	"github.com/DeeAjayi/ocluso/internal/keyformat"
 )
 
 // FileName is the user's rules file in ocluso's config folder.
@@ -65,6 +66,19 @@ read = "touch-id each"
 # rate     = "5 repos / 10m"
 # decision = "deny"
 # then     = "pause"
+
+# Key formats of your own, found and masked like the ones ocluso knows (by
+# commit-check, report, cleanup and in what ocluso logs). The shape of a
+# Gitleaks rule, which can be copied in. Every key must start with fixed text
+# of at least 3 characters: the regex's start, or prefix. They only add, so
+# they count without ocluso rules apply. Try them: ocluso formats test FILE
+# [[format]]
+# id          = "acme-deploy"
+# description = "Acme deploy token"
+# regex       = '''acme_dep_[A-Za-z0-9]{32}'''
+# keywords    = ["acme_dep_"]   # optional: the line must hold one
+# entropy     = 3.5             # optional: the key must be more random than this
+# Also optional: secretGroup, the regex group that is the key, and prefix.
 `
 
 // agentsKnown says which names of agents a rule can have. Any other would be a
@@ -113,6 +127,7 @@ type parser struct {
 	ruleAt string
 	entry  *Entry          // the current table's place in the file
 	seen   map[string]bool // keys set in the current table
+	format *keyformat.Format
 }
 
 func (p *parser) line(raw string) error {
@@ -164,7 +179,19 @@ func (p *parser) header(s string) error {
 		return err
 	}
 	p.seen = map[string]bool{}
-	p.key, p.table, p.rule = nil, nil, nil
+	p.key, p.table, p.rule, p.format = nil, nil, nil, nil
+	if len(parts) == 1 && (parts[0] == "format" || parts[0] == "formats" || parts[0] == "rules") {
+		if !list || parts[0] != "format" {
+			return fmt.Errorf("key formats are [[format]], with two brackets: there can be several (Gitleaks calls them [[rules]])")
+		}
+		p.entry = nil
+		p.set.Formats = append(p.set.Formats, keyformat.Format{Source: keyformat.Yours, From: p.set.Source, Line: p.at})
+		p.format = &p.set.Formats[len(p.set.Formats)-1]
+		return nil
+	}
+	if len(parts) > 1 && (parts[0] == "format" || parts[0] == "rules") {
+		return fmt.Errorf("[%s]: Gitleaks' allowlists and other tables under a rule aren't used here; a [[format]] has id, description, regex, keywords, entropy, secretGroup and prefix", inner)
+	}
 	p.entry = &Entry{Name: strings.Join(quoteAll(parts), "."), Line: p.at, End: p.at}
 	if len(parts) == 1 && parts[0] == "rule" {
 		if !list {
@@ -175,7 +202,7 @@ func (p *parser) header(s string) error {
 		return nil
 	}
 	if len(parts) < 2 || parts[0] != "key" && parts[0] != "provider" {
-		return fmt.Errorf("unknown table [%s]: tables are [[rule]], [key.NAME] or [provider.NAME], with .agents, .agents.NAME, .ssh, .nobody or [[….rule]]", inner)
+		return fmt.Errorf("unknown table [%s]: tables are [[rule]], [[format]], [key.NAME] or [provider.NAME], with .agents, .agents.NAME, .ssh, .nobody or [[….rule]]", inner)
 	}
 	kr := p.keyRules(parts[0] == "provider", parts[1])
 	p.key, p.entry.Key = kr, kr
@@ -222,6 +249,9 @@ func (p *parser) keyRules(provider bool, name string) *KeyRules {
 }
 
 func (p *parser) assign(name, v string) error {
+	if p.format != nil {
+		return p.formatSetting(name, v)
+	}
 	if p.entry != nil && name == "enabled" {
 		on, err := parseBool(v)
 		if err != nil {
@@ -385,6 +415,44 @@ func (p *parser) ruleSetting(name, v string) error {
 	return nil
 }
 
+// formatSetting reads a line of a [[format]]. The names are Gitleaks' own, so
+// that a rule can be copied from a .gitleaks.toml.
+func (p *parser) formatSetting(name, v string) error {
+	f := p.format
+	var err error
+	switch name {
+	case "id", "description", "name", "regex", "prefix":
+		var s string
+		if s, err = parseString(v); err != nil {
+			return fmt.Errorf("%s: %w", name, err)
+		}
+		*map[string]*string{"id": &f.ID, "description": &f.Description, "name": &f.Name, "regex": &f.Regex, "prefix": &f.Prefix}[name] = s
+	case "keywords", "tags":
+		var l []string
+		if l, err = parseStrings(v); err != nil {
+			return fmt.Errorf("%s: %w", name, err)
+		}
+		if name == "keywords" {
+			f.Keywords = l
+		} else {
+			f.Tags = l
+		}
+	case "entropy":
+		if f.Entropy, err = strconv.ParseFloat(v, 64); err != nil {
+			return fmt.Errorf("entropy: expected a number, like 3.5")
+		}
+	case "secretGroup":
+		if f.SecretGroup, err = strconv.Atoi(v); err != nil {
+			return fmt.Errorf("secretGroup: expected a whole number, like 1")
+		}
+	case "path", "allowlist", "allowlists", "skipReport":
+		return fmt.Errorf("%s: this Gitleaks setting isn't used here; take it out. A [[format]] has id, description, regex, keywords, entropy, secretGroup and prefix", name)
+	default:
+		return fmt.Errorf("unknown setting %q in a [[format]]: id, description, regex, keywords, entropy, secretGroup and prefix are known", name)
+	}
+	return nil
+}
+
 func (p *parser) endRule() error {
 	if p.rule == nil {
 		return nil
@@ -419,6 +487,14 @@ func stripComment(s string) string {
 	var q byte
 	for i := 0; i < len(s); i++ {
 		c := s[i]
+		if q == 0 && strings.HasPrefix(s[i:], "'''") { // a regex, as Gitleaks writes it
+			end := strings.Index(s[i+3:], "'''")
+			if end < 0 {
+				return s
+			}
+			i += end + 5
+			continue
+		}
 		switch {
 		case q != 0 && c == '\\' && q == '"':
 			i++
@@ -504,6 +580,16 @@ func unquote(k string) (string, error) {
 }
 
 func parseString(v string) (string, error) {
+	if strings.HasPrefix(v, "'''") || strings.HasPrefix(v, `"""`) {
+		q := v[:3]
+		if len(v) < 6 || !strings.HasSuffix(v, q) || strings.Contains(v[3:len(v)-3], q) {
+			return "", fmt.Errorf("a %s string starts and ends on the same line here", q)
+		}
+		if q == `"""` {
+			return "", fmt.Errorf(`use '''…''' for text with quotes in it, as Gitleaks does`)
+		}
+		return v[3 : len(v)-3], nil
+	}
 	if len(v) >= 2 && v[0] == '\'' && v[len(v)-1] == '\'' {
 		return v[1 : len(v)-1], nil
 	}
