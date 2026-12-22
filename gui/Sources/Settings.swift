@@ -368,8 +368,8 @@ struct AppearanceSettings: View {
             }
             .padding(.bottom, 24)
             VStack(spacing: 0) {
-                line("Start in", "Cards, or lanes and lines.") {
-                    SettingsChoice(options: [(ViewMode.simple, "Simple"), (ViewMode.detailed, "Detailed")], value: $viewMode)
+                line("Timeline and lines", "On Home, Projects, Keys and Agents. Also at the foot of each, and ⌘⇧S.") {
+                    SettingsChoice(options: [(ViewMode.simple, "Hidden"), (ViewMode.detailed, "Shown")], value: $viewMode)
                 }
                 line("Text size", "Also ⌘+ and ⌘−.") {
                     SettingsChoice(options: Theme.textSizes.map { ($0.id, $0.name) }, value: $store.textSize)
