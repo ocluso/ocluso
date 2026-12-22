@@ -257,7 +257,7 @@ struct ProgramsPage: View {
         let now = c.now, more = c.others, isOpen = open == c.name
         let name = Text(c.name).font(.mono(size: 13, weight: .semibold)).foregroundStyle(Palette.ink).lineLimit(1).truncationMode(.middle)
         // The same words as the key's page uses for this command (CommandProgram.check and .chip).
-        let says = now.state == "new" ? "Remembered the first time it gets a key" : now.state == "refused" ? (now.why ?? now.check) : now.check
+        let says = now.state == "refused" ? (now.why ?? now.check) : now.check
         let which = VStack(alignment: .leading, spacing: 3) {
             if let p = now.path {
                 Text(Outside.text(Folder.short(p), max: 200)).font(.mono(size: 13)).foregroundStyle(Palette.soft).lineLimit(1).truncationMode(.middle)
