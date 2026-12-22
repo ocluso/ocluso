@@ -61,10 +61,14 @@ terraform apply
 | Cloudflare | `CLOUDFLARE_API_TOKEN` | `ocluso add CLOUDFLARE_API_TOKEN --for tofu,terraform` |
 | AWS | temporary credentials | `ocluso add aws-dev --aws-profile dev --for tofu,terraform` ([AWS guide](aws.md)) |
 | Google Cloud | your gcloud sign-in, as a token for an hour | `ocluso add GOOGLE_OAUTH_ACCESS_TOKEN --from gcloud://active --for tofu,terraform` |
-| Datadog, PagerDuty, others | their own variable | `ocluso add DD_API_KEY --for tofu,terraform` |
+| Datadog | `DD_API_KEY` and `DD_APP_KEY` | `ocluso add DD_API_KEY --pair --for tofu,terraform`, which asks for both |
+| Tailscale | an OAuth client: `TAILSCALE_OAUTH_CLIENT_ID` and `TAILSCALE_OAUTH_CLIENT_SECRET` | `ocluso add TAILSCALE_OAUTH_CLIENT_ID --pair --for tofu,terraform` |
+| PagerDuty, others | their own variable | `ocluso add PAGERDUTY_TOKEN --for tofu,terraform` |
 | GitLab | `GITLAB_TOKEN` | `ocluso add GITLAB_TOKEN --for tofu,terraform` |
 
 For Google, ocluso asks `gcloud` for a fresh access token each time, so the Google provider never sees a service account key file.
+
+Some providers take a key of two values, and one without the other is of no use. `--pair` asks for both and stores both or neither; in the app, paste one half into **Add Key** and it asks for the other. `ocluso check` then tries the two together.
 
 ## One repository, declared in the repository
 

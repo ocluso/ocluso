@@ -736,6 +736,7 @@ A stolen key that lasts an hour is worth little. Commands can get such a key whi
 
 ```bash
 ocluso edit AWS_SECRET_ACCESS_KEY --short-lived                       # a temporary AWS key for every command
+ocluso add AWS_ACCESS_KEY_ID --pair --short-lived --for aws          # a new AWS key: asks for both halves, stores both or neither
 ocluso add GOOGLE_OAUTH_ACCESS_TOKEN --from gcloud://active --for tofu    # your gcloud sign-in
 ocluso keep ~/Downloads/my-app.private-key.pem --name MY_APP          # a GitHub App's key…
 ocluso add GITHUB_TOKEN --from github-app://APP-ID/MY_APP/OWNER/REPO --for gh   # …and tokens for one repository
@@ -1682,7 +1683,7 @@ a copy of it; `ocluso providers --json` has the same for scripts.
 | `cloudflare` | yes* | yes* | - | yes | - | - | check: user tokens only, not account tokens; identity: only the token's id |
 | `cohere` | yes | - | - | - | - | - |  |
 | `custom` | yes* | - | - | - | - | - | check: runs your --check-cmd or --check-url |
-| `datadog` | yes | - | - | - | - | - |  |
+| `datadog` | yes* | - | - | - | - | - | check: an application key needs its API key in ocluso |
 | `deepseek` | yes | - | - | - | - | - |  |
 | `digitalocean` | yes | yes | - | - | - | - |  |
 | `elevenlabs` | yes | - | - | - | - | - |  |
@@ -1714,6 +1715,7 @@ a copy of it; `ocluso providers --json` has the same for scripts.
 | `snyk` | yes | yes | - | - | - | - |  |
 | `stripe` | yes | - | - | - | - | - |  |
 | `supabase` | yes | - | - | - | - | - |  |
+| `tailscale` | yes* | - | - | - | - | - | check: API keys, and OAuth clients with both halves in ocluso |
 | `terraform` | yes | yes | - | - | - | - |  |
 | `typesafe` | yes | - | - | - | - | - |  |
 | `vercel` | yes | yes* | - | yes | - | yes | identity: only the token's name |

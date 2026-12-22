@@ -142,6 +142,10 @@ func Run(ctx context.Context, t *store.Token, value string, e Env) Result {
 		}
 	case "aws":
 		r = awsKey(ctx, t, value, e)
+	case "tailscale":
+		r = tailscaleKey(ctx, t, value, e)
+	case "datadog":
+		r = datadogKey(ctx, t, value, e)
 	default:
 		p := find(t.Provider)
 		if p == nil || p.Path == "" {

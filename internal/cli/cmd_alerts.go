@@ -26,7 +26,7 @@ type alertView struct {
 
 // alertOwner is who runs an alert's host.
 type alertOwner struct {
-	Label string `json:"label"` // "AWS", or "tailscale.com"
+	Label string `json:"label"` // "AWS", or "linode.com"
 	// Covers: an answer for the whole group also covers this company's other
 	// services from now on, as it is a company Ocluso knows.
 	Covers bool `json:"covers"`

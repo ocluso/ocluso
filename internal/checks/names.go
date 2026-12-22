@@ -15,7 +15,7 @@ var (
 	endingRe = regexp.MustCompile(`(?i)_(?:V?[0-9]+|PROD|PRODUCTION|LIVE|DEV|DEVELOPMENT|STAGING|STAGE|TEST|TESTING|QA|SANDBOX|OLD|NEW|BACKUP|BAK|PERSONAL|WORK|LOCAL|CI|MAIN|ALT|TMP|TEMP)$`)
 	// otherRe is in names of things that belong to a provider and are not a
 	// key its check takes: STRIPE_WEBHOOK_SECRET, GITHUB_CLIENT_SECRET,
-	// DATADOG_APP_KEY.
+	// SLACK_APP_TOKEN.
 	otherRe = regexp.MustCompile(`(?i)(?:^|_)(?:WEBHOOK|SIGNING|CLIENT|OAUTH|APP|APPLICATION|PUBLIC|PUBLISHABLE|DSN|PRIVATE|SSH|PASSWORD|USER|USERNAME|EMAIL)(?:_|$)`)
 )
 

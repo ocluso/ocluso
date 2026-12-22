@@ -79,8 +79,11 @@ var table = []Provider{
 		API: "https://api.getpostman.com", Path: "/me", Header: "X-Api-Key: %s", Identity: []string{"user.username"}},
 	{Name: "sentry", Label: "Sentry", Page: "https://sentry.io/settings/account/api/auth-tokens/", Prefixes: []string{"sntryu_", "sntrys_"}, Envs: []string{"SENTRY_AUTH_TOKEN"},
 		API: "https://sentry.io", Path: "/api/0/", Identity: []string{"user.email"}},
-	{Name: "datadog", Label: "Datadog", Page: "https://app.datadoghq.com/organization-settings/api-keys", Envs: []string{"DD_API_KEY", "DATADOG_API_KEY"},
+	{Name: "datadog", Label: "Datadog", Page: "https://app.datadoghq.com/organization-settings/api-keys", Envs: []string{"DD_API_KEY", "DATADOG_API_KEY", "DD_APP_KEY", "DATADOG_APP_KEY"},
 		API: "https://api.datadoghq.com", Path: "/api/v1/validate", Header: "DD-API-KEY: %s"},
+	{Name: "tailscale", Label: "Tailscale", Page: "https://login.tailscale.com/admin/settings/keys", Prefixes: []string{"tskey-api-", "tskey-client-"},
+		Envs: []string{"TAILSCALE_API_KEY", "TAILSCALE_OAUTH_CLIENT_SECRET", "TAILSCALE_OAUTH_CLIENT_ID"},
+		API:  "https://api.tailscale.com", Path: "/api/v2/tailnet/-/devices"},
 	{Name: "pagerduty", Label: "PagerDuty", Page: "https://support.pagerduty.com/main/docs/api-access-keys", Envs: []string{"PAGERDUTY_TOKEN", "PAGERDUTY_API_KEY"},
 		API: "https://api.pagerduty.com", Path: "/abilities", Header: "Authorization: Token token=%s"},
 
@@ -187,6 +190,10 @@ func Capabilities(name string) Can {
 		c.Notes["identity"] = "only the key's name"
 	case "npm":
 		c.Notes["cancel"] = "not if npm asks for a one-time code"
+	case "tailscale":
+		c.Notes["check"] = "API keys, and OAuth clients with both halves in ocluso"
+	case "datadog":
+		c.Notes["check"] = "an application key needs its API key in ocluso"
 	}
 	if len(c.Notes) == 0 {
 		c.Notes = nil
