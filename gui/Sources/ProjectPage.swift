@@ -102,6 +102,7 @@ struct ProjectTop: View {
             }
             Spacer(minLength: 8)
             HStack(spacing: 8) {
+                if !gone { AskEachProject(folder: folder) }
                 if !gone { Button("Show in Finder") { Nav.reveal(folder) }.buttonStyle(HomeButton()) }
                 Button("Add a key for this project\u{2026}") { store.addOnlyHere = Folder.full(folder); store.show(sheet: .add) }
                     .buttonStyle(HomeButton(strong: project?.waits != true && notStored.isEmpty))

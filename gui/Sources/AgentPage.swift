@@ -48,6 +48,7 @@ struct AgentPage: View {
                 if mode == .simple, !talks.isEmpty { line(talks, hot: hot) }
                 if !talks.isEmpty { BackToDetailed() }
                 protection(strong: hot == nil)
+                AskEachSection(actor: actor, talks: talks)
                 if !store.tokens.isEmpty { mayUse(keys) }
                 // Its one hint: what to try once it is connected, then where its conversations lead.
                 if !talks.isEmpty { PageHint("agent", "Click a conversation to see each command that used a key. You can pause it there.") }

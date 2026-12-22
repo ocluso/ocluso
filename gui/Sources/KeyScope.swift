@@ -15,13 +15,17 @@ struct KeyScopeChoice: View {
     var compact = false                  // the key page's half-width panel: no help under each choice
     var showTitle = true
     @EnvironmentObject var store: TokenStore
+    @State private var refused: String? // a folder that can't be chosen, and why
+
+    /// `--only` takes folders separated by commas, so a folder with one in its name can't be named there.
+    static func usable(_ path: String) -> Bool { !path.contains(",") }
 
     struct Option { let id: String, title: String, help: String }
 
     private var options: [Option] {
         [Option(id: "all", title: "Every project", help: "Any folder, for its commands."),
          Option(id: "some", title: "Some projects", help: "These folders and their worktrees.")]
-            + (here.map { [Option(id: "here", title: "Only \(Folder.name(Folder.short($0)))", help: "\(Folder.short($0)) and its worktrees.")] } ?? [])
+            + (here.flatMap { Self.usable($0) ? $0 : nil }.map { [Option(id: "here", title: "Only \(Folder.name(Folder.short($0)))", help: "\(Folder.short($0)) and its worktrees.")] } ?? [])
     }
 
     /// Known projects, then whatever is chosen already.
@@ -40,7 +44,10 @@ struct KeyScopeChoice: View {
                 ForEach(options, id: \.id) { o in card(o) }
             }
             .accessibilityElement(children: .contain).accessibilityLabel("Where can it be used")
-            if scope == "some" { folderChips }
+            if scope == "some" {
+                folderChips
+                if let r = refused { Text(r).font(.ui(size: 11.5)).foregroundStyle(Palette.amber).fixedSize(horizontal: false, vertical: true) }
+            }
             if scope != "all" {
                 HStack(spacing: 8) {
                     Text("Anywhere else").font(.ui(size: 13)).foregroundStyle(Palette.soft)
@@ -75,8 +82,8 @@ struct KeyScopeChoice: View {
     private var folderChips: some View {
         FlowLayout(spacing: 6) {
             ForEach(choices, id: \.self) { f in
-                let on = folders.contains(f)
-                Button { if on { folders.remove(f) } else { folders.insert(f) } } label: {
+                let on = folders.contains(f), ok = Self.usable(f)
+                Button { if on { folders.remove(f) } else if ok { folders.insert(f) } } label: {
                     Text((on ? "✓ " : "") + Folder.name(Folder.short(f))).font(.mono(size: 13))
                         .foregroundStyle(on ? Palette.ink : Palette.faint)
                         .padding(.horizontal, 10).frame(height: S(26))
@@ -84,10 +91,13 @@ struct KeyScopeChoice: View {
                         .overlay(Capsule().strokeBorder(on ? Palette.mintFill : Palette.separator))
                         .contentShape(Capsule())
                 }
-                .buttonStyle(.plain).help(Folder.short(f))
+                .buttonStyle(.plain).disabled(!ok && !on).help(ok ? Folder.short(f) : "\(Folder.short(f)) has a comma in its name, which ocluso can't take as a folder here")
                 .accessibilityAddTraits(on ? [.isButton, .isSelected] : .isButton)
             }
-            Button { if let u = AppCommands.chooseProject() { folders.insert(u.path) } } label: {
+            Button {
+                guard let u = AppCommands.chooseProject() else { return }
+                if Self.usable(u.path) { folders.insert(u.path); refused = nil } else { refused = "\(Folder.name(Folder.short(u.path))) has a comma in its name, so it can't be chosen. Rename the folder to use it here." }
+            } label: {
                 Text("+ Folder…").font(.ui(size: 13)).foregroundStyle(Palette.mint).padding(.horizontal, 10).frame(height: S(26))
                     .overlay(Capsule().strokeBorder(Palette.separator, style: StrokeStyle(lineWidth: 1, dash: [3, 2])))
                     .contentShape(Capsule())
@@ -124,14 +134,20 @@ struct KeyScopeChoice: View {
     private var cli: String {
         let n = keyName.isEmpty ? "NAME" : keyName
         if scope == "all" { return adding ? "ocluso add \(n)" : "ocluso edit \(n) --everywhere" }
-        let d = dirs.isEmpty ? "DIR" : dirs.map(Folder.short).joined(separator: ",")
+        let d = dirs.isEmpty ? "DIR" : Self.shellWord(dirs.map(Folder.short).joined(separator: ","))
         return "ocluso \(adding ? "add" : "edit") \(n) --only \(d)" + (elsewhere == "touch-id" ? " --elsewhere touch-id" : "")
+    }
+
+    /// One word for a shell: as it is when that is safe, else in single quotes. ocluso expands ~ itself.
+    static func shellWord(_ s: String) -> String {
+        s.range(of: "^[A-Za-z0-9~/._@+,][A-Za-z0-9~/._@+,-]*$", options: .regularExpression) != nil ? s : "'" + s.replacingOccurrences(of: "'", with: "'\\''") + "'"
     }
 
     /// The arguments for `ocluso add` or `edit`, or none when nothing changed from `was` (an edit).
     static func args(scope: String, dirs: [String], elsewhere: String, was: Token? = nil) -> [String] {
         let wasDirs = Set((was?.only ?? []).map(Folder.full)), wasElse = was?.elsewhere == "touch-id" ? "touch-id" : "never"
         if scope == "all" { return wasDirs.isEmpty ? [] : ["--everywhere"] }
+        let dirs = dirs.filter(usable)
         guard !dirs.isEmpty else { return [] }
         if was != nil, Set(dirs.map(Folder.full)) == wasDirs, elsewhere == wasElse { return [] }
         return ["--only", dirs.joined(separator: ","), "--elsewhere", elsewhere]
