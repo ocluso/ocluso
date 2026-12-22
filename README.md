@@ -680,6 +680,9 @@ ocluso kube protect prod         # AI agents may not use the context "prod"
   cluster is yours: turn on Entra sign-in, then turn off local accounts.
 - After moving, kubectl signs in to one of those clusters to see that it works. If it can't, your file is
   put back. `--no-check` skips that.
+- Test clusters on your own computer, such as kind and Docker Desktop, are one line in the plan. Those that are
+  gone, whose address on this computer refuses a connection, `move` offers to take out of kubeconfig, with their
+  cluster and login. It asks first, in a terminal, and keeps a copy of the file beside it. It tries no other address.
 - The login is for Kubernetes clients only. `ocluso run -t`, `.env` and config files can't use it.
 - `ocluso kube restore NAME` writes a login back. It asks first, in a terminal.
 - `protect` watches kubectl and helm as agents usually start them, and every login ocluso keeps. An

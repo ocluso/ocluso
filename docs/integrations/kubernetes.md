@@ -55,6 +55,8 @@ k9s
 
 **When a cluster changes.** If a cluster gets a new address or certificate, ocluso stops answering for it until you confirm with `ocluso kube approve`. A client ocluso doesn't recognise, such as Lens or a Terraform provider, needs `ocluso kube allow /path/of/program` once.
 
+**Test clusters.** kind, Docker Desktop and similar tools add a context, a cluster and a login for each cluster on your computer, and they often stay after the cluster is deleted. The plan shows them on one line. If one is gone (its server is at an address on this computer, and nothing answers there now), `ocluso kube move` offers to take its context out of kubeconfig, with the cluster and login no other context uses. It asks first, in a terminal, and keeps a copy of the file as it was (`config.before-ocluso-DATE`). It never tries an address that is not on this computer, never takes out the current context, and leaves a cluster at 127.0.0.1 alone unless its context name is a test tool's, since that may be a real cluster through a tunnel.
+
 **Left alone, with the reason:** user name and password logins (kubectl can't get those from a command), kubeconfigs inside a git repository, unusual layouts, and logins that already use a command.
 
 **Undo:** `ocluso kube restore NAME` writes one login back. It asks first, in a terminal.
