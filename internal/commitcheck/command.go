@@ -186,6 +186,37 @@ var (
 	shebangRe = regexp.MustCompile(`^#!\s*(?:\S*/)?(?:env\s+(?:-\S+\s+)*)?(?:ba|z|k|da|fi)?sh\b`)
 )
 
+// CommandFile reports whether the file at path holds commands: a script, a
+// build file or CI settings.
+func CommandFile(path string) bool { return commandFile(path) }
+
+// ciNames are CI settings that run on a CI server, not here.
+var ciNames = []string{".gitlab-ci.yml", ".travis.yml", ".drone.yml", "bitbucket-pipelines.yml", "azure-pipelines.yml", "appveyor.yml", "jenkinsfile"}
+
+// CI says which CI runs the settings at path: "github", "gitlab", "circleci",
+// "buildkite" or "other"; "" if path is not CI settings.
+func CI(path string) string {
+	base := strings.ToLower(path[strings.LastIndexByte(path, '/')+1:])
+	switch m := commandDirs.FindString(path); {
+	case strings.Contains(strings.ToLower(m), ".github/workflows/"):
+		return "github"
+	case strings.Contains(strings.ToLower(m), ".circleci/"):
+		return "circleci"
+	case strings.Contains(strings.ToLower(m), ".buildkite/"):
+		return "buildkite"
+	case base == ".gitlab-ci.yml":
+		return "gitlab"
+	case base == "action.yml" || base == "action.yaml":
+		return "github"
+	}
+	for _, n := range ciNames {
+		if base == n {
+			return "other"
+		}
+	}
+	return ""
+}
+
 // commandFile reports whether the file at path holds commands.
 func commandFile(path string) bool {
 	if commandDirs.MatchString(path) {

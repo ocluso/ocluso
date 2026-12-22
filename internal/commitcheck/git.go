@@ -15,6 +15,13 @@ import (
 // because git tells a hook there which index is being committed.
 type Git struct{ bin string }
 
+// Top returns the folder the repository's files are in. Paths in a Scan are
+// below it.
+func (g *Git) Top() (string, error) {
+	out, err := g.output("rev-parse", "--show-toplevel")
+	return strings.TrimSpace(out), err
+}
+
 // FindGit locates git, not our own shim for it. A graphical git client may
 // start hooks with a PATH that has no git.
 func FindGit(shimDir string) (*Git, error) {
