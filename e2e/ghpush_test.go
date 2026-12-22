@@ -234,13 +234,16 @@ func TestGitHubPushLoginMoved(t *testing.T) {
 		must(t, x.keyEvery("GH_LOGIN") == "1h0m0s", "no window")
 		x.prompts()
 		sh := x.sandbox.env(x.env...)
+		// The shim itself, not sh -c: the window belongs to the program that
+		// started ocluso, and some sh (dash) keep running for one command.
+		ghShim := filepath.Join(x.conf, "shims", "gh")
 		for i, want := range []int{1, 0} {
-			out, _, code = x.run(x.other, "", sh, "/bin/sh", "-c", "gh auth token")
+			out, _, code = x.run(x.other, "", sh, ghShim, "auth", "token")
 			must(t, code == 0 && strings.Contains(out, "[REDACTED:GH_LOGIN]") && len(x.prompts()) == want, "gh %d: %d %s", i, code, out)
 		}
 		x.person("cancelled")
 		x.do("", "lock")
-		_, _, code = x.run(x.other, "", sh, "/bin/sh", "-c", "gh auth token")
+		_, _, code = x.run(x.other, "", sh, ghShim, "auth", "token")
 		must(t, code != 0 && len(x.prompts()) == 1, "gh got the login without a yes")
 		x.assertNoLeak(tok)
 	}
