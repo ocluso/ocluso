@@ -104,7 +104,7 @@ private struct Today: View {
         let h = S(36), gap: CGFloat = 8, total = 3 * h + 2 * gap
         VStack(alignment: .leading, spacing: 12) {
             heading("Today", "Anything you run can read your keys")
-            HStack(spacing: 0) {
+            DrawnIn { t in HStack(spacing: 0) {
                 FileBox(line: "STRIPE_KEY=sk_live_\u{2026}", bad: true, height: S(58))
                 Canvas { ctx, size in
                     for i in 0..<3 {
@@ -112,7 +112,7 @@ private struct Today: View {
                         var p = Path()
                         p.move(to: CGPoint(x: 0, y: size.height / 2))
                         p.addCurve(to: CGPoint(x: size.width, y: y), control1: CGPoint(x: size.width * 0.55, y: size.height / 2), control2: CGPoint(x: size.width * 0.45, y: y))
-                        ctx.stroke(p, with: .color(Palette.red), style: StrokeStyle(lineWidth: 1.5, lineCap: .round, dash: [4, 4]))
+                        ctx.stroke(p.trimmedPath(from: 0, to: t), with: .color(Palette.red), style: StrokeStyle(lineWidth: 1.5, lineCap: .round, dash: [4, 4]))
                     }
                 }
                 .frame(width: S(44), height: total)
@@ -121,7 +121,7 @@ private struct Today: View {
                     PictureBox(title: "An npm package", height: h)
                     PictureBox(title: "Any other program", height: h)
                 }
-            }
+            } }
         }
         .accessibilityElement().accessibilityLabel("Today: a key in a .env file can be read by your AI agent, an npm package and any other program you run.")
     }
@@ -135,7 +135,8 @@ private struct WithOcluso: View {
         let box = (total - gap) / 2
         VStack(alignment: .leading, spacing: 12) {
             heading("With Ocluso", "Each key goes only to the command that needs it")
-            HStack(spacing: 0) {
+            // The fix draws after the problem.
+            DrawnIn(delay: 0.45) { t in HStack(spacing: 0) {
                 VStack(spacing: gap) {
                     FileBox(line: "STRIPE_KEY=ocluso://\u{2026}", bad: false, height: file)
                     PictureBox(title: "\(place) holds it", fill: Palette.mintBg, edge: Palette.mintFill, height: keeps)
@@ -148,15 +149,15 @@ private struct WithOcluso: View {
                         return p
                     }
                     // The file's name leads to the agent, which gets no key; the key goes from its holder to the command.
-                    ctx.stroke(curve(file / 2, box + gap + box / 2), with: .color(Palette.line), style: StrokeStyle(lineWidth: 1.5, lineCap: .round))
-                    ctx.stroke(curve(file + gap + keeps / 2, box / 2), with: .color(Palette.mintFill), style: StrokeStyle(lineWidth: 3, lineCap: .round))
+                    ctx.stroke(curve(file / 2, box + gap + box / 2).trimmedPath(from: 0, to: t), with: .color(Palette.line), style: StrokeStyle(lineWidth: 1.5, lineCap: .round))
+                    ctx.stroke(curve(file + gap + keeps / 2, box / 2).trimmedPath(from: 0, to: t), with: .color(Palette.mintFill), style: StrokeStyle(lineWidth: 3, lineCap: .round))
                 }
                 .frame(width: S(44), height: total)
                 VStack(spacing: gap) {
                     PictureBox(title: "npm run dev", says: "gets the key", mono: true, edge: Palette.mintFill, tone: Palette.mint, height: box)
                     PictureBox(title: "Your AI agent", says: "sees only [REDACTED]", height: box)
                 }
-            }
+            } }
         }
         .accessibilityElement().accessibilityLabel("With Ocluso: the .env file holds a name, \(place) holds the key, the command npm run dev gets it, and your AI agent sees only the word REDACTED where the key would be.")
     }

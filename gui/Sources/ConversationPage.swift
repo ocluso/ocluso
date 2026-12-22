@@ -54,6 +54,9 @@ struct ConversationPage: View {
                     }
                     commands(all, loops: loops, newHosts: newHosts)
                     story(all, loops: loops, newHosts: newHosts)
+                    if first.actor != "human" {
+                        PageHint("conversation", "Pause this conversation and it gets no key until you resume it. Your terminals keep working.")
+                    }
                 }
                 .padding(.horizontal, 28).padding(.vertical, 20)
                 .frame(maxWidth: S(1120), alignment: .leading).frame(maxWidth: .infinity)

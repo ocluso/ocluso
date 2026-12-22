@@ -51,8 +51,8 @@ struct HomeRowOpen: View {
             .sorted { ($0.value.uses, $1.key) > ($1.value.uses, $0.key) }.prefix(3))
         let boxH = S(40), gap: CGFloat = 6
         let height = max(CGFloat(top.count) * boxH + CGFloat(max(top.count - 1, 0)) * gap, S(34))
-        return HStack(spacing: 0) {
-            UseBars(slots: row.lane.slots, span: .hour, now: now).frame(height: S(28)).frame(minWidth: 60, maxWidth: .infinity)
+        return DrawnIn { t in HStack(spacing: 0) {
+            UseBars(slots: row.lane.slots, span: .hour, now: now).frame(height: S(28)).scaleEffect(x: 1, y: t, anchor: .bottom).frame(minWidth: 60, maxWidth: .infinity)
                 .accessibilityHidden(true)
             Canvas { ctx, size in
                 for i in top.indices {
@@ -60,7 +60,7 @@ struct HomeRowOpen: View {
                     var p = Path()
                     p.move(to: CGPoint(x: 2, y: size.height / 2))
                     p.addCurve(to: CGPoint(x: size.width, y: y), control1: CGPoint(x: size.width * 0.55, y: size.height / 2), control2: CGPoint(x: size.width * 0.45, y: y))
-                    ctx.stroke(p, with: .color(hot ? Palette.amberFill : none ? Palette.red : Palette.line),
+                    ctx.stroke(p.trimmedPath(from: 0, to: t), with: .color(hot ? Palette.amberFill : none ? Palette.red : Palette.line),
                                style: StrokeStyle(lineWidth: hot ? 3 : 1.5, lineCap: .round, dash: none ? [3, 4] : []))
                 }
             }
@@ -83,7 +83,7 @@ struct HomeRowOpen: View {
                 }
             }
             .frame(width: S(210))
-        }
+        } }
     }
 
     private func said(_ k: String, _ v: Reach, hot: Bool) -> String {
@@ -136,13 +136,20 @@ struct PageHint: View {
                 Image(systemName: "lightbulb").font(.ui(size: 13)).foregroundStyle(Palette.mint).accessibilityHidden(true)
                 Text(text).font(.ui(size: 13)).foregroundStyle(Palette.ink).fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 8)
-                Button("Got it") { withAnimation(.easeOut(duration: 0.2)) { done = true } }.buttonStyle(.plain)
+                Button("Got it") { withMotion(.easeOut(duration: 0.2)) { done = true } }.buttonStyle(.plain)
                     .font(.ui(size: 13, weight: .medium)).foregroundStyle(Palette.mint)
             }
             .padding(.horizontal, 14).padding(.vertical, 10)
             .background(Palette.mintBg, in: HomeTiles.shape)
             .overlay(HomeTiles.shape.strokeBorder(Palette.mintEdge))
             .accessibilityElement(children: .contain)
+            .transition(.opacity)
         }
+    }
+
+    /// Whether any hint was put away, and the way to bring them all back (Settings › General).
+    static var anyDone: Bool { UserDefaults.standard.dictionaryRepresentation().contains { $0.key.hasPrefix("hint.") && ($0.value as? Bool) == true } }
+    static func showAll() {
+        for k in UserDefaults.standard.dictionaryRepresentation().keys where k.hasPrefix("hint.") { UserDefaults.standard.removeObject(forKey: k) }
     }
 }

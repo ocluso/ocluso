@@ -139,7 +139,7 @@ struct HistoryTalks: View {
             ForEach(Array(talks.enumerated()), id: \.element.id) { i, t in
                 if i > 0 || lead != nil { Hairline() }
                 line(t)
-                if open.contains(t.id) { opened(t) }
+                if open.contains(t.id) { opened(t).transition(.opacity) }
             }
         }
         .background(Palette.box, in: Palette.card).overlay(Palette.card.strokeBorder(Palette.separator))

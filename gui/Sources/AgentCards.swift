@@ -91,7 +91,7 @@ struct AgentCard: View {
             .padding(16)
             if lockOpen, let l = locked {
                 Hairline()
-                lockPanel(l).padding(16)
+                lockPanel(l).padding(16).transition(.opacity)
             }
         }
         .frame(maxWidth: .infinity, maxHeight: stretch ? .infinity : nil, alignment: .topLeading)

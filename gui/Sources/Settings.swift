@@ -468,6 +468,7 @@ struct GeneralSettings: View {
     @EnvironmentObject var store: TokenStore
     @ObservedObject private var hotKey = HotKey.shared
     @State private var launchAtLogin = SMAppService.mainApp.status == .enabled
+    @State private var hintsDone = PageHint.anyDone
     @State private var savedLaunchAtLogin = SMAppService.mainApp.status == .enabled
     @State private var loginError: String?
 
@@ -503,6 +504,11 @@ struct GeneralSettings: View {
                 }
                 if !store.hiddenTips.isEmpty {
                     SettingsRow(label: "Hidden suggestions") { Button("Show Again") { store.hiddenTips = [] }.buttonStyle(PillButton()) }
+                }
+                if hintsDone {
+                    SettingsRow(label: "Hints you put away", help: "The one line at the foot of a page that says what you can do there.") {
+                        Button("Show Again") { PageHint.showAll(); hintsDone = false }.buttonStyle(PillButton())
+                    }
                 }
             }
         }

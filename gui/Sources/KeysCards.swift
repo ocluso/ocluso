@@ -70,11 +70,12 @@ struct KeyCard: View {
                 .accessibilityLabel("\(token.name), \(state.0), \(Fmt.count(lane.total, "use")) today")
                 .accessibilityHint(isOpen ? "Closes it" : "Shows who used it")
                 .accessibilityAddTraits(isOpen ? [.isButton, .isSelected] : .isButton)
-            if isOpen { opened.padding(.horizontal, 16).padding(.bottom, 16) }
+            if isOpen { opened.padding(.horizontal, 16).padding(.bottom, 16).transition(.opacity) }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .background(Palette.box, in: Self.shape)
         .overlay(Self.shape.strokeBorder(isOpen ? Palette.mintEdge : edge))
+        .modifier(Lift(on: !isOpen))
     }
 
     private var edge: Color {
@@ -156,9 +157,9 @@ struct KeyCard: View {
         let boxH = S(40), gap: CGFloat = 6, n = top.count + (more.isEmpty ? 0 : 1)
         let height = max(CGFloat(n) * boxH + CGFloat(max(n - 1, 0)) * gap, S(34))
         let most = max(top.map(\.reach.uses).max() ?? 1, 1)
-        return HStack(spacing: 0) {
+        return DrawnIn { t in HStack(spacing: 0) {
             VStack(alignment: .leading, spacing: 3) {
-                UseBars(slots: lane.slots, span: .day, now: now).frame(height: S(28))
+                UseBars(slots: lane.slots, span: .day, now: now).frame(height: S(28)).scaleEffect(x: 1, y: t, anchor: .bottom)
                 HStack { Text("yesterday \(HealthCard.hour(now))"); Spacer(); Text("now") }.font(.ui(size: 10)).monospacedDigit().foregroundStyle(Palette.dim)
             }
             .frame(minWidth: 90, maxWidth: S(420)).accessibilityHidden(true)
@@ -170,7 +171,7 @@ struct KeyCard: View {
                     var p = Path()
                     p.move(to: CGPoint(x: 2, y: size.height / 2))
                     p.addCurve(to: CGPoint(x: size.width, y: y), control1: CGPoint(x: size.width * 0.55, y: size.height / 2), control2: CGPoint(x: size.width * 0.45, y: y))
-                    ctx.stroke(p, with: .color(isHot ? Palette.amberFill : none ? Palette.red : Palette.mintFill),
+                    ctx.stroke(p.trimmedPath(from: 0, to: t), with: .color(isHot ? Palette.amberFill : none ? Palette.red : Palette.mintFill),
                                style: StrokeStyle(lineWidth: none ? 1.5 : 1.5 + 2.5 * CGFloat(r.uses) / CGFloat(most), lineCap: .round, dash: none ? [3, 4] : []))
                 }
             }
@@ -184,7 +185,7 @@ struct KeyCard: View {
             }
             .frame(width: S(230))
             Spacer(minLength: 0)
-        }
+        } }
     }
 
     private func box(_ name: String, _ says: String, tone: Color, edge: Color, height: CGFloat) -> some View {

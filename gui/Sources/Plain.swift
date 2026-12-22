@@ -209,11 +209,11 @@ struct PlainPage: View {
                 let words = Text(says).font(.ui(size: 13)).foregroundStyle(Palette.soft).fixedSize(horizontal: false, vertical: true)
                 if wide { name.frame(width: S(210), alignment: .leading); words.frame(maxWidth: .infinity, alignment: .leading) }
                 else { VStack(alignment: .leading, spacing: 2) { name; words }.frame(maxWidth: .infinity, alignment: .leading) }
-                Button(isOpen ? "Close" : button) { if let act { act() } else { withAnimation(.easeOut(duration: 0.18)) { open = isOpen ? nil : id } } }
+                Button(isOpen ? "Close" : button) { if let act { act() } else { withMotion { open = isOpen ? nil : id } } }
                     .buttonStyle(HomeButton()).disabled(store.loadState == .cliMissing).accessibilityLabel("\(isOpen ? "Close" : button), \(title)")
             }
             .padding(.horizontal, 16).padding(.vertical, 8).frame(minHeight: S(48))
-            if isOpen { inside().padding(.horizontal, 16).padding(.bottom, 16) }
+            if isOpen { inside().padding(.horizontal, 16).padding(.bottom, 16).transition(.opacity) }
         }
         .accessibilityElement(children: .contain)
     }

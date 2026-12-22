@@ -129,7 +129,7 @@ struct HomeCards: View {
             ForEach(rows) { r in
                 Hairline()
                 let on = home.row == r.id
-                Button { withAnimation(.easeOut(duration: 0.2)) { home.row = on ? nil : r.id; home.key = nil; home.minute = nil } } label: {
+                Button { withMotion(.easeOut(duration: 0.2)) { home.row = on ? nil : r.id; home.key = nil; home.minute = nil } } label: {
                     let (note, bad) = r.note(paused: pause.sessions)
                     HStack(spacing: 10) {
                         LaneBadge(actor: r.lane.actor, size: S(16)).frame(width: S(22), height: S(22))

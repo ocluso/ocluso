@@ -62,6 +62,9 @@ struct MCPPage: View {
                     Text("Couldn't read \(b.file.map(Folder.short) ?? b.title)\(b.reason.map { " (\($0))" } ?? "").")
                         .font(.ui(size: 11.5)).foregroundStyle(Palette.amber).fixedSize(horizontal: false, vertical: true)
                 }
+                if !all.isEmpty, preview == nil {
+                    PageHint("mcp", "Move a server\u{2019}s key and its settings file keeps a placeholder where the key was. The app that starts the server works as before.")
+                }
             }
             .padding(.horizontal, 28).padding(.vertical, 20)
             .frame(maxWidth: S(1120), alignment: .leading).frame(maxWidth: .infinity)

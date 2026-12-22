@@ -75,11 +75,12 @@ struct ProjectCard: View {
                 .accessibilityHint(isOpen ? "Closes it" : "Shows its keys and conversations")
                 .accessibilityAddTraits(isOpen ? [.isButton, .isSelected] : .isButton)
                 .help(isScratch ? "/tmp and agents\u{2019} scratch space" : folder.id)
-            if isOpen { opened.padding(.horizontal, 16).padding(.bottom, 16) }
+            if isOpen { opened.padding(.horizontal, 16).padding(.bottom, 16).transition(.opacity) }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .background(Palette.box, in: Self.shape)
         .overlay(Self.shape.strokeBorder(isOpen ? Palette.mintEdge : state.1 == .warn || hot != nil ? Palette.amberEdge : Palette.separator))
+        .modifier(Lift(on: !isOpen))
     }
 
     // MARK: Closed
@@ -184,9 +185,9 @@ struct ProjectCard: View {
         let boxH = S(40), gap: CGFloat = 6, n = top.count + (more > 0 ? 1 : 0)
         let height = max(CGFloat(n) * boxH + CGFloat(max(n - 1, 0)) * gap, S(34))
         let most = max(top.compactMap { $0.reach?.uses }.max() ?? 1, 1)
-        return HStack(spacing: 0) {
+        return DrawnIn { t in HStack(spacing: 0) {
             VStack(alignment: .leading, spacing: 3) {
-                UseBars(slots: lane.slots, span: .day, now: now).frame(height: S(28))
+                UseBars(slots: lane.slots, span: .day, now: now).frame(height: S(28)).scaleEffect(x: 1, y: t, anchor: .bottom)
                 HStack { Text("yesterday \(HealthCard.hour(now))"); Spacer(); Text("now") }.font(.ui(size: 10)).monospacedDigit().foregroundStyle(Palette.dim)
             }
             .frame(minWidth: 90, maxWidth: S(420)).accessibilityHidden(true)
@@ -197,7 +198,7 @@ struct ProjectCard: View {
                     var p = Path()
                     p.move(to: CGPoint(x: 2, y: size.height / 2))
                     p.addCurve(to: CGPoint(x: size.width, y: y), control1: CGPoint(x: size.width * 0.55, y: size.height / 2), control2: CGPoint(x: size.width * 0.45, y: y))
-                    ctx.stroke(p, with: .color(bad ? Palette.red : uses == 0 ? Palette.line : Palette.mintFill),
+                    ctx.stroke(p.trimmedPath(from: 0, to: t), with: .color(bad ? Palette.red : uses == 0 ? Palette.line : Palette.mintFill),
                                style: StrokeStyle(lineWidth: uses == 0 ? 1.5 : 1.5 + 2.5 * CGFloat(uses) / CGFloat(most), lineCap: .round, dash: uses == 0 ? [3, 4] : []))
                 }
             }
@@ -208,7 +209,7 @@ struct ProjectCard: View {
             }
             .frame(width: S(250))
             Spacer(minLength: 0)
-        }
+        } }
     }
 
     @ViewBuilder private func box(_ k: (name: String, reach: Reach?, missing: Bool), height: CGFloat) -> some View {

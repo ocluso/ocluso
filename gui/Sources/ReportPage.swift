@@ -33,6 +33,7 @@ struct ReportPage: View {
                     if f.total > 0 { list(f) }
                     history
                     share
+                    PageHint("report", "Save as PDF to share it. The report names keys and places, never a key itself.")
                 } else if let e = failed {
                     Blank(title: "The report couldn't be read", text: e) { Button("Try Again") { Task { await load() } }.buttonStyle(MainButton()) }
                 } else {

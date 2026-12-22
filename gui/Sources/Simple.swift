@@ -177,7 +177,7 @@ struct BackToDetailed: View {
     var body: some View {
         HStack(spacing: 4) {
             Text(mode == .simple ? "The timeline and lines are hidden." : "Showing the timeline and lines.").foregroundStyle(Palette.faint)
-            Button(mode == .simple ? "Show them" : "Hide them") { withAnimation(.easeOut(duration: 0.2)) { mode = mode == .simple ? .detailed : .simple } }
+            Button(mode == .simple ? "Show them" : "Hide them") { withMotion(.easeOut(duration: 0.2)) { mode = mode == .simple ? .detailed : .simple } }
                 .buttonStyle(.plain).foregroundStyle(Palette.mint)
                 .help("Also in the View menu (⌘⇧S)")
         }

@@ -89,6 +89,7 @@ struct SealedVaultPage: View {
                 }
                 if !rows.isEmpty { table(rows) }
                 if let e = error { InlineError(text: e) }
+                PageHint("sealed", "Seal a key that only talks to its own service: Ocluso sends its requests, and no command holds the key.")
             }
             .padding(.horizontal, 28).padding(.vertical, 20)
             .frame(maxWidth: S(1120), alignment: .leading).frame(maxWidth: .infinity)

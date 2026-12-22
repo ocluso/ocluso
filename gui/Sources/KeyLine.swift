@@ -61,7 +61,7 @@ struct KeyLine: View {
         let height = max(CGFloat(rows) * (boxH + gap) - gap, S(64))
         let y = { (i: Int, n: Int) -> CGFloat in (height - (CGFloat(n) * (boxH + gap) - gap)) / 2 + CGFloat(i) * (boxH + gap) + boxH / 2 }
         let most = max(who.map(\.reach.uses).max() ?? 1, 1), mostOut = max(places.map(\.uses).max() ?? 1, 1)
-        VStack(alignment: .leading, spacing: 12) {
+        DrawnIn { t in VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 0) {
                 VStack(spacing: gap) {
                     ForEach(who, id: \.who) { p in
@@ -74,7 +74,7 @@ struct KeyLine: View {
                     for (i, p) in who.enumerated() {
                         let none = p.reach.uses == 0
                         curve(&ctx, size, from: y(i, who.count), to: height / 2, colour: hot == p.who ? Palette.amberFill : none ? Palette.red : Palette.mintFill,
-                              width: none ? 1.5 : 1.5 + 3 * CGFloat(p.reach.uses) / CGFloat(most), dashed: none)
+                              width: none ? 1.5 : 1.5 + 3 * CGFloat(p.reach.uses) / CGFloat(most), dashed: none, t: min(1, t * 2))
                     }
                 }
                 .frame(minWidth: 30, maxWidth: 110).frame(height: height).accessibilityHidden(true)
@@ -90,7 +90,7 @@ struct KeyLine: View {
                     Canvas { ctx, size in
                         for (i, h) in places.enumerated() {
                             curve(&ctx, size, from: height / 2, to: y(i, places.count), colour: h.new ? Palette.blue : Palette.line,
-                                  width: h.uses == 0 ? 1.5 : 1.5 + 3 * CGFloat(h.uses) / CGFloat(mostOut), dashed: h.new)
+                                  width: h.uses == 0 ? 1.5 : 1.5 + 3 * CGFloat(h.uses) / CGFloat(mostOut), dashed: h.new, t: max(0, t * 2 - 1))
                         }
                     }
                     .frame(minWidth: 30, maxWidth: 110).frame(height: height).accessibilityHidden(true)
@@ -110,14 +110,15 @@ struct KeyLine: View {
             }
             let left = wide ? Array(hosts.filter { h in !places.contains { $0.host == h.host } }) : hosts
             if !left.isEmpty { HostChips(hosts: left, open: openHost) }
-        }
+        } }
     }
 
-    private func curve(_ ctx: inout GraphicsContext, _ size: CGSize, from: CGFloat, to: CGFloat, colour: Color, width: CGFloat, dashed: Bool) {
+    /// `t` is how much of it is drawn: who used it reaches the key first, then the key reaches its places.
+    private func curve(_ ctx: inout GraphicsContext, _ size: CGSize, from: CGFloat, to: CGFloat, colour: Color, width: CGFloat, dashed: Bool, t: CGFloat) {
         var p = Path()
         p.move(to: CGPoint(x: 1, y: from))
         p.addCurve(to: CGPoint(x: size.width - 1, y: to), control1: CGPoint(x: size.width * 0.55, y: from), control2: CGPoint(x: size.width * 0.45, y: to))
-        ctx.stroke(p, with: .color(colour), style: StrokeStyle(lineWidth: width, lineCap: .round, dash: dashed ? [3, 4] : []))
+        ctx.stroke(p.trimmedPath(from: 0, to: t), with: .color(colour), style: StrokeStyle(lineWidth: width, lineCap: .round, dash: dashed ? [3, 4] : []))
     }
 
     private func box(_ name: String, _ says: String, mono: Bool, tone: Color, edge: Color, height: CGFloat) -> some View {
