@@ -556,7 +556,7 @@ func (a *App) brokerStatus(in []string) error {
 	}
 	switch {
 	case !st.Installed:
-		a.printf("No broker is installed on this Mac (no socket at %s). To install one: %s\n", st.Socket, st.Fix)
+		a.printf("No broker (the Vault) is installed on this Mac (no socket at %s). To set one up: %s\n", st.Socket, st.Fix)
 		return nil
 	case !st.Answering:
 		return fmt.Errorf("a broker is installed (%s) but did not answer: %s. %s", st.Socket, st.Error, st.Fix)
@@ -628,6 +628,31 @@ type brokerKeyState struct {
 	Moved           bool     `json:"moved"`
 }
 
+// vaultApp is the Ocluso.app that can set up the Vault itself, or "": one
+// signed with the installer that macOS asks the admin password for.
+var vaultApp = func() string {
+	if runtime.GOOS != "darwin" {
+		return ""
+	}
+	for _, app := range []string{"/Applications/Ocluso.app", filepath.Join(config.Home(), "Applications", "Ocluso.app")} {
+		if fi, err := os.Stat(filepath.Join(app, "Contents", "Library", "LaunchServices", "dev.ocluso.installer")); err == nil && fi.Mode().IsRegular() {
+			return app
+		}
+	}
+	return ""
+}
+
+// vaultFix says how to set up, update or redo the Vault: in the app where it
+// can, else with the script to read and run.
+func vaultFix(what string) string {
+	if vaultApp() != "" {
+		return map[string]string{"install": "in Ocluso: Keys › Sealed and Vault › Set Up…", "update": "in Ocluso: Keys › Sealed and Vault › Update",
+			"again": "or take it down and set it up again in Ocluso: Keys › Sealed and Vault"}[what]
+	}
+	return map[string]string{"install": "ocluso broker install (a script to read, then run with sudo)", "update": "ocluso broker update > update.sh, review it, then: sudo sh update.sh",
+		"again": "or reinstall: ocluso broker install"}[what]
+}
+
 func (a *App) brokerReport() brokerStatusReport {
 	st := brokerStatusReport{Account: brokerAccount, Socket: broker.SystemSocket, Policy: broker.SystemPolicy, OclusoVersion: Version, Keys: []brokerKeyState{}}
 	moved := map[string]bool{}
@@ -642,10 +667,10 @@ func (a *App) brokerReport() brokerStatusReport {
 	if src == nil {
 		_, err := os.Stat(broker.DefaultPlan(brokerAccount, 1, "/").PlistPath)
 		if err != nil {
-			st.Fix = "ocluso broker install"
+			st.Fix = vaultFix("install")
 		} else {
 			st.Installed, st.Error = true, "its LaunchDaemon is there, but it has no socket: it isn't running"
-			st.Fix = "sudo launchctl kickstart -k system/com.ocluso.broker   (or reinstall: ocluso broker install)"
+			st.Fix = "sudo launchctl kickstart -k system/com.ocluso.broker   (" + vaultFix("again") + ")"
 		}
 		st.addMoved(moved, nil)
 		return st
@@ -654,7 +679,7 @@ func (a *App) brokerReport() brokerStatusReport {
 	rep, err := src.src.Status()
 	if err != nil {
 		st.Error = err.Error()
-		st.Fix = "sudo launchctl kickstart -k system/com.ocluso.broker   (or reinstall: ocluso broker install)"
+		st.Fix = "sudo launchctl kickstart -k system/com.ocluso.broker   (" + vaultFix("again") + ")"
 		st.addMoved(moved, nil)
 		return st
 	}

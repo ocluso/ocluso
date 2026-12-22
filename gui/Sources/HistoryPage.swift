@@ -85,7 +85,7 @@ struct HistoryPage: View {
     }
 
     private func who(_ e: AuditEntry) -> String {
-        if e.actor == "human" { return "You · Terminal" }
+        if e.actor == "human" { return e.parent?.hasPrefix("Ocluso[") == true ? "You · Ocluso app" : "You · Terminal" }
         let agent = Agents.label(e.client?.lowercased() ?? e.actor)
         if let s = e.session, let n = names.name(s) { return "\(agent) · \(Outside.name(n, max: 40))" }
         return e.cwd.map { "\(agent) · \(Folder.name(Folder.short($0)))" } ?? agent
