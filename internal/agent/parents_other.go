@@ -32,6 +32,8 @@ func inspect(pid int) (process, bool) {
 	p.tty = len(f) > 4 && f[4] != "0"
 	if e, err := os.Readlink(fmt.Sprintf("/proc/%d/exe", pid)); err == nil {
 		p.exe = strings.TrimSuffix(e, " (deleted)")
+	} else {
+		p.other = true // another user's: only its name shows
 	}
 	return p, true
 }

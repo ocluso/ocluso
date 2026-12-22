@@ -30,7 +30,7 @@ func (a *App) cmdMap(in []string, remove bool) error {
 	if len(p.pos) < 2 {
 		return usagef("usage: ocluso %s SECRET ENV_VAR [ENV_VAR...] [--for CMD]", verb)
 	}
-	if err := a.refuseAgent("changing env var mappings"); err != nil {
+	if err := a.loosen("changing env var mappings"); err != nil {
 		return err
 	}
 	name, envs, cmd := p.pos[0], p.pos[1:], p.str("for")

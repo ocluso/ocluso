@@ -7,7 +7,7 @@ Intune…) can collect it. There is no Ocluso server, and Ocluso sends nothing i
 {"schema":1,"ocluso":"0.3.0","at":"2026-12-07T09:00Z","plain_text_keys":3,"removed_keys":9,
  "places":{"config_files":0,"env_files":1,"history":1,"mcp":0,"programs":0,"saved_commands":0,"shell_files":1},
  "stored_keys":7,"overdue_keys":1,"keys_off_limits_to_agents":2,
- "ai_agents":2,"ai_agents_guarded":2,"folders_looked_in":12,"folders_skipped":1}
+ "ai_agents":2,"ai_agents_guarded":2,"folders_looked_in":12,"folders_skipped":1,"running_not_from_ocluso":1}
 ```
 
 | Number | Meaning |
@@ -17,6 +17,7 @@ Intune…) can collect it. There is no Ocluso server, and Ocluso sends nothing i
 | `places` | Where: shell files, shell history, `.env` files, other project config files (from 0.6: tfvars, `.npmrc`, `.yarnrc.yml`, compose), MCP settings, commands Claude Code saved with "don't ask again" (from 0.15), other programs' sign-in files. From 0.16, `aws` counts the keys that last in every small file in `~/.aws`, not only `credentials` (before, those were in `programs`), and `aws_temporary` the temporary ones. One key can count in several |
 | `overdue_keys` | Keys in Ocluso that have expired, were rejected or are past their replacement date |
 | `ai_agents`, `ai_agents_guarded` | `ai_agents`: AI tools that run commands and are installed. `ai_agents_guarded`: those with a guard (Claude Code, Codex, Cursor, Gemini CLI, VS Code with Copilot, Devin, JetBrains Junie) that are fully connected to Ocluso. opencode, Zed, Cline, Amp and goose count in the first number only: they have no guard |
+| `running_not_from_ocluso` | Programs running as the user that hold a key Ocluso keeps without Ocluso having given it, programs that claim Ocluso did but the log doesn't show it, and Docker containers, running or stopped, with a variable named like a key. Helpers of one program count once. Names only; while Docker isn't running its containers aren't counted. The user sees which with `ocluso running`. Not in reports from 0.15 and older |
 | `folders_skipped` | Projects in Documents, Desktop, Downloads, Library or on other disks, where macOS would ask the user |
 
 ## What is never in it

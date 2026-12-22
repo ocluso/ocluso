@@ -155,7 +155,7 @@ func TestAzureLogins(t *testing.T) {
 		t.Errorf("found %q", got)
 	}
 	_ = os.Chmod(d, 0o755) // a folder others may enter, as ~/.azure is
-	if !othersRead(d, filepath.Join(d, "service_principal_entries.json")) || othersRead(d, filepath.Join(d, "msal_token_cache.json")) {
+	if !othersCanReadIn(d, filepath.Join(d, "service_principal_entries.json")) || othersCanReadIn(d, filepath.Join(d, "msal_token_cache.json")) {
 		t.Error("who can read them")
 	}
 

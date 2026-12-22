@@ -82,6 +82,7 @@ rm "$OCLUSO_HOME/rules.toml"
 mkdir -p "$T/home/above/p/.git" "$T/home/x/.git"
 T1=$(cd "$T/home/x" && pwd -P); T2=$(cd "$T/home/above" && pwd -P)
 uses() { # choices, the folder they are in, the folder asked about, what is planned
+  rm -f "$OCLUSO_HOME/record.json" # a tokens.json written by hand, as a new install: no record to hold it to
   printf '{"version":1,"settings":{"repos":{"%s":{%s}}},"tokens":[%s]}\n' "$2" "$1" \
     '{"name":"personal","env":["GITHUB_TOKEN"],"commands":["gh"]},{"name":"work","env":["GITHUB_TOKEN"]},{"name":"third","env":["GITHUB_TOKEN"]}' >"$OCLUSO_HOME/tokens.json"
   GOT=$(cd "$3" && "$OCLUSO_CLI" use --json | "$T/contract" uses)

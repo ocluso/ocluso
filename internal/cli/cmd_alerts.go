@@ -60,6 +60,13 @@ func (a *App) cmdAlerts(in []string) error {
 	if verb != "" && verb != "ok" && verb != "allowed" && !asks && !looks || p.has("show") && !asks || p.has("group") && verb != "ok" && !asks || p.has("remove") && verb != "allowed" {
 		return usagef("usage: ocluso alerts [--all] [--json], or: ocluso alerts ok [ID...], or: ocluso alerts ok --group ID, or: ocluso alerts ask [ID] [--group] [--show], or: ocluso alerts cloud [ID], or: ocluso alerts allowed [--remove ID]")
 	}
+	if verb == "ok" {
+		// What is ok is told no more: a program that can't be traced to you
+		// must not quiet what it does.
+		if err := a.loosen("marking alerts as fine"); err != nil {
+			return err
+		}
+	}
 	if verb == "allowed" {
 		return a.cmdAlertsAllowed(p)
 	}

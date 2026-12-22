@@ -177,7 +177,7 @@ func (a *App) applyMeta(t *store.Token, p *args) error {
 			return usagef("choose --locked-agents or --no-locked-agents")
 		}
 		if p.has("no-locked-agents") && t.LockedOnly {
-			if err := a.refuseAgent("giving a key to agents that aren't locked down"); err != nil {
+			if err := a.loosen("giving a key to agents that aren't locked down"); err != nil {
 				return err
 			}
 		}
@@ -347,8 +347,10 @@ func (a *App) cmdAdd(in []string) (err error) {
 	if err := validName(name); err != nil {
 		return usagef("%v", err)
 	}
-	if a.Agent && p.has("force") {
-		return a.refuseAgent("overwriting a token")
+	if p.has("force") {
+		if err := a.loosen("overwriting a token"); err != nil {
+			return err
+		}
 	}
 	f, err := a.load()
 	if err != nil {
@@ -581,11 +583,11 @@ func (a *App) cmdEdit(in []string) error {
 		}
 		return a.editLevel(p)
 	}
-	if err := a.refuseAgent("editing token settings"); err != nil {
-		return err
-	}
 	p, err := parse(in, specs, false)
 	if err != nil {
+		return err
+	}
+	if err := a.refuseOrLoosen(editLoosens(p), "editing token settings"); err != nil {
 		return err
 	}
 	if len(p.pos) != 1 {
@@ -758,7 +760,7 @@ func (a *App) cmdEdit(in []string) error {
 }
 
 func (a *App) cmdRotate(in []string) error {
-	if err := a.refuseAgent("rotating a token"); err != nil {
+	if err := a.loosen("rotating a token"); err != nil {
 		return err
 	}
 	p, err := parse(in, append([]spec{{"expires", "", kString}, {"auto", "", kBool}, {"no-send", "", kBool}, {"yes", "y", kBool}, {"force", "f", kBool}}, valueSpecs...), false)
@@ -970,7 +972,7 @@ func (a *App) recordCheck(t *store.Token, r checks.Result, now time.Time) {
 }
 
 func (a *App) cmdRemove(in []string) (err error) {
-	if err := a.refuseAgent("deleting a token"); err != nil {
+	if err := a.loosen("deleting a token"); err != nil {
 		return err
 	}
 	p, err := parse(in, []spec{{"yes", "y", kBool}}, false)

@@ -480,7 +480,7 @@ func mcpLogged(f *store.File, argv []string) string {
 
 // approveMCP accepts servers whose settings the user changed by hand.
 func (a *App) approveMCP(p *args) error {
-	if err := a.refuseAgent("approving MCP servers"); err != nil {
+	if err := a.loosen("approving MCP servers"); err != nil {
 		return err
 	}
 	var ls []store.MCPLaunch

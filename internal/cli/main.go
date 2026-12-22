@@ -178,6 +178,8 @@ func (a *App) Run(argv []string) int {
 		err = a.cmdDotenv(rest)
 	case "project":
 		err = a.cmdProject(rest)
+	case "running":
+		err = a.cmdRunning(rest)
 	case "seen":
 		err = a.cmdSeen(rest)
 	case "where":
@@ -251,6 +253,8 @@ func (a *App) Run(argv []string) int {
 		err = a.cmdScanRC(rest)
 	case "guard":
 		err = a.cmdGuard(rest)
+	case "changes":
+		err = a.cmdChanges(rest)
 	case "hook":
 		err = a.cmdHook(rest)
 	case "mcp":
