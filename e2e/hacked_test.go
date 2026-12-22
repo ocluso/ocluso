@@ -1,6 +1,7 @@
 package e2e
 
 import (
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -23,6 +24,29 @@ func TestHacked(t *testing.T) {
 	must(t, strings.Contains(out, " 1. OPENAI_API_KEY") && strings.Contains(out, "replace it again):\n  GITHUB_TOKEN"), "progress: %s", out)
 	_, _, code = s.tw("", []string{"CLAUDECODE=1"}, "hacked")
 	must(t, code != 0, "agents may not ask")
+}
+
+// The AI tools on this computer are named, with where to end their logins,
+// with or without keys in ocluso.
+func TestHackedAITools(t *testing.T) {
+	s := newSandbox(t)
+	login := randomToken("zz", 40)
+	s.writeMode(".codex/auth.json", `{"tokens":{"refresh_token":"`+login+`"}}`, 0o600)
+	s.writeMode(".gemini/settings.json", `{}`, 0o600)
+	out, errb, code := s.tw("", nil, "hacked")
+	must(t, code == 0 && strings.Contains(out, "ocluso report") && strings.Contains(out, "AI tools on this computer") && strings.Contains(out, "  Codex: ") && strings.Contains(out, "codex logout") &&
+		strings.Contains(out, "in plain text in ~/.codex/auth.json") && strings.Contains(out, "  Gemini CLI: myaccount.google.com/linkedapps") && !strings.Contains(out, "Claude Code:"), "no keys: %s%s", out, errb)
+	s.tw(randomToken("ghp_", 35)+"2", nil, "add", "GITHUB_TOKEN")
+	out, _, _ = s.tw("", nil, "hacked")
+	must(t, strings.Index(out, " 1. GITHUB_TOKEN") > 0 && strings.Index(out, "AI tools on this computer") > strings.Index(out, " 1. GITHUB_TOKEN"), "after the keys: %s", out)
+	var got struct {
+		AI []struct{ Tool, Name, End, File string } `json:"ai_tools"`
+	}
+	out, _, code = s.tw("", nil, "hacked", "--json")
+	must(t, code == 0 && json.Unmarshal([]byte(out), &got) == nil && len(got.AI) == 2 && got.AI[0].Tool == "codex" && got.AI[0].File == "~/.codex/auth.json" && got.AI[1].Tool == "gemini" && got.AI[1].File == "", "json: %s", out)
+	for _, o := range s.outputs {
+		must(t, !strings.Contains(o, login), "the login was printed")
+	}
 }
 
 func TestHackedCancel(t *testing.T) {
