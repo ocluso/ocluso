@@ -125,7 +125,8 @@ struct SealedVaultPage: View {
                 Text(level?.title ?? id).font(.ui(size: 13, weight: .semibold)).foregroundStyle(Palette.ink).accessibilityAddTraits(.isHeader)
                 StateChip(text: chip.0, tone: chip.1)
                 Spacer(minLength: 8)
-                LevelMeter(level: id)
+                // How high the level is. Faint while the level is off, so the bar doesn't read as "on".
+                LevelMeter(level: id).opacity(chip.0 == "Off" ? 0.3 : 1)
             }
             Text(level?.help ?? "").font(.ui(size: 13)).foregroundStyle(Palette.soft).fixedSize(horizontal: false, vertical: true)
             if !note.isEmpty {
