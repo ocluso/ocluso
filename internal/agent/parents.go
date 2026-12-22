@@ -5,13 +5,20 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
+	"syscall"
 )
 
 // Environment variables can be removed (`env -u CLAUDECODE ocluso …`), but a
 // command an agent runs is still a child of that agent. Only agents that live
 // in a terminal are looked for: an editor or a desktop app also starts the
-// terminals people type in. A process that detaches itself from its parents
-// is not recognised; see THREAT_MODEL.md.
+// terminals people type in, so the way up ends there. A process that detaches
+// itself from its parents is not recognised here; Who says that it can't be
+// seen, for the commands that make ocluso less careful. See THREAT_MODEL.md.
+//
+// Only a place that a program can't make up ends the way up: an app signed by
+// its developer or part of macOS, an SSH session, or a terminal program the
+// system installed. Any program can be called sshd or tmux, or sit in a folder
+// called Fake.app.
 
 // Parent is the agent process that started this one.
 type Parent struct {
@@ -36,6 +43,10 @@ type process struct {
 	argv   []string
 	env    []string
 	tty    bool // it has a controlling terminal
+	other  bool // another user's, such as root's: the system shows only its name
+	// signer is who signed the program that runs, for an app's (macOS): its
+	// developer's Team ID, "apple" for a part of macOS, "" for none or ad hoc.
+	signer string
 }
 
 // cliAgents maps program names to agents. Case matters: "Claude" is the
@@ -81,10 +92,114 @@ var npmAgents = map[string]string{
 
 var interpreters = map[string]bool{"node": true, "bun": true, "deno": true, "python": true, "python3": true, "sh": true, "bash": true, "zsh": true, "dash": true}
 
-// windows are programs people open terminals in: whoever started them, a
-// person types there. On macOS, so is every other program inside an .app.
-var windows = map[string]bool{"tmux": true, "screen": true, "zellij": true, "sshd": true, "login": true, "code": true, "cursor": true,
+// terminals are programs people open terminals in on Linux and the BSDs, and
+// editors with one. On macOS those are apps, told apart by their signature.
+var terminals = map[string]bool{"code": true, "cursor": true,
 	"gnome-terminal-server": true, "konsole": true, "xterm": true, "kitty": true, "alacritty": true, "wezterm-gui": true, "ghostty": true, "foot": true}
+
+// muxes go on running when nobody is attached, and any program that reaches
+// their socket can type into them (tmux send-keys, screen -X stuff). So what
+// runs there could have been typed by anyone.
+var muxes = map[string]bool{"tmux": true, "screen": true, "SCREEN": true, "zellij": true}
+
+func sshServer(name string) bool {
+	return name == "sshd" || strings.HasPrefix(name, "sshd-") || strings.HasPrefix(name, "sshd:")
+}
+
+// seat says what p is, if it is a place where a person sits: "app", "ssh" or
+// "terminal". A name alone doesn't make one: a program called sshd counts only
+// if it is root's, or the system installed it. An app counts only if it was
+// opened as people open apps (see opened).
+func seat(p process, inspect func(int) (process, bool)) string {
+	name := strings.TrimSuffix(filepath.Base(p.exe), ":")
+	switch {
+	case sshServer(name):
+		if p.other || systemFile(p.exe) {
+			return "ssh"
+		}
+	case terminals[name]:
+		if p.other || systemFile(p.exe) {
+			return "terminal"
+		}
+	case realApp(p) && opened(p, inspect):
+		return "app"
+	case itermServer(p):
+		return "app"
+	}
+	return ""
+}
+
+// iTermTeam signs iTerm2. Its iTermServer keeps the sessions while the app
+// restarts, from a folder outside the app, and then launchd is its parent.
+const iTermTeam = "H7V7XYVQ7D"
+
+func itermServer(p process) bool {
+	return strings.HasPrefix(filepath.Base(p.exe), "iTermServer-") && p.signer == iTermTeam
+}
+
+// opened reports whether the app p is part of was opened by launchd, as the
+// Dock, Finder, Spotlight and `open` do. An app's program that a shell started
+// runs what that shell gave it: an Electron app, for one, runs scripts as node.
+func opened(p process, inspect func(int) (process, bool)) bool {
+	app := AppOf(p.exe)
+	for range 10 {
+		if p.parent <= 1 {
+			return true
+		}
+		q, ok := inspect(p.parent)
+		if !ok || AppOf(q.exe) != app {
+			return false
+		}
+		p = q
+	}
+	return false
+}
+
+// realApp reports whether p is an app's own program, signed by the app's
+// developer, or part of macOS where nobody else can write. An ad hoc signature
+// is anyone's: ocluso's own build, a script made into an app. The programs
+// tools keep inside an app (Xcode's git, Python) aren't: they run what they
+// are told.
+func realApp(p process) bool {
+	if !strings.Contains(p.exe, ".app/Contents/MacOS/") || agentName(p) != "" {
+		return false
+	}
+	name := filepath.Base(p.exe)
+	if interpreters[strings.ToLower(strings.TrimRight(name, "0123456789."))] || name == "ocluso" {
+		return false
+	}
+	switch p.signer {
+	case "":
+		return false
+	case "apple":
+		return strings.HasPrefix(p.exe, "/System/")
+	}
+	return true
+}
+
+// systemFile reports whether path is a program only an administrator could
+// have put there: it and its folder belong to root, and nobody else may write
+// to either. Tests replace it.
+var systemFile = func(path string) bool {
+	if !filepath.IsAbs(path) {
+		return false
+	}
+	real, err := filepath.EvalSymlinks(path)
+	if err != nil {
+		return false
+	}
+	for _, p := range []string{real, filepath.Dir(real)} {
+		fi, err := os.Stat(p)
+		if err != nil {
+			return false
+		}
+		st, ok := fi.Sys().(*syscall.Stat_t)
+		if !ok || st.Uid != 0 || fi.Mode().Perm()&0o022 != 0 {
+			return false
+		}
+	}
+	return true
+}
 
 func agentName(p process) string {
 	base := filepath.Base(p.exe)
@@ -150,8 +265,8 @@ func findParent(pid int, inspect func(int) (process, bool)) *Parent {
 		if a := agentName(p); a != "" {
 			return &Parent{Agent: a, env: p.env}
 		}
-		name := filepath.Base(p.exe)
-		if windows[strings.TrimSuffix(name, ":")] || strings.Contains(p.exe, ".app/Contents/") && !interpreters[strings.ToLower(strings.TrimRight(name, "0123456789."))] {
+		// login, sudo, tmux and screen go on: who started them says who it is.
+		if seat(p, inspect) != "" {
 			return nil
 		}
 		pid = p.parent

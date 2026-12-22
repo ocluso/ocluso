@@ -1684,6 +1684,38 @@ well-behaved agents apart; it is not a security boundary. See
 revoke, after asking once more, and each row says when its key is dead. For the rest it opens the provider's page. **Clean up**
 also takes over the logins of gh, npm, aws, docker and terraform, and puts them back. A key's page has Touch ID and, for AWS, one-hour keys.
 
+### ocluso protects itself
+
+An agent that removes its variables and cuts itself loose from its own process no longer looks
+like an agent. So the commands that make ocluso less careful also look at who started them:
+lowering a level, giving a key to agents or to more programs, deleting or overwriting a key,
+showing or sending a value, approving a repository or a program, resuming paused agents,
+switching an alert or the log off, taking ocluso's guards away (`teardown`), unlocking an agent.
+
+- Started from your terminal app, the Ocluso app, Raycast or an SSH session: nothing changes.
+- Started from where nobody can be seen (launchd, `at`, a program whose parent quit, a fake
+  `.app`) or through tmux or screen, which any program can type into: Touch ID asks once, with
+  the command in the window. Where it can't ask, the command is refused, and you get an alert.
+- Making things stricter is never asked about.
+
+ocluso's own files are held to a record. Who may have each key, its level, the app's alerts,
+where the log goes, the AI tools, programs and repositories you approved: a change to those
+files that ocluso didn't make doesn't count where it loosens anything, and you are told once.
+With the signed Touch ID helper the record has a check value that no other program can make, and
+nothing is asked. Without it (Linux, a build from source) the record is a checksum, which catches
+a change to the files alone. If the record itself doesn't check out, AI agents get no keys until
+you look.
+
+```bash
+ocluso changes          # what was changed outside ocluso, and how the record stands
+ocluso changes accept   # make the files as they are count (Touch ID, once)
+```
+
+In a normal week this asks nothing: your own commands come from your terminal or the app, and
+ocluso's own writes are recorded as they are made. It is a seatbelt, not a wall: a program running
+as you can still delete the record along with its mark, or open Terminal and type there. See
+[docs/THREAT_MODEL.md](docs/THREAT_MODEL.md).
+
 ### Any other AI app
 
 ```bash

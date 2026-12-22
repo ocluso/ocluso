@@ -175,7 +175,7 @@ type request struct {
 	Items  []item  `json:"items,omitempty"`
 	Blob   []byte  `json:"blob,omitempty"`
 	Eph    []byte  `json:"eph,omitempty"`
-	Data   []byte  `json:"data,omitempty"` // what "sign" signs
+	Data   []byte  `json:"data,omitempty"` // what "sign" signs, and "mac" makes a check value of
 	Reason string  `json:"reason,omitempty"`
 	Socket string  `json:"socket,omitempty"` // "broker": where the broker listens
 	ID     string  `json:"id,omitempty"`     // "broker": the request it asks about
@@ -197,6 +197,7 @@ type reply struct {
 	For     float64  `json:"for"` // seconds the approval lasts; 0: this once
 	Event   string   `json:"event"`
 	Tie     string   `json:"tie"` // names the helper's own secret; "": it can't tie keys to itself
+	MAC     []byte   `json:"mac"` // "mac": the check value
 	Error   string   `json:"error"`
 	Detail  string   `json:"detail"`
 }

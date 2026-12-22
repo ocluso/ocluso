@@ -82,6 +82,11 @@ type App struct {
 	scopeTitle             map[string]string // Touch ID keys kept to other folders: what their prompt says
 	checking               bool              // reads are for checking keys with their providers, not for a command
 	decoySeen              map[string]bool   // decoy signals this process raised already (decoys.go)
+	behind                 *agent.Behind     // who is behind this command (loosen.go), once looked at
+	personSeen             bool              // a person was seen behind it, or said yes (loosen.go)
+	personAsked            bool              // with Touch ID: the next question about the same command is skipped
+	recState, recWhy       string            // how ocluso's record of its settings stands (record.go), once looked at
+	recAt                  time.Time         // when
 }
 
 // NewApp builds an App from the real environment.
@@ -237,6 +242,11 @@ func (a *App) refuseAgent(what string) error {
 func (a *App) barred(t *store.Token) string {
 	if pol, _ := policy.Current(); a.Agent && pol.NotForAgents(t.Name) {
 		return "off-limits to agents" + pol.Ask()
+	}
+	if a.Agent {
+		if why := a.recordBars(); why != "" {
+			return why
+		}
 	}
 	switch {
 	case !a.Agent || t.AllowsAgent(a.AgentName):

@@ -245,7 +245,7 @@ func (a *App) printTouchLoss(t *store.Token) {
 // checkTouchOptions validates the options together, before anything happens.
 func (a *App) checkTouchOptions(p *args) error {
 	if p.has("every") {
-		if err := a.refuseAgent("--every"); err != nil {
+		if err := a.loosen("--every"); err != nil {
 			return err
 		}
 		if p.has("no-touch-id") {
@@ -260,7 +260,7 @@ func (a *App) checkTouchOptions(p *args) error {
 	if !p.has("touch-id") && !p.has("no-touch-id") && !p.has("keep-in") {
 		return nil
 	}
-	if err := a.refuseAgent("--touch-id"); err != nil {
+	if err := a.refuseOrLoosen(p.has("no-touch-id"), "--touch-id"); err != nil {
 		return err
 	}
 	switch {

@@ -140,8 +140,25 @@ type kept struct {
 	lost                          map[string]json.RawMessage // details whose entry is gone or was replaced
 }
 
+// Watch lets the CLI see tokens.json as it is read and saved, and hold it to
+// ocluso's record of the settings that protect keys (internal/cli/record.go).
+// Loaded may make what was read stricter.
+var Watch struct {
+	Loaded func(path string, f *File)
+	Saved  func(path string, f *File)
+}
+
 // Load reads the metadata (a missing file is an empty store).
 func Load(path string) (*File, error) {
+	f, err := LoadAsIs(path)
+	if err == nil && Watch.Loaded != nil {
+		Watch.Loaded(path, f)
+	}
+	return f, err
+}
+
+// LoadAsIs is Load without Watch: what the files say.
+func LoadAsIs(path string) (*File, error) {
 	for try := 0; ; try++ {
 		f, whole, err := load(path)
 		if whole || err != nil || try == 4 {
@@ -368,7 +385,12 @@ func Save(path string, f *File) error {
 		}
 	}
 	if dropped {
-		return writeJSON(extraPath(path), after.bytes())
+		if err := writeJSON(extraPath(path), after.bytes()); err != nil {
+			return err
+		}
+	}
+	if Watch.Saved != nil {
+		Watch.Saved(path, f)
 	}
 	return nil
 }

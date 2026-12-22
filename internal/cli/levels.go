@@ -503,7 +503,7 @@ func (a *App) setFloor(want string) error {
 		return nil
 	}
 	if rank(to) < rank(from) {
-		if err := a.refuseAgent("lowering the floor for all keys"); err != nil {
+		if err := a.loosen("lowering the floor for all keys"); err != nil {
 			return err
 		}
 		if rank(from) >= rankAsk {
@@ -542,6 +542,9 @@ func (a *App) setFloor(want string) error {
 
 // confirmLower has the person approve a lower level with Touch ID.
 func (a *App) confirmLower(what, from, to string) error {
+	if a.alreadyAsked() {
+		return nil
+	}
 	b, err := a.touch()
 	if err != nil {
 		return fmt.Errorf("nothing was changed: %w", err)
@@ -605,7 +608,8 @@ func (a *App) editLevel(p *args) error {
 // lowerLevel takes away what gives t more than want, after the person said so.
 func (a *App) lowerLevel(f *store.File, t *store.Token, before, want string) error {
 	name := t.Name
-	if err := a.refuseAgent("lowering a key's level"); err != nil {
+	// Opening a sealed key asks by itself: then that is the one question.
+	if err := a.loosenAsks("lowering a key's level", rank(want) < rankAsk && isTouch(t)); err != nil {
 		return err
 	}
 	m, _ := keyMech(t)

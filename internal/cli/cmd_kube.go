@@ -341,7 +341,7 @@ func (a *App) cmdKube(in []string) error {
 		return err
 	}
 	if sub != "" {
-		if err := a.refuseAgent("changing Kubernetes logins"); err != nil {
+		if err := a.refuseOrLoosen(sub == "unprotect" || sub == "allow" || sub == "restore", "changing Kubernetes logins"); err != nil {
 			return err
 		}
 	}

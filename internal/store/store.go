@@ -452,6 +452,9 @@ type Settings struct {
 	Paused *Paused `json:"paused,omitempty"`
 	// Review: the monthly review, when it was last finished and what was kept.
 	Review *Review `json:"review,omitempty"`
+	// Recorded: ocluso keeps a record of these settings (internal/record).
+	// Without one, a later ocluso knows that it went.
+	Recorded bool `json:"recorded,omitempty"`
 }
 
 // Notify is the Mac app's safety switches. The zero value is the default, so

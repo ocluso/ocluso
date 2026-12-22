@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"syscall"
 	"time"
 )
@@ -87,6 +88,28 @@ func realPath(p string) string {
 		return r
 	}
 	return p
+}
+
+// ErrNoMAC: the helper here makes no check values. It isn't signed by a
+// developer (built from source, Linux), is older than this ocluso, or answers
+// another copy of ocluso.
+var ErrNoMAC = errors.New("this copy of ocluso has no signed Touch ID helper that can vouch for its records")
+
+// MAC is a check value of data that only the signed helper can make, with its
+// own secret, and only for ocluso signed by the same developer. It asks
+// nothing. ocluso's record of its settings uses it (internal/record).
+func MAC(data []byte) ([]byte, error) {
+	if _, err := Helper(); err != nil {
+		return nil, ErrNoMAC
+	}
+	r, err := call(request{Do: "mac", Data: data}, 10*time.Second)
+	switch {
+	case err == nil && len(r.MAC) == 32:
+		return r.MAC, nil
+	case err == nil, errors.Is(err, ErrTied), errors.Is(err, ErrNotOcluso), strings.Contains(err.Error(), "bad request"):
+		return nil, ErrNoMAC // an older helper says "bad request"
+	}
+	return nil, err
 }
 
 // Tieable is Tieable for this Mac's copies, asked once per command.

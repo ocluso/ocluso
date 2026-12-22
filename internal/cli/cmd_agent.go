@@ -73,7 +73,7 @@ func (a *App) cmdSetup(in []string, isSetup bool) error {
 		return nil
 	}
 	if !p.has("dry-run") {
-		if err := a.refuseAgent("changing shell/agent configuration"); err != nil {
+		if err := a.guardSetup(isSetup); err != nil {
 			return err
 		}
 	}
@@ -861,7 +861,7 @@ func (a *App) cmdShims(in []string) error {
 		a.printf("shims synced (added: %v, removed: %v)\n", added, removed)
 		return nil
 	case "add", "rm":
-		if err := a.refuseAgent("changing shims"); err != nil {
+		if err := a.refuseOrLoosen(in[0] == "rm", "changing shims"); err != nil {
 			return err
 		}
 		if len(in) < 2 {
