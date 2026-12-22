@@ -260,8 +260,10 @@ func TestPlainKubeWithoutKubectl(t *testing.T) {
 	i, ok := spot(a, "/.kube/config")
 	must(t, ok && strings.Join(a.Others[i].Names, ",") == "ada", "with kubectl: %+v", a.Others)
 
-	// kubectl goes: the login is counted, not forgotten, and that is not news.
+	// kubectl can't read it (or is gone; a runner may have one in /usr/bin): the
+	// login is counted, not forgotten, and that is not news.
 	os.Remove(kubectl)
+	must(t, os.WriteFile(kubectl, []byte("#!/bin/sh\nexit 1\n"), 0o755) == nil, "failing kubectl")
 	a = s.plain(cfg)
 	i, ok = spot(a, "/.kube/config")
 	must(t, ok && len(a.Others[i].Names) == 0 && a.Others[i].More == 1 && a.Others[i].FixCommand == "ocluso kube move" &&
@@ -274,6 +276,7 @@ func TestPlainKubeWithoutKubectl(t *testing.T) {
 	must(t, a.news() == "kubernetes +1", "new login without kubectl: %+v", a.New)
 
 	// kubectl is back: names again, and the same two logins are no news.
+	os.Remove(kubectl)
 	must(t, os.Symlink(real, kubectl) == nil, "kubectl back")
 	a = s.plain(cfg)
 	i, ok = spot(a, "/.kube/config")
