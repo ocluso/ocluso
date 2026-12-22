@@ -632,6 +632,11 @@ func (a *App) cmdEdit(in []string) error {
 			}
 		}
 	}
+	if f, err := a.load(); err == nil && f.Get(name) != nil && p.has("api-url") && shortAt(f.Get(name)) != "" && strings.TrimRight(p.str("api-url"), "/") != strings.TrimRight(f.Get(name).APIURL, "/") {
+		if err := a.loosen("changing where a key that makes keys is sent"); err != nil {
+			return err
+		}
+	}
 	lowered, from := "", "" // a flag that takes the key to a lower level
 	if f, err := a.load(); err == nil && f.Get(name) != nil {
 		if from, lowered, err = a.lowerByFlags(f, f.Get(name), p); err != nil {

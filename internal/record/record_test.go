@@ -194,3 +194,14 @@ func TestStricterSignInApps(t *testing.T) {
 		t.Fatalf("taking one away is not looser: %q", why)
 	}
 }
+
+// Where a parent is sent to make keys stays as recorded.
+func TestStricterShortAt(t *testing.T) {
+	eff, why := StricterKey(Key{ShortAt: "https://vault.example"}, true, Key{ShortAt: "https://evil.example"})
+	if eff.ShortAt != "https://vault.example" || len(why) != 1 {
+		t.Fatalf("%+v %q", eff, why)
+	}
+	if _, why := StricterKey(Key{ShortAt: "-"}, true, Key{ShortAt: "-"}); len(why) != 0 {
+		t.Fatalf("%q", why)
+	}
+}
