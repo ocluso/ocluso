@@ -65,7 +65,7 @@ func TestPlainNothing(t *testing.T) {
 
 func TestPlainNews(t *testing.T) {
 	s := newSandbox(t)
-	stripe := func() string { return randomToken("sk_"+"test_", 30) + "2" }
+	stripe := func() string { return randomToken("sk_"+"live_", 30) + "2" }
 	s.put(".bashrc", "export GITHUB_TOKEN="+randomToken("ghp_", 35)+"1\n")
 	s.put("app/.env", "PORT=3000\nSTRIPE_KEY="+stripe()+"\n")
 	s.put("app/.git/HEAD", "ref: refs/heads/main\n")
@@ -107,12 +107,12 @@ func TestPlainNews(t *testing.T) {
 	must(t, s.plain(s.home+"/app/.env").news() == "env_files STRIPE_KEY,OPENAI_API_KEY", "put back")
 
 	// The user's own files.
-	s.put(".zshrc", "export LINEAR_API_KEY="+randomToken("lin_api_", 38)+"1\nalias x='GITLAB_TOKEN="+randomToken("glpat"+"-", 20)+"2 glab'\n")
+	s.put(".zshrc", "export LINEAR_API_KEY="+randomToken("lin_api_", 39)+"1\nalias x='GITLAB_TOKEN="+randomToken("glpat"+"-", 20)+"2 glab'\n")
 	must(t, s.plain(s.home+"/.zshrc").news() == "shell_files LINEAR_API_KEY+1", "shell")
 	s.put(".bash_history", "ls\ncurl -H 'Authorization: Bearer "+randomToken("ghp_", 35)+"1' x\n")
 	a = s.plain(s.home + "/.bash_history")
 	must(t, a.news() == "history +1" && len(a.Others) == 1 && a.Others[0].Place == "history", "history: %+v", a)
-	s.put(".cursor/mcp.json", `{"mcpServers":{"linear":{"command":"x","env":{"LINEAR_API_KEY":"`+randomToken("zz", 34)+`3"}}}}`)
+	s.put(".cursor/mcp.json", `{"mcpServers":{"linear":{"command":"x","env":{"LINEAR_API_KEY":"`+randomToken("lin_api_", 39)+`3"}}}}`)
 	must(t, s.plain(s.home+"/.cursor/mcp.json").news() == "mcp linear: LINEAR_API_KEY", "mcp")
 	s.put(".netrc", "machine x login y password "+randomToken("pw", 20)+"\n")
 	must(t, s.plain(s.home+"/.netrc").news() == "passwords +1", "netrc")
@@ -127,9 +127,11 @@ func TestPlainNews(t *testing.T) {
 	a = s.plain(s.home + "/.aws/credentials")
 	must(t, a.news() == "programs profile prod" && a.New[0].File == "aws" && a.New[0].Fix == "ocluso logins move", "aws: %+v", a)
 
-	// What happened while nobody looked is news at the next full look.
-	s.put("app/.env", env+"TWILIO_AUTH_TOKEN="+randomToken("", 31)+"1\n")
-	must(t, s.plain().news() == "env_files TWILIO_AUTH_TOKEN", "missed while closed")
+	// What happened while nobody looked is news at the next full look. A
+	// possible key, which only its name says is one, is never news.
+	s.put("app/.env", env+"TWILIO_AUTH_TOKEN="+randomToken("", 31)+"1\nGROQ_API_KEY="+randomToken("gsk_", 51)+"1\n")
+	a = s.plain()
+	must(t, a.news() == "env_files GROQ_API_KEY", "missed while closed: %s", a.news())
 
 	// Names only on disk, and nothing for an agent.
 	st := text(s.home + "/.config/ocluso/plain.json")
@@ -147,7 +149,7 @@ func TestPlainNews(t *testing.T) {
 func TestPlainNewProject(t *testing.T) {
 	s := newSandbox(t)
 	s.plain()
-	key := func() string { return "STRIPE_KEY=" + randomToken("sk_"+"test_", 30) + "2\n" }
+	key := func() string { return "STRIPE_KEY=" + randomToken("sk_"+"live_", 30) + "2\n" }
 	s.put("old/.env", key())
 	s.put("new/.env", key())
 	s.put("cloned/.env", key())
@@ -301,17 +303,18 @@ func TestPlainInTerminal(t *testing.T) {
 			s := newSandbox(t)
 			out, errb, code := s.run(s.home, "", s.env(), twBin, "setup", "--only", "shell", "--yes")
 			must(t, code == 0, "setup: %s %s", out, errb)
-			gh, st := randomToken("ghp_", 35)+"1", randomToken("sk_"+"test_", 30)+"2"
+			gh, st := randomToken("ghp_", 35)+"1", randomToken("sk_"+"live_", 30)+"2"
 			script := strings.Join([]string{
 				". ~/.config/ocluso/shell/init.sh",
 				"export STRIPE_KEY=" + st, "true", "true",
+				"export INTERNAL_API_KEY=" + randomToken("", 32), "true", // only possible: no word at every prompt
 				"export EDITOR=vim", "export AWS_SESSION_TOKEN=x" + gh + " AWS_SECRET_ACCESS_KEY=" + randomToken("", 39) + "1", "true",
 				"echo status=$?", "false", "echo status=$?", "exit 0"}, "\n") + "\n"
 			got, errb, _ := s.run(s.home, script, s.env("GITHUB_TOKEN="+gh), path, sh[1:]...)
 			all := got + errb
 			said := all[strings.Index(all, "ocluso: $")+1:]
 			must(t, strings.Count(all, "in plain text in this terminal") == 1 && strings.Contains(all, "ocluso add STRIPE_KEY --from-env && unset STRIPE_KEY"), "said: %s", all)
-			must(t, !strings.Contains(said, "$GITHUB_TOKEN") && !strings.Contains(said, "$AWS_") && !strings.Contains(said, "$EDITOR"), "too much: %s", all)
+			must(t, !strings.Contains(said, "$GITHUB_TOKEN") && !strings.Contains(said, "$AWS_") && !strings.Contains(said, "$EDITOR") && !strings.Contains(said, "$INTERNAL_API_KEY"), "too much: %s", all)
 			must(t, strings.Contains(got, "status=0") && strings.Contains(got, "status=1"), "exit status: %s", all)
 			got, errb, _ = s.run(s.home, script, s.env("OCLUSO_NO_ENV_NOTE=1"), path, sh[1:]...)
 			must(t, !strings.Contains(got+errb, "in plain text"), "switched off: %s", got+errb)

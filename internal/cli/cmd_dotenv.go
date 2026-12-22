@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/DeeAjayi/ocluso/internal/checks"
+	"github.com/DeeAjayi/ocluso/internal/commitcheck"
 	"github.com/DeeAjayi/ocluso/internal/config"
 	"github.com/DeeAjayi/ocluso/internal/decoy"
 	"github.com/DeeAjayi/ocluso/internal/dotenv"
@@ -34,6 +35,9 @@ type dotenvPlain struct {
 	Var    string `json:"var"`
 	Line   int    `json:"line"`
 	Reason string `json:"reason"` // why it can't be moved; "" if it can
+	// Possible says why it is only a possible key; "" if it is sure. See
+	// commitcheck.Possible.
+	Possible string `json:"possible,omitempty"`
 }
 
 type dotenvView struct {
@@ -235,6 +239,38 @@ func (c *classifier) look(e dotenv.Entry) (keyKind, string) {
 	return plainKey, ""
 }
 
+// possible says why the key in e is only a possible one, "" if it is sure:
+// ocluso knows the value, or it has a known format.
+func (c *classifier) possible(e dotenv.Entry) string {
+	if knownValue(c.f, e.Value) {
+		return ""
+	}
+	why := commitcheck.ByName
+	if urlPassRe.MatchString(e.Value) {
+		why = commitcheck.InAddress
+	}
+	return commitcheck.Possible(e.Var, e.Value, why)
+}
+
+// knownValue reports whether v is, or was, the value of a stored key, as far
+// as ocluso can tell without reading one: by the fingerprints it keeps of old
+// values, and of keys behind Touch ID or in another manager.
+func knownValue(f *store.File, v string) bool {
+	p := f.Fingerprint(v)
+	if p == "" {
+		return false
+	}
+	if t, _ := f.Retired(v); t != nil {
+		return true
+	}
+	for _, t := range f.Tokens {
+		if t.LastPrint == p {
+			return true
+		}
+	}
+	return false
+}
+
 // viewDotenv describes one file.
 func (a *App) viewDotenv(f *store.File, tr *project.Trust, path string) (*dotenvView, error) {
 	abs, err := filepath.Abs(path)
@@ -279,10 +315,10 @@ func (a *App) viewDotenv(f *store.File, tr *project.Trust, path string) (*dotenv
 			v.Refs = append(v.Refs, r)
 		}
 		if e.BadAddr {
-			v.Ignored = append(v.Ignored, dotenvPlain{displayName(e.Var), e.Line, e.Problem})
+			v.Ignored = append(v.Ignored, dotenvPlain{Var: displayName(e.Var), Line: e.Line, Reason: e.Problem})
 		}
 		if kind, why := c.look(e); kind == plainKey || kind == keptKey {
-			v.Plain = append(v.Plain, dotenvPlain{e.Var, e.Line, why})
+			v.Plain = append(v.Plain, dotenvPlain{e.Var, e.Line, why, c.possible(e)})
 		}
 	}
 	return v, nil
