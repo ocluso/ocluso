@@ -21,6 +21,7 @@ var (
 	cmdHeaderRe = regexp.MustCompile(`(?i)\b((?:proxy-)?authorization|x-api-key|api-key|apikey|private-token|x-auth-token|x-access-token)\s*:\s*(?:(?:bearer|basic|token|digest)\s+)?([^\s"'` + "`" + `\\,;&|]+)`)
 	cmdSSHRe    = regexp.MustCompile(`\bsshpass\s+-p\s*` + word)
 	cmdMySQLRe  = regexp.MustCompile(`\b(?:mysql|mysqldump|mysqladmin|mariadb|mariadb-dump)(?:\s[^;&|]*?)?\s-p("[^"]+"|'[^']+'|[^\s;&|"'-][^\s;&|"']*)`)
+	cmdLoginRe  = regexp.MustCompile(`\b(?:docker|podman|nerdctl|buildah|skopeo|oras|helm\s+registry)\s+login\b(?:\s[^;&|]*?)?\s-p(?:=|\s+)` + word)
 	cmdUserRe   = regexp.MustCompile(`\bcurl(?:\s[^;&|]*?)?\s(?:-u|--user)(?:=|\s*)["']?[^\s"':]*:([^\s"']+)`)
 	cmdJSONRe   = regexp.MustCompile(`\\?["']([A-Za-z_][A-Za-z0-9_-]*)\\?["']\s*:\s*\\?["']([^"'\\\s]+)`)
 	cmdURLRe    = regexp.MustCompile(`://[^/\s"'@:]*:([^/\s"'@]+)@(\[[^\]\s]*\]|[^/\s"':?]*)`)
@@ -111,7 +112,7 @@ func passwords(cmd string, found []Found) []Found {
 	for _, x := range []struct {
 		re   *regexp.Regexp
 		kind string
-	}{{cmdSSHRe, "ssh password"}, {cmdMySQLRe, "MySQL password"}, {cmdUserRe, "password for curl"}} {
+	}{{cmdSSHRe, "ssh password"}, {cmdMySQLRe, "MySQL password"}, {cmdLoginRe, "registry password"}, {cmdUserRe, "password for curl"}} {
 		for _, m := range x.re.FindAllStringSubmatchIndex(cmd, -1) {
 			add(x.kind, m[2], m[3], false)
 		}
@@ -123,6 +124,44 @@ func passwords(cmd string, found []Found) []Found {
 		}
 	}
 	return out
+}
+
+// yamlVarRe is NAME: value in a CI file's variables: or env:, or a step's with:.
+var yamlVarRe = regexp.MustCompile(`^\s*(?:-\s+)?([A-Za-z_][A-Za-z0-9_-]*)\s*:\s+` + word + `\s*(?:#.*)?$`)
+
+// yamlPasswords returns the password that a line of a CI file's settings
+// names, outside the keys already found in it. CI often starts a throwaway
+// database with POSTGRES_PASSWORD: postgres, so only a value that looks made
+// by a password generator counts: 16 characters or more, letters and digits.
+func yamlPasswords(line string, found []Found) []Found {
+	line = strings.TrimRight(line, "\r\n")
+	m := yamlVarRe.FindStringSubmatchIndex(line)
+	if m == nil {
+		return nil
+	}
+	n := line[m[2]:m[3]]
+	if !cmdNameRe.MatchString(strings.ReplaceAll(n, "-", "_")) || cmdNotRe.MatchString(n) || dotenv.SettingName(snake(n)) {
+		return nil
+	}
+	start, end := m[4], m[5]
+	if v := line[start:end]; len(v) >= 2 && (v[0] == '"' || v[0] == '\'') && v[len(v)-1] == v[0] {
+		start, end = start+1, end-1
+	}
+	v := line[start:end]
+	if !typed(v) || len(v) < 16 || !letterRe.MatchString(v) || !digitRe.MatchString(v) || strings.HasPrefix(v, "*") || strings.HasPrefix(v, "&") {
+		return nil
+	}
+	for _, x := range found {
+		if start < x.End && x.Start < end {
+			return nil
+		}
+	}
+	return []Found{{Start: start, End: end, Kind: n}}
+}
+
+// yamlFile reports whether a file that holds commands is YAML.
+func yamlFile(path string) bool {
+	return strings.HasSuffix(strings.ToLower(path), ".yml") || strings.HasSuffix(strings.ToLower(path), ".yaml")
 }
 
 // Files that hold commands, where a password the command names is looked for
