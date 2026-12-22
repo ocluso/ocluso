@@ -60,8 +60,9 @@ type checkHit struct {
 }
 
 type checkResult struct {
-	OK      bool
-	Hits    []checkHit
+	OK       bool
+	Hits     []checkHit
+	Possible []checkHit
 	Allowed int
 	Skipped []string
 }
@@ -249,6 +250,28 @@ func TestCommitCheckProviderKeys(t *testing.T) {
 	res = r.check()
 	must(t, len(res.Hits) == 3 && len(res.Skipped) == 1, "damaged: %+v", res)
 	r.silent(old, new)
+}
+
+// A password a command names is found in scripts, build files and CI
+// settings, not in notes, and never printed. It is a possible key: commit-check
+// warns and lets the commit through.
+func TestCommitCheckCommandPasswords(t *testing.T) {
+	s := newSandbox(t)
+	r := s.newRepo("repo")
+	pw := randomToken("Pw7", 12)
+	r.write("scripts/backup.sh", "#!/bin/sh\nPGPASSWORD="+pw+" pg_dump -h db.acme.com app\n")
+	r.write(".github/workflows/ci.yml", "jobs:\n  t:\n    steps:\n      - run: sshpass -p '"+pw+"' scp a b:\n")
+	r.write("README.md", "PGPASSWORD="+pw+" pg_dump -h db.acme.com app\n")
+	r.write("Makefile", "seed:\n\tmysql -u root -p"+pw+" app # ocluso:allow\n")
+	r.git("add", "-A")
+	res := r.check()
+	must(t, res.OK && len(res.Hits) == 0 && len(res.Possible) == 2 && res.Allowed == 1, "hits: %+v", res)
+	must(t, res.Possible[0] == checkHit{File: ".github/workflows/ci.yml", Line: 4, Kind: "ssh password in a command"}, "%+v", res.Possible[0])
+	must(t, res.Possible[1] == checkHit{File: "scripts/backup.sh", Line: 2, Kind: "PGPASSWORD in a command"}, "%+v", res.Possible[1])
+	out, errb, code := s.run(r.dir, "", r.env, twBin, "commit-check")
+	all := out + errb
+	must(t, code == 0 && strings.Contains(all, "scripts/backup.sh:2") && strings.Contains(all, "PGPASSWORD in a command"), "%d %s", code, all)
+	r.silent(pw)
 }
 
 // A PGP private key is stopped, its public key is not.

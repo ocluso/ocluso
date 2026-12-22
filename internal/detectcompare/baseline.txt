@@ -6,11 +6,15 @@
 .github/workflows/deploy.yml#aws-secret-key:gha_secret	AWS secret access key
 .github/workflows/deploy.yml#github-fine-grained	GitHub token (fine-grained)
 .github/workflows/deploy.yml#npm:workflow_npm	npm token
+.github/workflows/deploy.yml#opaque-token:deploy_hook	token with no known format
 .github/workflows/deploy.yml#slack-webhook:notify	Slack webhook
 .gitlab-ci.yml#gitlab-pat	GitLab token
 .gitlab-ci.yml#gitlab-pat:private_token	GitLab token
+.gitlab-ci.yml#password:mysql_root	password
 .npmrc#npm:npmjs	npm token
 Makefile#github-classic:release_token	GitHub token (classic)
+Makefile#password:make_pgpassword	password
+Makefile#password:make_sshpass	password
 config/app.json#private-key-escaped	private key (one line, \n written out)
 config/app.json#sendgrid	SendGrid key
 config/settings.yaml#openai-project	OpenAI key
@@ -41,6 +45,12 @@ payments-api/.env#url-password:database_url	password in an address
 payments-api/docker-compose.yml#aws-access-key:worker_key_id	AWS access key ID
 payments-api/docker-compose.yml#aws-secret-key:worker_secret	AWS secret access key
 payments-api/docker-compose.yml#slack-webhook	Slack webhook
+scripts/restore-db.sh#opaque-token:status_bearer	token with no known format
+scripts/restore-db.sh#password:curl_user	password
+scripts/restore-db.sh#password:mysql	password
+scripts/restore-db.sh#password:pgpassword	password
+scripts/restore-db.sh#password:sshpass	password
+scripts/rotate-certs.sh#opaque-token:cloudflare	Cloudflare API token
 scripts/rotate-certs.sh#vault	Vault token
 services/billing/.env.production#hex32:datadog	Datadog API key
 services/billing/.env.production#hex64:secret_key_base	Rails secret_key_base

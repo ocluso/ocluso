@@ -14,7 +14,7 @@ struct ReportPage: View {
     @State private var copied = false
 
     struct Full: Decodable {
-        struct Place: Decodable, Identifiable { struct Item: Decodable, Hashable { var `where`: String; var names: [String]?; var keys: Int }; var id: String; var title: String; var keys: Int; var items: [Item]?; var fix: String? }
+        struct Place: Decodable, Identifiable { struct Item: Decodable, Hashable { var `where`: String; var names: [String]?; var keys: Int; var others_can_read: Bool?; var keep_out: String?; var fix: String?; var note: String? }; var id: String; var title: String; var keys: Int; var items: [Item]?; var fix: String? }
         var total: Int; var places: [Place]?; var removed_keys: Int?
     }
     struct Summary: Decodable { var plain_text_keys: Int; var removed_keys: Int?; var stored_keys: Int?; var overdue_keys: Int?; var ai_agents: Int?; var ai_agents_guarded: Int? }
@@ -76,17 +76,38 @@ struct ReportPage: View {
             }
             VStack(spacing: 0) {
                 ForEach(Array((f.places ?? []).flatMap { p in (p.items ?? []).map { (p.title, $0) } }.enumerated()), id: \.offset) { i, r in
-                    HStack(alignment: .firstTextBaseline, spacing: 12) {
-                        Text((r.1.names ?? []).isEmpty ? Fmt.count(r.1.keys, "key") : r.1.names!.joined(separator: "  ")).font(.system(size: 12.5, weight: .medium, design: .monospaced)).foregroundStyle(Palette.ink).lineLimit(1).truncationMode(.tail)
-                        Spacer(minLength: 8)
-                        Text(Folder.short(r.1.`where`)).font(.ui(size: 12)).foregroundStyle(Palette.faint).lineLimit(1).truncationMode(.middle)
-                        Text(r.0).font(.ui(size: 12)).foregroundStyle(Palette.amber).lineLimit(1).frame(width: 170, alignment: .trailing)
+                    VStack(alignment: .leading, spacing: 5) {
+                        HStack(alignment: .firstTextBaseline, spacing: 12) {
+                            Text((r.1.names ?? []).isEmpty ? Fmt.count(r.1.keys, "key") : r.1.names!.joined(separator: "  ")).font(.system(size: 12.5, weight: .medium, design: .monospaced)).foregroundStyle(Palette.ink).lineLimit(1).truncationMode(.tail)
+                            Spacer(minLength: 8)
+                            Text(Folder.short(r.1.`where`)).font(.ui(size: 12)).foregroundStyle(Palette.faint).lineLimit(1).truncationMode(.middle)
+                            Text(r.0).font(.ui(size: 12)).foregroundStyle(Palette.amber).lineLimit(1).frame(width: 170, alignment: .trailing)
+                        }
+                        if r.1.others_can_read == true { said("Other users of this Mac can read it." + (r.1.keep_out.map { " Keep them out: \(Outside.text($0, max: 200))" } ?? ""), warn: true, command: r.1.keep_out) }
+                        if let n = r.1.note, !n.isEmpty { said(KeyWords.sentence(Outside.text(n, max: 300)), warn: false, command: nil) }
+                        if let f = r.1.fix, !f.isEmpty { said("Fix: \(Outside.text(f, max: 200))", warn: false, command: f) }
                     }
                     .padding(.horizontal, 14).padding(.vertical, 9)
                     .overlay(alignment: .top) { if i > 0 { Palette.separator.frame(height: 1) } }
                 }
             }
             .background(Palette.card.fill(Palette.box)).overlay(Palette.card.strokeBorder(Palette.separator))
+        }
+    }
+
+    /// A line under a file: what else the report says about it, and the command that puts it right.
+    private func said(_ text: String, warn: Bool, command: String?) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 10) {
+            Text(text).font(.ui(size: 12)).foregroundStyle(warn ? Palette.amber : Palette.soft).fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
+            Spacer(minLength: 8)
+            if let c = command, !c.isEmpty {
+                Button("Copy") {
+                    NSPasteboard.general.clearContents()
+                    NSPasteboard.general.setString(c, forType: .string)
+                    TokenStore.shared.succeeded("Copied. Paste it in a terminal: \(Outside.text(c, max: 200))")
+                }
+                .buttonStyle(.plain).font(.ui(size: 12)).foregroundStyle(Palette.mint).help("Copy the command: \(Outside.text(c, max: 400))").accessibilityLabel("Copy the command \(Outside.text(c, max: 200))")
+            }
         }
     }
 
