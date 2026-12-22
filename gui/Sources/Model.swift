@@ -753,6 +753,11 @@ final class TokenStore: ObservableObject {
         (places?.tokens.first { $0.name == name }?.places ?? []).sorted { ($0.last ?? .distantPast, $1.folder) > ($1.last ?? .distantPast, $0.folder) }
     }
     /// Every known folder with the keys used there, last used first.
+    /// Every use of a key in the last hour, by anyone: what "N× usual" is worked out from, on Home and on the key's page.
+    func usesThisHour(_ key: String, now: Date) -> Int {
+        activity.filter { $0.event == "access" && $0.time > now.addingTimeInterval(-3600) && ($0.tokens ?? []).contains(key) }.count
+    }
+
     var knownFolders: [(folder: String, keys: [(name: String, place: WhereResponse.Place)])] {
         var out: [String: [(String, WhereResponse.Place)]] = [:]
         for e in places?.tokens ?? [] { for p in e.places ?? [] where !p.isUnknown { out[Folder.short(p.folder), default: []].append((e.name, p)) } }
@@ -777,7 +782,6 @@ final class TokenStore: ObservableObject {
         DispatchQueue.main.async { NSApp.windows.first { $0.identifier?.rawValue.hasPrefix("main") == true }?.makeKeyAndOrderFront(nil) }
     }
 
-    var attentionCount: Int { tokens.filter { $0.needsAttention && !isSnoozed($0) }.count + asks.count }
 
     /// Keys put off with "Later" on Needs you: name -> until when. Kept across launches.
     @Published var snoozed: [String: Date] = (UserDefaults.standard.dictionary(forKey: "snoozed") as? [String: Date]) ?? [:] {

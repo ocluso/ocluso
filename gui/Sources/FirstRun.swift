@@ -118,6 +118,7 @@ struct Welcome: View {
         let result: String
         var found = 0
         var done = true
+        var skipped = false // not searched here: no tick
     }
 
     private var places: [Place] {
@@ -135,9 +136,9 @@ struct Welcome: View {
             Place(name: "Project .env files", result: say(env), found: env),
             Place(name: "MCP settings", result: say(mcp), found: mcp),
             Place(name: "AWS, Docker and npm logins", result: say(logins), found: logins),
-            Place(name: "SSH keys", result: "sorted later, in Clean up"),
-            Place(name: "Agent logins", result: "kept by their own tools"),
-            Place(name: "Documents and Desktop", result: "not searched"),
+            Place(name: "SSH keys", result: "sorted later, in Clean up", skipped: true),
+            Place(name: "Agent logins", result: "kept by their own tools", skipped: true),
+            Place(name: "Documents and Desktop", result: "not searched", skipped: true),
         ]
     }
 
@@ -150,6 +151,7 @@ struct Welcome: View {
                     Group {
                         if !p.done { ProgressView().controlSize(.small) }
                         else if p.found > 0 { Image(systemName: "exclamationmark.circle.fill").foregroundStyle(Palette.amberFill) }
+                        else if p.skipped { Image(systemName: "minus.circle").foregroundStyle(Palette.faint) }
                         else { Image(systemName: "checkmark.circle.fill").foregroundStyle(Palette.green) }
                     }
                     .frame(width: 18)
