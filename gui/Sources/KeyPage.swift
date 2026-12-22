@@ -1,34 +1,36 @@
 import SwiftUI
 
-/// Everything about one key (canvas "ComboKey"): its picture, who may use it, where and when, how careful
-/// ocluso is with it, then where it was used and what it is.
+/// One key, words first: its name and state, what is unusual, one picture of who used it and where it went,
+/// three lines for who may use it, where and how careful, then where it was used. The rest is behind "More".
 struct KeyPage: View {
     let token: Token
     @EnvironmentObject var store: TokenStore
     @ObservedObject private var nav = Nav.shared
     @State private var allFolders = false
     @State private var impact: ImpactResponse?
+    @State private var more = KeyPage.previewMore
+    /// For pictures: "More about this key" starts open.
+    nonisolated(unsafe) static var previewMore = false
+    @ObservedObject private var sealed = SealedState.shared
+    @Environment(\.accessibilityReduceMotion) private var still
 
     var body: some View {
         let t = token
-        GeometryReader { g in
-            let wide = min(g.size.width, S(1120)) - 56 > S(660)
+        GeometryReader { _ in
             ScrollViewReader { proxy in
             Scroll {
-                VStack(alignment: .leading, spacing: 22) {
+                VStack(alignment: .leading, spacing: 18) {
                     KeyTop(token: t)
                     unfinished(t)
                     SSHUnfinished(token: t)
                     if t.isElsewhere, t.needsAttention {
                         Text("Change this key in \(t.storeLabel). Then press “I've changed it”, and Ocluso checks the new one.").font(.ui(size: 13)).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
                     }
-                    if t.hasValue || t.isElsewhere { KeyAccess(token: t) }
-                    let columns = wide ? AnyLayout(HStackLayout(alignment: .top, spacing: 22)) : AnyLayout(VStackLayout(alignment: .leading, spacing: 22))
-                    columns {
-                        used(t).frame(maxWidth: .infinity, alignment: .topLeading)
-                        KeyPanel(token: t).frame(maxWidth: .infinity, alignment: .topLeading)
-                    }
+                    if t.hasValue || t.isElsewhere { KeySettings(token: t).id("level") }
+                    used(t)
+                    about(t)
                     replace(t)
+                    hint(t)
                 }
                 .page()
             }
@@ -58,6 +60,30 @@ struct KeyPage: View {
             }
             .padding(12)
             .background(Theme.warn.opacity(0.09), in: Theme.shape)
+        }
+    }
+
+    /// How long it lasts, how it arrives, where it is kept, its copies: there when asked for.
+    private func about(_ t: Token) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Button { withAnimation(still ? nil : .easeOut(duration: 0.18)) { more.toggle() } } label: {
+                HStack(spacing: 6) {
+                    Image(systemName: "chevron.right").font(.ui(size: 10, weight: .semibold)).rotationEffect(.degrees(more ? 90 : 0)).foregroundStyle(Palette.faint).accessibilityHidden(true)
+                    Text("More about this key").font(.ui(size: 13, weight: .semibold)).foregroundStyle(Palette.ink)
+                    Text("how long it lasts, how it arrives, where it is kept").font(.ui(size: 11.5)).foregroundStyle(Palette.faint).lineLimit(1)
+                    Spacer(minLength: 0)
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain).accessibilityAddTraits(.isHeader).accessibilityValue(more ? "open" : "closed")
+            if more { KeyPanel(token: t, titled: false) }
+        }
+    }
+
+    /// The page's one hint: what raising the level would do, while the key is at the lowest.
+    @ViewBuilder private func hint(_ t: Token) -> some View {
+        if t.hasValue, sealed.levels.first(where: { $0.name == t.name })?.level == "standard" {
+            PageHint("key", "Raise \u{201C}How careful\u{201D} to Ask and this key needs \(Sensor.has ? "your Touch ID" : "your Mac password") before it is used. Good for keys that can push or deploy.")
         }
     }
 
@@ -96,12 +122,14 @@ struct KeyPage: View {
 /// About the key: how long it lasts, how to use it, what it is, and the agents and hosts it is kept to.
 struct KeyPanel: View {
     let token: Token
+    /// False where what opens it is the title.
+    var titled = true
     @EnvironmentObject var store: TokenStore
 
     var body: some View {
         let t = token
         VStack(alignment: .leading, spacing: 8) {
-            Text("About it").font(.ui(size: 13, weight: .semibold)).foregroundStyle(Palette.ink).accessibilityAddTraits(.isHeader)
+            if titled { Text("About it").font(.ui(size: 13, weight: .semibold)).foregroundStyle(Palette.ink).accessibilityAddTraits(.isHeader) }
             details(t).background(Palette.card.fill(Palette.box)).overlay(Palette.card.strokeBorder(Palette.separator))
         }
     }

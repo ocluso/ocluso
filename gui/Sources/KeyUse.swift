@@ -12,8 +12,8 @@ struct KeyUse: View {
     var body: some View {
         if token.hasValue, !token.isElsewhere {
             VStack(alignment: .leading, spacing: 10) {
-                line("Each use", token.asksTouchID ? "Asks you with Touch ID, and says who wants it" : "Goes ahead without a question") {
-                    Segments(options: [("no", "No question"), ("touch", "Touch ID")], selection: Binding(get: { token.asksTouchID ? "touch" : "no" }, set: { v in
+                line("Each use", token.asksTouchID ? "Asks you with \(Sensor.has ? "Touch ID" : "your Mac password"), and says who wants it" : "Goes ahead without a question") {
+                    Segments(options: [("no", "No question"), ("touch", Sensor.has ? "Touch ID" : "Mac password")], selection: Binding(get: { token.asksTouchID ? "touch" : "no" }, set: { v in
                         guard (v == "touch") != token.asksTouchID else { return }
                         act { await store.setTouchID(token, v == "touch") }
                     }))

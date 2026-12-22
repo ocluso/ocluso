@@ -66,9 +66,15 @@ struct KeysMap: View {
     @State private var focusLane: String?
     /// Only the keys nothing used for a month: Review on that card.
     @State private var quietOnly = false
+    @State private var allNeeds = false
     /// A lane each for the first keys, those that need you and the most used first; the rest behind "N more".
     private static let shown = 30
     @State private var allKeys = false
+    /// The card opened in place.
+    @State private var open: String? = KeysMap.previewOpen
+    /// For pictures: the card that starts open.
+    nonisolated(unsafe) static var previewOpen: String?
+    @ObservedObject private var decoys = DecoyWatch.shared
     @AppStorage(ViewMode.key) private var mode = ViewMode.standard
 
     var body: some View {
@@ -85,15 +91,18 @@ struct KeysMap: View {
             VStack(alignment: .leading, spacing: 16) {
                 top
                 let cards = needs(lanes)
-                if !cards.isEmpty {
+                if mode == .simple {
+                    needList(lanes)
+                } else if !cards.isEmpty {
                     NeedGrid(count: cards.count) { all in ForEach(all ? Array(cards) : Array(cards.prefix(3))) { $0.view } }
                 }
                 if store.tokens.isEmpty {
                     Blank(title: "No keys yet") { Button("Add a Key") { store.show(sheet: .add) }.buttonStyle(MintButton()) }
                 } else if mode == .simple {
-                    CardGrid { ForEach(few) { card($0, lanes[$0.name], now: now) } }
-                    StripLegend()
-                    HStack { BackToDetailed(); Spacer(); more(keys.count) }
+                    KeyCards(keys: few, day: lanes, hour: Lanes.keys(store.activity, span: .hour, now: now), now: now, open: $open)
+                    HStack { Spacer(); more(keys.count) }
+                    KeysLegend()
+                    BackToDetailed()
                 } else {
                 MapBox {
                     LaneMap(rows: few.map { row($0, lanes[$0.name], now: now) }, nodes: who(lanes), axis: axisLabels(.day, now: now),
@@ -109,7 +118,9 @@ struct KeysMap: View {
                 BackToDetailed()
                 }
                 SnoozedLine()
-                DecoysCard()
+                // Off, decoys are one line in the legend; planted, they have their card.
+                if mode != .simple || (decoys.list?.planted ?? 1) > 0 { DecoysCard() }
+                if mode == .simple, !store.tokens.isEmpty { PageHint("keys", "Click a key to see who used it. Drop a .env file on this window to move its keys in.") }
             }
             .page()
         }
@@ -123,7 +134,49 @@ struct KeysMap: View {
 
     private var top: some View {
         return VStack(alignment: .leading, spacing: 6) {
-            if !store.tokens.isEmpty { MapHeadline(text: waiting == 0 ? "\(Fmt.count(store.tokens.count, "key"))." : "", warn: waiting == 0 ? nil : waiting == 1 ? "1 key needs you." : "\(waiting) keys need you.") }
+            if !store.tokens.isEmpty { MapHeadline(text: "\(Fmt.count(store.tokens.count, "key")).", warn: Self.headline(store.tokens.filter { $0.needsAttention && !store.isSnoozed($0) })) }
+        }
+    }
+
+    /// "1 ends on Friday.", "1 was refused by OpenAI.", "3 need you."
+    static func headline(_ waiting: [Token]) -> String? {
+        if waiting.isEmpty { return nil }
+        return waiting.count == 1 ? "1 \(NeedRow.says(waiting[0]))." : "\(waiting.count) need you."
+    }
+
+    private func needItems(_ lanes: [String: LaneData]) -> [Need] {
+        var out: [Need] = store.tokens.filter { $0.needsAttention && !store.isSnoozed($0) }.sorted { $0.rank < $1.rank }.map { .key($0) }
+        let quiet = usual.loaded ? store.tokens.filter { Self.state($0, uses: lanes[$0.name]?.total ?? 0, usual: usual).0 == "Quiet 30+ days" } : []
+        if !quiet.isEmpty {
+            let names = quiet.prefix(3).map(\.name).joined(separator: ", ") + (quiet.count > 3 ? " and \(quiet.count - 3) more" : "")
+            out.append(.tip(Tip(id: "quiet", symbol: "moon", title: "", short: "", text: "", button: quietOnly ? "Show All" : "Review", hideable: false,
+                                line: (quiet.count == 1 ? "1 key" : "\(quiet.count) keys", "\(quiet.count == 1 ? "wasn\u{2019}t" : "weren\u{2019}t") used for a month: \(names)"),
+                                run: { quietOnly.toggle() })))
+        }
+        return out
+    }
+
+    /// What needs you, one line each: the keys that stopped working or end soon, then those nothing used for a month.
+    @ViewBuilder private func needList(_ lanes: [String: LaneData]) -> some View {
+        let needs = needItems(lanes)
+        if !needs.isEmpty {
+            let shown = allNeeds ? needs : Array(needs.prefix(3))
+            VStack(spacing: 0) {
+                ForEach(Array(shown.enumerated()), id: \.element.id) { i, n in
+                    if i > 0 { Hairline() }
+                    NeedRow(need: n)
+                }
+                if needs.count > 3 {
+                    Hairline()
+                    Button { allNeeds.toggle() } label: {
+                        Text(allNeeds ? "Show fewer" : "Show all \(needs.count) \u{2192}").font(.ui(size: 13)).foregroundStyle(Palette.mint)
+                            .frame(maxWidth: .infinity, minHeight: S(42), alignment: .leading).padding(.horizontal, 16).contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            .background(Palette.box, in: HomeTiles.shape)
+            .overlay(HomeTiles.shape.strokeBorder(Palette.separator))
         }
     }
 
@@ -153,24 +206,9 @@ struct KeysMap: View {
         return MapRow(lane: l, height: 58, label: AnyView(label))
     }
 
-    /// The Simple view's card: state, who used it today, a 24-hour strip, and who as chips.
-    private func card(_ t: Token, _ lane: LaneData?, now: Date) -> HealthCard {
-        let l = lane ?? LaneData(id: t.name, title: t.name, folder: "", actor: "key", span: .day, slots: Array(repeating: UseSlot(), count: 24), marks: [], reach: [:])
-        let (state, tone) = Self.state(t, uses: l.total, usual: usual)
-        var chips: [(String, CardChip.Look)] = l.reach.sorted { ($0.value.uses, $1.key) > ($1.value.uses, $0.key) }.map { w, r in
-            r.asking > 0 ? ("\(w) · asks", .ask) : r.uses == 0 && r.stopped > 0 ? ("\(w) · refused", .refused) : ("\(w) \(r.uses)", .plain)
-        }
-        if chips.isEmpty { chips = [(idle(t), .quiet)] }
-        return HealthCard(name: t.name, state: state, tone: tone, who: KeyWords.providerName(t) ?? t.storeLabel, total: l.total, lane: l, chips: chips, chipsMono: false, now: now) {
-            focus = nil
-            focusLane = t.name
-            mode = .detailed
-        }
-    }
-
     /// "Working", "Runs out in 3 days", "Quiet 41 days".
     static func state(_ t: Token, uses: Int, usual: Usual) -> (String, Node.Tone) {
-        if t.needsAttention { return (KeyWords.short(t), t.rank == 0 ? .bad : .warn) }
+        if t.needsAttention { let s = NeedRow.says(t); return (s.prefix(1).uppercased() + s.dropFirst(), t.rank == 0 ? .bad : .warn) } // the headline's words
         if uses > 0 { return ("Working", .good) }
         if usual.loaded, usual.lastUse[t.name] == nil, (t.created_at ?? .distantPast) < Date().addingTimeInterval(-30 * 86400) { return ("Quiet 30+ days", .quiet) }
         return (t.isUnverified ? "Not checked" : "Working", t.isUnverified ? .quiet : .good)

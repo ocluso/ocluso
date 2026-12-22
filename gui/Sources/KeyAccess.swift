@@ -1,33 +1,39 @@
 import SwiftUI
 
-/// The key page's access panels, as the canvas's ComboKey board draws them: who may use the key for what,
-/// where, when, and how careful ocluso is with it.
-struct KeyAccess: View {
-    let token: Token
-    var body: some View {
-        VStack(alignment: .leading, spacing: 22) {
-            KeyWho(token: token)
-            HStack(alignment: .top, spacing: 22) {
-                KeyWhere(token: token).frame(maxWidth: .infinity, alignment: .topLeading)
-                KeyWhen(token: token).frame(maxWidth: .infinity, alignment: .topLeading)
-            }
-            KeyLevelControl(token: token).id("level")
-            SealedOnKey(token: token)
-        }
-        .task { await SealedState.shared.refresh() }
-    }
+// The editors behind a key page's three lines (KeySettings): who may use the key for what, where, when,
+// and how careful ocluso is with it.
+
+private func panel(_ title: String, note: String? = nil, named: Bool = false, @ViewBuilder content: () -> some View) -> some View {
+    Panel(title: title, note: note, named: named, content: content)
 }
 
-private func panel(_ title: String, note: String? = nil, @ViewBuilder content: () -> some View) -> some View {
-    VStack(alignment: .leading, spacing: 8) {
-        HStack(alignment: .firstTextBaseline) {
-            Text(title).font(.ui(size: 13, weight: .semibold)).foregroundStyle(Palette.ink).accessibilityAddTraits(.isHeader)
-            Spacer()
-            if let note { Text(note).font(.ui(size: 11.5)).foregroundStyle(Palette.faint) }
+/// A titled box. Inside one of the key page's three lines the line is the title and the box, so it draws neither.
+private struct Panel<Content: View>: View {
+    let title: String
+    var note: String?
+    /// In a line of the key page it still says its name: it is not what the line is called.
+    var named = false
+    @ViewBuilder var content: Content
+    @Environment(\.inKeyRow) private var bare
+    var body: some View {
+        if bare {
+            VStack(alignment: .leading, spacing: 0) {
+                if named { Text(title).font(.ui(size: 11.5, weight: .semibold)).foregroundStyle(Palette.faint).padding(.horizontal, 14).accessibilityAddTraits(.isHeader) }
+                if let note { Text(note).font(.ui(size: 11.5)).foregroundStyle(Palette.faint).padding(.horizontal, 14).padding(.bottom, 2) }
+                content
+            }
+        } else {
+            VStack(alignment: .leading, spacing: 8) {
+                HStack(alignment: .firstTextBaseline) {
+                    Text(title).font(.ui(size: 13, weight: .semibold)).foregroundStyle(Palette.ink).accessibilityAddTraits(.isHeader)
+                    Spacer()
+                    if let note { Text(note).font(.ui(size: 11.5)).foregroundStyle(Palette.faint) }
+                }
+                VStack(alignment: .leading, spacing: 0) { content }
+                    .background(Palette.card.fill(Palette.box))
+                    .overlay(Palette.card.strokeBorder(Palette.separator))
+            }
         }
-        VStack(alignment: .leading, spacing: 0) { content() }
-            .background(Palette.card.fill(Palette.box))
-            .overlay(Palette.card.strokeBorder(Palette.separator))
     }
 }
 
@@ -44,6 +50,7 @@ struct KeyWho: View {
     @State private var error: String?
     @State private var done = false
     @State private var rules: [RulesSettings.Listing.Rule]? // those about this key, as the CLI reads them
+    @Environment(\.inKeyRow) private var bare
 
     private static let classes = [("read", "Read", "gh pr list, git fetch"), ("write", "Push", "git push, tags, releases"), ("admin", "Admin", "secrets, workflows, settings")]
     private static let rows = [("", "You · Terminal", "your own commands"), ("agents", "AI agents", "every agent conversation"), ("ssh", "Over SSH", "a remote session")]
@@ -52,11 +59,15 @@ struct KeyWho: View {
     var body: some View {
         let hand = file.handWritten(token.name)
         panel("Who may use it", note: hand ? "Set by hand in rules.toml" : "Click a cell to change it") {
-            Text(said(hand))
-                .font(.ui(size: 13)).foregroundStyle(Palette.soft).fixedSize(horizontal: false, vertical: true)
-                .padding(.horizontal, 14).padding(.vertical, 10)
+            // In the key page's line the sentence is said already, unless other rules add to it.
+            let words = said(hand), told = !bare || hand || words != sentence
+            if told {
+                Text(words)
+                    .font(.ui(size: 13)).foregroundStyle(Palette.soft).fixedSize(horizontal: false, vertical: true)
+                    .padding(.horizontal, 14).padding(.vertical, 10)
+            }
             if !hand {
-            Palette.separator.frame(height: 1)
+            if told { Palette.separator.frame(height: 1) }
             Grid(alignment: .leading, horizontalSpacing: 10, verticalSpacing: 8) {
                 GridRow {
                     Text("Who").font(.ui(size: 11.5, weight: .semibold)).foregroundStyle(Palette.faint)
@@ -97,11 +108,14 @@ struct KeyWho: View {
             Text("Agents name themselves, so this isn't a wall.").font(.ui(size: 11.5)).foregroundStyle(Palette.faint)
             InfoDot("The strictest setting wins: an agent is held to the You row too. Over SSH, Touch ID can't be asked, so it counts as Never.")
         }
+        .padding(.horizontal, bare ? 14 : 0)
         .task(id: token.name) { await loadRules() }
     }
 
-    private func value(_ row: String, _ cls: String) -> String {
-        let t = file.keys[token.name] ?? RulesFile.KeyTable()
+    private func value(_ row: String, _ cls: String) -> String { Self.value(file, token.name, row, cls) }
+
+    static func value(_ file: RulesFile, _ name: String, _ row: String, _ cls: String) -> String {
+        let t = file.keys[name] ?? RulesFile.KeyTable()
         if t.off.contains("") || t.off.contains(row) { return "allow" } // off: as if it weren't there
         let m = row == "agents" ? t.agents : row == "ssh" ? t.ssh : t.all
         return m[cls] ?? "allow"
@@ -148,7 +162,11 @@ struct KeyWho: View {
         return ((sentence == "No limits." && !others.isEmpty ? [] : [sentence]) + others).joined(separator: " ")
     }
 
-    private var sentence: String {
+    private var sentence: String { Self.sentence(token.name, file: file) }
+
+    /// What the cells of `name` say, in words. "No limits." when every cell allows.
+    static func sentence(_ name: String, file: RulesFile) -> String {
+        func value(_ row: String, _ cls: String) -> String { Self.value(file, name, row, cls) }
         func how(_ v: String) -> String { ["allow": "freely", "deny": "never", "touch-id each": "with Touch ID every time"][v] ?? "after Touch ID, an hour at a time" }
         if Self.classes.allSatisfy({ value("", $0.0) == "allow" && value("agents", $0.0) == "allow" && value("ssh", $0.0) == "allow" }) { return "No limits." }
         var parts: [String] = []
@@ -243,7 +261,7 @@ struct KeyWhen: View {
     var body: some View {
         let file = RulesFile.read()
         let times = file.mine.filter { $0.key == token.name && !$0.when.isEmpty }
-        panel("When") {
+        panel("When", named: true) {
             VStack(alignment: .leading, spacing: 8) {
                 Text(times.isEmpty ? "Always." : "Always, except:").font(.ui(size: 13)).foregroundStyle(Palette.soft)
                 ForEach(times.indices, id: \.self) { i in
@@ -261,13 +279,14 @@ struct KeyWhen: View {
 /// The five levels as option B of the canvas's Levels board draws them: one row each, a few words and
 /// what it costs, the chosen one in mint. A level that can't work here says why, in a few words.
 struct LevelPicker: View {
-    static let levels: [(id: String, title: String, help: String, cost: String)] = [
-        ("standard", "Standard", "Keychain. Output masked.", "nothing"),
-        ("ask", "Ask", "Touch ID to use it.", "a touch"),
-        ("never-handed-out", "Never handed out", "Stand-ins and one-hour keys.", "some tools"),
-        ("sealed", "Sealed", "Kept by the app. Commands never hold it.", "some tools refused"),
-        ("vault", "Vault", "Kept by its own macOS user. The strongest.", "admin password once"),
-    ]
+    /// Ask is macOS's own question: Touch ID where the Mac has a usable sensor, else the login password.
+    static var levels: [(id: String, title: String, help: String, cost: String)] { [
+        ("standard", "Standard", "In your keychain. Its commands get it without asking.", "nothing"),
+        ("ask", "Ask", Sensor.has ? "Touch ID before it is used." : "Your Mac password before it is used.", Sensor.has ? "a touch" : "a password"),
+        ("never-handed-out", "Never handed out", "Commands get a stand-in or a one-hour key.", "some tools"),
+        ("sealed", "Sealed", "Stays inside the Ocluso app. No command holds it.", "some tools refused"),
+        ("vault", "Vault", "Kept by another macOS user. The strongest.", "admin password once"),
+    ] }
     static func title(_ id: String) -> String { levels.first { $0.id == id }?.title ?? id }
 
     @Binding var value: String
@@ -344,7 +363,7 @@ struct KeyLevelControl: View {
     private func sentence(_ i: Info) -> String {
         if fallsBack(i), let e = i.enforced {
             let why = (i.why_not ?? []).first { $0.level == i.level }.map { LevelPicker.short($0.level, $0.why) } ?? "\(LevelPicker.title(i.level)) can't work here yet."
-            let then = e == "refused" ? "commands are refused" : e == "ask" ? "it asks with Touch ID" : "it's at \(LevelPicker.title(e))"
+            let then = e == "refused" ? "commands are refused" : e == "ask" ? "it asks with \(Sensor.has ? "Touch ID" : "your Mac password")" : "it's at \(LevelPicker.title(e))"
             return String(why.dropLast()) + ", so " + then + "."
         }
         return ""
