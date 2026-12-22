@@ -39,10 +39,11 @@ type reportItem struct {
 	Where string   `json:"where"`
 	Names []string `json:"names,omitempty"` // variable names, never values
 	Keys  int      `json:"keys"`
+	Note  string   `json:"note,omitempty"` // shown in place of the names
 	// Other users of this computer can read it, and the command that stops that.
 	OthersCanRead bool   `json:"others_can_read,omitempty"`
 	KeepOut       string `json:"keep_out,omitempty"`
-	Fix           string `json:"fix,omitempty"`
+	Fix           string `json:"fix,omitempty"` // for this one, when the place's fix does not do
 }
 
 // add lists one file, if a key is in it. What it returns may be filled in
@@ -87,7 +88,7 @@ var ownFiles = []struct {
 	{".pypirc", "PyPI", regexp.MustCompile(`(?m)^\s*password\s*[=:]\s*(\S{6,})`)},
 	{".docker/config.json", "Docker", regexp.MustCompile(`"auth"\s*:\s*"([^"]{8,})"`)},
 	{".config/gh/hosts.yml", "GitHub CLI", regexp.MustCompile(`oauth_token:\s*(\S{16,})`)},
-	{".kube/config", "Kubernetes", regexp.MustCompile(`(?m)^\s*(?:token|password|client-key-data):\s*(\S{8,})`)},
+	{".kube/config", "Kubernetes", kubePlain},
 }
 
 // readPlain reads a regular file of reasonable size without ever blocking.
@@ -191,6 +192,9 @@ func (a *App) cmdReport(in []string) error {
 			what := strings.Join(it.Names, ", ")
 			if what == "" {
 				what = plural(it.Keys, "key")
+			}
+			if it.Note != "" {
+				what = it.Note
 			}
 			a.printf("  %-28s %s\n", it.Where, shortenText(what, 90))
 			if it.OthersCanRead {
@@ -430,9 +434,11 @@ func (a *App) reportPlaces(f *store.File, unattended bool) (places reportPlaces,
 	// kubectl knows best which logins its files hold. It is not started for a
 	// company's summary, which may run as another user.
 	kubeRead := false
+	kube := place("kubernetes", "Kubernetes logins", "ocluso kube move")
+	var used []*kubeFile
 	if !unattended {
-		kube := place("kubernetes", "Kubernetes logins", "ocluso kube move")
 		files := kubeFiles()
+		used = files
 		kubeRead = len(files) > 0
 		for _, k := range files {
 			kubeRead = kubeRead && k.err == nil
@@ -447,6 +453,22 @@ func (a *App) reportPlaces(f *store.File, unattended bool) (places reportPlaces,
 					}
 				}
 				kube.add(printable(tilde(k.path)), ns, vs...)
+			}
+		}
+	}
+	if !kubeRead { // ~/.kube/config is counted below, then
+		used = append(used, &kubeFile{real: realPath(filepath.Join(home, ".kube", "config"))})
+	}
+	// Copies kubectl does not use: they are not moved, only named.
+	for _, o := range a.kubeOthers(used, !unattended) {
+		n := len(kube.Items)
+		kube.add(printable(tilde(o.File)), o.Users, o.values...)
+		if len(kube.Items) > n {
+			it := &kube.Items[n]
+			it.Note = plural(o.Logins, "login") + ", not used by kubectl"
+			it.Fix = "If it is an old copy, delete it: " + printable("rm "+anywhere(o.File))
+			if o.OthersCanRead {
+				it.OthersCanRead, it.KeepOut = true, "chmod 600 "+shellPath(o.File)
 			}
 		}
 	}
