@@ -74,6 +74,8 @@ func leftFiles(tool string) []string {
 		// https://docs.cloud.google.com/docs/authentication/application-default-credentials
 		d := firstNonEmpty(os.Getenv("CLOUDSDK_CONFIG"), filepath.Join(home, ".config", "gcloud"))
 		return []string{filepath.Join(d, "credentials.db"), filepath.Join(d, "application_default_credentials.json")}
+	case loginAzure:
+		return azureFiles()
 	}
 	return nil
 }
@@ -83,6 +85,8 @@ func leftLogins(tool string) (out []*login) {
 	add := func(what, why string) { out = append(out, &login{Tool: tool, What: what, State: "left", Why: why}) }
 	files := leftFiles(tool)
 	switch tool {
+	case loginAzure:
+		return azureLogins()
 	case "hf":
 		if has("hf", files[0]) || has("hf more", files[1]) {
 			add("huggingface.co", "Python programs read it from a file themselves, and would be signed out. Better: hf auth logout, then a read-only token with ocluso add HF_TOKEN, and ocluso run -t HF_TOKEN -- python ...")

@@ -9,6 +9,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/DeeAjayi/ocluso/internal/keyformat"
 	"github.com/DeeAjayi/ocluso/internal/store"
 )
 
@@ -152,6 +153,9 @@ func findKeys(name, s string) []found {
 		if strings.ContainsAny(s[m[2]:m[3]], "0123456789") { // "sk-learn-tools" is a package
 			add(m[2], m[3], or(name, "token"))
 		}
+	}
+	for _, m := range keyformat.Spans([]byte(s)) { // the company's and the user's own
+		add(m.Start, m.End, or(name, "token"))
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].start < out[j].start })
 	return out

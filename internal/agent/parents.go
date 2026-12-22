@@ -237,6 +237,11 @@ func agentName(p process) string {
 	return ""
 }
 
+// NameOf is the agent a program is, from its file and the words it was
+// started with, or "". The keychain watch names agents so, from the programs
+// it saw start; it has no process of its own to look at.
+func NameOf(exe string, argv []string) string { return agentName(process{exe: exe, argv: argv}) }
+
 func firstOf(a, b string) string {
 	if a != "" {
 		return a

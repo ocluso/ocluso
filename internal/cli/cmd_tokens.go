@@ -378,6 +378,21 @@ func (a *App) cmdAdd(in []string) (err error) {
 			return err
 		}
 	}
+	// The provider decides which check runs, so say where it came from.
+	from, several := "", []string(nil)
+	if !p.has("provider") {
+		names := append([]string{name}, t.Env...)
+		switch d := checks.Detect(value, names...); {
+		case d != "" && d == checks.Detect(value):
+			t.Provider, from = d, "the token format"
+		case d != "":
+			t.Provider, from = d, "its name"
+		default:
+			if t.Provider, several = checks.FromName(names...); t.Provider != "" {
+				from = "its name"
+			}
+		}
+	}
 	old := "" // --force: what is being overwritten
 	if prev := f.Get(name); prev != nil && prev.AWSProfile == "" {
 		t.Replaced = prev.Replaced
@@ -417,7 +432,7 @@ func (a *App) cmdAdd(in []string) (err error) {
 	prev := f.Get(name)
 	same := old != "" && old == value || old == "" && isTouch(prev) && f.Locked(value) == prev
 	replaced := prev != nil && prev.AWSProfile == "" && !same
-	backendDesc, detected, err := a.storeNewToken(t, value, storeName, !p.has("provider"), "cli")
+	backendDesc, _, err := a.storeNewToken(t, value, storeName, false, "cli")
 	if err != nil {
 		return err
 	}
@@ -479,8 +494,14 @@ func (a *App) cmdAdd(in []string) (err error) {
 	if isTouch(t) {
 		a.printTouchLoss(t)
 	}
-	if detected != "" {
-		a.printf("  provider: %s (detected from the token format; change with --provider)\n", detected)
+	switch {
+	case from != "":
+		a.printf("  provider: %s (from %s; change with: ocluso edit %s --provider P, or --provider none)\n", t.Provider, from, name)
+	case len(several) > 1:
+		a.printf("  provider: none, so no check: the name has %s in it. Choose one: ocluso edit %s --provider %s\n", strings.Join(several, " and "), name, several[0])
+	}
+	if why := checks.TooShort(t.Provider, value); why != "" {
+		a.eprintf("ocluso: warning: is the whole key there? %s. If part is missing: ocluso rotate %s\n", why, name)
 	}
 	a.printf("  injected as: $%s", strings.ReplaceAll(t.EnvSummary(), ", ", ", $"))
 	if len(t.Commands) > 0 {

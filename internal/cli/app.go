@@ -137,7 +137,7 @@ func (a *App) audit(e audit.Entry, secrets ...redact.Secret) {
 	if e.Via == "mcp" {
 		e.Client = a.Client
 	}
-	if e.Session == "" && e.Actor != "human" {
+	if e.Session == "" && e.Actor != "human" && e.Via != "watch" { // the keychain watch writes about other processes
 		e.Session = a.session
 	}
 	if m := decoy.Known(); !m.Empty() { // a decoy in the log would tell which values are decoys
