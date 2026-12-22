@@ -503,6 +503,7 @@ func (a *App) cmdPolicy(in []string) error {
 		rule(true, "AI agents may use these only after a person approved it: %s. %s is asked, and told the key's name, your user name, the agent, the program, the time and this device's id", join(pol.Approve), printable(pol.ApproveAt))
 	}
 	rule(pol.ForbidNoMask, "--no-mask is not allowed")
+	rule(len(pol.KeyFormats) > 0, "keys in %d formats of its own are found and masked like the ones ocluso knows (see them: ocluso formats)", len(pol.KeyFormats))
 	rule(pol.CAFile != "", "extra certificates: %s", printable(pol.CAFile))
 	if pol.LogTo != "" {
 		level := firstNonEmpty(pol.LogLevel, "names")

@@ -30,6 +30,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/DeeAjayi/ocluso/internal/keyformat"
 	"github.com/DeeAjayi/ocluso/internal/redact"
 )
 
@@ -185,6 +186,7 @@ func MaskCommand(cmd string, secrets []redact.Secret) string {
 		cmd = redact.String(cmd, secrets)
 	}
 	cmd = shapes.ReplaceAllString(cmd, "[REDACTED]")
+	cmd = keyformat.Mask(cmd, "[REDACTED]") // the company's and the user's own
 	cmd = authLike.ReplaceAllStringFunc(cmd, func(m string) string {
 		sub := authLike.FindStringSubmatch(m)
 		v := strings.Trim(sub[4], `"'`)
