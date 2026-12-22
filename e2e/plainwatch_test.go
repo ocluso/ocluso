@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -226,6 +227,69 @@ func TestPlainAWSAndKubeCopies(t *testing.T) {
 	for _, o := range a.Others {
 		must(t, !strings.HasSuffix(o.File, "/.aws/old_secret"), "still listed: %+v", o)
 	}
+}
+
+// Without kubectl, ~/.kube/config is still read: its logins are counted, as
+// report counts them. A spot an earlier look found doesn't outlive its file.
+func TestPlainKubeWithoutKubectl(t *testing.T) {
+	s := newSandbox(t)
+	realKubectl(t, s)
+	conf := func(users ...string) string {
+		out := "apiVersion: v1\nkind: Config\nclusters:\n- {name: far, cluster: {server: 'https://k8s.example.com'}}\ncontexts:\n"
+		for _, u := range users {
+			out += "- {name: " + u + ", context: {cluster: far, user: " + u + "}}\n"
+		}
+		out += "users:\n"
+		for _, u := range users {
+			out += "- name: " + u + "\n  user:\n    token: " + randomToken("tok", 40) + "\n"
+		}
+		return out
+	}
+	spot := func(a plainAnswer, suffix string) (int, bool) {
+		for i, o := range a.Others {
+			if strings.HasSuffix(o.File, suffix) {
+				return i, true
+			}
+		}
+		return 0, false
+	}
+	kubectl := filepath.Join(s.fakebin, "kubectl")
+	real, _ := os.Readlink(kubectl)
+	cfg := s.home + "/.kube/config"
+	s.put(".kube/config", conf("ada"))
+	s.put(".kube/config.bak", conf("old"))
+	a := s.plain()
+	i, ok := spot(a, "/.kube/config")
+	must(t, ok && strings.Join(a.Others[i].Names, ",") == "ada", "with kubectl: %+v", a.Others)
+
+	// kubectl can't read it (or is gone; a runner may have one in /usr/bin): the
+	// login is counted, not forgotten, and that is not news.
+	os.Remove(kubectl)
+	must(t, os.WriteFile(kubectl, []byte("#!/bin/sh\nexit 1\n"), 0o755) == nil, "failing kubectl")
+	a = s.plain(cfg)
+	i, ok = spot(a, "/.kube/config")
+	must(t, ok && len(a.Others[i].Names) == 0 && a.Others[i].More == 1 && a.Others[i].FixCommand == "ocluso kube move" &&
+		strings.Contains(a.Others[i].Fix, "kubectl is needed"), "without kubectl: %+v", a.Others)
+	must(t, a.news() == "", "kubectl gone is no news: %+v", a.New)
+
+	// A new login without kubectl is news.
+	s.put(".kube/config", conf("ada", "bob"))
+	a = s.plain(cfg)
+	must(t, a.news() == "kubernetes +1", "new login without kubectl: %+v", a.New)
+
+	// kubectl is back: names again, and the same two logins are no news.
+	os.Remove(kubectl)
+	must(t, os.Symlink(real, kubectl) == nil, "kubectl back")
+	a = s.plain(cfg)
+	i, ok = spot(a, "/.kube/config")
+	must(t, ok && strings.Join(a.Others[i].Names, ",") == "ada,bob", "kubectl back: %+v", a.Others)
+	must(t, a.news() == "", "kubectl back is no news: %+v", a.New)
+
+	// A copy that is deleted is forgotten at the next look at kubeconfig.
+	os.Remove(s.home + "/.kube/config.bak")
+	a = s.plain(cfg)
+	_, ok = spot(a, "/.kube/config.bak")
+	must(t, !ok, "deleted copy still listed: %+v", a.Others)
 }
 
 // An open terminal says so when a key is exported in it.
