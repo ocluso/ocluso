@@ -20,10 +20,14 @@ func TestReport(t *testing.T) {
 	before := text(s.home + "/.bashrc")
 	out, errb, code = s.run(s.home+"/app", "", s.env("GITHUB_TOKEN="+gh), twBin, "report")
 	t.Log(out)
-	must(t, code == 0 && strings.HasPrefix(out, "4 keys in plain text, in 6 places"), "the same key counts once: %s %s", out, errb)
+	must(t, code == 0 && strings.HasPrefix(out, "2 keys in plain text, in 4 places"), "the same key counts once: %s %s", out, errb)
+	// A value with no known format is a possible key, apart and not counted.
+	must(t, strings.Contains(out, "\nPossible keys: 2 (not counted)\n") && strings.Contains(out, "STRIPE_KEY (random, no known format)") &&
+		strings.Contains(out, "linear: LINEAR_API_KEY (random, no known format)") && !strings.Contains(out, "MCP server settings"), "possible: %s", out)
 	js, _, _ := s.run(s.home+"/app", "", s.env("GITHUB_TOKEN="+gh), twBin, "report", "--json")
 	share, _, _ := s.run(s.home+"/app", "", s.env("GITHUB_TOKEN="+gh), twBin, "report", "--share")
-	must(t, strings.Contains(js, `"total":4`) && strings.HasPrefix(share, "4 API keys") && !strings.Contains(share, "GITHUB_TOKEN"), "%s %s", js, share)
+	must(t, strings.Contains(js, `"total":2`) && strings.Contains(js, `"possible_keys":2`) && strings.Contains(js, `{"place":"env_files","where":"~/app/.env","names":["STRIPE_KEY"],"keys":1,"why":"random, no known format"}`) &&
+		strings.HasPrefix(share, "2 API keys") && !strings.Contains(share, "GITHUB_TOKEN"), "%s %s", js, share)
 	for _, v := range []string{gh, st, mcp, npm} {
 		must(t, !strings.Contains(out+errb+js+share, v), "printed a value")
 	}
@@ -60,6 +64,24 @@ func TestReportFindsKeysInFunctions(t *testing.T) {
 	}
 }
 
+// A key that only its name says is one is listed apart, and not counted,
+// until ocluso knows its value.
+func TestReportPossibleKeys(t *testing.T) {
+	s := newSandbox(t)
+	v := randomToken("", 32)
+	s.put(".zshrc", "export INTERNAL_API_KEY="+v+"\n")
+	out, errb, code := s.run(s.home, "", s.env(), twBin, "report")
+	must(t, code == 0 && strings.HasPrefix(out, "No sure keys found in plain text.\n") && strings.Contains(out, "Possible keys: 1 (not counted)") &&
+		strings.Contains(out, "~/.zshrc                     INTERNAL_API_KEY (random, no known format)") && !strings.Contains(out, "Shell files"), "possible: %s %s", out, errb)
+	out, _, _ = s.run("/", "", s.env(), twBin, "report", "--summary")
+	must(t, strings.HasPrefix(out, "plain-text keys: 0,") && strings.Contains(out, "possible keys (not counted): 1"), "summary: %s", out)
+
+	s.tw(v, nil, "add", "INTERNAL_API_KEY")
+	out, errb, code = s.run(s.home, "", s.env(), twBin, "report")
+	must(t, code == 0 && strings.HasPrefix(out, "1 key in plain text, in 1 place") && strings.Contains(out, "Shell files: 1") && !strings.Contains(out, "Possible keys"), "stored: %s %s", out, errb)
+	must(t, !strings.Contains(out+errb, v), "printed a value")
+}
+
 // Everything small in ~/.aws, and temporary keys apart, by profile.
 func TestReportAWSFiles(t *testing.T) {
 	s := newSandbox(t)
@@ -77,6 +99,7 @@ func TestReportAWSFiles(t *testing.T) {
 	must(t, strings.Contains(out, "~/.aws/old_secret            AWS secret key, alone in its file\n    Other users of this computer can read it. Keep them out: chmod 600 ~/.aws/old_secret\n"), "bare file: %s", out)
 	must(t, strings.Contains(out, "Temporary AWS keys, which end by themselves: 1\n  ~/.aws/credentials           profile work\n"), "temporary: %s", out)
 	js, _, _ := s.run(s.home, "", s.env(), twBin, "report", "--json")
+	must(t, strings.Contains(js, `"fix_command":"rm ~/.aws/old_secret"`) && strings.Contains(js, `"fix_command":"ocluso logins move aws"`), "fix_command: %s", js)
 	sum, _, _ := s.run(s.home, "", s.env(), twBin, "report", "--summary", "--json")
 	must(t, strings.Contains(js, `"total":3`) && strings.Contains(js, `"id":"aws_temporary"`) && strings.Contains(js, `"temporary":true`) && strings.Contains(js, `"others_can_read":true`), "json: %s", js)
 	must(t, strings.Contains(sum, `"plain_text_keys":3`) && strings.Contains(sum, `"aws_temporary":1`) && !strings.Contains(sum, "old_secret"), "summary: %s", sum)

@@ -112,6 +112,12 @@ duplicate definitions and files tracked by Git. Use `--skip NAME` to leave a key
 Use `ocluso report` for a read-only inventory of plaintext credentials, or `ocluso report --summary`
 for [counts without names](docs/COMPANIES.md).
 
+The report counts a key only when Ocluso is sure of it: it is the value of a key you stored, it has a
+service's key format (such as GitHub's or OpenAI's), or it is a private key. A value that only its
+variable's name says is a key (`INTERNAL_API_KEY=9f8a…`), or a password typed into a command, is listed
+apart under **Possible keys**, with why, and is not counted. In `--json`, `total` and each place's
+`keys` and `items` are sure keys only; possible ones are in `possible_keys` and `possible`.
+
 Step-by-step guides for AWS, Google Cloud, Terraform, Pulumi, Kubernetes, Docker, GitHub, GitLab, Node,
 Python and AI SDKs, databases, Stripe, deploy platforms, Heroku, AI agents, IDEs, 1Password, Vault and other
 secret managers, SSH keys, version managers, scripts and cron, and log tools:
@@ -432,6 +438,7 @@ The Mac app tells you, once, when a key that wasn't there before turns up in a f
 - `~/.netrc` and `~/.git-credentials`
 
 What was there at the first look is not news: **Clean up** lists it. Switch it off in Settings > Alerts.
+Only keys Ocluso is sure of are news; a possible key (see `ocluso report` above) is not.
 
 An **open terminal** (zsh, bash) says it itself, at the next prompt after you export a key there, with the command that moves
 it. Terminals opened before an `ocluso setup` that includes this don't. `export OCLUSO_NO_ENV_NOTE=1` in your shell file
@@ -1146,6 +1153,9 @@ files in test folders are left out, because their commands are examples. So are 
   husky, the pre-commit framework or lefthook, and hooks that aren't shell scripts, are left alone:
   you get the lines to add.
 - Obvious placeholders are skipped. If a line only looks like a key, put `ocluso:allow` in a comment on it.
+- Only a key Ocluso is sure of stops the commit: a stored key's value, a key format, a private key. A
+  possible key, such as a password typed into a command, is printed as a warning and the commit goes
+  ahead; `ocluso:allow` on the line quiets it. `--json` lists those under `possible`, apart from `hits`.
 - Keys in 1Password are not compared, because each commit would ask for Touch ID. Neither are short or ordinary values.
 - If ocluso is deleted or can't run, commits go through. So do `git commit --no-verify` and programs that
   skip hooks, so this catches accidents, not intent.

@@ -10,6 +10,7 @@ import (
 	"regexp"
 	"strings"
 	"syscall"
+	"time"
 
 	"github.com/DeeAjayi/ocluso/internal/audit"
 	"github.com/DeeAjayi/ocluso/internal/commitcheck"
@@ -22,7 +23,8 @@ import (
 	"github.com/DeeAjayi/ocluso/internal/store"
 )
 
-// reportPlace is one kind of place where keys lie in plain text.
+// reportPlace is one kind of place where keys lie in plain text. Keys and
+// Items are sure keys only; possible ones are listed apart (see possibleItem).
 type reportPlace struct {
 	ID    string       `json:"id"`
 	Title string       `json:"title"`
@@ -33,6 +35,8 @@ type reportPlace struct {
 	Temporary bool `json:"temporary,omitempty"`
 	all       map[string]bool
 	order     int
+	maybe     []reportMaybe // possible keys, until reportPlaces has seen everything
+	possible  []possibleItem
 }
 
 type reportItem struct {
@@ -44,12 +48,30 @@ type reportItem struct {
 	OthersCanRead bool   `json:"others_can_read,omitempty"`
 	KeepOut       string `json:"keep_out,omitempty"`
 	Fix           string `json:"fix,omitempty"` // for this one, when the place's fix does not do
+	// FixCommand is the runnable part of Fix, if it has one: what the app
+	// offers to copy. Fix stays the words.
+	FixCommand string `json:"fix_command,omitempty"`
 	// Kubernetes only: kubectl itself reads this file, or it is a copy that
 	// nothing uses.
 	KubectlReads *bool `json:"kubectl_reads,omitempty"`
+	vals         map[string]bool
 }
 
-// add lists one file, if a key is in it. What it returns may be filled in
+// reportMaybe is a possible key: where, under what name and why.
+type reportMaybe struct{ where, name, value, why string }
+
+// possibleItem is a file or setting with possible keys in it. They are not in
+// "total" or a place's "keys": those mean sure keys, as they always did.
+type possibleItem struct {
+	Place string   `json:"place"`
+	Where string   `json:"where"`
+	Names []string `json:"names,omitempty"`
+	Keys  int      `json:"keys"`
+	Why   string   `json:"why"`
+	vals  map[string]bool
+}
+
+// add lists one file, if a sure key is in it. What it returns may be filled in
 // further until the next add.
 func (p *reportPlace) add(where string, names []string, values ...string) *reportItem {
 	if m := decoy.Known(); !m.Empty() { // ocluso's own decoys are not keys in plain text
@@ -76,8 +98,100 @@ func (p *reportPlace) add(where string, names []string, values ...string) *repor
 	if len(set) == 0 {
 		return &reportItem{}
 	}
-	p.Items = append(p.Items, reportItem{Where: where, Names: names, Keys: len(set)})
+	p.Items = append(p.Items, reportItem{Where: where, Names: names, Keys: len(set), vals: set})
 	return &p.Items[len(p.Items)-1]
+}
+
+// addKeys records keys of which some may be only possible: possible[i] says
+// why values[i] is, or is "" if it is sure. names is one per value, or nil.
+func (p *reportPlace) addKeys(where string, names, values, possible []string) {
+	var ns, vs []string
+	for i, v := range values {
+		name := ""
+		if len(names) == len(values) {
+			name = names[i]
+		}
+		if possible[i] != "" {
+			if !decoy.Known().Is(v) {
+				p.maybe = append(p.maybe, reportMaybe{where, name, v, possible[i]})
+			}
+			continue
+		}
+		vs = append(vs, v)
+		if name != "" && !contains(ns, name) {
+			ns = append(ns, name)
+		}
+	}
+	p.add(where, ns, vs...)
+}
+
+// settle decides the possible keys once all places are known. One that is
+// sure elsewhere, or is a stored key's value, is sure here too.
+func (m reportPlaces) settle(sure func(v string) bool) {
+	all := map[string]bool{}
+	for _, x := range m {
+		for v := range x.all {
+			all[v] = true
+		}
+	}
+	for _, x := range m.list() {
+		at := map[[2]string]int{}
+		for _, k := range x.maybe {
+			if all[k.value] || sure(k.value) {
+				x.upgrade(k)
+				continue
+			}
+			i, ok := at[[2]string{k.where, k.why}]
+			if !ok {
+				i = len(x.possible)
+				at[[2]string{k.where, k.why}] = i
+				x.possible = append(x.possible, possibleItem{Place: x.ID, Where: k.where, Why: k.why, vals: map[string]bool{}})
+			}
+			it := &x.possible[i]
+			if k.name != "" && !contains(it.Names, k.name) {
+				it.Names = append(it.Names, k.name)
+			}
+			it.vals[k.value] = true
+			it.Keys = len(it.vals)
+		}
+		x.maybe = nil
+	}
+}
+
+// possible lists the possible keys of all places, and counts them.
+func (m reportPlaces) possible() (items []possibleItem, keys int) {
+	items = []possibleItem{}
+	seen := map[string]bool{}
+	for _, x := range m.list() {
+		for _, it := range x.possible {
+			items = append(items, it)
+			for v := range it.vals {
+				seen[v] = true
+			}
+		}
+	}
+	return items, len(seen)
+}
+
+// upgrade counts a possible key as a sure one.
+func (p *reportPlace) upgrade(k reportMaybe) {
+	p.all[k.value] = true
+	p.Keys = len(p.all)
+	for i := range p.Items {
+		if it := &p.Items[i]; it.Where == k.where {
+			if k.name != "" && !contains(it.Names, k.name) {
+				it.Names = append(it.Names, k.name)
+			}
+			it.vals[k.value] = true
+			it.Keys = len(it.vals)
+			return
+		}
+	}
+	var names []string
+	if k.name != "" {
+		names = []string{k.name}
+	}
+	p.Items = append(p.Items, reportItem{Where: k.where, Names: names, Keys: 1, vals: map[string]bool{k.value: true}})
 }
 
 // Other programs' own files. Each pattern's group is the secret.
@@ -168,23 +282,29 @@ func (a *App) cmdReport(in []string) error {
 			temporary += x.Keys
 		}
 	}
+	possible, maybe := places.possible()
 	held := a.runningCount(f)
 	if p.has("json") {
 		short := shortCandidates(f)
 		if short == nil {
 			short = []shortOffer{}
 		}
-		return json.NewEncoder(a.Stdout).Encode(map[string]any{"total": total, "places": places.list(), "folders_looked_in": looked, "removed_keys": removedKeys(f), "could_be_short_lived": short, "running_not_from_ocluso": held})
+		// total, places and their keys count sure keys only; possible ones are apart.
+		return json.NewEncoder(a.Stdout).Encode(map[string]any{"total": total, "places": places.list(), "folders_looked_in": looked, "removed_keys": removedKeys(f),
+			"possible_keys": maybe, "possible": possible, "could_be_short_lived": short, "running_not_from_ocluso": held})
 	}
 	if p.has("share") { // safe to post: no names, no paths
 		a.printf("%s\n", shareLine(removedKeys(f), total))
 		return nil
 	}
-	if total == 0 && temporary > 0 {
+	switch {
+	case total == 0 && temporary > 0:
 		a.printf("No keys that last found in plain text.\n")
-	} else if total == 0 {
+	case total == 0 && maybe > 0:
+		a.printf("No sure keys found in plain text.\n")
+	case total == 0:
 		a.printf("No keys found in plain text.\n")
-	} else {
+	default:
 		a.printf("%s in plain text, in %s.\nAny program you start can read them: an npm package, an editor extension, an AI agent.\n", plural(total, "key"), plural(n, "place"))
 	}
 	for _, x := range places.list() {
@@ -215,6 +335,21 @@ func (a *App) cmdReport(in []string) error {
 		if x.Fix != "" && x.Fix != "ocluso" {
 			a.printf("  Fix: %s\n", x.Fix)
 		}
+	}
+	if maybe > 0 {
+		a.printf("\nPossible keys: %d (not counted)\n", maybe)
+		for i, it := range possible {
+			if i == 8 {
+				a.printf("  and %d more\n", len(possible)-i)
+				break
+			}
+			what := strings.Join(it.Names, ", ")
+			if what == "" {
+				what = plural(it.Keys, "value")
+			}
+			a.printf("  %-28s %s (%s)\n", it.Where, shortenText(what, 70), it.Why)
+		}
+		a.printf("  ocluso can't tell from their value. If one is a real key, keep it in ocluso all the same: ocluso add NAME\n")
 	}
 	if sh.Keys+term.Keys+mcp.Keys > 0 {
 		a.printf("\nMove most of them in one go (it shows a plan first): ocluso\n")
@@ -283,7 +418,7 @@ func (a *App) reportPlaces(f *store.File, unattended bool) (places reportPlaces,
 
 	sh := place("shell_files", "Shell files", "ocluso")
 	term := place("terminal", "This terminal, and everything started from it", "ocluso")
-	byFile := map[string][2][]string{}
+	byFile := map[string][3][]string{} // names, values, why each is only possible
 	var order []string
 	for _, x := range rcscan.Scan(home) {
 		if x.Kind != "literal" {
@@ -293,28 +428,28 @@ func (a *App) reportPlaces(f *store.File, unattended bool) (places reportPlaces,
 		if !ok {
 			order = append(order, x.File)
 		}
-		byFile[x.File] = [2][]string{append(e[0], x.Name), append(e[1], x.Value)}
+		byFile[x.File] = [3][]string{append(e[0], x.Name), append(e[1], x.Value), append(e[2], x.Possible)}
 	}
 	for _, k := range looseKeys(home) {
 		e, ok := byFile[k.file]
 		if !ok {
 			order = append(order, k.file)
 		}
-		byFile[k.file] = [2][]string{append(e[0], fmt.Sprintf("line %d", k.line)), append(e[1], k.value)}
+		byFile[k.file] = [3][]string{append(e[0], fmt.Sprintf("line %d", k.line)), append(e[1], k.value), append(e[2], "")}
 	}
 	for _, file := range order {
-		sh.add(tilde(file), byFile[file][0], byFile[file][1]...)
+		sh.addKeys(tilde(file), byFile[file][0], byFile[file][1], byFile[file][2])
 	}
-	var names, values []string
+	var names, values, maybe []string
 	if os.Getenv("OCLUSO_ACTIVE") == "" && !unattended {
 		for _, e := range os.Environ() {
 			k, v, _ := strings.Cut(e, "=")
-			if rcscan.LooksSecret(k, v) {
-				names, values = append(names, k), append(values, v)
+			if why, ok := rcscan.Key(k, v); ok {
+				names, values, maybe = append(names, k), append(values, v), append(maybe, why)
 			}
 		}
 	}
-	term.add("variables", names, values...)
+	term.addKeys("variables", names, values, maybe)
 
 	finder := commitcheck.NewFinder(nil)
 	hist := place("history", "Shell history", "ocluso cleanup, for keys stored in ocluso")
@@ -376,17 +511,17 @@ func (a *App) reportPlaces(f *store.File, unattended bool) (places reportPlaces,
 				continue
 			}
 			done[v.File] = true
-			var ns, vs []string
+			var ns, vs, ps []string
 			byLine := map[int]*dotenv.Entry{}
 			for i := range v.file.Entries {
 				byLine[v.file.Entries[i].Line] = &v.file.Entries[i]
 			}
 			for _, x := range v.Plain {
 				if e := byLine[x.Line]; x.Reason == "" && e != nil {
-					ns, vs = append(ns, x.Var), append(vs, e.Value)
+					ns, vs, ps = append(ns, x.Var), append(vs, e.Value), append(ps, x.Possible)
 				}
 			}
-			env.add(printable(tilde(v.File)), ns, vs...)
+			env.addKeys(printable(tilde(v.File)), ns, vs, ps)
 		}
 		for _, file := range configFilesAt(d) {
 			doc, err := a.loadConfig(file)
@@ -394,14 +529,14 @@ func (a *App) reportPlaces(f *store.File, unattended bool) (places reportPlaces,
 				continue
 			}
 			done[doc.path] = true
-			var ns, vs []string
+			var ns, vs, ps []string
 			// With no stored values to compare with, nothing can ask the user anything.
 			for _, c := range a.planConfig(f, tr, &convertStore{a: a, names: map[string]string{}, planned: map[string]bool{}}, doc, nil, map[string]bool{}).Changes {
 				if c.plain != "" {
-					ns, vs = append(ns, c.Var), append(vs, c.plain)
+					ns, vs, ps = append(ns, c.Var), append(vs, c.plain), append(ps, c.possible)
 				}
 			}
-			conf.add(printable(tilde(doc.path)), ns, vs...)
+			conf.addKeys(printable(tilde(doc.path)), ns, vs, ps)
 		}
 	}
 
@@ -412,11 +547,21 @@ func (a *App) reportPlaces(f *store.File, unattended bool) (places reportPlaces,
 			continue
 		}
 		cmds, _ := savedKeys(src, finder)
+		sure, maybe := splitSaved(cmds)
 		var vs []string
-		for _, c := range cmds {
+		for _, c := range sure {
 			vs = append(vs, c.values...)
 		}
-		saved.add(printable(finder.Mask(tilde(file))), savedNames(cmds), vs...)
+		where := printable(finder.Mask(tilde(file)))
+		saved.add(where, savedNames(sure), vs...)
+		var ns, ms, ps []string
+		for _, c := range maybe {
+			for i, v := range c.values {
+				ns = append(ns, savedNames([]savedCmd{{Line: c.Line, Keys: c.labels[i : i+1]}})[0])
+				ms, ps = append(ms, v), append(ps, c.possible[i])
+			}
+		}
+		saved.addKeys(where, ns, ms, ps)
 	}
 
 	mcp := place("mcp", "MCP server settings", "ocluso")
@@ -438,13 +583,13 @@ func (a *App) reportPlaces(f *store.File, unattended bool) (places reportPlaces,
 			mcpSeen[real] = true
 		}
 		servers, _ := setup.ScanMCP(file)
-		var ns, vs []string
+		var ns, vs, ps []string
 		for _, s := range servers {
 			for _, k := range s.Keys {
-				ns, vs = append(ns, printable(s.Name)+": "+printable(k.Name)), append(vs, k.Value)
+				ns, vs, ps = append(ns, printable(s.Name)+": "+printable(k.Name)), append(vs, k.Value), append(ps, k.Possible)
 			}
 		}
-		mcp.add(tilde(file), ns, vs...)
+		mcp.addKeys(tilde(file), ns, vs, ps)
 	}
 
 	own := place("programs", "Other programs' own sign-in files", "")
@@ -489,7 +634,8 @@ func (a *App) reportPlaces(f *store.File, unattended bool) (places reportPlaces,
 			it := &kube.Items[n]
 			it.Note = plural(o.Logins, "login") + ", not used by kubectl"
 			it.KubectlReads = ptr(false)
-			it.Fix = "If it is an old copy, delete it: " + printable("rm "+anywhere(o.File))
+			it.FixCommand = printable("rm " + anywhere(o.File))
+			it.Fix = "If it is an old copy, delete it: " + it.FixCommand
 			if o.OthersCanRead {
 				it.OthersCanRead, it.KeepOut = true, "chmod 600 "+shellPath(o.File)
 			}
@@ -521,13 +667,14 @@ func (a *App) reportPlaces(f *store.File, unattended bool) (places reportPlaces,
 		{"Azure, left over from az before 2.30", azureLeftOver()},
 	} {
 		file := azureFiles()[i]
-		if it := own.add(printable(tilde(file)), []string{x.what}, x.values...); it.Keys > 0 && othersRead(home, file) {
+		if it := own.add(printable(tilde(file)), []string{x.what}, x.values...); it.Keys > 0 && othersCanRead(file) {
 			it.OthersCanRead, it.KeepOut = true, "chmod 600 "+shellPath(file)
 		}
 	}
 	a.reportAWS(home, place("aws", "AWS keys in ~/.aws", ""), place("aws_temporary", "Temporary AWS keys, which end by themselves", ""))
 
 	_, _, _, _, _ = sh, term, hist, mcp, own
+	places.settle(a.reportStored(f, unattended))
 	all := map[string]bool{}
 	for _, x := range places {
 		for v := range x.all {
@@ -542,10 +689,28 @@ func (a *App) reportPlaces(f *store.File, unattended bool) (places reportPlaces,
 	return places, len(all), looked, skipped
 }
 
+// reportStored tells a stored key's value. Only stores that never ask are
+// read, and none for a company's summary, which may run as another user:
+// ocluso's fingerprints of keys behind Touch ID or in another manager say the
+// rest.
+func (a *App) reportStored(f *store.File, unattended bool) func(v string) bool {
+	values := map[string]bool{}
+	if !unattended {
+		for _, s := range a.quietSecrets(f, reportWait).secrets {
+			values[s.Value] = true
+		}
+	}
+	return func(v string) bool { return values[v] || knownValue(f, v) }
+}
+
+// reportWait is how long the report waits for the keychain.
+const reportWait = 3 * time.Second
+
 // reportSummary is what a company may collect: numbers only. No value, key
 // name, file, folder, command, user or computer name is in it.
 func (a *App) reportSummary(f *store.File, asJSON bool) error {
 	places, total, looked, skipped := a.reportPlaces(f, true)
+	_, maybe := places.possible()
 	by := map[string]int{}
 	for id, x := range places {
 		if id != "terminal" {
@@ -587,7 +752,8 @@ func (a *App) reportSummary(f *store.File, asJSON bool) error {
 		Schema    int            `json:"schema"`
 		Version   string         `json:"ocluso"`
 		At        string         `json:"at"`
-		Plain     int            `json:"plain_text_keys"`
+		Plain     int            `json:"plain_text_keys"` // sure keys only
+		Possible  int            `json:"possible_keys"`   // not in plain_text_keys or places
 		Removed   int            `json:"removed_keys"`
 		Places    map[string]int `json:"places"`
 		Stored    int            `json:"stored_keys"`
@@ -598,12 +764,16 @@ func (a *App) reportSummary(f *store.File, asJSON bool) error {
 		Looked    int            `json:"folders_looked_in"`
 		Skipped   int            `json:"folders_skipped"`
 		Running   int            `json:"running_not_from_ocluso"`
-	}{1, Version, a.Now().UTC().Format("2006-01-02T15:04Z"), total, removedKeys(f), by, len(f.Tokens), due, offLimits, agents, guarded, looked, skipped, a.runningCount(f)}
+	}{1, Version, a.Now().UTC().Format("2006-01-02T15:04Z"), total, maybe, removedKeys(f), by, len(f.Tokens), due, offLimits, agents, guarded, looked, skipped, a.runningCount(f)}
 	// The person whose computer this is can see that it was asked for.
 	a.audit(audit.Entry{Event: "report", Via: "cli", Cwd: "/", Command: "ocluso report --summary", Result: fmt.Sprintf("numbers only: %d in plain text, %d overdue", total, due)})
 	if asJSON {
 		return json.NewEncoder(a.Stdout).Encode(out)
 	}
-	a.printf("plain-text keys: %d, taken out so far: %d, overdue keys: %d of %d, AI agents guarded: %d of %d, programs and containers holding keys ocluso didn't give them: %d\n", out.Plain, out.Removed, out.Due, out.Stored, out.Guarded, out.Agents, out.Running)
+	a.printf("plain-text keys: %d, taken out so far: %d, overdue keys: %d of %d, AI agents guarded: %d of %d, programs and containers holding keys ocluso didn't give them: %d", out.Plain, out.Removed, out.Due, out.Stored, out.Guarded, out.Agents, out.Running)
+	if out.Possible > 0 {
+		a.printf(", possible keys (not counted): %d", out.Possible)
+	}
+	a.printf("\n")
 	return nil
 }

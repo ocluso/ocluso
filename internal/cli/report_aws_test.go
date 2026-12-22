@@ -76,7 +76,7 @@ func TestAWSFiles(t *testing.T) {
 
 	// Nobody else gets into a private home.
 	os.Chmod(home, 0o700)
-	if othersRead(home, filepath.Join(home, ".aws", "old_secret")) {
+	if othersCanReadIn(home, filepath.Join(home, ".aws", "old_secret")) {
 		t.Error("home is private")
 	}
 }

@@ -6,10 +6,8 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
-	"runtime"
 	"slices"
 	"strings"
-	"syscall"
 
 	"github.com/DeeAjayi/ocluso/internal/commitcheck"
 	"github.com/DeeAjayi/ocluso/internal/decoy"
@@ -87,7 +85,7 @@ func awsFiles(home string) []awsSpot {
 			continue
 		}
 		for _, s := range awsFileKeys(file, b, finder) {
-			s.others = othersRead(home, file)
+			s.others = othersCanRead(file)
 			if s.dir {
 				dir := filepath.Dir(file)
 				c := caches[dir]
@@ -217,34 +215,6 @@ func profilesText(names []string) string {
 	return "profiles " + strings.Join(names, ", ")
 }
 
-// othersRead reports whether another user of this computer can read path:
-// the file lets them, and so does every folder from it up to home. On a Mac
-// every user is in the group staff; elsewhere a user's group is usually their
-// own.
-func othersRead(home, path string) bool {
-	fi, err := os.Stat(path)
-	if err != nil {
-		return false
-	}
-	m := fi.Mode().Perm()
-	world, group := m&0o004 != 0, m&0o040 != 0
-	if st, ok := fi.Sys().(*syscall.Stat_t); ok && runtime.GOOS != "darwin" && int(st.Gid) == os.Getgid() {
-		group = false
-	}
-	for d := filepath.Dir(path); world || group; d = filepath.Dir(d) {
-		di, err := os.Stat(d)
-		if err != nil {
-			return false
-		}
-		world = world && di.Mode().Perm()&0o001 != 0
-		group = group && di.Mode().Perm()&0o010 != 0
-		if d == home || d == filepath.Dir(d) {
-			break
-		}
-	}
-	return world || group
-}
-
 // chmodFix is the command that keeps other users out.
 func chmodFix(s awsSpot) string {
 	if s.dir {
@@ -276,7 +246,7 @@ func (a *App) reportAWS(home string, lasting, temporary *reportPlace) {
 		if s.others {
 			it.OthersCanRead, it.KeepOut = true, chmodFix(s)
 		}
-		it.Fix = awsFix(s)
+		it.Fix, it.FixCommand = awsFix(s), awsFixCommand(s)
 	}
 }
 
@@ -292,4 +262,17 @@ func awsFix(s awsSpot) string {
 		return "if nothing uses this copy, delete it. Others could read it, so replace the key at AWS too"
 	}
 	return "if nothing uses this copy, delete it"
+}
+
+// awsFixCommand is the command in awsFix, if there is one.
+func awsFixCommand(s awsSpot) string {
+	switch {
+	case s.temporary:
+		return ""
+	case s.where == awsCredentials() && len(s.names) > 0 && strings.HasPrefix(s.names[0], "profile"):
+		return "ocluso logins move aws"
+	case s.dir:
+		return "rm -r " + shellPath(s.where)
+	}
+	return "rm " + shellPath(s.where)
 }
