@@ -99,6 +99,8 @@ func (a *App) Run(argv []string) int {
 		err = a.cmdRefused(rest)
 	case "_sweep":
 		err = a.cmdSweep(rest)
+	case "_keychain-watch": // a prototype: docs/KEYCHAIN_WATCH.md
+		err = a.cmdKeychainWatch(rest)
 	case "_audit-copy":
 		err = a.cmdAuditCopy(rest)
 	case "_ship":
