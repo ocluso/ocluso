@@ -534,7 +534,7 @@ users:
 	out, _, _ = s.run(s.home, "", s.env(), twBin, "report")
 	must(t, strings.Contains(out, "~/.kube/config.bak           3 logins, not used by kubectl\n") && strings.Contains(out, "rm ~/.kube/config.bak") && strings.Contains(out, "~/.kube/config               admin\n"), "report: %s", out)
 	js, _, _ = s.run(s.home, "", s.env(), twBin, "report", "--json")
-	must(t, strings.Contains(js, `"note":"3 logins, not used by kubectl"`) && !strings.Contains(js, "unused"), "report json: %s", js)
+	must(t, strings.Contains(js, `"note":"3 logins, not used by kubectl"`) && strings.Contains(js, `rm ~/.kube/config.bak","kubectl_reads":false`) && strings.Contains(js, `"names":["admin"],"keys":1,"kubectl_reads":true`) && !strings.Contains(js, "unused"), "report json: %s", js)
 
 	out, _, _ = s.tw("", nil, "kube", "move", "--dry-run")
 	must(t, strings.Contains(out, "~/.kube/config\n  admin ") && strings.Contains(out, "~/.kube/config.bak") && !strings.Contains(out, "tailscale-auth"), "dry run: %s", out)

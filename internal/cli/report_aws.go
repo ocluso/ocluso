@@ -276,14 +276,20 @@ func (a *App) reportAWS(home string, lasting, temporary *reportPlace) {
 		if s.others {
 			it.OthersCanRead, it.KeepOut = true, chmodFix(s)
 		}
-		switch {
-		case s.temporary:
-		case s.where == awsCredentials() && strings.HasPrefix(s.names[0], "profile"):
-			it.Fix = "ocluso logins move aws"
-		case s.others:
-			it.Fix = "if nothing uses this copy, delete it. Others could read it, so replace the key at AWS too"
-		default:
-			it.Fix = "if nothing uses this copy, delete it"
-		}
+		it.Fix = awsFix(s)
 	}
+}
+
+// awsFix is what to do about one file in ~/.aws; "" for temporary keys,
+// which end by themselves. The report and the app's Clean up page say the same.
+func awsFix(s awsSpot) string {
+	switch {
+	case s.temporary:
+		return ""
+	case s.where == awsCredentials() && len(s.names) > 0 && strings.HasPrefix(s.names[0], "profile"):
+		return "ocluso logins move aws"
+	case s.others:
+		return "if nothing uses this copy, delete it. Others could read it, so replace the key at AWS too"
+	}
+	return "if nothing uses this copy, delete it"
 }
