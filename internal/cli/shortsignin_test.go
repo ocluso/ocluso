@@ -173,6 +173,13 @@ func TestDeviceSignInAndRefresh(t *testing.T) {
 }
 
 func TestSignInFill(t *testing.T) {
+	gl := signInState{Kind: "gitlab"}
+	if err := gl.fill(tokenAnswer{Access: "x", ExpiresIn: 7200}, time.Now()); err == nil || !strings.Contains(err.Error(), "GitLab gave no refresh token") {
+		t.Fatalf("GitLab without a refresh token: %v", err)
+	}
+	if p := deviceProblem("gitlab", "invalid_client"); !strings.Contains(p, "untick Confidential") {
+		t.Fatalf("GitLab wanting a secret: %s", p)
+	}
 	var s signInState
 	if err := s.fill(tokenAnswer{Access: "ghu_x", ExpiresIn: 0}, time.Now()); err == nil || !strings.Contains(err.Error(), "don't end") {
 		t.Fatalf("a key that doesn't end: %v", err)

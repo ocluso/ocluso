@@ -256,6 +256,7 @@ type deviceStart struct {
 	URI        string `json:"verification_uri"`
 	ExpiresIn  int    `json:"expires_in"`
 	Interval   int    `json:"interval"`
+	Error      string `json:"error"`
 }
 
 type tokenAnswer struct {
@@ -307,8 +308,11 @@ func (s *signInState) fill(a tokenAnswer, now time.Time) error {
 	if a.Access == "" {
 		return errors.New("no access token in the answer")
 	}
-	if a.Refresh == "" || a.ExpiresIn <= 0 {
-		return fmt.Errorf("the app gives keys that don't end. In the app's settings, turn on that user tokens expire, then sign in again")
+	switch {
+	case s.Kind == "gitlab" && a.Refresh == "":
+		return errors.New("GitLab gave no refresh token with the sign-in, so ocluso could make no key after this one ends. ocluso can't use this sign-in. Please tell the ocluso project which GitLab version this is")
+	case a.Refresh == "" || a.ExpiresIn <= 0:
+		return errors.New("the app gives keys that don't end. In the app's settings, turn on that user tokens expire, then sign in again")
 	}
 	s.Access, s.Refresh = a.Access, a.Refresh
 	s.Until = now.Add(time.Duration(a.ExpiresIn) * time.Second)
@@ -336,10 +340,7 @@ func (a *App) deviceSignIn(ctx context.Context, s *signInState, say func(uri, co
 		return err
 	}
 	if d.DeviceCode == "" || d.UserCode == "" {
-		var e tokenAnswer
-		b, _ := json.Marshal(d)
-		_ = json.Unmarshal(b, &e)
-		return fmt.Errorf("%s did not start the sign-in (%d)%s", hostOf(device), code, deviceProblem(s.Kind, e.Error))
+		return fmt.Errorf("%s did not start the sign-in (%d)%s", hostOf(device), code, deviceProblem(s.Kind, d.Error))
 	}
 	wait := time.Duration(d.ExpiresIn) * time.Second
 	if wait <= 0 || wait > 15*time.Minute {
@@ -385,6 +386,9 @@ func deviceProblem(kind, e string) string {
 	case "device_flow_disabled":
 		return ": the app doesn't allow it. In the app's settings, turn on Enable Device Flow"
 	case "incorrect_client_credentials", "invalid_client", "unauthorized_client":
+		if kind == "gitlab" {
+			return " (" + e + "): GitLab wants a client secret for this application, or doesn't know its ID. ocluso keeps no secret: in the application's settings on GitLab, untick Confidential, and check the ID with: ocluso sign-in-app"
+		}
 		return ": it doesn't know the app's client ID. See: ocluso sign-in-app"
 	case "invalid_scope":
 		return ": the application may not have these rights. Tick them in its settings on " + signInLabel[kind]
@@ -404,6 +408,9 @@ func (a *App) refreshSignIn(ctx context.Context, s *signInState) error {
 		switch t.Error {
 		case "bad_refresh_token", "invalid_grant":
 			return errSignInEnded
+		}
+		if t.Error == "" {
+			t.Error = "no error given"
 		}
 		return fmt.Errorf("%s refused to refresh the sign-in (%d)%s", hostOf(tokenURL), code, deviceProblem(s.Kind, t.Error))
 	}

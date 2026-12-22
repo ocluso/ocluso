@@ -704,7 +704,10 @@ func (a *App) cmdEdit(in []string) error {
 			o.ShortLived = t.ShortLived // one key
 		}
 		if signIn != nil {
-			t.SignIn = signIn.kind
+			t.SignIn, t.ExpiresAt = signIn.kind, nil // the old token's end date is not the sign-in's
+			if u := signIn.state.RefreshUntil.UTC(); !u.IsZero() {
+				t.ExpiresAt = &u
+			}
 		}
 		if short != nil {
 			t.ShortPolicies, t.MakesKeys = short, true

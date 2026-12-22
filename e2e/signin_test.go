@@ -25,6 +25,8 @@ type e2eOAuth struct {
 	life      int // seconds an access token lasts
 	pending   int // polls before the person has signed in
 	deny      bool
+	noRefresh bool // GitLab gives no refresh token with the device grant
+	secret    bool // the application is confidential: it wants a client secret
 	installs  int
 	scopeSeen string
 	refresh   string          // the one refresh token that works
@@ -51,6 +53,9 @@ func (o *e2eOAuth) issue(w http.ResponseWriter) {
 	o.access[a], o.refresh, o.last = true, r, a
 	o.issued = append(o.issued, a, r)
 	m := map[string]any{"access_token": a, "refresh_token": r, "expires_in": o.life, "token_type": "bearer"}
+	if o.noRefresh {
+		delete(m, "refresh_token")
+	}
 	if o.kind == "github" {
 		m["refresh_token_expires_in"] = 15897600
 		m["scope"] = ""
@@ -76,7 +81,7 @@ func (o *e2eOAuth) serve(w http.ResponseWriter, r *http.Request) {
 	bearer := strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")
 	switch {
 	case r.Method == "POST" && r.URL.Path == device:
-		if r.PostForm.Get("client_id") != o.client || r.PostForm.Get("client_secret") != "" {
+		if r.PostForm.Get("client_id") != o.client || r.PostForm.Get("client_secret") != "" || o.secret {
 			o.fail(w, "invalid_client")
 			return
 		}
@@ -211,6 +216,8 @@ func TestSignInGitHub(t *testing.T) {
 	must(t, strings.Contains(out, "ends after 8 hours") && strings.Contains(out, "GitHub rules still decide"), "what guards it: %s", out)
 	must(t, x.askToPush("GITHUB_TOKEN") && !x.stored("ocluso-touch-id", "GITHUB_TOKEN"), "it lost GitHub's rules, or asks every hour")
 	must(t, gh.scopeSeen == "offline_access", "scope: %q", gh.scopeSeen)
+	js, _ = x.do("", "list", "--json")
+	must(t, strings.Contains(js, `"sign_in": "github"`) && strings.Contains(js, `"expires_at": "2027-`), "list: %s", js)
 	must(t, !x.gives("GITHUB_TOKEN", pat), "commands still get the old token")
 
 	// The sealed sign-in holds no token in the open.
@@ -295,7 +302,16 @@ func TestSignInGitLab(t *testing.T) {
 	must(t, code == 0 && strings.Contains(out, "GitLab can give commands keys that end after 2 hours") && strings.Contains(out, "ocluso edit GITLAB_TOKEN --short-lived"), "the offer: %s", out)
 	must(t, len(x.prompts()) == 0, "add asked")
 
-	gl.set(func(o *e2eOAuth) { o.pending, o.life = 1, 60 }) // keys for a minute: each use refreshes
+	// What isn't known about a real GitLab says so, and changes nothing.
+	gl.set(func(o *e2eOAuth) { o.secret = true })
+	out, code = x.do("", "edit", "GITLAB_TOKEN", "--short-lived")
+	must(t, code != 0 && strings.Contains(out, "untick Confidential") && x.gives("GITLAB_TOKEN", pat), "a confidential application: %s", out)
+	gl.set(func(o *e2eOAuth) { o.secret, o.noRefresh = false, true })
+	out, code = x.do("", "edit", "GITLAB_TOKEN", "--short-lived")
+	must(t, code != 0 && strings.Contains(out, "GitLab gave no refresh token") && strings.Contains(out, "nothing was changed") && x.gives("GITLAB_TOKEN", pat), "no refresh token: %s", out)
+	x.prompts()
+
+	gl.set(func(o *e2eOAuth) { o.pending, o.life, o.noRefresh = 1, 60, false }) // keys for a minute: each use refreshes
 	out, code = x.do("", "edit", "GITLAB_TOKEN", "--short-lived")
 	must(t, code == 0 && strings.Contains(out, "Signed in to GitLab as me") && strings.Contains(out, "ends after 2 hours"), "sign-in: %d %s", code, out)
 	must(t, gl.scopeSeen == "read_api read_repository", "the sign-in's rights are not the token's: %q", gl.scopeSeen)
