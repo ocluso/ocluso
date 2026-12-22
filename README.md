@@ -737,12 +737,16 @@ A stolen key that lasts an hour is worth little. Commands can get such a key whi
 ```bash
 ocluso edit AWS_SECRET_ACCESS_KEY --short-lived                       # a temporary AWS key for every command
 ocluso add GOOGLE_OAUTH_ACCESS_TOKEN --from gcloud://active --for tofu    # your gcloud sign-in
+ocluso add AZURE_ACCESS_TOKEN --from azure://arm                      # your az sign-in, for scripts and REST calls
 ocluso keep ~/Downloads/my-app.private-key.pem --name MY_APP          # a GitHub App's key…
 ocluso add GITHUB_TOKEN --from github-app://APP-ID/MY_APP/OWNER/REPO --for gh   # …and tokens for one repository
 ```
 
 `--short-lived` covers both halves of an AWS key. For AWS single sign-on, use `--aws-profile`. If no temporary key can be made, the command doesn't get the real one
-instead. Temporary AWS keys can't use IAM. Leave out `/REPO` for everything the GitHub App is installed on. AI agents may
+instead. `azure://` gives an Azure access token from `az account get-access-token` (at most 60 minutes): for `arm`,
+`graph`, `storage`, `keyvault`, `sql`, `devops` and a few more, or a host's `.default` scope, with `?tenant=` and
+`?subscription=` if you like. Only scripts and REST calls can use it: Terraform's azurerm provider and az itself take no
+access token, and sign in themselves (azurerm with `ARM_USE_CLI`). az's own sign-in stays in its plain-text file. Temporary AWS keys can't use IAM. Leave out `/REPO` for everything the GitHub App is installed on. AI agents may
 use the token an app's key makes, not the key itself. A repository can't ask for keys of this kind.
 
 **Tailscale and Cloudflare.** When `ocluso add` gets a Tailscale OAuth client (both halves) or a Cloudflare token that may
