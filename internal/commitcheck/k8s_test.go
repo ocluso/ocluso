@@ -53,8 +53,8 @@ func TestEncodedKeys(t *testing.T) {
 		"    token: " + jwt(r, sa):                                                                          k8sToken,
 		"Authorization: Bearer " + jwt(r, bound):                                                            k8sToken,
 		"id_token: " + jwt(r, `{"iss":"https://accounts.google.com","sub":"1234567890","name":"John Doe"}`): "",
-		`STRIPE_KEY: "sk_` + `test_51` + mixedText(r, 97) + `"`:                                             "Stripe test key",
-		"rk_" + "test_51" + mixedText(r, 97):                                                                "Stripe test key",
+		`STRIPE_KEY: "sk_` + `test_51` + mixedText(r, 97) + `"`:                                             "", // test mode: possible, not sure
+		"rk_" + "test_51" + mixedText(r, 97):                                                                "",
 		"sk_" + "test_" + mixedText(r, 24):                                                                  "", // the short form of Stripe's docs
 		`  secret_key = "` + aws + `"`:                                                                      awsSecret,
 		`aws_secret_key = "` + aws + `"`:                                                                    awsSecret,

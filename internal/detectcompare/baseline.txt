@@ -19,14 +19,12 @@ Makefile#password:make_pgpassword	password
 Makefile#password:make_sshpass	password
 config/app.json#private-key-escaped	private key (one line, \n written out)
 config/app.json#sendgrid	SendGrid key
-config/app.json#stripe-test-secret:stripe_secret	Stripe secret key (test mode)
 config/settings.yaml#openai-project	OpenAI key
 config/settings.yaml#rsa-private-key	private key (PEM)
 config/settings.yaml#slack-bot	Slack bot token
 deploy/k8s/deployment.yaml#huggingface	Hugging Face token
 deploy/k8s/secret.yaml#password-base64	password (base64, in a Kubernetes Secret)
 deploy/k8s/secret.yaml#slack-bot	Slack bot token
-deploy/k8s/secret.yaml#stripe-test-secret:string_data	Stripe secret key (test mode)
 deploy/keys/deploy_key#openssh-private-key	private key (OpenSSH)
 deploy/kubeconfig.yaml#ec-private-key-base64	private key (base64 in a kubeconfig)
 deploy/kubeconfig.yaml#k8s-sa-token	Kubernetes service account token

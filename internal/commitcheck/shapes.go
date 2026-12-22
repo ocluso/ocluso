@@ -84,9 +84,8 @@ var shapes = sync.OnceValue(func() []shape {
 	add("Slack app token", false, `[0-9]-[A-Z0-9]{8,14}-[0-9]{10,14}-[0-9a-f]{64}`, "xapp-")
 	add("Slack webhook", true, `T[A-Z0-9]{8,12}/B[A-Z0-9]{8,12}/[A-Za-z0-9]{24}`, "hooks.slack.com/services/")
 	add("Stripe live key", true, `[A-Za-z0-9]{24,200}`, "sk_live_", "rk_live_")
-	// Test mode keys are long since 2019. Stripe's docs show an old, short one
-	// (24 characters), copied into many tutorials: TestNotKeys has it.
-	add("Stripe test key", true, `[A-Za-z0-9]{60,200}`, "sk_test_", "rk_test_")
+	// Test mode keys are no format of their own here: found by a name, they are
+	// possible keys (the user's choice on 22 Dec 2026).
 	add("Shopify token", false, `[0-9a-fA-F]{32}`, "shpat_", "shpca_", "shppa_", "shpss_")
 	add("SendGrid key", true, `[A-Za-z0-9_-]{22}\.[A-Za-z0-9_-]{43}`, "SG.")
 	add("Linear key", true, `[A-Za-z0-9]{40}`, "lin_api_")
