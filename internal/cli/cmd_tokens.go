@@ -469,6 +469,12 @@ func (a *App) cmdAdd(in []string) (err error) {
 	prev := f.Get(name)
 	same := old != "" && old == value || old == "" && isTouch(prev) && f.Locked(value) == prev
 	replaced := prev != nil && prev.AWSProfile == "" && !same
+	// Tailscale's and Cloudflare's --short-lived are turned on once the key is
+	// stored: that takes the other half, or asking Cloudflare with it.
+	shortFlag := false
+	if prov := firstNonEmpty(t.Provider, checks.Detect(value, t.Env...)); t.ShortLived && prov != "aws" && (prov == "cloudflare" || tsName(t)) {
+		t.ShortLived, shortFlag = false, true
+	}
 	backendDesc, _, err := a.storeNewToken(t, value, storeName, false, "cli")
 	if err != nil {
 		return err
@@ -567,6 +573,11 @@ func (a *App) cmdAdd(in []string) (err error) {
 		return err
 	}
 	a.hintSiblings(t)
+	if !p.has("json") {
+		if err := a.offerShort(name, value, shortFlag); err != nil {
+			return err
+		}
+	}
 	if why != "" && note == "" {
 		a.printf("This key is sensitive (%s), and any program that asks can use it. Protect it: ocluso protect %s\n", why, name)
 	}
@@ -582,7 +593,7 @@ func firstNonEmpty(a, b string) string {
 }
 
 func (a *App) cmdEdit(in []string) error {
-	specs := append([]spec{{"clear-check", "", kBool}, {"from", "", kString}, {"field", "", kString}, {"check", "", kBool}, {"force", "f", kBool}, {"level", "", kString},
+	specs := append([]spec{{"clear-check", "", kBool}, {"from", "", kString}, {"field", "", kString}, {"check", "", kBool}, {"force", "f", kBool}, {"level", "", kString}, {"like", "", kString},
 		{"remote", "", kOpt}, {"no-remote", "", kBool}}, append(append(touchSpecs, metaSpecs...), scopeSpecs...)...)
 	if hasLevel(in) { // agents may raise a level (levels.go)
 		p, err := parse(in, specs, false)
@@ -635,6 +646,15 @@ func (a *App) cmdEdit(in []string) error {
 			return err
 		}
 	}
+	var short json.RawMessage // a Cloudflare token's rights for the tokens it makes
+	if p.has("short-lived") || p.has("like") {
+		if !p.has("short-lived") {
+			return usagef("--like goes with --short-lived")
+		}
+		if short, err = a.prepareShort(name, p.str("like")); err != nil {
+			return err
+		}
+	}
 	remote, remoteSet := "", p.has("remote") || p.has("no-remote") // what it gets in SSH sessions (remote.go)
 	if remoteSet {
 		f, err := a.load()
@@ -673,8 +693,13 @@ func (a *App) cmdEdit(in []string) error {
 		if remoteSet {
 			t.Remote = remote
 		}
-		if o := awsOther(f, t); o != nil && (p.has("short-lived") || p.has("no-short-lived")) {
+		if o := shortPartner(f, t); o != nil && (p.has("short-lived") || p.has("no-short-lived")) {
 			o.ShortLived = t.ShortLived // one key
+		}
+		if short != nil {
+			t.ShortPolicies, t.MakesKeys = short, true
+		} else if p.has("no-short-lived") {
+			t.ShortPolicies = nil
 		}
 		if p.has("clear-check") {
 			t.Check = nil
@@ -685,7 +710,7 @@ func (a *App) cmdEdit(in []string) error {
 		if err := f.Conflict(t); err != nil {
 			return err
 		}
-		if err := checkShort(t); err != nil {
+		if err := checkShort(f, t); err != nil {
 			return err
 		}
 		if err := checkStandIn(f, t); err != nil {
@@ -754,6 +779,11 @@ func (a *App) cmdEdit(in []string) error {
 	}
 	if !touch {
 		a.printf("Updated %s.\n", out.Name)
+	}
+	if p.has("short-lived") {
+		if err := a.guardParent(out.Name, p); err != nil {
+			return err
+		}
 	}
 	if p.has("only") || p.has("everywhere") || p.has("elsewhere") {
 		a.printf("  where: %s\n", firstNonEmpty(scopeText(out), "every folder"))
