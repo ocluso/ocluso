@@ -66,6 +66,7 @@ type Found struct {
 	Start, End int
 	Token      string // a stored token, or
 	Kind       string // what the key looks like
+	Possible   string // why it is only a possible key; "" if it is sure
 }
 
 // Name says what was found.
@@ -82,7 +83,7 @@ func (f *Finder) Spans(text []byte) []Found {
 	var out []Found
 	for _, s := range f.find(text) {
 		if s.token != "" || !insideWord(text, s.start) {
-			out = append(out, Found{s.start, s.end, s.token, s.kind})
+			out = append(out, Found{Start: s.start, End: s.end, Token: s.token, Kind: s.kind})
 		}
 	}
 	return out

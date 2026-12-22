@@ -464,7 +464,7 @@ func (l *looker) leaf(name, s string) {
 	s = strings.TrimSpace(PlaceholderRe.ReplaceAllString(s, ""))
 	if ks := findKeys(name, s); len(ks) > 0 {
 		for _, k := range ks {
-			l.e.Keys = append(l.e.Keys, MCPKey{label(k.name), s[k.start:k.end]})
+			l.e.Keys = append(l.e.Keys, k.key(label(k.name), s))
 		}
 		return
 	}

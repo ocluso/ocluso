@@ -30,6 +30,8 @@ type savedCmd struct {
 	InGit    bool     `json:"in_git,omitempty"`
 	text     string
 	values   []string
+	possible []string // for each value, why it is only a possible key; "" if it is sure
+	labels   []string // for each value, what it is called in Keys
 	unknown  []string // the values that are not in ocluso
 }
 
@@ -76,8 +78,9 @@ func savedKeys(src string, find *commitcheck.Finder) ([]savedCmd, error) {
 			x.Host = shortenText(cmd[m[2]:m[3]], 60)
 		}
 		for _, k := range found {
-			x.values = append(x.values, cmd[k.Start:k.End])
-			if n := shortenText(printable(k.Name()), 40); !contains(x.Keys, n) {
+			n := shortenText(printable(k.Name()), 40)
+			x.values, x.possible, x.labels = append(x.values, cmd[k.Start:k.End]), append(x.possible, k.Possible), append(x.labels, n)
+			if !contains(x.Keys, n) {
 				x.Keys = append(x.Keys, n)
 			}
 		}
@@ -221,6 +224,33 @@ func (a *App) printSaved(cmds []savedCmd) {
 	for _, f := range keys(tracked) {
 		a.printf("  Git has %s, so its history may keep the key: replace the key too.\n", printable(tilde(f)))
 	}
+}
+
+// splitSaved parts the keys in cmds into sure and possible ones: each command
+// comes back with only those keys, in one list or both.
+func splitSaved(cmds []savedCmd) (sure, possible []savedCmd) {
+	for _, c := range cmds {
+		s, p := c, c
+		s.Keys, s.values, s.possible, s.labels = nil, nil, nil, nil
+		p.Keys, p.values, p.possible, p.labels = nil, nil, nil, nil
+		for i, v := range c.values {
+			x := &s
+			if c.possible[i] != "" {
+				x = &p
+			}
+			x.values, x.possible, x.labels = append(x.values, v), append(x.possible, c.possible[i]), append(x.labels, c.labels[i])
+			if !contains(x.Keys, c.labels[i]) {
+				x.Keys = append(x.Keys, c.labels[i])
+			}
+		}
+		if len(s.values) > 0 {
+			sure = append(sure, s)
+		}
+		if len(p.values) > 0 {
+			possible = append(possible, p)
+		}
+	}
+	return sure, possible
 }
 
 // savedNames says what was found on which lines: "GitHub token (lines 5-7, 9)".

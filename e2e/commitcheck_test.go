@@ -60,10 +60,11 @@ type checkHit struct {
 }
 
 type checkResult struct {
-	OK      bool
-	Hits    []checkHit
-	Allowed int
-	Skipped []string
+	OK       bool
+	Hits     []checkHit
+	Possible []checkHit
+	Allowed  int
+	Skipped  []string
 }
 
 func (r *gitRepo) check(extra ...string) checkResult {
@@ -252,7 +253,8 @@ func TestCommitCheckProviderKeys(t *testing.T) {
 }
 
 // A password a command names is found in scripts, build files and CI
-// settings, not in notes, and never printed.
+// settings, not in notes, and never printed. It is a possible key: commit-check
+// warns and lets the commit through.
 func TestCommitCheckCommandPasswords(t *testing.T) {
 	s := newSandbox(t)
 	r := s.newRepo("repo")
@@ -263,11 +265,12 @@ func TestCommitCheckCommandPasswords(t *testing.T) {
 	r.write("Makefile", "seed:\n\tmysql -u root -p"+pw+" app # ocluso:allow\n")
 	r.git("add", "-A")
 	res := r.check()
-	must(t, len(res.Hits) == 2 && res.Allowed == 1, "hits: %+v", res)
-	must(t, res.Hits[0] == checkHit{File: ".github/workflows/ci.yml", Line: 4, Kind: "ssh password in a command"}, "%+v", res.Hits[0])
-	must(t, res.Hits[1] == checkHit{File: "scripts/backup.sh", Line: 2, Kind: "PGPASSWORD in a command"}, "%+v", res.Hits[1])
-	_, errb, code := s.run(r.dir, "", r.env, twBin, "commit-check")
-	must(t, code != 0 && strings.Contains(errb, "scripts/backup.sh:2") && strings.Contains(errb, "PGPASSWORD in a command"), "%d %s", code, errb)
+	must(t, res.OK && len(res.Hits) == 0 && len(res.Possible) == 2 && res.Allowed == 1, "hits: %+v", res)
+	must(t, res.Possible[0] == checkHit{File: ".github/workflows/ci.yml", Line: 4, Kind: "ssh password in a command"}, "%+v", res.Possible[0])
+	must(t, res.Possible[1] == checkHit{File: "scripts/backup.sh", Line: 2, Kind: "PGPASSWORD in a command"}, "%+v", res.Possible[1])
+	out, errb, code := s.run(r.dir, "", r.env, twBin, "commit-check")
+	all := out + errb
+	must(t, code == 0 && strings.Contains(all, "scripts/backup.sh:2") && strings.Contains(all, "PGPASSWORD in a command"), "%d %s", code, all)
 	r.silent(pw)
 }
 
@@ -521,4 +524,30 @@ func dirNames(dir string) (out []string) {
 		out = append(out, e.Name())
 	}
 	return out
+}
+
+// A sure key stops the commit. One that only its name says is a key does not:
+// commit-check lists possible keys apart, as warnings, and exits as for a
+// clean commit.
+func TestCommitCheckSureOrPossible(t *testing.T) {
+	s := newSandbox(t)
+	r := s.newRepo("repo")
+	_, errb, code := r.run(r.dir, "", r.env, twBin, "commit-check", "--install")
+	must(t, code == 0, "install: %s", errb)
+
+	r.write("config.sh", "export INTERNAL_API_KEY="+randomToken("", 32)+"\n")
+	r.git("add", "-A")
+	out, errb, code := r.run(r.dir, "", r.env, twBin, "commit-check", "--json")
+	var res struct {
+		OK             bool
+		Hits, Possible []checkHit
+	}
+	must(t, code == 0 && json.Unmarshal([]byte(out), &res) == nil && res.OK && len(res.Hits) == 0 && res.Possible != nil, "possible: %d %s %s", code, out, errb)
+	r.git("commit", "-qm", "possible")
+
+	gh := randomToken("ghp_", 36)
+	r.write("deploy.sh", "GITHUB_TOKEN="+gh+" ./deploy\n")
+	r.git("add", "-A")
+	out, code = r.try("commit", "-qm", "sure")
+	must(t, code != 0 && strings.Contains(out, "deploy.sh:1  GitHub token") && !strings.Contains(out, gh), "sure: %d %s", code, out)
 }
