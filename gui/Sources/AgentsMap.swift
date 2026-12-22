@@ -29,13 +29,20 @@ struct AgentsMap: View {
     @State private var focusLane: String?
     @State private var open: Set<String> = []
     @State private var adding = false
+    /// The agent whose lock down is open on its card.
+    @State private var lock: String? = AgentsMap.previewLock
+    /// For pictures: the card whose lock down starts open.
+    nonisolated(unsafe) static var previewLock: String?
+    @ObservedObject private var pause = PauseState.shared
+    @ObservedObject private var usual = Usual.shared
 
     var body: some View {
         TimelineView(.periodic(from: .now, by: 60)) { t in page(now: t.date) }
+            .task { await pause.refresh(); await usual.refresh(); await LockdownWatch.shared.refresh() }
     }
 
     /// An agent on the page: its set-up, if ocluso knows the tool, and its lane id in the log.
-    private struct Agent: Identifiable {
+    struct Agent: Identifiable {
         var id: String // the actor in the log
         var name: String
         var tool: IntegrationsResponse.Tool?
@@ -60,25 +67,23 @@ struct AgentsMap: View {
         let cards = needs
         Scroll {
             VStack(alignment: .leading, spacing: 16) {
-                VStack(alignment: .leading, spacing: 6) {
-                    MapHeadline(text: !cards.isEmpty ? "" : list.count == 1 ? "1 agent on this Mac." : "\(list.count) agents on this Mac.",
-                                warn: cards.isEmpty ? nil : cards.count == 1 ? "1 thing needs you." : "\(cards.count) things need you.")
-                    HStack(spacing: 16) {
-                        MapLink(title: "Connect") { store.show(sheet: .agents) }
-                        MapLink(title: "One is missing") { adding = true }
-                    }
-                    if adding { AddAITool(open: $adding).padding(.top, 6) }
-                }
-                if !cards.isEmpty {
-                    NeedGrid(count: cards.count) { all in ForEach(all ? Array(cards) : Array(cards.prefix(3))) { $0.view } }
-                }
-                LockdownSection()
-                MonthlyReview()
                 if mode == .simple {
-                    CardGrid { ForEach(list) { card($0, lanes[$0.id], talks: talks, now: now) } }
-                    StripLegend()
-                    BackToDetailed()
+                    simple(list, lanes: lanes, talks: talks, now: now)
                 } else {
+                    VStack(alignment: .leading, spacing: 6) {
+                        MapHeadline(text: !cards.isEmpty ? "" : list.count == 1 ? "1 agent on this Mac." : "\(list.count) agents on this Mac.",
+                                    warn: cards.isEmpty ? nil : cards.count == 1 ? "1 thing needs you." : "\(cards.count) things need you.")
+                        HStack(spacing: 16) {
+                            MapLink(title: "Connect") { store.show(sheet: .agents) }
+                            MapLink(title: "One is missing") { adding = true }
+                        }
+                        if adding { AddAITool(open: $adding).padding(.top, 6) }
+                    }
+                    if !cards.isEmpty {
+                        NeedGrid(count: cards.count) { all in ForEach(all ? Array(cards) : Array(cards.prefix(3))) { $0.view } }
+                    }
+                    LockdownSection()
+                    MonthlyReview()
                     MapBox {
                         LaneMap(rows: rows(list, lanes: lanes, talks: talks, now: now), nodes: keys(lanes), axis: axisLabels(.day, now: now),
                                 nodesTitle: "Keys they used", labelWidth: 272, now: now, focus: $focus, focusLane: $focusLane) { n in nav.open(.key(n.id)) }
@@ -92,6 +97,110 @@ struct AgentsMap: View {
                 }
             }
             .page()
+        }
+    }
+
+    // MARK: Words first
+
+    /// The agents first, one card each; then a key an MCP server keeps in plain text, the monthly review, one hint.
+    @ViewBuilder private func simple(_ list: [Agent], lanes: [String: LaneData], talks: [LaneData], now: Date) -> some View {
+        let hot = Set(HotTalk.now(store, now: now).map(\.lane))
+        let far = list.filter { a in talks.contains { $0.actor == a.id && hot.contains($0.id) } }
+        let off = list.filter { $0.tool.map { $0.status == "missing" || $0.status == "partial" } ?? false }
+        let used = list.filter { (lanes[$0.id]?.total ?? 0) > 0 }.count
+        // A Mac where nothing is connected yet says that, not "no key used today".
+        let none = used == 0 && !list.isEmpty && off.count == list.count
+        HStack(alignment: .firstTextBaseline, spacing: 12) {
+            MapHeadline(text: none ? (list.count == 1 ? "1 agent on this Mac." : "\(list.count) agents on this Mac.") : Self.headline(list, used: used, paused: pause.all),
+                        warn: pause.all != nil ? nil : none ? (list.count == 1 ? "It isn\u{2019}t connected." : "None is connected.") : Self.warn(far: far.count, off: off))
+            Spacer(minLength: 8)
+            // Nothing to pause while no agent can get a key.
+            if pause.all != nil || list.contains(where: { $0.tool?.status == "connected" || $0.tool?.status == "partial" || (lanes[$0.id]?.total ?? 0) > 0 }) {
+                Button { Task { await pause.toggleAll() } } label: {
+                    Text(pause.all == nil ? "Pause all agents" : "Resume all agents").foregroundStyle(pause.all == nil ? Palette.red : Palette.ink)
+                }
+                .buttonStyle(HomeButton()).disabled(pause.working || store.loadState == .cliMissing)
+                .help(pause.all == nil ? "No agent gets a key until you resume them. Terminals keep working" : "Agents get keys again")
+            }
+        }
+        if let e = pause.error { InlineError(text: e) }
+        if list.isEmpty {
+            Blank(title: "No agents connected yet", text: "Connect one, and its commands get keys without it seeing them.") {
+                Button("Connect an Agent") { store.show(sheet: .agents) }.buttonStyle(MintButton())
+            }
+        } else {
+            AgentCards(agents: list, day: lanes, talks: talks, no: refusals(now: now), now: now, lock: $lock)
+        }
+        servers
+        MonthlyReview(quiet: true)
+        FlowRow(spacing: 18) {
+            Text("Agents name themselves, so these limits keep well-behaved agents apart.").fixedSize()
+            HStack(spacing: 4) {
+                Text("Is one missing?")
+                Button("Name it\u{2026}") { adding.toggle() }.buttonStyle(.plain).foregroundStyle(Palette.mint)
+                    .help("Tell Ocluso about an AI tool it doesn\u{2019}t know")
+            }
+            .fixedSize()
+        }
+        .font(.ui(size: 11.5)).foregroundStyle(Palette.faint)
+        if adding { AddAITool(open: $adding) }
+        BackToDetailed()
+        if !list.isEmpty, !none { PageHint("agents", "Ask an agent to run a command that needs a key, such as gh pr list. It gets the result, never the key.") }
+    }
+
+    /// "3 agents used keys today.", "2 agents, no key used today.", "All agents are paused since 14:02."
+    static func headline(_ list: [Agent], used: Int, paused: Date?) -> String {
+        if let p = paused { return "All agents are paused since \(Lanes.clock(p))." }
+        if list.isEmpty { return "No agents yet." }
+        if used == 0 { return list.count == 1 ? "1 agent, no key used today." : "\(list.count) agents, no key used today." }
+        return used == 1 ? "1 agent used keys today." : "\(used) agents used keys today."
+    }
+
+    /// The one thing to say in amber: "1 is far above its usual rate.", else "Gemini CLI isn't connected." The cards say the rest.
+    static func warn(far: Int, off: [Agent]) -> String? {
+        if far > 0 { return far == 1 ? "1 is far above its usual rate." : "\(far) are far above their usual rate." }
+        if off.count == 1 { return "\(off[0].name) isn\u{2019}t connected." }
+        return off.isEmpty ? nil : "\(off.count) aren\u{2019}t connected."
+    }
+
+    /// By agent: today's commands the guard stopped, and those refused a key.
+    private func refusals(now: Date) -> [String: (stopped: Int, refused: Int)] {
+        let from = now.addingTimeInterval(-LaneSpan.day.length)
+        var out: [String: (stopped: Int, refused: Int)] = [:]
+        for e in store.activity where e.event == "denied" && e.time >= from && e.time < now && Lanes.onLane(e) && e.actor != "human" {
+            let id = e.client?.lowercased() ?? e.actor
+            if (e.result ?? "").hasPrefix("guard: ") { out[id, default: (0, 0)].stopped += 1 } else { out[id, default: (0, 0)].refused += 1 }
+        }
+        return out
+    }
+
+    /// MCP servers that keep a key in plain text: a line each for one or two, one line for more.
+    @ViewBuilder private var servers: some View {
+        let exposed = (store.integrations?.mcp_servers ?? []).filter { $0.status == "exposed" }
+        if !exposed.isEmpty {
+            let tips = serverTips(exposed)
+            VStack(spacing: 0) {
+                ForEach(Array(tips.enumerated()), id: \.element.id) { i, t in
+                    if i > 0 { Hairline() }
+                    NeedRow(need: .tip(t))
+                }
+            }
+            .background(Palette.box, in: HomeTiles.shape)
+            .overlay(HomeTiles.shape.strokeBorder(Palette.separator))
+        }
+    }
+
+    private func serverTips(_ exposed: [IntegrationsResponse.Server]) -> [Tip] {
+        if exposed.count > 2 {
+            return [Tip(id: "mcp-plain", symbol: "", title: "", short: "", text: "", button: "Show them", hideable: false,
+                        line: ("\(exposed.count) MCP servers", "keep a key in plain text"), run: { Nav.shared.go(.mcp) })]
+        }
+        return exposed.map { s in
+            let app: String? = s.appName.map { "in \($0)\u{2019}s settings" }
+            let folder: String? = s.folder.map { "for \(Outside.text(Folder.name($0), max: 40))" }
+            let place = [app, folder].compactMap { $0 }.joined(separator: " ")
+            return Tip(id: "mcp-" + s.id, symbol: "", title: "", short: "", text: "", button: "Show it", hideable: false,
+                       line: ("MCP server \(s.title)", "keeps a key in plain text" + (place.isEmpty ? "" : ", " + place)), run: { Nav.shared.open(.server(s.id)) })
         }
     }
 
@@ -182,21 +291,6 @@ struct AgentsMap: View {
             if t.needsAttention { return MapNode(id: k, name: k, state: KeyWords.short(t), tone: t.rank == 0 ? .bad : .warn, openTitle: "Open \(k)") }
             if r.uses == 0 { return MapNode(id: k, name: k, state: "refused \(Fmt.count(r.stopped, "time"))", tone: .bad, openTitle: "Open \(k)") }
             return MapNode(id: k, name: k, state: "\(Fmt.count(r.uses, "use")) by agents today", tone: .good, openTitle: "Open \(k)")
-        }
-    }
-
-    private func card(_ a: Agent, _ lane: LaneData?, talks: [LaneData], now: Date) -> HealthCard {
-        let l = lane ?? LaneData(id: a.id, title: a.name, folder: "", actor: a.id, span: .day, slots: Array(repeating: UseSlot(), count: 24), marks: [], reach: [:])
-        let (s, tone) = state(a)
-        var chips: [(String, CardChip.Look)] = l.reach.sorted { ($0.value.uses, $1.key) > ($1.value.uses, $0.key) }.map { k, r in
-            r.uses == 0 && r.stopped > 0 ? ("\(k) · refused", .refused) : ("\(k) \(r.uses)", .plain)
-        }
-        if chips.isEmpty { chips = [("No keys used today", .quiet)] }
-        return HealthCard(name: a.name, mono: false, state: s, tone: tone, who: sessions(talks.filter { $0.actor == a.id }, now: now),
-                          total: l.total, lane: l, chips: chips, now: now) {
-            focus = nil
-            focusLane = a.id
-            mode = .detailed
         }
     }
 

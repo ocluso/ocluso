@@ -36,6 +36,7 @@ struct AgentPage: View {
                 top(talks, keys: keys)
                 if mode == .detailed, !talks.isEmpty { map(talks, now: now) }
                 if mode == .simple, !talks.isEmpty { Text(summary(talks)).font(.ui(size: 13)).foregroundStyle(Palette.soft).fixedSize(horizontal: false, vertical: true).frame(maxWidth: 760, alignment: .leading) }
+                if !talks.isEmpty { BackToDetailed() }
                 protection
                 mayUse(keys)
             }

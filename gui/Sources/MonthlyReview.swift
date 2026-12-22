@@ -5,6 +5,8 @@ import SwiftUI
 /// and Keep (leave it out for 90 days); Tidy all runs every action; Done says you are through for the month.
 struct MonthlyReview: View {
     @EnvironmentObject var store: TokenStore
+    /// With nothing to tidy, say so in one line. Without it, nothing shows then.
+    var quiet = false
     @State private var review: Review?
     @State private var open = true
     @State private var settled: [String: String] = [:] // id -> what was done
@@ -21,7 +23,7 @@ struct MonthlyReview: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            if let r = review, !r.items.isEmpty || r.due == true {
+            if let r = review, !r.items.isEmpty || (r.due == true && !quiet) {
                 let left = r.items.filter { settled[$0.id] == nil }
                 VStack(alignment: .leading, spacing: 8) {
                     Button { open.toggle() } label: {
@@ -53,6 +55,17 @@ struct MonthlyReview: View {
                         .overlay(Palette.card.strokeBorder(Palette.separator))
                     }
                 }
+            } else if quiet, let r = review {
+                HStack(spacing: 4) {
+                    Text("Monthly review: nothing to tidy." + (r.next_review.flatMap { $0 > Date() ? $0 : nil }.map { " Next on \($0.formatted(.dateTime.day().month(.wide)))." } ?? ""))
+                        .foregroundStyle(Palette.faint)
+                    if r.due == true {
+                        Button("Done for this month") { Task { await done() } }.buttonStyle(.plain).foregroundStyle(Palette.mint).disabled(working)
+                            .help("Ocluso looks again in a month")
+                    }
+                    if let e = error { InlineError(text: e) }
+                }
+                .font(.ui(size: 11.5))
             }
         }
         .task { await load() }
