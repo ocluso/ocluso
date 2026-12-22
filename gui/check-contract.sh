@@ -15,6 +15,7 @@ unset XDG_CONFIG_HOME CLAUDE_CONFIG_DIR CODEX_HOME KUBECONFIG ZDOTDIR HISTFILE
 echo '{"ref":"abcd","summary":"s","why":"w","who":"You","started_by":["zsh","newagent"],"unknown":"newagent","entries":[]}' | "$T/contract" agents
 "$T/contract" conversations </dev/null
 "$T/contract" alertkinds </dev/null
+"$T/contract" breakin </dev/null
 "$T/contract" home </dev/null
 "$T/contract" sealed </dev/null
 "$T/contract" plainfix </dev/null
