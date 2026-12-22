@@ -91,6 +91,17 @@ func TestCommandFiles(t *testing.T) {
 		{diff("justfile", "seed:", "  "+psql), "justfile:2 PGPASSWORD in a command", 0},
 		{diff("bin/deploy", "#!/usr/bin/env bash", psql), "bin/deploy:2 PGPASSWORD in a command", 0},
 		{diff("dotfiles/.zshrc", "export "+psql), "dotfiles/.zshrc:1 PGPASSWORD in a command", 0},
+		{diff("Makefile", "push:", "\tdocker login -u ci -p "+pw+" $(REGISTRY)"), "Makefile:2 registry password in a command", 0},
+		{diff("deploy.sh", "podman login --username ci -p '"+pw+"' quay.io"), "deploy.sh:1 registry password in a command", 0},
+		{diff("deploy.sh", "docker login -u ci -p \"$REGISTRY_PASSWORD\" x", "docker login -u ci --password-stdin x", "docker run -p 8080:80 nginx"), "", 0},
+		// CI settings: a generated password counts, a throwaway one doesn't.
+		{diff(".gitlab-ci.yml", "variables:", "  POSTGRES_PASSWORD: "+pw+"aZ3x9Qw", "  MYSQL_PASSWORD: postgres", "  REDIS_PASSWORD: $CI_REDIS_PASSWORD"),
+			".gitlab-ci.yml:2 POSTGRES_PASSWORD in a command", 0},
+		{diff(".github/workflows/ci.yml", "    env:", `      DB_PASSWORD: "`+pw+`aZ3x9Qw" # for the e2e database`, "      API_TOKEN: ${{ secrets.API_TOKEN }}", "      PASSWORD: Passw0rdAdmin"),
+			".github/workflows/ci.yml:2 DB_PASSWORD in a command", 0},
+		{diff(".github/workflows/ci.yml", "        with:", "          password: "+pw+"aZ3x9Qw", "          token_endpoint: https://auth.acme.io/x"), ".github/workflows/ci.yml:2 password in a command", 0},
+		{diff(".github/workflows/fossa.yml", "          fossa-api-key: 3f9a"+pw+"aZ3x9Qw"), ".github/workflows/fossa.yml:1 fossa-api-key in a command", 0},
+		{diff("deploy/values.yaml", "  POSTGRES_PASSWORD: "+pw+"aZ3x9Qw"), "", 0},
 		// A key with a format is reported once, as what it is.
 		{diff("deploy.sh", "GITHUB_TOKEN="+gh+" gh release create"), "deploy.sh:1 GitHub token", 0},
 		// Not commands, or not meant to be found.
@@ -132,6 +143,19 @@ func TestCommandFile(t *testing.T) {
 	} {
 		if shebangRe.MatchString(line) != want {
 			t.Errorf("%s: want %v", line, want)
+		}
+	}
+}
+
+func TestCI(t *testing.T) {
+	for path, want := range map[string]string{
+		".github/workflows/ci.yml": "github", "sub/.github/workflows/a.yaml": "github", "action.yml": "github",
+		".gitlab-ci.yml": "gitlab", ".circleci/config.yml": "circleci", ".buildkite/pipeline.yml": "buildkite",
+		"Jenkinsfile": "other", "bitbucket-pipelines.yml": "other",
+		"Makefile": "", "config/app.yaml": "", ".github/dependabot.yml": "",
+	} {
+		if got := CI(path); got != want {
+			t.Errorf("%s: %q, want %q", path, got, want)
 		}
 	}
 }

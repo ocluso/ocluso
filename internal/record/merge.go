@@ -77,6 +77,10 @@ func StricterKey(rec Key, inRecord bool, file Key) (Key, []string) {
 		eff.ReadOnly = false
 		why = append(why, "it was marked read-only")
 	}
+	if rec.ShortRight != "" && file.ShortRight != rec.ShortRight {
+		eff.ShortRight = rec.ShortRight
+		why = append(why, "the rights of the keys it makes were changed")
+	}
 	if remoteRank(file.Remote) < remoteRank(rec.Remote) {
 		eff.Remote = rec.Remote
 		why = append(why, "it was allowed in SSH sessions")

@@ -145,6 +145,7 @@ struct TokenForm: View {
                     Text("These commands get the key by themselves, in every connected terminal. AI agents can run them too, without being shown the key.")
                         .font(.caption).foregroundStyle(.secondary)
                 }
+                Section("Where") { whereBox.padding(.vertical, 4) }
                 Section("Reminders") {
                     Toggle("Set the date it runs out", isOn: $manualExpiry)
                     if manualExpiry {
@@ -321,46 +322,15 @@ struct TokenForm: View {
         }
     }
 
-    /// Every project, some, or only the one it was opened from; and what happens anywhere else (`--only`, `--elsewhere`).
+    /// Where can it be used: the canvas's Key scopes choice, the same in every form.
     private var whereBox: some View {
-        let projects = store.projects.filter { $0.kind == "folder" }.map { Folder.full($0.path) }
-        return VStack(alignment: .leading, spacing: 8) {
-            HStack {
-                Text("Where can it be used?").font(.ui(size: 13)).foregroundStyle(Palette.ink)
-                Spacer()
-                SettingsChoice(options: (here == nil ? [] : [("here", "Only \(Folder.name(Folder.short(here!)))")]) + [("all", "Every project"), ("some", "Some projects")], value: $scope)
-            }
-            if scope == "some" {
-                FlowLayout(spacing: 6) {
-                    ForEach(projects, id: \.self) { f in
-                        let on = scopeFolders.contains(f)
-                        Button { if on { scopeFolders.remove(f) } else { scopeFolders.insert(f) } } label: {
-                            Text((on ? "✓ " : "") + Folder.name(Folder.short(f))).font(.ui(size: 11.5)).foregroundStyle(on ? Palette.ink : Palette.faint)
-                                .padding(.horizontal, 10).frame(height: 26)
-                                .background(on ? Palette.mintBg : .clear, in: Capsule())
-                                .overlay(Capsule().strokeBorder(on ? Palette.mintFill : Palette.separator))
-                        }
-                        .buttonStyle(.plain)
-                    }
-                    Button { if let u = AppCommands.chooseProject() { scopeFolders.insert(u.path) } } label: {
-                        Text("+ Folder…").font(.ui(size: 11.5)).foregroundStyle(Palette.soft).padding(.horizontal, 10).frame(height: 26)
-                            .overlay(Capsule().strokeBorder(Palette.separator, style: StrokeStyle(lineWidth: 1, dash: [3, 2])))
-                    }
-                    .buttonStyle(.plain)
-                }
-            }
-            if scope != "all" {
-                HStack {
-                    Text("Anywhere else").font(.ui(size: 13)).foregroundStyle(Palette.ink)
-                    Spacer()
-                    SettingsChoice(options: [("never", "Never"), ("touch-id", "Touch ID each time")], value: $elsewhereMode)
-                }
-                Text(elsewhereMode == "never" ? "Refused in every other folder, also with ocluso run -t, and never swapped for another key." : "Every other folder asks for Touch ID at each use.")
-                    .font(.ui(size: 11.5)).foregroundStyle(Palette.faint).fixedSize(horizontal: false, vertical: true)
-            }
-        }
-        .onAppear { if let h = store.addOnlyHere { here = h; scope = "here"; store.addOnlyHere = nil } }
+        KeyScopeChoice(scope: $scope, folders: $scopeFolders, elsewhere: $elsewhereMode, here: here, keyName: name, variables: scopeVariables, adding: isAdd)
     }
+    private var scopeVariables: [String] {
+        let e = env.split { $0 == "," || $0.isWhitespace }.map(String.init)
+        return e.isEmpty ? [name.uppercased().replacingOccurrences(of: "-", with: "_")] : e
+    }
+    private var scopeDirs: [String] { scope == "here" ? [here].compactMap { $0 } : scope == "some" ? scopeFolders.sorted() : [] }
 
     private var commandPicker: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -472,7 +442,7 @@ struct TokenForm: View {
         return trimmed.hasPrefix("https://start.1password.com/open/i") || store.sources.contains { trimmed.hasPrefix($0.id + "://") }
     }
     private var targetStore: String { Token.storeLabel(storeChoice == "default" ? store.defaultStore : storeChoice) }
-    private var canSave: Bool { !(saving || name.isEmpty || isAdd && KeyShape.matches(name) || (isAdd && !elsewhere && trimmed.isEmpty) || (elsewhere && refText.isEmpty) || (agentAccess == "some" && chosenAgents.isEmpty) || (canvas && scope == "some" && scopeFolders.isEmpty)) }
+    private var canSave: Bool { !(saving || name.isEmpty || isAdd && KeyShape.matches(name) || (isAdd && !elsewhere && trimmed.isEmpty) || (elsewhere && refText.isEmpty) || (agentAccess == "some" && chosenAgents.isEmpty) || (scope == "some" && scopeFolders.isEmpty && (canvas || more || !isAdd))) }
     private var refText: String { reference.trimmingCharacters(in: .whitespacesAndNewlines) }
     private var trimmed: String { value.trimmingCharacters(in: .whitespacesAndNewlines) }
 
@@ -492,6 +462,7 @@ struct TokenForm: View {
     private func load() {
         guard let t = existing else {
             if name.isEmpty { name = suggestedName }
+            if let h = store.addOnlyHere { here = h; scope = "here"; store.addOnlyHere = nil }
             if close == nil, store.addInFull { more = true; store.addInFull = false }
             if !store.caught.isEmpty { secret.wrappedValue = store.caught; store.caught = "" } // pasted into the search field
             return
@@ -513,6 +484,11 @@ struct TokenForm: View {
         apiURL = t.api_url ?? ""
         note = t.note ?? ""
         showAdvanced = !checkCmd.isEmpty || !checkURL.isEmpty || !apiURL.isEmpty
+        if let o = t.only, !o.isEmpty {
+            scope = "some"
+            scopeFolders = Set(o.map(Folder.full))
+            elsewhereMode = t.elsewhere == "touch-id" ? "touch-id" : "never"
+        }
     }
 
     private func save() async {
@@ -546,10 +522,7 @@ struct TokenForm: View {
         if ref { args += ["--from", trimmed] }
         if elsewhere || (existing?.isElsewhere == true && !refText.isEmpty && refText != existing?.from) { args += ["--from", refText] }
         if canvas && keepIn == "touch" && !ref { args.append("--touch-id") }
-        if canvas, scope != "all" {
-            let dirs = scope == "here" ? [here].compactMap { $0 } : scopeFolders.sorted()
-            if !dirs.isEmpty { args += ["--only", dirs.joined(separator: ","), "--elsewhere", elsewhereMode] }
-        }
+        if canvas || more || !isAdd { args += KeyScopeChoice.args(scope: scope, dirs: scopeDirs, elsewhere: elsewhereMode, was: existing) }
         if isAdd && !elsewhere && !ref { args.append("--stdin") }
         let r = await store.perform(args, stdin: isAdd && !elsewhere && !ref ? trimmed : nil)
         guard r.ok else { error = r.message; return } // keep the pasted value for another try

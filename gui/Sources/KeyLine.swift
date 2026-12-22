@@ -176,6 +176,7 @@ struct KeySettings: View {
             row("who", "Who may use it", Text(Self.who(token, file: file)), button: "Change\u{2026}") {
                 KeyWho(token: token)
                 KeyWhen(token: token)
+                if token.commands?.isEmpty == false { KeyCommands(token: token) }
             }
             Hairline()
             row("where", "Where", Self.place(token), button: "Change\u{2026}") { KeyWhere(token: token) }

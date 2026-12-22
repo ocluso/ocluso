@@ -137,8 +137,9 @@ struct KeyPanel: View {
     private func details(_ t: Token) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             LifeSummary(token: t).padding(14)
-            section(t.commands?.isEmpty == false ? "Given to" : "To use it") { use(t) }
-            if !simpleName(t), t.key_file?.isSSH != true {
+            // The commands it is given to are listed above, with their programs (KeyCommands).
+            if t.commands?.isEmpty != false { section("To use it") { use(t) } }
+            if !simpleName(t) || t.commands?.isEmpty == false, t.key_file?.isSSH != true {
                 section("Arrives as") {
                     if let p = t.aws_profile { Text("temporary sign-in for \(p)") } else { ChipRow(items: t.envLabels.map { $0.replacingOccurrences(of: " (", with: " for ").replacingOccurrences(of: ")", with: "") }) }
                 }

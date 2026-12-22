@@ -625,7 +625,7 @@ Instead of choosing between flags, choose one level per key:
 |---|---|---|
 | **Standard** | Shims hand the key to the commands it is for; output is masked | Nothing |
 | **Ask** | Touch ID before use, every time or once for a while. A person's `--level ask` also seals the value in this Mac's keychain | A touch per use or per window |
-| **Never handed out** | Programs get a [stand-in](#programs-that-never-get-the-real-key) or an AWS key that ends within the hour, never the key | Only where the provider has one |
+| **Never handed out** | Programs get a [stand-in](#programs-that-never-get-the-real-key) or a [key that ends within the hour](#keys-that-end-by-themselves) (AWS, Tailscale, Cloudflare), never the key | Only where the provider has one |
 | **Vault** | The [broker](docs/BROKER.md) holds the key under its own macOS user | Your admin password to install it, and again after updates (`ocluso broker update`) |
 
 ```
@@ -744,6 +744,32 @@ ocluso add GITHUB_TOKEN --from github-app://APP-ID/MY_APP/OWNER/REPO --for gh   
 `--short-lived` covers both halves of an AWS key. For AWS single sign-on, use `--aws-profile`. If no temporary key can be made, the command doesn't get the real one
 instead. Temporary AWS keys can't use IAM. Leave out `/REPO` for everything the GitHub App is installed on. AI agents may
 use the token an app's key makes, not the key itself. A repository can't ask for keys of this kind.
+
+**Tailscale and Cloudflare.** When `ocluso add` gets a Tailscale OAuth client (both halves) or a Cloudflare token that may
+create tokens, it says what it can do and offers it. `ocluso report` lists the keys you have that could do it.
+
+```bash
+ocluso edit TAILSCALE_OAUTH_CLIENT_SECRET --short-lived                # commands get $TAILSCALE_API_KEY, for an hour
+ocluso edit CF_MAKER --short-lived --like CLOUDFLARE_API_TOKEN         # tokens for the hour, with that token's rights
+```
+
+- The key they are made from asks for Touch ID from then on: once an hour in each terminal or AI agent conversation, and
+  again after the screen locks. Without that, any program running as you could have ocluso make new keys.
+- **Tailscale:** commands get an API access token as `TAILSCALE_API_KEY`, which the Terraform provider reads, in place of
+  `TAILSCALE_OAUTH_CLIENT_ID` and `_SECRET` (the names `TS_API_CLIENT_*` work too). It has every scope of the client, and
+  Tailscale ends it after an hour. Tools that need the client itself, such as `get-authkey` or the Kubernetes operator,
+  can't use it: give them a client of their own.
+- **Cloudflare:** when you turn it on, ocluso asks Cloudflare for the token's rights and makes tokens with the same rights,
+  except making tokens. A token from the template *Create additional tokens* has no other rights, so name a token in
+  ocluso that has the rights the new ones need, with `--like`. Each new token ends after an hour, and ocluso deletes it at
+  the first use after that; one it misses stays in your list at Cloudflare, expired. They aren't tied to your IP address,
+  because that takes another request and breaks when your network changes. To offer this, `ocluso add` asks Cloudflare
+  about a token that you type at a terminal; from a pipe or a script it asks nothing.
+- One key for the hour is used again while it has more than 15 minutes left and the approval is open; `ocluso lock` ends
+  both. Each key made is in the log, as `mint`, never with its value.
+- Limits: the key they are made from is still on this Mac. During an approval, a program running as you can have keys
+  made, as it can use any key you opened. A key made for the hour works anywhere until it ends. An ocluso older than 0.16
+  that is still running (an MCP server started before the update) can't read the key at all, rather than hand it out.
 
 ### Kubernetes
 
@@ -1117,11 +1143,18 @@ ocluso commit-check              # check what is staged now
 The check looks at the lines a commit would add, for your stored keys (also base64 and URL-encoded)
 and for the key formats of about 35 services, such as GitHub, OpenAI, AWS and Stripe, and
 [your own](#your-companys-and-your-own-key-formats). It prints the file, the line and the key's name, never the value.
+It also decodes what a key can be wrapped in: a private key in base64 (kubeconfig's `client-key-data`), a
+Kubernetes service account token, and the values under a Kubernetes Secret's `data:` when the Secret is added
+with them (not certificates, user names, addresses without a password or placeholders).
 
 In shell scripts, Makefiles, Dockerfiles, justfiles, `package.json` and CI settings (GitHub Actions, GitLab CI, CircleCI,
 Buildkite, Jenkins and a few more), it also looks for passwords that a command names: `PGPASSWORD=…`, `sshpass -p`,
-`mysql -p…`, `--password=…`, an `Authorization:` header, `curl -u user:…` and a password in an address. Notes, docs and
+`mysql -p…`, `docker login -p`, `--password=…`, an `Authorization:` header, `curl -u user:…` and a password in an address.
+In CI settings it also reads `NAME: value` under `variables:`, `env:` and `with:` when the name says password, token or key
+and the value looks generated (16 characters or more, letters and digits): CI often starts a throwaway database with
+`POSTGRES_PASSWORD: postgres`, and that is left alone. Notes, docs and
 files in test folders are left out, because their commands are examples. So are variables such as `$PGPASSWORD`.
+These passwords are possible keys: they warn and don't stop the commit.
 
 - Your own pre-commit hook keeps working, and `--remove` restores it byte for byte. Hooks run by
   husky, the pre-commit framework or lefthook, and hooks that aren't shell scripts, are left alone:
@@ -1130,6 +1163,19 @@ files in test folders are left out, because their commands are examples. So are 
 - Only a key Ocluso is sure of stops the commit: a stored key's value, a key format, a private key. A
   possible key, such as a password typed into a command, is printed as a warning and the commit goes
   ahead; `ocluso:allow` on the line quiets it. `--json` lists those under `possible`, apart from `hits`.
+- Each key comes with a fix (`fix`, and `fix_command` in `--json`) that keeps it in ocluso. Names and paths only,
+  never a value, and nothing is changed until you say yes:
+  - in an env or config file that `ocluso convert` can change, `ocluso convert FILE` stores the key and leaves a
+    placeholder in its place: the program's own `${VAR}` in a linked file, `ocluso://NAME` elsewhere;
+  - in CI settings (GitHub Actions, GitLab CI, CircleCI and others), the CI's own variable and where to set it,
+    such as `${{ secrets.NAME }}` and `gh secret set NAME` (which asks for Touch ID when gh's key is protected: it
+    changes the repository's secrets). A CI server runs without ocluso, so the CI keeps the key;
+    `ocluso add NAME` keeps a copy here too if you want one;
+  - a password in a command, such as `docker login -p` or `PGPASSWORD=`: `ocluso add NAME`, then the stdin or
+    environment form (`--password-stdin`, `sshpass -e`), run with `ocluso run -t NAME`.
+
+  A git hook has no terminal, so the fix is printed. Run `ocluso commit-check` yourself in a terminal and it offers
+  to run convert for you; convert shows the change and asks again before it writes.
 - Keys in 1Password are not compared, because each commit would ask for Touch ID. Neither are short or ordinary values.
 - If ocluso is deleted or can't run, commits go through. So do `git commit --no-verify` and programs that
   skip hooks, so this catches accidents, not intent.

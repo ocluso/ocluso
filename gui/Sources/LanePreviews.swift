@@ -27,6 +27,8 @@ enum LanePreviews {
         ("Lock down · agents", 1000, AnyView(LockdownSection(preview: LockdownPreviews.agents).padding(20).background(Palette.window))),
         ("Lock down · sheet", 780, AnyView(LockdownSheet(agent: "claude-code", plan: LockdownPreviews.plan, diff: true))),
         ("Lock down · tested", 780, AnyView(LockdownSheet(agent: "claude-code", plan: LockdownPreviews.plan, result: LockdownPreviews.result))),
+        ("Approve · changed key list", 720, AnyView(ApproveProjectSheet(project: ApprovePreviews.changed, stored: ApprovePreviews.have))),
+        ("Approve · not approved", 720, AnyView(ApproveProjectSheet(project: ApprovePreviews.fresh, stored: ApprovePreviews.have))),
     ]
 }
 
@@ -255,4 +257,15 @@ private struct DecoyLaneSample: View {
         }
         .padding(20).background(Palette.window)
     }
+}
+
+/// Made-up key lists for the Approve sheet's previews.
+@MainActor enum ApprovePreviews {
+    static let have: Set<String> = ["TAILSCALE_OAUTH_CLIENT_ID", "TAILSCALE_OAUTH_CLIENT_SECRET", "AWS_SECRET_ACCESS_KEY", "OPENAI_API_KEY"]
+    static let changed = ProjectInfo(path: "~/Projects/platform/terraform/tailnet", state: "changed", since: LaneFixture.now.addingTimeInterval(-7 * 86400),
+                                     tokens: ["TAILSCALE_OAUTH_CLIENT_ID", "TAILSCALE_OAUTH_CLIENT_SECRET"], commands: ["tofu", "terraform"],
+                                     file: "~/Projects/platform/terraform/tailnet/.ocluso.toml",
+                                     nowTokens: ["TAILSCALE_OAUTH_CLIENT_ID", "TAILSCALE_OAUTH_CLIENT_SECRET", "AWS_SECRET_ACCESS_KEY"], nowCommands: [])
+    static let fresh = ProjectInfo(path: "~/Projects/api", state: "untrusted", tokens: ["STRIPE_SECRET_KEY", "OPENAI_API_KEY"], commands: ["npm", "node"],
+                                   file: "~/Projects/api/.ocluso.toml")
 }

@@ -24,6 +24,7 @@ echo '{"ref":"abcd","summary":"s","why":"w","who":"You","started_by":["zsh","new
 "$T/contract" alertkinds </dev/null
 "$T/contract" home </dev/null
 "$T/contract" sealed </dev/null
+"$T/contract" plainfix </dev/null
 # Saving Settings > Rules changes no rule the app doesn't know, wherever it is.
 mkdir -p "$OCLUSO_HOME"
 cat >"$OCLUSO_HOME/rules.toml" <<'RULES'
@@ -112,6 +113,7 @@ mkdir -p "$T/A.app/Contents/Library/LaunchAgents" "$T/A.app/Contents/Resources"
 "$T/contract" holder "$T/A.app" no </dev/null
 touch "$T/A.app/Contents/Library/LaunchAgents/dev.ocluso.holder.plist" "$T/A.app/Contents/Resources/ocluso-holder"
 "$T/contract" holder "$T/A.app" yes </dev/null
+"$TW" programs --json | "$T/contract" programs
 for r in where integrations sources policy providers; do "$TW" $r --json | "$T/contract" $r; done
 # A key for impact to talk about: names only, kept in another manager, so no keychain is touched
 # (and an AI agent running this script, which may not add keys, can still check the contract).

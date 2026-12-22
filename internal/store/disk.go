@@ -30,7 +30,15 @@ const needs04 = "needs-ocluso-0.4:"
 func (t *Token) Incomplete() bool { return strings.HasPrefix(t.Store, needs04) }
 
 // RealStore is where t's value is, details or not.
-func (t *Token) RealStore() string { return strings.TrimPrefix(t.Store, needs04) }
+func (t *Token) RealStore() string {
+	return strings.TrimPrefix(strings.TrimPrefix(t.Store, needs04), needs016)
+}
+
+// needs016 follows needs04 for a key that only makes keys for the hour, other
+// than AWS's. Versions 0.10 to 0.15 know such keys only for AWS: they would
+// hand out the key itself. To them it is in a store they don't know, so they
+// can't read it.
+const needs016 = "needs-ocluso-0.16:"
 
 func extraPath(path string) string { return strings.TrimSuffix(path, ".json") + "-extra.json" }
 
@@ -329,10 +337,17 @@ func Save(path string, f *File) error {
 		if t.LockedOnly && e.Rules == "" { // an ocluso before 0.10 would give it to any agent
 			e.Rules = "0.16"
 		}
+		newShort := t.ShortLived && t.Provider != "aws" && t.From == ""
+		if newShort {
+			e.Rules = "0.16"
+		}
 		c := *t
 		c.KeptIn, c.BaseURL, c.CAFile, c.CASum, c.Headers, c.Kube, c.KeyFile, c.ID, c.Version = "", "", "", "", nil, nil, nil, "", 0
 		if e.vital() {
 			c.Store = needs04 + t.RealStore()
+		}
+		if newShort {
+			c.Store = needs04 + needs016 + t.RealStore()
 		}
 		if !e.empty() || len(t.restExtra) > 0 {
 			after.Tokens[t.Name] = enc(e, t.restExtra)

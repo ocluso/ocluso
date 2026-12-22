@@ -25,6 +25,12 @@ func init() {
 		approveTimes = func() (time.Duration, time.Duration) { return d, 100 * time.Millisecond }
 	}
 	awsAPI = func() string { return os.Getenv("OCLUSO_TEST_AWS") }
+	if u := os.Getenv("OCLUSO_TEST_TAILSCALE"); u != "" {
+		tailscaleAPI = func() string { return u }
+	}
+	if u := os.Getenv("OCLUSO_TEST_CLOUDFLARE"); u != "" {
+		cloudflareAPI = func() string { return u }
+	}
 	// Only what the test started, never this machine's programs.
 	testProcRoot = func() int {
 		n, err := strconv.Atoi(os.Getenv("OCLUSO_TEST_PROCS_UNDER"))

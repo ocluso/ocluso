@@ -67,6 +67,8 @@ do {
         print("alert kinds: remote and keychain have their own words")
     } else if args.count > 1 && args[1] == "home" {
         MainActor.assumeIsolated { checkHome() }
+    } else if args.count > 1 && args[1] == "plainfix" {
+        checkPlain()
     } else if args.count > 1 && args[1] == "rules" {
         // Saving keeps every rule in the file: what the app doesn't know stays as written, and a switch stays off.
         // stdin: `ocluso rules --json` of the file the script wrote.
@@ -123,7 +125,7 @@ do {
         case "log-to": print("decoded log --to:", try d.decode(LogToResponse.self, from: data).on)
         case "policy": print("decoded policy:", try d.decode(PolicyResponse.self, from: data).status)
         case "detect": _ = try d.decode(DetectResponse.self, from: data); print("decoded detect")
-        case "programs": checkPrograms(data, want: args.count > 2 ? Int(args[2]) ?? 0 : 0)
+        case "programs": checkPrograms(data, want: args.count > 2 ? Int(args[2]) : nil)
         case "asks": print("decoded asks:", try d.decode(AsksResponse.self, from: data).asks.count)
         case "lockdown": print("decoded lockdown:", try d.decode(LockdownReport.self, from: data).agents.map { "\($0.agent)=\($0.state)" }.joined(separator: " "))
         case "lockdown-plan": print("decoded lockdown plan:", try d.decode(LockdownPlan.self, from: data).changes.count, "changes")

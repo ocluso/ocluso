@@ -4,62 +4,20 @@ import SwiftUI
 // to a name such as gh, and PATH decides what that name is today. `ocluso programs` remembers the program;
 // this page shows what it remembers, what asked in the last 30 days, and lets a person allow or forget one.
 
-/// Mirrors `ocluso programs --json`: the programs remembered for the command names that get keys.
-struct ProgramsResponse: Codable {
-    struct Program: Codable, Hashable, Identifiable {
-        var command: String
-        var path: String    // as PATH found it
-        var real: String    // the file itself, behind any links
-        var signer: String? // TEAM/identifier of its Developer ID signature, checked by the CLI
-        var since: Date     // when this file was remembered
-        var by_you: Bool    // a person allowed it; otherwise it was there first, or is an update
-        var id: String { command + "\u{0}" + real }
+// `ocluso programs --json` is ProgramsResponse, in KeyCommands.swift: `programs` is every program remembered,
+// `commands` is each command name as it stands today (its program on PATH, whether it is the one remembered and
+// how Ocluso knows, the keys linked to it). The key's page shows the same list for one key, in the same words.
 
-        /// How the next program under this name is known to be the same one. The CLI says who allowed it and
-        /// who signed it. The other three are read off the path, by the rules the CLI itself applies when the
-        /// command runs (`install` and `AdminOnly` in internal/programs): it does not report them.
-        enum How { case allowed, system, homebrew, versions, signed, file }
-        var how: How {
-            if by_you { return .allowed }
-            if Self.inSystem(path), Self.inSystem(real) { return .system }
-            if Self.versioned(real) { return real.contains("/Cellar/") ? .homebrew : .versions }
-            if signer?.isEmpty == false { return .signed }
-            return .file
-        }
-        /// Folders of macOS itself, which only an administrator can change.
-        static func inSystem(_ p: String) -> Bool { ["/usr/bin/", "/bin/", "/usr/sbin/", "/sbin/"].contains { p.hasPrefix($0) } }
-        /// A folder on the way is a version number, as Homebrew, nvm, mise, asdf and tenv keep them: another
-        /// version in the same install passes without a question.
-        static func versioned(_ real: String) -> Bool {
-            (real as NSString).deletingLastPathComponent.split(separator: "/")
-                .contains { $0.range(of: #"^v?[0-9]+(?:\.[0-9]+)+(?:[-_+.][A-Za-z0-9._+-]*)?$"#, options: .regularExpression) != nil }
-        }
-
-        /// The chip's words, and whether Ocluso knows by itself (green) or because you said so.
-        var chip: (text: String, own: Bool) {
-            switch how {
-            case .allowed: ("You allowed it", false)
-            case .system: ("Part of macOS", true)
-            case .homebrew: ("Homebrew", true)
-            case .versions: ("Version manager", true)
-            case .signed: ("Same developer", true)
-            case .file: ("Same file", false)
-            }
-        }
-        /// One line under the path.
-        var note: String {
-            let day = Fmt.short(since)
-            switch how {
-            case .allowed: return "You allowed it on \(day), until it changes."
-            case .system: return "Only an administrator can change it."
-            case .homebrew: return "Remembered \(day). Updates by Homebrew pass without asking."
-            case .versions: return "Remembered \(day). Other versions in the same install pass without asking."
-            case .signed: return "Remembered \(day). A new version signed by the same developer passes without asking."
-            case .file: return "Remembered \(day)."
-            }
-        }
+extension ProgramsResponse.Remembered: Identifiable {
+    var id: String { command + "\u{0}" + (real ?? path) }
+    var sinceDate: Date? { since.flatMap { ISO8601DateFormatter().date(from: $0) } }
+    var allowed: Bool { by_you == true }
+    /// One line under the path of a program remembered earlier.
+    var note: String {
+        let day = sinceDate.map(Fmt.short)
+        if allowed { return "You allowed it" + (day.map { " on \($0)" } ?? "") + ", until it changes." }
+        return day.map { "Remembered \($0)." } ?? "Remembered."
     }
-    var programs: [Program]
 }
 
 /// One time a program under a command's name was not the one remembered, from the log's own words
@@ -161,13 +119,13 @@ struct ProgramAsk: Identifiable, Hashable {
 /// What `ocluso programs --json` and the log say, read when the page opens and after it changes something.
 @MainActor final class ProgramsWatch: ObservableObject {
     static let shared = ProgramsWatch()
-    @Published private(set) var programs: [ProgramsResponse.Program]?
+    @Published private(set) var programs: ProgramsResponse?
     @Published private(set) var asks: [ProgramAsk] = []
     @Published private(set) var failed: String?
 
     func refresh() async {
         let r = await CLI.run(["programs", "--json"], timeout: 20)
-        if let p = r.json(ProgramsResponse.self) { programs = p.programs; failed = nil } else { programs = programs ?? []; failed = r.message }
+        if let p = r.json(ProgramsResponse.self) { programs = p; failed = nil } else { programs = programs ?? ProgramsResponse(); failed = r.message }
         var found: [AuditEntry] = []
         for kind in ["denied", "unlock"] {
             found += await CLI.run(["log", "--json", "-n", "0", "--since", "30d", "--event", kind], timeout: 30).json(LogResponse.self)?.entries ?? []
@@ -178,7 +136,7 @@ struct ProgramAsk: Identifiable, Hashable {
 
 struct ProgramsPage: View {
     /// Made-up rows for pictures, instead of the CLI's.
-    struct Preview { var programs: [ProgramsResponse.Program]; var asks: [ProgramAsk] = [] }
+    struct Preview { var programs: ProgramsResponse; var asks: [ProgramAsk] = [] }
     var preview: Preview?
     /// For pictures of the whole window, and of a row that is open.
     nonisolated(unsafe) static var previewRows: Preview?
@@ -190,51 +148,62 @@ struct ProgramsPage: View {
     /// The command whose other remembered programs show.
     @State private var open: String? = ProgramsPage.previewOpen
 
-    private typealias Program = ProgramsResponse.Program
-
-    /// A command name: the programs remembered for it, the newest first, and the keys linked to it.
+    /// A command name: what it is today, and every program remembered for it, the newest first.
     struct Command: Identifiable {
-        let name: String
-        var programs: [ProgramsResponse.Program]
-        var keys: [String]
+        var now: CommandProgram
+        var remembered: [ProgramsResponse.Remembered]
+        var name: String { now.command }
+        var keys: [String] { now.keys ?? [] }
         var id: String { name }
-    }
-
-    /// Every command a key is linked to, and every one a program is remembered for, by name.
-    static func commands(_ programs: [ProgramsResponse.Program], tokens: [Token]) -> [Command] {
-        var names = Set(programs.map(\.command))
-        for t in tokens { names.formUnion(t.commands ?? []) }
-        return names.sorted { $0.localizedStandardCompare($1) == .orderedAscending }.map { n in
-            let mine = programs.enumerated().filter { $0.element.command == n }.sorted { ($0.element.since, -$0.offset) > ($1.element.since, -$1.offset) }.map(\.element)
-            return Command(name: n, programs: mine, keys: tokens.filter { ($0.commands ?? []).contains(n) }.map(\.name))
+        /// Programs remembered for the name other than the one it is today.
+        var others: [ProgramsResponse.Remembered] {
+            let today = [now.path, now.real].compactMap { $0 }
+            return today.isEmpty ? Array(remembered.dropFirst()) : remembered.filter { !today.contains($0.path) && !today.contains($0.real ?? $0.path) }
         }
     }
 
-    /// The headline, and a line under it where there is more to say.
-    static func headline(_ all: [Command]) -> (String, String?) {
-        let n = all.count, known = all.filter { !$0.programs.isEmpty }.count
+    /// Every command a key is linked to and every one a program is remembered for, as the CLI lists them.
+    static func commands(_ r: ProgramsResponse) -> [Command] {
+        let known = r.programs ?? []
+        return (r.commands ?? []).sorted { $0.command.localizedStandardCompare($1.command) == .orderedAscending }.map { c in
+            let mine = known.enumerated().filter { $0.element.command == c.command }
+                .sorted { ($0.element.since ?? "", -$0.offset) > ($1.element.since ?? "", -$1.offset) }.map(\.element)
+            return Command(now: c, remembered: mine)
+        }
+    }
+
+    /// The headline, its amber part, and a line under it where there is more to say.
+    static func headline(_ all: [Command]) -> (text: String, warn: String?, sub: String?) {
+        let n = all.count
+        if n == 0 { return ("No command gets a key yet.", nil, "Link a key to a command, such as gh, and Ocluso remembers which program that is.") }
         let gets = n == 1 ? "1 command gets a key." : "\(n) commands get keys."
-        if n == 0 { return ("No command gets a key yet.", "Link a key to a command, such as gh, and Ocluso remembers which program that is.") }
-        if known == 0 { return (gets, "Ocluso has not seen \(n == 1 ? "its program" : "their programs") yet. It remembers \(n == 1 ? "it" : "each one") the first time it gets a key.") }
-        if known == n { return (gets + (n == 1 ? " Ocluso knows which program it is." : " Ocluso knows which program each one is."), nil) }
-        return (gets + " Ocluso knows the program of \(known).", nil)
+        let asks = all.filter { $0.now.needsYou }.count
+        let unseen = all.filter { $0.now.state == "new" }.count
+        let off = all.filter { ["refused", "missing"].contains($0.now.state) }.count
+        let sub: String? = unseen == 0 ? nil : unseen == n
+            ? "Ocluso has not seen \(n == 1 ? "its program" : "their programs") yet. It remembers \(n == 1 ? "it" : "each one") the first time it gets a key."
+            : "\(unseen) not seen yet: Ocluso remembers a program the first time it gets a key."
+        if asks > 0 { return (gets, asks == 1 ? "1 is another program now, and asks you first." : "\(asks) are other programs now, and ask you first.", sub) }
+        if unseen == n { return (gets, nil, sub) }
+        if unseen + off == 0 { return (gets + (n == 1 ? " It is still the program Ocluso remembers." : " Each is still the program Ocluso remembers."), nil, nil) }
+        return (gets, nil, sub)
     }
 
     var body: some View {
         let shown = preview ?? Self.previewRows
         let programs = shown?.programs ?? watch.programs
         let asks = shown?.asks ?? watch.asks
-        let all = Self.commands(programs ?? [], tokens: store.tokens)
+        let all = Self.commands(programs ?? ProgramsResponse())
         let wide = nav.width >= 900
-        let first = all.first { !$0.programs.isEmpty }
+        let first = all.first { $0.now.path != nil && ["same", "fits"].contains($0.now.state) }
         Scroll {
             VStack(alignment: .leading, spacing: 16) {
-                let (head, sub) = Self.headline(all)
+                let (head, warn, sub) = Self.headline(all)
                 VStack(alignment: .leading, spacing: 6) {
-                    MapHeadline(text: programs == nil ? "Programs" : head)
+                    MapHeadline(text: programs == nil ? "Programs" : head, warn: programs == nil ? nil : warn)
                     if let sub, programs != nil { Text(sub).font(.ui(size: 13)).foregroundStyle(Palette.soft).fixedSize(horizontal: false, vertical: true) }
                 }
-                ProgramsPicture(command: first?.name ?? "gh", path: first.map { Folder.short($0.programs[0].path) }, wide: wide)
+                ProgramsPicture(command: first?.name ?? "gh", path: first?.now.path.map(Folder.short), wide: wide)
                     .padding(.horizontal, 18).padding(.vertical, 18)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .background(Palette.box, in: HomeTiles.shape)
@@ -255,7 +224,7 @@ struct ProgramsPage: View {
                 if shown == nil, let f = watch.failed {
                     Text("Ocluso couldn\u{2019}t list the programs: \(f)").font(.ui(size: 11.5)).foregroundStyle(Palette.amber).fixedSize(horizontal: false, vertical: true)
                 }
-                if !asks.isEmpty { asked(asks, programs: programs ?? [], wide: wide, real: shown == nil) }
+                if !asks.isEmpty { asked(asks, programs: programs?.programs ?? [], wide: wide, real: shown == nil) }
                 let run = Text("ocluso run -t KEY -- PROGRAM").font(.mono(size: 11.5))
                 (Text("Not checked: ") + run + Text(", where you name both. Under a command\u{2019}s name, a program in a temporary folder never gets a key."))
                     .font(.ui(size: 11.5)).foregroundStyle(Palette.faint).fixedSize(horizontal: false, vertical: true)
@@ -285,25 +254,26 @@ struct ProgramsPage: View {
     }
 
     private func row(_ c: Command, wide: Bool, real: Bool) -> some View {
-        let main = c.programs.first, more = Array(c.programs.dropFirst()), isOpen = open == c.name
+        let now = c.now, more = c.others, isOpen = open == c.name
         let name = Text(c.name).font(.mono(size: 13, weight: .semibold)).foregroundStyle(Palette.ink).lineLimit(1).truncationMode(.middle)
+        // The same words as the key's page uses for this command (CommandProgram.check and .chip).
+        let says = now.state == "new" ? "Ocluso remembers its program the first time it gets a key." : ["refused", "asks"].contains(now.state) ? (now.why ?? now.check) : now.check
         let which = VStack(alignment: .leading, spacing: 3) {
-            if let p = main {
-                Text(Outside.text(Folder.short(p.path), max: 200)).font(.mono(size: 13)).foregroundStyle(Palette.soft).lineLimit(1).truncationMode(.middle)
-                    .help(p.real == p.path ? Folder.short(p.path) : "\(Folder.short(p.path)), which is \(Folder.short(p.real))")
-                Text(p.note).font(.ui(size: 13)).foregroundStyle(Palette.faint).fixedSize(horizontal: false, vertical: true)
-                    .help(p.how == .signed ? "Signed by \(Outside.text(p.signer ?? "", max: 80))" : "")
-                if !more.isEmpty {
-                    Button(isOpen ? "Hide the \(more.count == 1 ? "other" : "others")" : "\(more.count) more remembered") { withMotion { open = isOpen ? nil : c.name } }
-                        .buttonStyle(LinkButton(quiet: true))
-                        .accessibilityLabel(isOpen ? "Hide the other programs remembered for \(c.name)" : "\(more.count) more programs remembered for \(c.name)")
-                }
+            if let p = now.path {
+                Text(Outside.text(Folder.short(p), max: 200)).font(.mono(size: 13)).foregroundStyle(Palette.soft).lineLimit(1).truncationMode(.middle)
+                    .help(now.real == nil || now.real == p ? Folder.short(p) : "\(Folder.short(p)), which is \(Folder.short(now.real!))")
             } else {
-                Text("No program remembered yet").font(.ui(size: 13)).foregroundStyle(Palette.soft)
-                Text("Ocluso remembers its program the first time it gets a key.").font(.ui(size: 13)).foregroundStyle(Palette.faint).fixedSize(horizontal: false, vertical: true)
+                Text("No \(c.name) on your PATH").font(.ui(size: 13)).foregroundStyle(Palette.soft)
+            }
+            Text(Outside.text(says, max: 300)).font(.ui(size: 13)).foregroundStyle(now.needsYou ? Palette.amber : Palette.faint).fixedSize(horizontal: false, vertical: true)
+                .help(now.how == "signature" ? "Signed by \(Outside.text(now.signer ?? "", max: 80))" : "")
+            if !more.isEmpty {
+                Button(isOpen ? "Hide the \(more.count == 1 ? "other" : "others")" : "\(more.count) more remembered") { withMotion { open = isOpen ? nil : c.name } }
+                    .buttonStyle(LinkButton(quiet: true))
+                    .accessibilityLabel(isOpen ? "Hide the other programs remembered for \(c.name)" : "\(more.count) more programs remembered for \(c.name)")
             }
         }
-        let how = HStack(spacing: 0) { if let p = main { HowChip(program: p) } }
+        let how = StateChip(text: now.chip.0, tone: now.chip.1).fixedSize().accessibilityLabel("How Ocluso knows: \(now.chip.0)")
         let keys = FlowRow(spacing: 6) {
             ForEach(c.keys.prefix(4), id: \.self) { k in
                 Button { nav.open(.key(k)) } label: { CardChip(text: k) }.buttonStyle(.plain).help("Open \(k)").accessibilityLabel("Gets \(k)")
@@ -312,8 +282,12 @@ struct ProgramsPage: View {
         }
         let forgetSays = "Ocluso forgets which program \(c.name) is: the next one with that name gets its keys, and is remembered. The same as ocluso programs forget \(c.name)"
         // "Forget" shows only where you allowed a program; the other commands keep it in their right-click menu.
-        let forgetShows = main != nil && c.programs.contains(where: \.by_you)
-        let forgetButton = HStack(spacing: 0) {
+        let forgetShows = c.remembered.contains(where: \.allowed)
+        let forgetButton = HStack(spacing: 8) {
+            if now.needsYou {
+                Button("Allow it\u{2026}") { if real { allow(c.name, path: nil) } }.buttonStyle(HomeButton(strong: true)).disabled(store.loadState == .cliMissing || store.busy)
+                    .help("Gives the keys of \(c.name) to \(now.path.map(Folder.short) ?? c.name) from now on, until it changes. Ocluso asks you first. The same as ocluso programs allow \(c.name)")
+            }
             if forgetShows {
                 Button("Forget") { if real { forget(c.name) } }.buttonStyle(LinkButton(quiet: true)).disabled(store.loadState == .cliMissing || store.busy)
                     .help(forgetSays)
@@ -328,7 +302,8 @@ struct ProgramsPage: View {
                         Text(p.note).font(.ui(size: 11.5)).foregroundStyle(Palette.faint).fixedSize(horizontal: false, vertical: true)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    if wide { HowChip(program: p).frame(width: S(Self.howWidth), alignment: .leading) } else { HowChip(program: p) }
+                    let chip = HStack(spacing: 0) { if p.allowed { CardChip(text: "You allowed it", mono: false).fixedSize() } }
+                    if wide { chip.frame(width: S(Self.howWidth), alignment: .leading) } else { chip }
                 }
             }
         }
@@ -339,7 +314,7 @@ struct ProgramsPage: View {
                     which.frame(maxWidth: .infinity, alignment: .leading)
                     how.frame(width: S(Self.howWidth), alignment: .leading)
                     keys.frame(width: S(Self.getsWidth), alignment: .leading)
-                    forgetButton.frame(width: S(Self.endWidth), alignment: .trailing)
+                    forgetButton.frame(minWidth: S(Self.endWidth), alignment: .trailing)
                 }
             } else {
                 VStack(alignment: .leading, spacing: 6) {
@@ -358,7 +333,7 @@ struct ProgramsPage: View {
         .contentShape(Rectangle())
         .contextMenu {
             // Where the row shows no "Forget", a right-click still has it.
-            if main != nil, !forgetShows {
+            if !c.remembered.isEmpty, !forgetShows {
                 Button("Forget Which Program \(c.name) Is") { if real { forget(c.name) } }.disabled(store.loadState == .cliMissing || store.busy).help(forgetSays)
             }
         }
@@ -367,13 +342,13 @@ struct ProgramsPage: View {
 
     // MARK: Asked in the last 30 days
 
-    private func asked(_ asks: [ProgramAsk], programs: [ProgramsResponse.Program], wide: Bool, real: Bool) -> some View {
+    private func asked(_ asks: [ProgramAsk], programs: [ProgramsResponse.Remembered], wide: Bool, real: Bool) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             Text("Asked in the last 30 days").font(.ui(size: 17, weight: .semibold)).foregroundStyle(Palette.ink).accessibilityAddTraits(.isHeader)
             VStack(spacing: 0) {
                 ForEach(Array(asks.prefix(8).enumerated()), id: \.element.id) { i, a in
                     if i > 0 { Hairline() }
-                    askRow(a, known: programs.contains { $0.command == a.command && $0.by_you && [$0.path, $0.real].contains(Folder.full(a.path)) }, wide: wide, real: real)
+                    askRow(a, known: programs.contains { $0.command == a.command && $0.allowed && [$0.path, $0.real ?? $0.path].contains(Folder.full(a.path)) }, wide: wide, real: real)
                 }
             }
             .background(Palette.box, in: HomeTiles.shape)
@@ -396,7 +371,7 @@ struct ProgramsPage: View {
         let day = Text(Fmt.short(a.time)).font(.ui(size: 11.5)).monospacedDigit().foregroundStyle(Palette.faint).fixedSize()
         let allowButton = Group {
             if a.canAllow, !known {
-                Button("Allow it\u{2026}") { if real { allow(a) } }.buttonStyle(HomeButton()).disabled(store.loadState == .cliMissing || store.busy)
+                Button("Allow it\u{2026}") { if real { allow(a.command, path: a.path) } }.buttonStyle(HomeButton()).disabled(store.loadState == .cliMissing || store.busy)
                     .help("Gives the keys of \(a.command) to \(path) from now on, until it changes. Ocluso asks you first. The same as ocluso programs allow \(a.command) \(Folder.quoted(a.path))")
                     .accessibilityLabel("Allow \(path) to get the keys of \(a.command)")
             }
@@ -430,25 +405,14 @@ struct ProgramsPage: View {
         }
     }
 
-    private func allow(_ a: ProgramAsk) {
+    /// `ocluso programs allow COMMAND [PATH]`: with no path, the program PATH finds for the name now.
+    private func allow(_ command: String, path: String?) {
         Task {
-            let r = await store.perform(["programs", "allow", a.command, Folder.full(a.path)])
-            if r.ok { store.succeeded("\(Outside.text(a.path, max: 80)) may get the keys of \(a.command), until it changes.") } else { store.failed(r.message) }
+            let r = await store.perform(["programs", "allow", command] + (path.map { [Folder.full($0)] } ?? []))
+            let who = path.map { Outside.text($0, max: 80) } ?? "The \(command) on your PATH"
+            if r.ok { store.succeeded("\(who) may get the keys of \(command), until it changes.") } else { store.failed(r.message) }
             await watch.refresh()
         }
-    }
-}
-
-/// "Homebrew", "Part of macOS": green where Ocluso knows by itself, plain where you said so or it is the same file.
-private struct HowChip: View {
-    let program: ProgramsResponse.Program
-    var body: some View {
-        let c = program.chip
-        Group {
-            if c.own { StateChip(text: c.text, tone: .good) } else { CardChip(text: c.text, mono: false) }
-        }
-        .fixedSize()
-        .accessibilityLabel("How Ocluso knows: \(c.text)")
     }
 }
 
