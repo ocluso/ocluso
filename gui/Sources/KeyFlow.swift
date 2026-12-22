@@ -311,8 +311,7 @@ struct KeyTop: View {
         if !raw.isEmpty { out.append(("Weaker for \(AgentPage.names(raw, max: 2))", .warn)) } // they get the key itself
         if t.agent_denied == true { out.append(((t.agents_allowed ?? []).isEmpty ? "No agents" : "Only " + (t.agents_allowed ?? []).map(Agents.label).joined(separator: ", "), .plain)) }
         if t.ends == nil, t.hasValue { out.append(("Never ends", .plain)) } else if let e = t.ends, !t.needsAttention { out.append(("Ends \(Fmt.short(e))", .plain)) }
-        let hour = store.activity.filter { $0.event == "access" && $0.time > now.addingTimeInterval(-3600) && ($0.tokens ?? []).contains(t.name) }.count
-        if let x = usual.farAbove(t.name, uses: hour, at: now) { out.append(("\(Int(x.rounded()))× usual this hour", .warn)) }
+        if let x = usual.farAbove(t.name, uses: store.usesThisHour(t.name, now: now), at: now) { out.append(("\(Int(x.rounded()))× usual this hour", .warn)) }
         return out
     }
 
