@@ -771,6 +771,23 @@ ocluso edit CF_MAKER --short-lived --like CLOUDFLARE_API_TOKEN         # tokens 
   made, as it can use any key you opened. A key made for the hour works anywhere until it ends. An ocluso older than 0.16
   that is still running (an MCP server started before the update) can't read the key at all, rather than hand it out.
 
+**HashiCorp Vault.** A Vault token in ocluso (`VAULT_TOKEN`, `hvs.`) can give each command a token of its own, made
+from it, that ends within the hour. `ocluso add` offers it.
+
+```bash
+ocluso edit VAULT_TOKEN --short-lived --api-url https://vault.example:8200    # or with $VAULT_ADDR set
+```
+
+- The command's token is revoked as soon as the command ends, when ocluso waits for it (`ocluso run`, unless
+  `--no-mask`); otherwise it ends after the hour. Vault revokes what was read with a token along with it, so
+  credentials from `vault read database/creds/…` or `aws/creds/…` end with the command too.
+- The token in ocluso asks for Touch ID once an hour in each terminal or AI agent conversation, and is sent only to the
+  address it was set up with, never to the `$VAULT_ADDR` that a command finds. Changing that address takes a person
+  (not an AI agent); editing `tokens.json` doesn't count. `$VAULT_NAMESPACE` is passed on.
+- Its policies need `update` on `auth/token/create` and the child `update` on `auth/token/revoke-self`. Turning it on
+  makes one token and revokes it, to see that both work. The command's token has the same policies as the one in
+  ocluso; a batch token (`hvb.`) can't make tokens.
+
 **GitHub and GitLab, by signing in.** In place of a token, you sign in once in the browser through an app (the device
 flow: ocluso shows an address and a code). ocluso keeps what the sign-in gave, and commands get keys that end by themselves:
 after 8 hours from a GitHub App, after 2 hours from GitLab. Once ocluso knows an app for the address, `ocluso add`,
@@ -1771,6 +1788,7 @@ a copy of it; `ocluso providers --json` has the same for scripts.
 | `supabase` | yes | - | - | - | - | - |  |
 | `terraform` | yes | yes | - | - | - | - |  |
 | `typesafe` | yes | - | - | - | - | - |  |
+| `vault` | yes* | yes | yes* | yes | - | - | check: at the key's --api-url; scopes: its policies |
 | `vercel` | yes | yes* | - | yes | - | yes | identity: only the token's name |
 | `xai` | yes | yes* | - | - | - | - | identity: only the key's name |
 

@@ -42,6 +42,8 @@ var table = []Provider{
 	{Name: "gemini", Label: "Gemini", Page: "https://aistudio.google.com/apikey", API: "https://generativelanguage.googleapis.com"},
 	{Name: "aws", Label: "AWS", Page: "https://console.aws.amazon.com/iam/home#/security_credentials", API: "https://sts.amazonaws.com"},
 	{Name: "jwt", Label: "JWT"},
+	// Vault has no address of its own: a key's is --api-url (vault.go).
+	{Name: "vault", Label: "HashiCorp Vault", Prefixes: []string{"hvs.", "hvb."}, Envs: []string{"VAULT_TOKEN", "BAO_TOKEN"}},
 	{Name: "custom", Label: "Custom check"},
 
 	// Cloud and hosting
@@ -178,6 +180,10 @@ func Capabilities(name string) Can {
 		c.Notes["expiry"] = "from the token itself"
 	case "custom":
 		c.Notes["check"] = "runs your --check-cmd or --check-url"
+	case "vault":
+		c.Identity, c.Scopes, c.Expiry = true, true, true
+		c.Notes["check"] = "at the key's --api-url"
+		c.Notes["scopes"] = "its policies"
 	case "cloudflare":
 		c.Notes["check"] = "user tokens only, not account tokens"
 		c.Notes["identity"] = "only the token's id"

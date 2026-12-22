@@ -656,6 +656,13 @@ func (a *App) cmdEdit(in []string) error {
 		if err != nil {
 			return err
 		}
+		vaultAt := ""
+		if t := f.Get(name); t != nil && shortKind(f, t) == "vault" && !p.has("like") {
+			if vaultAt, err = a.prepareVault(t, p.str("api-url")); err != nil {
+				return err
+			}
+			p.set["api-url"], p.vals["api-url"] = true, []string{vaultAt} // pinned: the token goes there only
+		}
 		if k := signInKind(f, f.Get(name)); k != "" {
 			if p.has("like") {
 				return usagef("--like is for Cloudflare tokens that make tokens for the hour")
