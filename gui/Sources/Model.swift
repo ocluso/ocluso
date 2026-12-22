@@ -802,6 +802,9 @@ final class TokenStore: ObservableObject {
         set { UserDefaults.standard.set(newValue, forKey: "notifiedStatus") }
     }
 
+    /// For pictures of a view: asks the CLI nothing and starts no watcher, listener or timer.
+    init(still: Bool) {}
+
     init() {
         Notifier.requestAuthorization()
         Task {
