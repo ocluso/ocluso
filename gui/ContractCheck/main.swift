@@ -121,6 +121,10 @@ do {
             let r = try d.decode(PlainResponse.self, from: data)
             guard let w = r.watch, (try? NSRegularExpression(pattern: w.pattern)) != nil else { print("plain: nothing to watch"); exit(1) }
             print("decoded plain:", w.files.count, "files to watch")
+        case "ask-each":
+            let r = try d.decode(AskEachList.self, from: data)
+            guard r.agents_each != nil, r.agents_scratch != nil, r.scratch_folders?.isEmpty == false else { print("lock --list: no ask-each fields"); exit(1) }
+            print("decoded lock --list:", r.scratch_folders?.count ?? 0, "scratch folders")
         case "hacked": print("decoded hacked:", try d.decode(HackedResponse.self, from: data).keys.count)
         case "doctor": print("decoded doctor:", try d.decode(DoctorResponse.self, from: data).checks.count, "checks")
         case "keep": print("decoded keep:", try d.decode(FoundResponse.self, from: data).files.count, "files")

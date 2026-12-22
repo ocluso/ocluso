@@ -121,6 +121,7 @@ if "$TW" lockdown codex --dry-run --json >"$T/lockdown" 2>/dev/null; then "$T/co
 if "$TW" _asks >"$T/asks" 2>/dev/null; then "$T/contract" asks <"$T/asks"; else echo "skipped asks: it is not for AI agents"; fi
 printf '{"mcpServers":{"a":{"command":"npx"}}}\n' >"$T/home/mcp.json"
 if "$TW" view "$T/home/mcp.json" --server a --json >"$T/view" 2>/dev/null; then "$T/contract" view <"$T/view"; else echo "skipped view: it is not for AI agents"; fi
+if "$TW" lock --list --json >"$T/lock" 2>/dev/null; then "$T/contract" ask-each <"$T/lock"; else echo "skipped lock --list: it is not for AI agents"; fi
 for r in logins protect hacked alerts; do if "$TW" $r --json >"$T/$r" 2>/dev/null; then "$T/contract" $r <"$T/$r"; else echo "skipped $r: it is not for AI agents"; fi; done
 if "$TW" decoy list --json >"$T/decoys" 2>/dev/null; then "$T/contract" decoys <"$T/decoys"; else echo "skipped decoys: it is not for AI agents"; fi
 if "$TW" decoy plant projects history --dry-run --json >"$T/decoy-plan" 2>/dev/null; then "$T/contract" decoy-plan <"$T/decoy-plan"; else echo "skipped decoy plan: it is not for AI agents"; fi
