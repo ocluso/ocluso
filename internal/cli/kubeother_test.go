@@ -21,9 +21,33 @@ func TestOpenTo(t *testing.T) {
 		{0o600, []os.FileMode{0o755, 0o755}, false},
 		{0o604, []os.FileMode{0o711, 0o755}, true},
 	} {
-		if got := openTo(c.file, c.dirs); got != c.want {
+		if got := openTo(c.file, c.dirs, true); got != c.want {
 			t.Errorf("%o %o: %v", c.file, c.dirs, got)
 		}
+	}
+}
+
+// Folders above home are the system's: a home under a closed folder, as in a
+// test, still counts as open to others when home and the file are.
+func TestOthersCanReadStopsAtHome(t *testing.T) {
+	top := t.TempDir()
+	home := filepath.Join(top, "home")
+	os.MkdirAll(filepath.Join(home, ".aws"), 0o755)
+	os.Chmod(top, 0o700)
+	os.Chmod(home, 0o755)
+	f := filepath.Join(home, ".aws", "copy")
+	os.WriteFile(f, []byte("x"), 0o644)
+	if !othersCanReadIn(home, f) {
+		t.Error("open file in an open home")
+	}
+	os.Chmod(home, 0o700)
+	if othersCanReadIn(home, f) {
+		t.Error("closed home")
+	}
+	os.Chmod(home, 0o755)
+	os.Chmod(f, 0o600)
+	if othersCanReadIn(home, f) {
+		t.Error("closed file")
 	}
 }
 
