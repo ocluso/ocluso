@@ -82,6 +82,7 @@ type App struct {
 	scopeTitle             map[string]string // Touch ID keys kept to other folders: what their prompt says
 	checking               bool              // reads are for checking keys with their providers, not for a command
 	decoySeen              map[string]bool   // decoy signals this process raised already (decoys.go)
+	came                   *agent.Where      // how this command came in: at the Mac or over SSH (remote.go)
 }
 
 // NewApp builds an App from the real environment.
@@ -137,6 +138,11 @@ func (a *App) audit(e audit.Entry, secrets ...redact.Secret) {
 	}
 	if m := decoy.Known(); !m.Empty() { // a decoy in the log would tell which values are decoys
 		e.Command, e.Result = m.Mask(e.Command), m.Mask(e.Result)
+	}
+	if e.Remote == "" && (e.Event == "access" || e.Event == "denied" || e.Event == "failed" || e.Event == "end") {
+		if w := a.where(); w.SSH {
+			e.Remote = remoteText(w)
+		}
 	}
 	a.addKeys(&e)
 	a.addProject(&e)
