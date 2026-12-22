@@ -197,6 +197,12 @@ next time ocluso looks. In the output, the key's own lines and the file as base6
 with every SSH agent. Keeping AI agents out relies on recognising them, like everywhere else in ocluso. With
 `ocluso edit NAME --touch-id`, each signature asks you.
 
+**Keys used from an SSH session.** Someone who got in over SSH, as you, is a same-user attacker. ocluso still notices
+that the command came in over SSH, from the programs behind it rather than `SSH_CONNECTION`, refuses Touch ID keys and
+keys marked `--no-remote` there, and alerts for the others (README, "Keys used over SSH"). Letting keys out to SSH
+sessions can't be done from one. It doesn't stop them reading your keychain themselves, changing ocluso's files, or a
+program that cuts itself loose from the session or has a desktop app run it.
+
 **A company's approval rule (`approve`, from 0.10).** A person says yes before an AI agent gets certain keys; anything but a
 clear yes is a no. It stops an agent that goes through ocluso, and leaves a record. Like `no_agents`, it relies on recognising
 agents and doesn't guard the keychain against programs running as you. The token for the approval server is readable on the

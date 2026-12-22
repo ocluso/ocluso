@@ -54,8 +54,11 @@ type sshFacts struct {
 	Upstream string `json:"upstream,omitempty"` // its SSH_AUTH_SOCK
 	// Files are the key files this ssh is set up to use. Only keys that came
 	// from them are offered, so that ssh signs in as it did before.
-	Files   []string `json:"files,omitempty"`
-	Version string   `json:"version"`
+	Files []string `json:"files,omitempty"`
+	// Remote: this ssh was started in an SSH session, as far as `_ssh-ready`
+	// sees from inside it.
+	Remote  *agent.Where `json:"remote,omitempty"`
+	Version string       `json:"version"`
 	at      time.Time
 }
 
@@ -85,6 +88,9 @@ func (a *App) cmdSSHReady(in []string) int {
 	}
 	if a.Agent {
 		facts.Agent, facts.Session = a.AgentName, audit.SessionID()
+	}
+	if w := a.where(); w.SSH {
+		facts.Remote = &w
 	}
 	msg, _ := json.Marshal(facts)
 	for try := 0; try < 2; try++ {
@@ -241,6 +247,9 @@ func (a *App) cmdSSHAgent() error {
 		return err
 	}
 	defer l.Close()
+	// It came from somebody's ssh, but works for everybody: each program that
+	// connects says how it came in, not this process's own start.
+	a.came = &agent.Where{}
 	s := &sshServer{a: a, facts: map[int]sshFacts{}, last: time.Now(), stop: make(chan struct{})}
 	go func() {
 		t := time.NewTicker(time.Minute)
@@ -286,6 +295,17 @@ func (s *sshServer) serve(c *net.UnixConn) {
 	if facts.Agent != "" && x.name == "" {
 		x.name = facts.Agent
 	}
+	// Either can say "in an SSH session": the programs behind the one that
+	// connected (an ssh typed there, or sshd itself for a forwarded agent),
+	// or what `_ssh-ready` saw from inside that ssh.
+	x.where = agent.RemoteOf(pid)
+	if r := facts.Remote; r != nil && r.SSH {
+		if !x.where.SSH {
+			x.where = *r
+		} else if x.where.Addr == "" {
+			x.where.Addr = r.Addr
+		}
+	}
 	defer x.close()
 	_ = sshagent.ServeAgent(x, c)
 }
@@ -303,7 +323,8 @@ type sshSession struct {
 	withheld []string // keys this agent may not use
 	given    approvals
 	signed   bool
-	refused  bool // it asked for one of those
+	refused  bool        // it asked for one of those
+	where    agent.Where // how it came in
 }
 
 // app is the App that acts for whoever is asking.
@@ -321,6 +342,8 @@ func (x *sshSession) app() *App {
 		return unlock.Who(x.pid)
 	}
 	a.use = keyUse{program: "ssh", via: "ssh", entry: x.entry, given: &x.given}
+	w := x.where
+	a.came = &w
 	return &a
 }
 
@@ -334,6 +357,9 @@ func (x *sshSession) command() string {
 func (x *sshSession) entry(e audit.Entry) audit.Entry {
 	e.Actor, e.Via, e.Command, e.PID, e.Cwd = firstNonEmpty(x.name, "human"), "ssh", x.command(), x.pid, firstNonEmpty(x.facts.Dir, "/")
 	e.Parent, e.Session = fmt.Sprintf("%s[%d]", "ssh", x.pid), x.facts.Session
+	if x.where.SSH {
+		e.Remote = remoteText(x.where)
+	}
 	return e
 }
 
@@ -499,6 +525,9 @@ func (x *sshSession) SignWithFlags(key ssh.PublicKey, data []byte, flags sshagen
 
 // allow asks a person, if the company's rule says so, until that ssh ends.
 func (x *sshSession) allow(a *App, t *store.Token) error {
+	if err := a.remoteGate(t.Name); err != nil { // also for keys the key holder signs with
+		return err
+	}
 	if !a.needsApproval(t.Name) {
 		return nil // if the rules can't be read, reading the key says so
 	}

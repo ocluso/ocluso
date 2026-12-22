@@ -583,7 +583,8 @@ func firstNonEmpty(a, b string) string {
 }
 
 func (a *App) cmdEdit(in []string) error {
-	specs := append([]spec{{"clear-check", "", kBool}, {"from", "", kString}, {"field", "", kString}, {"check", "", kBool}, {"force", "f", kBool}, {"level", "", kString}, {"like", "", kString}}, append(append(touchSpecs, metaSpecs...), scopeSpecs...)...)
+	specs := append([]spec{{"clear-check", "", kBool}, {"from", "", kString}, {"field", "", kString}, {"check", "", kBool}, {"force", "f", kBool}, {"level", "", kString}, {"like", "", kString},
+		{"remote", "", kOpt}, {"no-remote", "", kBool}}, append(append(touchSpecs, metaSpecs...), scopeSpecs...)...)
 	if hasLevel(in) { // agents may raise a level (levels.go)
 		p, err := parse(in, specs, false)
 		if err != nil {
@@ -644,6 +645,20 @@ func (a *App) cmdEdit(in []string) error {
 			return err
 		}
 	}
+	remote, remoteSet := "", p.has("remote") || p.has("no-remote") // what it gets in SSH sessions (remote.go)
+	if remoteSet {
+		f, err := a.load()
+		if err != nil {
+			return err
+		}
+		t := f.Get(name)
+		if t == nil {
+			return noToken(f, name)
+		}
+		if remote, err = a.remoteMark(f, t, p); err != nil {
+			return err
+		}
+	}
 	var moved *movedKey
 	if p.has("from") {
 		if moved, err = a.prepareFrom(p, name); err != nil {
@@ -664,6 +679,9 @@ func (a *App) cmdEdit(in []string) error {
 		}
 		if err := a.applyScope(t, p); err != nil {
 			return err
+		}
+		if remoteSet {
+			t.Remote = remote
 		}
 		if o := shortPartner(f, t); o != nil && (p.has("short-lived") || p.has("no-short-lived")) {
 			o.ShortLived = t.ShortLived // one key
@@ -723,6 +741,9 @@ func (a *App) cmdEdit(in []string) error {
 		return nil
 	}
 	a.audit(audit.Entry{Event: "edit", Via: "cli", Tokens: []string{out.Name}, Command: cmdline()})
+	if remoteSet {
+		a.printf("%s\n", remoteSaid(out))
+	}
 	if lowered != "" {
 		a.audit(audit.Entry{Event: "edit", Via: "cli", Tokens: []string{out.Name}, Command: cmdline(), Result: "level " + from + " -> " + lowered})
 	}

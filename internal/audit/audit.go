@@ -48,6 +48,10 @@ type Entry struct {
 	PID     int       `json:"pid,omitempty"`
 	Parent  string    `json:"parent,omitempty"` // parent process name and pid, e.g. "zsh[123]"
 	Chain   []string  `json:"chain,omitempty"`  // the programs behind it, nearest first: sh, node, npm install, zsh, Terminal
+	// Remote: the command came in over SSH, and how: "ssh from 192.0.2.7",
+	// "tmux attached over ssh", "ssh (only the variables say so)". The address
+	// is what SSH_CONNECTION said, which a program can change.
+	Remote string `json:"remote,omitempty"`
 	// Session is the agent's own id for the conversation it runs in, when it
 	// says so. It tells two sessions of one agent apart. Only level trace sends it.
 	Session string `json:"session,omitempty"`
