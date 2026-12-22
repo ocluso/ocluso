@@ -98,7 +98,7 @@ func (a *App) cmdLogins(in []string) error {
 	if err := a.refuseAgent("other programs' logins"); err != nil {
 		return err
 	}
-	p, err := parse(in, []spec{{"dry-run", "n", kBool}, {"yes", "y", kBool}, {"json", "", kBool}}, false)
+	p, err := parse(in, []spec{{"dry-run", "n", kBool}, {"yes", "y", kBool}, {"json", "", kBool}, {"delete", "", kBool}}, false)
 	if err != nil {
 		return err
 	}
@@ -134,13 +134,15 @@ func (a *App) cmdLogins(in []string) error {
 			tools = loginTools
 		}
 		return a.moveLogins(f, tools, p)
+	case "check":
+		return a.cmdLoginsCheck(tools, p)
 	case "restore", "drop":
 		if len(tools) == 0 {
 			return usagef("say which: ocluso logins %s %s", verb, strings.Join(loginMoves, "|"))
 		}
 		return a.returnLogins(f, tools, verb == "drop", p)
 	}
-	return usagef("usage: ocluso logins [move | restore | drop] [%s]", strings.Join(loginMoves, "|"))
+	return usagef("usage: ocluso logins [move | restore | drop] [%s], or: ocluso logins check aws", strings.Join(loginMoves, "|"))
 }
 
 func (a *App) printLogins(all []*login) {
@@ -148,8 +150,9 @@ func (a *App) printLogins(all []*login) {
 		a.printf("No login of %s on this machine.\n", strings.Join(loginTools, ", "))
 		return
 	}
-	open := false
+	open, aws := false, false
 	for _, l := range all {
+		aws = aws || l.Tool == loginAWS && l.State != "moved"
 		what := "any program can take it"
 		switch l.State {
 		case "moved":
@@ -163,6 +166,9 @@ func (a *App) printLogins(all []*login) {
 	}
 	if open {
 		a.printf("Take them over (it shows what changes, then asks): ocluso logins move\n")
+	}
+	if aws {
+		a.printf("Which AWS keys still work (it asks AWS): ocluso logins check aws\n")
 	}
 }
 
@@ -315,6 +321,9 @@ func (a *App) moveLogins(f *store.File, tools []string, p *args) error {
 	}
 	a.printf("Undo: ocluso logins restore %s\n", strings.Join(keys(undo), " "))
 	if p.has("dry-run") {
+		if said[loginAWS] { // a dry run sends nothing anywhere
+			a.printf("A key AWS refuses stays where it is. To ask AWS about each one now: ocluso logins check aws\n")
+		}
 		return nil
 	}
 	if !p.has("yes") {
