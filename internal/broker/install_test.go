@@ -77,6 +77,10 @@ func TestInstallPlan(t *testing.T) {
 			t.Errorf("migrate script missing %q:\n%s", want, m)
 		}
 	}
+	// Values come from ocluso, which opens encrypted ones: never from security.
+	if !strings.Contains(m, `"$OCLUSO" broker export --lines $NAMES`) || strings.Contains(m, `-a "$NAME" -w`) {
+		t.Error("the migrate script reads values with security, which gives encrypted ones as they are")
+	}
 	// Every key, not only the ones named: what the old script did, and must not.
 	if strings.Contains(m, "list --quiet") {
 		t.Error("the migrate script goes through every key")

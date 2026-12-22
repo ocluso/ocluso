@@ -46,6 +46,8 @@ case "$1" in
     shift; w=0; a=; k=
     while [ $# -gt 0 ]; do case $1 in -w) w=1; shift;; -s) shift 2;; -a) a=$2; shift 2;; *) k=$1; shift;; esac; done
     d=$(kc "$k"); guard "$d"
+    # The login keychain's values may be encrypted: only ocluso reads them.
+    [ $w = 0 ] || [ "$d" != "$FAKE/kc/login" ] || echo "a login keychain value read with security" >> "$FAKE/errors"
     [ -f "$d/$a" ] || exit 44
     if [ $w = 1 ]; then cat "$d/$a"; echo; fi;;
   delete-keychain) d=$(kc "$2"); guard "$d"; rm -rf "$d";;
@@ -54,6 +56,11 @@ esac
 
 const fakeOcluso = `#!/bin/sh
 case "$2" in
+  export)
+    [ "$3" = --lines ] || exit 64; shift 3
+    for n in "$@"; do
+      if [ -f "$FAKE/kc/login/$n" ]; then printf '%s %s\n' "$n" "$(xxd -p < "$FAKE/kc/login/$n" | tr -d '\n')"; else echo "skipped $n (not in your login keychain)" >&2; fi
+    done;;
   handover) [ -f "$FAKE/kc/ocluso.keychain-db/$3" ] || exit 1; rm -f "$FAKE/kc/login/$3";;
   restore) [ "$FAIL_RESTORE" != "$3" ] || exit 1; mkdir -p "$FAKE/kc/login"; cat > "$FAKE/kc/login/$3";;
 esac

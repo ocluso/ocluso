@@ -433,6 +433,9 @@ type Settings struct {
 
 	Backend string `json:"backend,omitempty"`  // store for NEW tokens ("" = platform keychain)
 	OPVault string `json:"op_vault,omitempty"` // 1Password vault ("" = op's default)
+	// KeychainPlain: the person turned encryption of Standard keys off (ocluso
+	// migrate --to keychain --plain), before an uninstall or a downgrade.
+	KeychainPlain bool `json:"keychain_plain,omitempty"`
 	// Repos: folder -> usual token or variable -> token to use there instead.
 	Repos    map[string]map[string]string `json:"repos,omitempty"`
 	MCP      []MCPLaunch                  `json:"mcp,omitempty"`       // servers `mcp-run` may start

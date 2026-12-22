@@ -275,8 +275,9 @@ var migrateTmpl = template.Must(template.New("migrate").Funcs(funcs).Parse(`#!/b
 # ocluso broker: move the keys named below into the daemon's keychain. Run as
 # yourself. Review first.
 #
-# For each key: its value is read from your login keychain and handed on
-# stdin, never on a command line, to the daemon's side, which runs once with
+# For each key: ocluso reads its value from your login keychain (and opens it
+# if it is encrypted) and hands it on stdin, never on a command line, to the
+# daemon's side, which runs once with
 # sudo (one password prompt for all the keys). There, as root, it reads the
 # daemon's keychain password itself, writes the key into the daemon's
 # keychain as {{.DaemonUser}} and checks that it is there. Only then is your
@@ -295,15 +296,9 @@ DAEMON_SIDE=$(cat <<'OCLUSO_ROOT'
 ` + daemonSideBody + `OCLUSO_ROOT
 )
 
+# "NAME HEX" lines. Not security: an encrypted value opens only through ocluso.
 RESULTS=$(
-  for NAME in $NAMES; do
-    if VALUE=$("$SECURITY" find-generic-password -s "$SERVICE" -a "$NAME" -w 2>/dev/null); then
-      printf '%s %s\n' "$NAME" "$(printf %s "$VALUE" | xxd -p | tr -d '\n')"
-    else
-      echo "skipped $NAME (not in your login keychain)" >&2
-    fi
-    unset VALUE
-  done | sudo /bin/sh -c "$DAEMON_SIDE"
+  "$OCLUSO" broker export --lines $NAMES | sudo /bin/sh -c "$DAEMON_SIDE"
 ) || true
 
 FAILED=0

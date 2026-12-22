@@ -51,7 +51,9 @@ the agent as you. Some ways it could do it:
 - Call `/usr/bin/security find-generic-password -s ocluso -a NAME -w` through anything the
   guard doesn't recognise: `python -c "import subprocess…"`, a script written to disk and
   executed, `eval` of an encoded string. Items created by the `security` CLI trust that
-  binary, so no prompt appears.
+  binary, so no prompt appears. With the signed ocluso on a Mac, the item holds an
+  [encrypted copy](#standard-keys-encrypted-with-the-helpers-secret) of a Standard key, so this gets nothing usable,
+  but the program can still ask ocluso for the key (`ocluso run -t NAME -- …`), which is then logged.
 - Have a child process dump its own environment in a transformed form: `rev`, `cut -c` in
   pieces, character-by-character with sleeps, encryption. Masking only recognises the forms
   listed above.
@@ -200,6 +202,40 @@ with every SSH agent. Keeping AI agents out relies on recognising them, like eve
 clear yes is a no. It stops an agent that goes through ocluso, and leaves a record. Like `no_agents`, it relies on recognising
 agents and doesn't guard the keychain against programs running as you. The token for the approval server is readable on the
 laptop, so others there could send made-up requests; it must not be able to approve. See [APPROVALS.md](APPROVALS.md).
+
+## Standard keys encrypted with the helper's secret
+
+On a Mac with the signed ocluso, the value of a Standard key is kept encrypted in its login keychain item. The signed
+Touch ID helper derives a key for each item (HKDF over the item's service and account name) from its own secret, the
+one in the login keychain item `ocluso-touch-id-helper` that macOS gives only to a program with the helper's
+signature, and seals the value with AES-GCM. The item holds `ocluso-enc-1:` and the sealed bytes. The helper opens
+them only for ocluso signed by the same team, asks nothing, and logs a refusal of any other program as it does for
+Touch ID. A sealed value moved to another item doesn't open there.
+
+**What it stops.** Silent reads of the item: `security find-generic-password -w`, a script that reads the keychain
+through Apple's API, a copy of the item. Such a read gets bytes of no use. To get the key, a program has to ask ocluso
+(a shim, `ocluso run`, the MCP server), where the use is in the log and under the rules, the agent settings and the
+level of the key. So it turns a silent read into a logged one. A seatbelt, not a wall.
+
+**What it doesn't stop.**
+
+- A program running as you that asks ocluso. ocluso can't tell it from you unless it is a known agent; the use is
+  logged. The same goes for `ocluso migrate --to keychain --plain`, which stores every key plain again: people only,
+  but a program that passes for you can run it, and it is logged.
+- A program macOS lets read the helper's item: if you allow another program in macOS's dialog for
+  `ocluso-touch-id-helper`, it gets the secret and every key. **Never allow another program there.** Only the
+  developer's signature passes otherwise.
+- A copy of the keychain file together with your login password: whoever has both opens every item in it, the
+  helper's secret too, and so the keys. Without the password the file was encrypted anyway.
+- Reads made before a key was encrypted. Older keys are encrypted at their next use; a program that read one before
+  has it. Replace a key you think was read. Old backups of the keychain file hold the plain value.
+- Copies that can't open them. Nothing is encrypted while another copy of ocluso on this Mac couldn't open it (an
+  older or unsigned one, or one without the helper); `ocluso doctor` names it. Linux, unsigned and dev builds,
+  1Password and the broker's own keychain stay plain. Decoy keys stay plain on purpose, so that a stolen one that is used
+  still trips; a program that reads every item can tell them from encrypted keys.
+- Losing the secret. It is in the same login keychain as the keys, so a keychain reset loses both, as before. If the
+  item `ocluso-touch-id-helper` alone is deleted, encrypted keys can't be opened: store them again (`ocluso rotate`).
+  An update of the signed helper reads the same secret; a new signing team would not.
 
 ## A stronger setup
 

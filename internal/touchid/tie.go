@@ -39,27 +39,61 @@ var ErrCantTie = errors.New("this copy of ocluso isn't signed by its developer")
 // ocluso must be able to open them too, or a key used in the app would stop
 // working in the terminal: so each one's helper is asked whether it reads the
 // same secret. A copy without a helper opens no Touch ID key anyway.
-func Tieable(others []string) error {
-	own, err := call(request{Do: "status", Tie: true}, 10*time.Second)
+func Tieable(others []string) error { return agree(others, false) }
+
+// agree says why another copy of ocluso, or this one, couldn't open what this
+// helper ties (or, with seal, seals), or nil.
+func agree(others []string, seal bool) error {
+	me, err := Helper()
+	if err != nil {
+		return err
+	}
+	return agreeAt(me, others, seal)
+}
+
+// agreeAt is agree for the helper at me.
+func agreeAt(me string, others []string, seal bool) error {
+	own, err := callHelper(me, request{Do: "status", Tie: true}, 10*time.Second)
 	if err != nil {
 		return err
 	}
 	if own.Tie == "" {
 		return ErrCantTie
 	}
-	me, _ := Helper()
+	if seal && own.Seal < sealFormat {
+		return errors.New("this copy's Touch ID helper doesn't encrypt keys; reinstall ocluso")
+	}
+	self, _ := os.Executable()
 	seen := map[string]bool{realPath(me): true}
 	for _, o := range others {
+		if seal && realPath(o) == realPath(self) {
+			continue
+		}
 		h := helperOf(realPath(o))
-		if h == "" || seen[realPath(h)] {
+		if h == "" {
+			// A copy without a helper can't open an encrypted value, though it
+			// reads Standard keys all the same.
+			if fi, err := os.Stat(o); seal && err == nil && fi.Mode().IsRegular() && fi.Mode()&0o111 != 0 {
+				return OtherCopy{o, ": it has no Touch ID helper"}
+			}
+			continue
+		}
+		if seen[realPath(h)] {
 			continue
 		}
 		seen[realPath(h)] = true
-		if r, err := callHelper(h, request{Do: "status", Tie: true}, 10*time.Second); err != nil || r.Tie != own.Tie {
-			return fmt.Errorf("another copy of ocluso, %s, couldn't open them. Update it, or remove it", o)
+		if r, err := callHelper(h, request{Do: "status", Tie: true}, 10*time.Second); err != nil || r.Tie != own.Tie || seal && r.Seal < sealFormat {
+			return OtherCopy{o, ""}
 		}
 	}
 	return nil
+}
+
+// OtherCopy: another copy of ocluso on this Mac couldn't open them.
+type OtherCopy struct{ Path, Why string }
+
+func (e OtherCopy) Error() string {
+	return fmt.Sprintf("another copy of ocluso, %s, couldn't open them%s. Update it, or remove it", e.Path, e.Why)
 }
 
 // Copies are the places of other copies of ocluso on this Mac: the app's, the

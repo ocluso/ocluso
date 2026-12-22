@@ -81,7 +81,7 @@ func (k *macOS) Set(name, value string) error {
 	}
 	line += "\n"
 	if len(line) > maxInteractiveLine {
-		return fmt.Errorf("value too long for the macOS keychain CLI (%d bytes max)", (maxInteractiveLine-200)/2)
+		return ErrTooLong{(maxInteractiveLine - 200) / 2}
 	}
 	cmd := exec.Command(k.bin, "-i")
 	cmd.Stdin = strings.NewReader(line)

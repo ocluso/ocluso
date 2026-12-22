@@ -17,3 +17,6 @@ func helperEnv() []string {
 
 // testCopies: tests must not find, and run, what is installed on this Mac.
 func testCopies() ([]string, bool) { return filepath.SplitList(os.Getenv("OCLUSO_TEST_COPIES")), true }
+
+// testFresh: the tests change the stand-in helper between two commands.
+func testFresh() bool { return true }

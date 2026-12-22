@@ -1304,6 +1304,15 @@ enum Clipboard {
             guard r.ok else { return .failure(Failure(message: "Could not read \(name) from the Keychain.")) }
             value = r.stdout
             if value.hasSuffix("\n") { value.removeLast() }
+            // Encrypted with ocluso's helper: only the CLI opens it. Never copy the encrypted bytes.
+            if value.hasPrefix("ocluso-enc-") {
+                let c = await CLI.run(["_value", name])
+                guard c.ok, !c.stdout.isEmpty, !c.stdout.hasPrefix("ocluso-enc-") else {
+                    let why = c.stderr.trimmingCharacters(in: .whitespacesAndNewlines).replacingOccurrences(of: "ocluso: ", with: "")
+                    return .failure(Failure(message: why.isEmpty ? "Could not open \(name), which is encrypted." : why))
+                }
+                value = c.stdout
+            }
         }
         // Mark first, so the agent guard is never behind the clipboard.
         let until = Date().addingTimeInterval(Double(seconds))

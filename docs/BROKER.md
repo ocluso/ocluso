@@ -332,8 +332,9 @@ signature of the `ocluso` it is about to run, or lets `SMAppService`'s launchd c
 **ocluso does not perform any of this.** Creating a user, a keychain and a system daemon are
 changes the person makes. `ocluso broker install` prints a reviewable script to run with `sudo`.
 `ocluso broker migrate KEY...` prints a script, run as yourself, that **moves** the keys you name
-and no others: each value is read from your login keychain and written into the daemon's as
-`_ocluso` over stdin, never on `argv` (the keychain password too: every user of the machine can
+and no others: ocluso reads each value from your login keychain (`ocluso broker export --lines KEY...`, which
+opens an [encrypted one](THREAT_MODEL.md#standard-keys-encrypted-with-the-helpers-secret); `security` would give its
+encrypted bytes) and the script writes it into the daemon's as `_ocluso` over stdin, never on `argv` (the keychain password too: every user of the machine can
 read a command line with `ps`). The script checks that the daemon's keychain has it, then runs
 `ocluso broker handover KEY`, which asks the broker whether it holds the key and only then
 removes it from your login keychain and records it as the broker's (`store: "broker"`, level

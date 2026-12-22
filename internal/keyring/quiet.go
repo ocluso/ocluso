@@ -36,6 +36,19 @@ func GetWithin(b Backend, name string, wait time.Duration) (string, error) {
 	defer cancel()
 	var cmd *exec.Cmd
 	switch k := b.(type) {
+	case *Sealed:
+		// The item, quickly, then the helper for what is left of the time. A
+		// plain value is not sealed here: nobody waits on a background check.
+		start := time.Now()
+		v, err := GetWithin(k.Inner, name, wait)
+		if err != nil || !IsSealed(v) {
+			return v, err
+		}
+		left := wait - time.Since(start)
+		if left <= 0 {
+			return "", ErrSlow
+		}
+		return k.openWithin(name, v, left)
 	case *macOS:
 		cmd = exec.CommandContext(ctx, k.bin, "find-generic-password", "-s", k.service, "-a", name, "-w")
 	case *secretService:
@@ -84,6 +97,8 @@ func Has(b Backend, name string, wait time.Duration) (bool, error) {
 	defer cancel()
 	var out, errb bytes.Buffer
 	switch k := b.(type) {
+	case *Sealed:
+		return Has(k.Inner, name, wait)
 	case *macOS:
 		// Without -w this prints the item's attributes only, which works even
 		// while the keychain is locked.

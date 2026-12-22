@@ -167,9 +167,16 @@ func (a *App) cmdMigrate(in []string) error {
 	if err := a.refuseAgent("migrating tokens"); err != nil {
 		return err
 	}
-	p, err := parse(in, []spec{{"to", "", kString}, {"keep-old", "", kBool}, {"from-tokenward", "", kBool}, {"remove-old", "", kBool}}, false)
+	p, err := parse(in, []spec{{"to", "", kString}, {"keep-old", "", kBool}, {"from-tokenward", "", kBool}, {"remove-old", "", kBool},
+		{"plain", "", kBool}, {"encrypted", "", kBool}}, false)
 	if err != nil {
 		return err
+	}
+	if p.has("plain") || p.has("encrypted") {
+		if p.has("plain") == p.has("encrypted") || normalizeStore(p.str("to")) != keyring.PlatformDefault() || p.has("keep-old") || p.has("from-tokenward") {
+			return usagef("usage: ocluso migrate --to keychain --plain|--encrypted [NAME...]")
+		}
+		return a.migrateSealing(p.has("encrypted"), p.pos)
 	}
 	if p.has("from-tokenward") {
 		if p.has("to") || p.has("keep-old") || len(p.pos) > 0 {

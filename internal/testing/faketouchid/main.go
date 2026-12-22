@@ -4,6 +4,8 @@
 // Every prompt's text is added to "prompts". The file "tie" there names the
 // helper's own secret: without it the helper is one that ties no keys. A tied
 // blob starts with that name, and opens only while the file still holds it.
+// The same name is the secret Standard keys are sealed with ("seal", "unseal");
+// the file "noseal" there makes it a helper from before sealing.
 package main
 
 import (
@@ -23,15 +25,18 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/DeeAjayi/ocluso/internal/touchid"
 )
 
 func main() {
 	dir := os.Getenv("FAKE_TOUCHID_DIR")
 	var r struct {
-		Do, Reason      string
-		Blob, Eph, Data []byte
-		Items           []struct{ Blob, Eph []byte }
-		Ask             *struct {
+		Do, Reason               string
+		Blob, Eph, Data, Value   []byte
+		Service, Account, Sealed string
+		Items                    []struct{ Blob, Eph []byte }
+		Ask                      *struct {
 			Usual  float64
 			Preset bool
 		}
@@ -44,6 +49,8 @@ func main() {
 	person := map[string]string{"locked": "locked", "away": "away"}[say]
 	tb, _ := os.ReadFile(filepath.Join(dir, "tie"))
 	mark, tie := "ocluso-tied-1:", strings.TrimSpace(string(tb))
+	_, err := os.Stat(filepath.Join(dir, "noseal"))
+	seals := err != nil
 	untie := func(b []byte) []byte {
 		rest, ok := strings.CutPrefix(string(b), mark)
 		if !ok {
@@ -63,7 +70,36 @@ func main() {
 	}
 	switch r.Do {
 	case "status":
-		out(map[string]any{"enclave": say != "no-enclave", "person": person, "tie": tie})
+		m := map[string]any{"enclave": say != "no-enclave", "person": person, "tie": tie}
+		if tie != "" && seals {
+			m["seal"] = 1
+		}
+		out(m)
+	case "seal", "unseal":
+		if !seals {
+			out(map[string]any{"error": "bad request"})
+		}
+		if tie == "" {
+			out(map[string]any{"error": "tied"})
+		}
+		if r.Service == "" || r.Account == "" {
+			out(map[string]any{"error": "bad request"})
+		}
+		if b, _ := os.ReadFile(filepath.Join(dir, "unseals")); r.Do == "unseal" { // counts the helper's work
+			os.WriteFile(filepath.Join(dir, "unseals"), append(b, '.'), 0o600)
+		}
+		if r.Do == "seal" {
+			s, err := touchid.SealValue([]byte(tie), r.Service, r.Account, string(r.Value))
+			if err != nil {
+				out(map[string]any{"error": "failed"})
+			}
+			out(map[string]any{"sealed": s})
+		}
+		v, err := touchid.UnsealValue([]byte(tie), r.Service, r.Account, r.Sealed)
+		if err != nil {
+			out(map[string]any{"error": "sealed-damaged"})
+		}
+		out(map[string]any{"value": []byte(v)})
 	case "tie":
 		if tie == "" {
 			out(map[string]any{"error": "tied"})
