@@ -20,7 +20,21 @@ struct HackedResponse: Codable {
         var stamp: String? // changes with the value
         var since: String { renewed_at.map { "Replaced \(Fmt.ago($0))" } ?? added_at.map { "Added \(Fmt.ago($0))" } ?? "" }
     }
+    /// An AI tool on this computer: its logins can be taken like keys, and Ocluso doesn't hold them.
+    struct AITool: Codable, Hashable, Identifiable {
+        var id: String { tool }
+        var tool: String
+        var name: String
+        var end: String   // where and how to end its logins, as a sentence
+        var file: String? // its login lay in this file, in plain text
+        /// The address the sentence starts with, if it starts with one: "claude.ai/settings/account, Log out…".
+        var page: URL? {
+            guard let m = end.range(of: #"^[a-z0-9-]+(\.[a-z0-9-]+)+(/[A-Za-z0-9._~/-]*)?"#, options: .regularExpression) else { return nil }
+            return URL(string: "https://" + end[m])
+        }
+    }
     var keys: [Key]
+    var ai_tools: [AITool]? // absent from an older ocluso
 }
 
 /// Mirrors `ocluso hacked --cancel --yes --json`.
@@ -43,6 +57,7 @@ struct CancelResponse: Codable {
     }
 
     @Published private(set) var keys: [HackedResponse.Key] = []
+    @Published private(set) var aiTools: [HackedResponse.AITool] = []
     @Published private(set) var loaded = false
     @Published private(set) var problem = ""
     @Published var since = "24h" { didSet { if since != oldValue { asking = false; Task { await load() } } } }
@@ -63,6 +78,7 @@ struct CancelResponse: Codable {
         loaded = true
         guard let d = r.json(HackedResponse.self) else { problem = r.message; return }
         problem = ""
+        aiTools = d.ai_tools ?? []
         // One row for an AWS key: the half that is the secret.
         let rows = d.keys.filter { k in !(k.other_half != nil && k.name.hasPrefix("AWS_ACCESS_KEY_ID")) }
         for k in rows { if let was = keys.first(where: { $0.name == k.name }), was.stamp != k.stamp { trouble[k.name] = nil; said.remove(k.name); visited.remove(k.name) } } // that was about the old one
@@ -178,10 +194,10 @@ struct BreakInPage: View {
                         group(nil, "Ocluso revokes these", ocluso, width) { if !live.isEmpty || board.busy { main(live, wide: width > S(620)) } }
                         group(nil, "You revoke these on the provider's page", yours, width) { EmptyView() }
                         group(nil, "Done: revoked, or replaced \(BreakIn.words(board.since))", done, width) { EmptyView() }
-                        SignOutList(step: 3)
+                        SignOutList(step: 3, tools: board.aiTools)
                     } else if board.loaded, board.problem.isEmpty {
                         StepTitle(n: 2, title: "Revoke and replace each key", note: nil, text: "There are no keys in Ocluso yet, so there is nothing to revoke here.")
-                        SignOutList(step: 3)
+                        SignOutList(step: 3, tools: board.aiTools)
                     }
                     VStack(alignment: .leading, spacing: 10) {
                         StepTitle(n: 4, title: "See what used your keys", note: nil, text: "History shows each command that got a key, who ran it and where it went.")
@@ -369,11 +385,39 @@ struct Segments: View {
 /// The last step: sessions Ocluso doesn't hold. Ticks are for you to keep track; they aren't saved.
 private struct SignOutList: View {
     let step: Int
+    var tools: [HackedResponse.AITool] = []
     @State private var done: Set<String> = []
     private static let places: [(String, String?)] = [("GitHub", "https://github.com/settings/sessions"), ("Google", "https://myaccount.google.com/device-activity"), ("Your cloud consoles (AWS, Google Cloud, Azure)", nil)]
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             StepTitle(n: step, title: "End signed-in sessions", note: nil, text: "Ocluso doesn't hold these logins. End them on each account page:")
+            if !tools.isEmpty {
+                Text("AI tools on this Mac. Their logins can be taken like keys.").font(.ui(size: 12, weight: .medium)).foregroundStyle(Theme.faint).padding(.top, 4)
+                VStack(spacing: 0) {
+                    ForEach(Array(tools.enumerated()), id: \.element.id) { i, t in
+                        if i > 0 { Hairline() }
+                        let id = "ai-" + t.tool
+                        HStack(alignment: .top, spacing: 12) {
+                            VStack(alignment: .leading, spacing: 4) {
+                                Toggle(Outside.text(t.name, max: 60), isOn: Binding(get: { done.contains(id) }, set: { if $0 { done.insert(id) } else { done.remove(id) } }))
+                                    .toggleStyle(.checkbox).font(.ui(size: 13)).foregroundStyle(done.contains(id) ? Theme.soft : Theme.ink)
+                                Text(t.page == nil ? KeyWords.sentence(Outside.text(t.end, max: 400)) : Outside.text(t.end, max: 400)) // an address keeps its small letter.font(.ui(size: 12)).foregroundStyle(Theme.soft).fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
+                                if let f = t.file, !f.isEmpty {
+                                    Text("Its login was in plain text in \(Outside.name(f, max: 120)), the easiest to take.").font(.ui(size: 12)).foregroundStyle(Theme.warn).fixedSize(horizontal: false, vertical: true)
+                                }
+                            }
+                            Spacer(minLength: 8)
+                            if let u = t.page {
+                                Button { NSWorkspace.shared.open(u) } label: { Label("Open", systemImage: "arrow.up.right").labelStyle(TrailingIcon()) }.buttonStyle(PillButton()).help(u.absoluteString)
+                            }
+                        }
+                        .padding(.horizontal, 12).padding(.vertical, 9)
+                        .accessibilityElement(children: .contain)
+                    }
+                }
+                .card()
+                Text("Accounts").font(.ui(size: 12, weight: .medium)).foregroundStyle(Theme.faint).padding(.top, 6)
+            }
             VStack(spacing: 0) {
                 ForEach(Array(Self.places.enumerated()), id: \.offset) { i, p in
                     if i > 0 { Hairline() }
