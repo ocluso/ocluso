@@ -165,6 +165,16 @@ struct AlertsResponse: Codable {
         }
     }
     var alerts: [Item]
+    /// What the user allowed for a whole company: a program with a key may reach that company's own services
+    /// without an alert. With `alerts --all`.
+    struct Allow: Codable, Hashable, Identifiable {
+        var id: String
+        var token: String
+        var program: String
+        var label: String
+        var at: Date
+    }
+    var allowed: [Allow]?
 }
 
 /// Tells the user when something new uses a key, or is refused one.
