@@ -124,7 +124,7 @@ struct SSHKeyGroups: View {
     @ObservedObject private var clean = CleanUp.shared
     @EnvironmentObject var store: TokenStore
 
-    private static func used(_ f: KeyFound) -> Bool { f.use?.auto == true || f.use?.hosts?.isEmpty == false || f.use?.named?.isEmpty == false }
+    static func used(_ f: KeyFound) -> Bool { f.use?.auto == true || f.use?.hosts?.isEmpty == false || f.use?.named?.isEmpty == false }
     private static func sorted(_ l: [KeyFound]) -> [KeyFound] { l.sorted { ($0.added ?? .distantPast, $1.file) > ($1.added ?? .distantPast, $0.file) } }
 
     var body: some View {

@@ -85,12 +85,14 @@ struct ProtectResponse: Codable {
 struct LoginsCard: View {
     @EnvironmentObject var store: TokenStore
     @ObservedObject private var logins = Logins.shared
+    /// False where a line above it already says what it is.
+    var titled = true
 
     var body: some View {
         let open = logins.open
         if !logins.all.isEmpty {
             VStack(alignment: .leading, spacing: 8) {
-                Heading(text: "Logins of other programs")
+                if titled { Heading(text: "Logins of other programs") }
                 VStack(spacing: 0) {
                     ForEach(Array(logins.all.enumerated()), id: \.element.id) { i, l in
                         if i > 0 { Hairline() }
