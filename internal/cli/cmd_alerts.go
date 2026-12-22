@@ -160,6 +160,7 @@ func (a *App) cmdAlerts(in []string) error {
 		if it.Kind == "new" && it.Why != "" {
 			a.printf("              Look at this one: %s\n", it.Why)
 		}
+
 		if c := it.Cluster; c != nil {
 			name, login := "", "the cluster this login was saved for"
 			if len(c.Contexts) > 0 {
@@ -180,6 +181,9 @@ func (a *App) cmdAlerts(in []string) error {
 		}
 		if len(it.Chain) > 1 {
 			a.printf("              started by %s\n", strings.Join(it.Chain, " < "))
+		}
+		if it.Kind == "remote" && it.Open {
+			a.printf("              %s\n", remoteHelp(it.Item))
 		}
 	}
 	a.printf("\nAll fine: ocluso alerts ok   Not you: ocluso hacked\n")
@@ -345,6 +349,9 @@ func alertLine(it alerts.Item) string {
 	}
 	if it.Kind == "touch-id" || it.Kind == "protection" {
 		return protectionLine(it)
+	}
+	if it.Kind == "remote" {
+		return remoteLine(it)
 	}
 	if it.Kind == "keychain" {
 		return keychainLine(it)

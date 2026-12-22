@@ -33,16 +33,25 @@ import (
 
 // plainSpot is one file, or one program's login, with keys in plain text.
 type plainSpot struct {
-	Place string   `json:"place"` // shell_files | history | env_files | config_files | saved_commands | mcp | kubernetes | programs | passwords
+	Place string   `json:"place"` // shell_files | history | env_files | config_files | saved_commands | mcp | kubernetes | aws | aws_temporary | programs | passwords
 	File  string   `json:"file"`
 	Names []string `json:"names,omitempty"` // variables, servers, logins
 	More  int      `json:"more,omitempty"`  // keys without a name
 	Fix   string   `json:"fix,omitempty"`
-	scope string   // the project folder; "" = the user's own files
-	added bool     // a project's file that was written since the last look, and not by git
+	// Other users of this computer can read it, and the command that stops
+	// that, as in report.
+	OthersCanRead bool   `json:"others_can_read,omitempty"`
+	KeepOut       string `json:"keep_out,omitempty"`
+	// Kubernetes only: kubectl itself reads this file, or it is a copy that
+	// nothing uses.
+	KubectlReads *bool  `json:"kubectl_reads,omitempty"`
+	scope        string // the project folder; "" = the user's own files
+	added        bool   // a project's file that was written since the last look, and not by git
 }
 
 func (p plainSpot) id() string { return p.Place + "|" + p.File }
+
+func ptr[T any](v T) *T { return &v }
 
 type plainState struct {
 	Since time.Time `json:"since"` // the first look
@@ -124,6 +133,7 @@ type plainLook struct {
 	since  time.Time
 	spots  []plainSpot // every file that was read, also those without a key
 	scopes []string
+	known  map[string]plainSpot // what the last looks found, if known
 }
 
 func (l *plainLook) add(p plainSpot) { l.spots = append(l.spots, p) }
@@ -159,6 +169,16 @@ var plainPlaces = []plainPlace{
 		}
 		return []string{filepath.Join(home, ".kube", "config")}
 	}, (*plainLook).kubernetes},
+	{"aws", func(home string) []string {
+		// The files that hold keys now: a new file in ~/.aws is found by the next full look.
+		out := []string{awsConfigFile(home)}
+		for _, s := range awsFiles(home) {
+			if !s.dir && s.where != awsCredentials() {
+				out = append(out, s.where)
+			}
+		}
+		return out
+	}, (*plainLook).aws},
 	{"programs", func(home string) []string {
 		out := []string{awsCredentials(), dockerFile(), terraformFile()}
 		for _, t := range leftTools {
@@ -272,7 +292,10 @@ func (l *plainLook) kubernetes(_ string, _ []string) {
 		if k.err != nil { // without kubectl too
 			continue
 		}
-		sp := plainSpot{Place: "kubernetes", File: k.path}
+		sp := plainSpot{Place: "kubernetes", File: k.path, KubectlReads: ptr(true)}
+		if othersCanRead(k.real) {
+			sp.OthersCanRead, sp.KeepOut = true, "chmod 600 "+shellPath(k.path)
+		}
 		for _, u := range users {
 			if u.f != k || len(u.plain) == 0 || localCluster(u.clusters) {
 				continue
@@ -283,6 +306,48 @@ func (l *plainLook) kubernetes(_ string, _ []string) {
 			}
 		}
 		l.add(sp)
+	}
+	// Copies kubectl does not use: named, never changed.
+	for _, o := range l.a.kubeOthers(files, false) { // no kubectl: this runs in the background
+		sp := plainSpot{Place: "kubernetes", File: o.File, Names: append([]string{}, o.Users...), KubectlReads: ptr(false),
+			Fix: "If it is an old copy, delete it: " + printable("rm "+anywhere(o.File))}
+		if len(sp.Names) == 0 {
+			sp.More = o.Logins
+		}
+		if o.OthersCanRead {
+			sp.OthersCanRead, sp.KeepOut = true, "chmod 600 "+shellPath(o.File)
+		}
+		l.add(sp)
+	}
+}
+
+// aws lists the files in ~/.aws other than credentials, whose profiles are
+// the AWS login under programs: copies, and the temporary keys the AWS CLI
+// caches, as report shows them.
+func (l *plainLook) aws(home string, _ []string) {
+	seen := map[string]bool{}
+	for _, s := range awsFiles(home) {
+		if s.where == awsCredentials() {
+			continue
+		}
+		sp := plainSpot{Place: "aws", File: s.where, Names: s.names, Fix: awsFix(s)}
+		if s.temporary {
+			sp.Place = "aws_temporary"
+		}
+		if len(sp.Names) == 0 {
+			sp.More = len(s.values)
+		}
+		if s.others {
+			sp.OthersCanRead, sp.KeepOut = true, chmodFix(s)
+		}
+		l.add(sp)
+		seen[sp.id()] = true
+	}
+	// A file whose keys are gone is forgotten, so that a new key there is news.
+	for id, sp := range l.known {
+		if (sp.Place == "aws" || sp.Place == "aws_temporary") && !seen[id] {
+			l.add(plainSpot{Place: sp.Place, File: sp.File})
+		}
 	}
 }
 
@@ -510,7 +575,7 @@ func (a *App) cmdPlain(in []string) error {
 	defer a.background()()
 	home, s := config.Home(), loadPlain()
 	tr, _ := project.LoadTrust(config.TrustedProjects())
-	l := &plainLook{a: a, f: f, tr: tr, find: commitcheck.NewFinder(nil), since: s.Since}
+	l := &plainLook{a: a, f: f, tr: tr, find: commitcheck.NewFinder(nil), since: s.Since, known: s.Spots}
 	var watch *plainWatch
 	if len(in) == 0 {
 		watch = &plainWatch{Files: []string{}, Folders: append([]string{}, plainProjects(home)...), Pattern: plainPattern}
@@ -540,7 +605,7 @@ func (a *App) cmdPlain(in []string) error {
 	// What the app has no other way to know about, for its Clean up page.
 	others := []plainSpot{}
 	for _, id := range slices.Sorted(maps.Keys(s.Spots)) {
-		if sp := s.Spots[id]; contains([]string{"history", "kubernetes", "config_files", "saved_commands"}, sp.Place) || sp.Place == "passwords" && sp.Fix == "" {
+		if sp := s.Spots[id]; contains([]string{"history", "kubernetes", "aws", "aws_temporary", "config_files", "saved_commands"}, sp.Place) || sp.Place == "passwords" && sp.Fix == "" {
 			if len(in) == 0 && !isFile(sp.File) {
 				continue
 			}

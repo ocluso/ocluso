@@ -73,6 +73,8 @@ type Token struct {
 	StandIn       bool                `json:"stand_in,omitempty"`       // commands never get the value, only a stand-in (see package standin)
 	RecordHosts   bool                `json:"record_hosts,omitempty"`   // note which hosts commands connect to while they have it (see package hostlog)
 	ShortLived    bool                `json:"short_lived,omitempty"`    // an AWS key: commands get a temporary one made from it
+	ReadOnly      bool                `json:"read_only,omitempty"`      // the user says it can't push or change anything (GitHub keys ocluso can't see the rights of)
+	AskToPush     bool                `json:"ask_to_push,omitempty"`    // a GitHub key: ocluso's own rules ask before it pushes or changes anything (see cli/ghrules.go)
 	Login         string              `json:"login,omitempty"`          // the sign-in of another program: gh, npm, aws:PROFILE, docker:HOST or terraform:HOST (see logins.go)
 	LoginUser     string              `json:"login_user,omitempty"`     // with Login: the user name that goes with it
 	LoginUndo     *LoginUndo          `json:"login_undo,omitempty"`     // with Login: how it was taken out of its file
@@ -83,6 +85,9 @@ type Token struct {
 	// LockedOnly: AI agents get it only while they are locked down and tested
 	// (ocluso lockdown); people at a terminal are not affected.
 	LockedOnly bool `json:"locked_only,omitempty"`
+	// Remote: what the key gets in an SSH session. RemoteAllow hands it out
+	// without an alert, RemoteRefuse refuses it; "" follows Settings.Remote.
+	Remote string `json:"remote,omitempty"`
 	// Only: the folders (real paths) the key is given in, with what is under
 	// them and their git worktrees. None: every folder.
 	Only []string `json:"only,omitempty"`
@@ -443,6 +448,9 @@ type Settings struct {
 	CommitHooks map[string]string `json:"commit_hooks,omitempty"`
 	// Floor is the level every key has at least ("" = standard). New keys start there.
 	Floor string `json:"floor,omitempty"`
+	// Remote: what keys without a mark of their own get in an SSH session:
+	// "" hands them out with an alert, RemoteRefuse refuses them.
+	Remote string `json:"remote,omitempty"`
 	// Notify holds the Mac app's safety switches: what it tells the user about.
 	// They live here, not in the app's preferences, because agents can't
 	// change this file and every change is logged (ocluso notify).
@@ -456,6 +464,12 @@ type Settings struct {
 	// Without one, a later ocluso knows that it went.
 	Recorded bool `json:"recorded,omitempty"`
 }
+
+// What a key gets in an SSH session (Token.Remote, Settings.Remote).
+const (
+	RemoteAllow  = "allow"
+	RemoteRefuse = "refuse"
+)
 
 // Notify is the Mac app's safety switches. The zero value is the default, so
 // a file that never had them is safe: alerts on, plain-text alerts on, project

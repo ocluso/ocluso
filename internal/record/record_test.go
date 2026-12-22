@@ -159,3 +159,19 @@ func TestStricterAgentsAndLists(t *testing.T) {
 		t.Errorf("list: %v %q", keep, why)
 	}
 }
+
+// The marks that came with GitHub push keys and keys over SSH: switching one
+// off by hand counts as the stricter value.
+func TestStricterNewMarks(t *testing.T) {
+	rec := Key{AskToPush: true, Remote: "refuse"}
+	eff, why := StricterKey(rec, true, Key{ReadOnly: true, Remote: "allow"})
+	if !eff.AskToPush || eff.ReadOnly || eff.Remote != "refuse" || len(why) != 3 {
+		t.Fatalf("%+v %q", eff, why)
+	}
+	if eff, why = StricterKey(Key{Remote: "allow"}, true, Key{Remote: "refuse", ReadOnly: false}); eff.Remote != "refuse" || len(why) != 0 {
+		t.Fatalf("tightening must pass: %+v %q", eff, why)
+	}
+	if s, why := StricterSettings(Settings{Remote: "refuse"}, Settings{}); s.Remote != "refuse" || len(why) != 1 {
+		t.Fatalf("%+v %q", s, why)
+	}
+}

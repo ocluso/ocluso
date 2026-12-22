@@ -54,6 +54,7 @@ type extraToken struct {
 	ID          string `json:"id,omitempty"`
 	Version     int    `json:"version,omitempty"`
 	RecordHosts bool   `json:"record_hosts,omitempty"`
+	AskToPush   bool   `json:"ask_to_push,omitempty"`
 }
 
 // vital: without this the entry would be used for something else. Headers and
@@ -63,7 +64,7 @@ func (x *extraToken) vital() bool {
 }
 
 func (x *extraToken) empty() bool {
-	return !x.vital() && x.KeptIn == "" && x.CAFile == "" && len(x.Headers) == 0 && x.ID == "" && x.Version == 0 && !x.RecordHosts
+	return !x.vital() && x.KeptIn == "" && x.CAFile == "" && len(x.Headers) == 0 && x.ID == "" && x.Version == 0 && !x.RecordHosts && !x.AskToPush
 }
 
 // kubeMark is an entry in tokens.json's "repos" that stands for no folder. 0.3
@@ -243,6 +244,9 @@ func load(path string) (f *File, whole bool, err error) {
 		if same && e.RecordHosts {
 			t.RecordHosts = true // an older version may have dropped it from tokens.json
 		}
+		if same && e.AskToPush {
+			t.AskToPush = true // the same: dropping it would let the key push without a question
+		}
 		fits := same && (e.vital() || !t.Incomplete())
 		if !fits || t.From != "" || t.AWSProfile != "" {
 			whole = whole && !t.Incomplete()
@@ -312,7 +316,7 @@ func Save(path string, f *File) error {
 	main.Settings = markKube(f.Settings)
 	tokens := []json.RawMessage{}
 	for _, t := range f.Tokens {
-		e := extraToken{CreatedAt: t.CreatedAt, KeptIn: t.KeptIn, BaseURL: t.BaseURL, CAFile: t.CAFile, CASum: t.CASum, Headers: t.Headers, ID: t.ID, Version: t.Version, RecordHosts: t.RecordHosts}
+		e := extraToken{CreatedAt: t.CreatedAt, KeptIn: t.KeptIn, BaseURL: t.BaseURL, CAFile: t.CAFile, CASum: t.CASum, Headers: t.Headers, ID: t.ID, Version: t.Version, RecordHosts: t.RecordHosts, AskToPush: t.AskToPush}
 		if t.Kube != nil {
 			e.Kube = enc(t.Kube, t.Kube.rest)
 		}

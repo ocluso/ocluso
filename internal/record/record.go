@@ -72,6 +72,9 @@ type Key struct {
 	Only       []string  `json:"only,omitempty"`
 	AsksOut    bool      `json:"asks_elsewhere,omitempty"` // outside Only it asks, instead of refusing
 	Commands   []string  `json:"commands,omitempty"`
+	AskToPush  bool      `json:"ask_to_push,omitempty"` // a GitHub key under ocluso's own rules
+	ReadOnly   bool      `json:"read_only,omitempty"`   // the user said it can't push
+	Remote     string    `json:"remote,omitempty"`      // over SSH: "allow", "" or "refuse"
 }
 
 // Settings is what protects all keys.
@@ -84,8 +87,9 @@ type Settings struct {
 	LogTo     string   `json:"log_to,omitempty"` // as JSON
 	Paused    []string `json:"paused,omitempty"` // "agents", "session:ID"
 	Kube      []string `json:"kube_protected,omitempty"`
-	MCP       []string `json:"mcp,omitempty"`   // approved launches, as JSON
-	Repos     []string `json:"repos,omitempty"` // "FOLDER\x00NAME\x00KEY"
+	MCP       []string `json:"mcp,omitempty"`    // approved launches, as JSON
+	Repos     []string `json:"repos,omitempty"`  // "FOLDER\x00NAME\x00KEY"
+	Remote    string   `json:"remote,omitempty"` // keys over SSH without a mark: "" alerts, "refuse"
 }
 
 // Sum is the hex SHA-256 of b.

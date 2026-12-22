@@ -212,6 +212,8 @@ func (a *App) Run(argv []string) int {
 		err = a.cmdLevel(rest)
 	case "notify":
 		err = a.cmdNotify(rest)
+	case "remote":
+		err = a.cmdRemote(rest)
 	case "broker":
 		err = a.cmdBroker(rest)
 	case "holder":

@@ -97,14 +97,9 @@ var interpreters = map[string]bool{"node": true, "bun": true, "deno": true, "pyt
 var terminals = map[string]bool{"code": true, "cursor": true,
 	"gnome-terminal-server": true, "konsole": true, "xterm": true, "kitty": true, "alacritty": true, "wezterm-gui": true, "ghostty": true, "foot": true}
 
-// muxes go on running when nobody is attached, and any program that reaches
-// their socket can type into them (tmux send-keys, screen -X stuff). So what
-// runs there could have been typed by anyone.
-var muxes = map[string]bool{"tmux": true, "screen": true, "SCREEN": true, "zellij": true}
-
-func sshServer(name string) bool {
-	return name == "sshd" || strings.HasPrefix(name, "sshd-") || strings.HasPrefix(name, "sshd:")
-}
+// muxes (remote.go) go on running when nobody is attached, and any program
+// that reaches their socket can type into them (tmux send-keys, screen -X
+// stuff). So what runs there could have been typed by anyone.
 
 // seat says what p is, if it is a place where a person sits: "app", "ssh" or
 // "terminal". A name alone doesn't make one: a program called sshd counts only
@@ -113,7 +108,7 @@ func sshServer(name string) bool {
 func seat(p process, inspect func(int) (process, bool)) string {
 	name := strings.TrimSuffix(filepath.Base(p.exe), ":")
 	switch {
-	case sshServer(name):
+	case sshServer(name) != "":
 		if p.other || systemFile(p.exe) {
 			return "ssh"
 		}

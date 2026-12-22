@@ -3,6 +3,7 @@ package agent
 import (
 	"bytes"
 	"encoding/binary"
+	"os"
 	"strings"
 	"unsafe"
 
@@ -93,4 +94,18 @@ func signer(pid int) string {
 		}
 	}
 	return team
+}
+
+// userPIDs lists this user's processes whose name starts with name.
+func userPIDs(name string) (out []int) {
+	ks, err := unix.SysctlKinfoProcSlice("kern.proc.uid", os.Getuid())
+	if err != nil {
+		return nil
+	}
+	for _, k := range ks {
+		if c := unix.ByteSliceToString(k.Proc.P_comm[:]); len(c) >= len(name) && strings.EqualFold(c[:len(name)], name) {
+			out = append(out, int(k.Proc.P_pid))
+		}
+	}
+	return out
 }

@@ -134,3 +134,37 @@ func TestHostAlertsStay(t *testing.T) {
 		t.Fatalf("pushed out: %d, first %s", len(s.Items), s.Items[0].ID)
 	}
 }
+
+// Uses in SSH sessions: one alert a day for each key and address.
+func TestTellRemote(t *testing.T) {
+	now := time.Date(2026, 12, 21, 9, 0, 0, 0, time.UTC)
+	s := &State{}
+	it := func(at time.Time, addr string, refused bool, keys ...string) Item {
+		return Item{Kind: "remote", At: at, Tokens: keys, Addr: addr, Refused: refused, From: fmt.Sprint(at.Minute()), Command: "gh " + addr}
+	}
+	for i, c := range []struct {
+		it   Item
+		news bool
+	}{
+		{it(now, "192.0.2.7", false, "GH"), true},
+		{it(now.Add(time.Minute), "192.0.2.7", false, "GH"), false}, // another command, same day: counted
+		{it(now.Add(2*time.Minute), "192.0.2.7", false, "NPM"), true},
+		{it(now.Add(3*time.Minute), "198.51.100.3", false, "GH"), true},
+		{it(now.Add(4*time.Minute), "", false, "GH"), true},
+		{it(now.Add(5*time.Minute), "", false, "GH"), false},
+		{it(now.Add(6*time.Minute), "192.0.2.7", true, "GH"), true}, // refused is news of its own
+		{it(now.Add(25*time.Hour), "192.0.2.7", false, "GH"), true}, // the next day
+	} {
+		if got := s.Tell(c.it); got != c.news {
+			t.Errorf("%d: %v", i, got)
+		}
+	}
+	if s.Items[0].Count != 2 || s.Items[0].Last != now.Add(time.Minute) {
+		t.Errorf("not counted: %+v", s.Items[0])
+	}
+	// Seen already: the rest of that day stays quiet.
+	s.Items[len(s.Items)-1].Open = false
+	if s.Tell(it(now.Add(26*time.Hour), "192.0.2.7", false, "GH")) || s.Items[len(s.Items)-1].Open {
+		t.Error("an answered alert came back the same day")
+	}
+}

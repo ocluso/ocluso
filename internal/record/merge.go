@@ -69,7 +69,31 @@ func StricterKey(rec Key, inRecord bool, file Key) (Key, []string) {
 		eff.Commands = common(file.Commands, rec.Commands)
 		why = append(why, "it goes to "+strings.Join(more, ", "))
 	}
+	if rec.AskToPush && !file.AskToPush {
+		eff.AskToPush = true
+		why = append(why, "ocluso's rules for pushing with it were switched off")
+	}
+	if !rec.ReadOnly && file.ReadOnly {
+		eff.ReadOnly = false
+		why = append(why, "it was marked read-only")
+	}
+	if remoteRank(file.Remote) < remoteRank(rec.Remote) {
+		eff.Remote = rec.Remote
+		why = append(why, "it was allowed in SSH sessions")
+	}
 	return eff, why
+}
+
+// remoteRank orders what a key gets over SSH: handed out quietly, with an
+// alert, refused.
+func remoteRank(s string) int {
+	switch s {
+	case "allow":
+		return 0
+	case "refuse":
+		return 2
+	}
+	return 1
 }
 
 // StricterSettings is what counts for the settings of all keys.
@@ -118,6 +142,10 @@ func StricterSettings(rec, file Settings) (Settings, []string) {
 	if more := missing(file.Repos, rec.Repos); len(more) > 0 {
 		eff.Repos = common(file.Repos, rec.Repos)
 		why = append(why, "a repository's keys were changed")
+	}
+	if rec.Remote == "refuse" && file.Remote != "refuse" {
+		eff.Remote = rec.Remote
+		why = append(why, "keys were allowed in SSH sessions")
 	}
 	return eff, why
 }

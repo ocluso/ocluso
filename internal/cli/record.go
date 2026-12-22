@@ -78,11 +78,13 @@ func samePath(a, b string) bool { return filepath.Clean(a) == filepath.Clean(b) 
 
 func keySnap(t *store.Token) record.Key {
 	return record.Key{Created: t.CreatedAt, NoAgents: t.AgentDenied, Agents: t.AgentsAllowed, Level: store.LevelRank(t.Level),
-		StandIn: t.StandIn, ShortLived: t.ShortLived, LockedOnly: t.LockedOnly, Only: t.Only, AsksOut: t.Elsewhere != "", Commands: t.Commands}
+		StandIn: t.StandIn, ShortLived: t.ShortLived, LockedOnly: t.LockedOnly, Only: t.Only, AsksOut: t.Elsewhere != "", Commands: t.Commands,
+		AskToPush: t.AskToPush, ReadOnly: t.ReadOnly, Remote: t.Remote}
 }
 
 func settingsSnap(s *store.Settings) record.Settings {
-	r := record.Settings{Floor: store.LevelRank(s.Floor), AlertsOff: s.Notify.AlertsOff, PlainOff: s.Notify.PlainOff, ProjOff: s.Notify.ProjectsOff, Downloads: s.Notify.Downloads}
+	r := record.Settings{Floor: store.LevelRank(s.Floor), AlertsOff: s.Notify.AlertsOff, PlainOff: s.Notify.PlainOff, ProjOff: s.Notify.ProjectsOff, Downloads: s.Notify.Downloads,
+		Remote: s.Remote}
 	if s.LogTo != nil {
 		b, _ := json.Marshal(s.LogTo)
 		r.LogTo = string(b)
@@ -162,6 +164,7 @@ func applyKey(t *store.Token, k record.Key) {
 	if !k.AsksOut {
 		t.Elsewhere = ""
 	}
+	t.AskToPush, t.ReadOnly, t.Remote = k.AskToPush, k.ReadOnly, k.Remote
 }
 
 // applySettings makes s what counts: eff, with what only the record has.
@@ -170,6 +173,7 @@ func applySettings(s *store.Settings, eff record.Settings, since time.Time) {
 		s.Floor = levelAt(eff.Floor)
 	}
 	s.Notify.AlertsOff, s.Notify.PlainOff, s.Notify.ProjectsOff, s.Notify.Downloads = eff.AlertsOff, eff.PlainOff, eff.ProjOff, eff.Downloads
+	s.Remote = eff.Remote
 	if now := settingsSnap(s); now.LogTo != eff.LogTo && eff.LogTo != "" {
 		var l store.LogTo
 		if json.Unmarshal([]byte(eff.LogTo), &l) == nil {

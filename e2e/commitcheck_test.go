@@ -251,6 +251,26 @@ func TestCommitCheckProviderKeys(t *testing.T) {
 	r.silent(old, new)
 }
 
+// A password a command names is found in scripts, build files and CI
+// settings, not in notes, and never printed.
+func TestCommitCheckCommandPasswords(t *testing.T) {
+	s := newSandbox(t)
+	r := s.newRepo("repo")
+	pw := randomToken("Pw7", 12)
+	r.write("scripts/backup.sh", "#!/bin/sh\nPGPASSWORD="+pw+" pg_dump -h db.acme.com app\n")
+	r.write(".github/workflows/ci.yml", "jobs:\n  t:\n    steps:\n      - run: sshpass -p '"+pw+"' scp a b:\n")
+	r.write("README.md", "PGPASSWORD="+pw+" pg_dump -h db.acme.com app\n")
+	r.write("Makefile", "seed:\n\tmysql -u root -p"+pw+" app # ocluso:allow\n")
+	r.git("add", "-A")
+	res := r.check()
+	must(t, len(res.Hits) == 2 && res.Allowed == 1, "hits: %+v", res)
+	must(t, res.Hits[0] == checkHit{File: ".github/workflows/ci.yml", Line: 4, Kind: "ssh password in a command"}, "%+v", res.Hits[0])
+	must(t, res.Hits[1] == checkHit{File: "scripts/backup.sh", Line: 2, Kind: "PGPASSWORD in a command"}, "%+v", res.Hits[1])
+	_, errb, code := s.run(r.dir, "", r.env, twBin, "commit-check")
+	must(t, code != 0 && strings.Contains(errb, "scripts/backup.sh:2") && strings.Contains(errb, "PGPASSWORD in a command"), "%d %s", code, errb)
+	r.silent(pw)
+}
+
 // A PGP private key is stopped, its public key is not.
 func TestCommitCheckPGPKey(t *testing.T) {
 	s := newSandbox(t)

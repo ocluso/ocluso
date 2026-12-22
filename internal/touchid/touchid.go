@@ -33,6 +33,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/DeeAjayi/ocluso/internal/agent"
 	"github.com/DeeAjayi/ocluso/internal/keyring"
 )
 
@@ -275,7 +276,8 @@ func Ready() error {
 	if _, err := Helper(); err != nil {
 		return err
 	}
-	if os.Getenv("SSH_CONNECTION") != "" || os.Getenv("SSH_TTY") != "" {
+	// The variables can be unset; the processes behind this one still lead to sshd.
+	if os.Getenv("SSH_CONNECTION") != "" || os.Getenv("SSH_TTY") != "" || agent.RemoteHere().SSH {
 		return nobody("ssh")
 	}
 	s, err := call(request{Do: "status"}, 10*time.Second)
