@@ -536,8 +536,11 @@ func (a *App) setFloor(want string) error {
 	a.audit(audit.Entry{Event: "edit", Via: "cli", Command: cmdline(), Result: "floor " + from + " -> " + to})
 	a.printf("Every key is now at least %s. Keys keep their own level if it is higher.\n", store.LevelTitle(to))
 	if asking > 0 {
-		a.printf("%s ask for Touch ID before ocluso hands %s out. Commands that run while you are away can't use %s.\n  To seal them in this Mac's keychain as well: ocluso edit NAME --level ask. The list: ocluso level\n",
-			plural(asking, "key"), map[bool]string{true: "it", false: "them"}[asking == 1], map[bool]string{true: "it", false: "them"}[asking == 1])
+		if asking == 1 {
+			a.printf("1 key asks for Touch ID before ocluso hands it out. Commands that run while you are away can't use it. Which one: ocluso level\n")
+		} else {
+			a.printf("%d keys ask for Touch ID before ocluso hands them out. Commands that run while you are away can't use them. Which ones: ocluso level\n", asking)
+		}
 	}
 	return nil
 }

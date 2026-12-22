@@ -52,7 +52,9 @@ type Item struct {
 	// touch-id (a program that isn't ocluso asked the Touch ID helper) |
 	// rule (a rule said to tell the user) | proposal (an AI agent proposed or added a rule) |
 	// protection (a guard hook, a shim or the shell lines went or changed) |
-	// decoy (something used one of ocluso's decoys; Decoy says how)
+	// decoy (something used one of ocluso's decoys; Decoy says how) |
+	// keychain (a program read a secret with security, op or secret-tool
+	// outside ocluso, as the keychain watch saw it; docs/KEYCHAIN_WATCH.md)
 	Kind    string    `json:"kind"`
 	Host    string    `json:"host,omitempty"` // with kind host
 	Cluster *Cluster  `json:"cluster,omitempty"`
@@ -264,10 +266,11 @@ func (s *State) Learn(u Use, now time.Time) (news bool) {
 }
 
 // Tell adds it. Within a day the same refusal only counts up, and is no news.
-// So does the same program refused by the Touch ID helper.
+// So does the same program refused by the Touch ID helper, and the same read
+// the keychain watch saw.
 func (s *State) Tell(it Item) (news bool) {
 	it.Count, it.Last, it.Open = 1, it.At, true
-	if it.Kind == "refused" || it.Kind == "touch-id" || it.Kind == "decoy" {
+	if it.Kind == "refused" || it.Kind == "touch-id" || it.Kind == "decoy" || it.Kind == "keychain" {
 		for i := len(s.Items) - 1; i >= 0; i-- {
 			o := &s.Items[i]
 			if o.Kind == it.Kind && o.Who == it.Who && o.From == it.From && o.Why == it.Why && o.Folder == it.Folder && same(o.Tokens, it.Tokens) && it.At.Sub(o.At) < 24*time.Hour {

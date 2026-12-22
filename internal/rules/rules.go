@@ -22,6 +22,7 @@ import (
 	"time"
 
 	"github.com/DeeAjayi/ocluso/internal/agent"
+	"github.com/DeeAjayi/ocluso/internal/keyformat"
 )
 
 // Class is how much power an action needs.
@@ -366,6 +367,9 @@ type Set struct {
 	Project string
 	// Entries are the file's tables in its order, with their place in it.
 	Entries []*Entry
+	// Formats are the user's own key formats ([[format]]): they only add to
+	// what ocluso looks for, so they count whether the file was applied or not.
+	Formats []keyformat.Format
 }
 
 var projectModes = map[string]int{"off": 0, "ask": 1, "refuse": 2}

@@ -843,3 +843,36 @@ func TestKeyFileRules(t *testing.T) {
 	_, err = os.Stat(csv)
 	must(t, err == nil && strings.Contains(out, "sign-in"), "csv: %s", out)
 }
+
+// A PGP private key is not kept: keep says how gpg keeps it, and leaves the
+// file as it was.
+func TestKeepPGPKey(t *testing.T) {
+	s := newSandbox(t)
+	dl := filepath.Join(s.home, "Downloads")
+	os.MkdirAll(dl, 0o755)
+	body := randomToken("", 64)
+	files := map[string][]byte{
+		"secret key.asc": []byte("-----BEGIN PGP PRIVATE KEY BLOCK-----\n\n" + body + "\n" + body + "\n=Ab3x\n-----END PGP PRIVATE KEY BLOCK-----\n"),
+		"secret.gpg":     append([]byte{0x94, 0x58, 4, 0x6b, 0x29, 0xb8, 0x64, 22}, []byte(body)...),
+	}
+	for name, b := range files {
+		path := filepath.Join(dl, name)
+		os.WriteFile(path, b, 0o600)
+		out, errb, code := s.tw("", nil, "keep", path, "--yes")
+		must(t, code != 0 && strings.Contains(errb, "is a PGP private key") && strings.Contains(errb, "gpg --import "+shellWord(path)) &&
+			strings.Contains(errb, "keytocard") && strings.Contains(errb, "--export-secret-keys"), "keep %s: %d %s%s", name, code, out, errb)
+		left, _ := os.ReadFile(path)
+		must(t, string(left) == string(b), "%s was changed", name)
+	}
+	pub := filepath.Join(dl, "public.asc")
+	os.WriteFile(pub, []byte("-----BEGIN PGP PUBLIC KEY BLOCK-----\n\n"+body+"\n-----END PGP PUBLIC KEY BLOCK-----\n"), 0o644)
+	_, errb, _ := s.tw("", nil, "keep", pub, "--yes")
+	must(t, strings.Contains(errb, "not a key file ocluso knows"), "public key: %s", errb)
+}
+
+func shellWord(s string) string {
+	if strings.ContainsAny(s, " '") {
+		return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'"
+	}
+	return s
+}

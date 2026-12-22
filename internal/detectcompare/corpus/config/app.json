@@ -1,0 +1,28 @@
+{
+  "service": "storefront",
+  "port": 3000,
+  "database": {
+    "host": "db.internal.acme-shop.io",
+    "user": "storefront",
+    "password": "@@password:database@@"
+  },
+  "stripe": {
+    "secretKey": "@@stripe-test-secret:stripe_secret@@",
+    "publishableKey": "@@stripe-publishable:stripe_publishable@@"
+  },
+  "githubApp": {
+    "appId": 912304,
+    "installationId": 58120934,
+    "privateKey": "@@private-key-escaped@@"
+  },
+  "sendgrid": {
+    "apiKey": "@@sendgrid@@",
+    "from": "orders@acme-shop.io"
+  },
+  "auth": {
+    "tokenEndpoint": "@@text:token_endpoint=address of a token endpoint|https://auth.acme-shop.io/oauth2/token@@",
+    "clientId": "@@uuid:client_id=OAuth client ID@@",
+    "sessionTokenHeader": "X-Session-Token"
+  },
+  "build": "@@git-sha:build=git commit id@@"
+}
