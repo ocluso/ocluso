@@ -400,7 +400,7 @@ func (a *App) cmdLogTo(p *args) error {
 	case to == "" && level == "":
 		return a.logToStatus(p, ts)
 	}
-	if err := a.refuseAgent("changing where the log goes"); err != nil {
+	if err := a.loosen("changing where the log goes"); err != nil {
 		return err
 	}
 	pol, _ := policy.Current()

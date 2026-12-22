@@ -176,7 +176,7 @@ func (a *App) lockAgents(p *args) error {
 	case !scratch && len(p.pos) != 1:
 		return usagef("usage: ocluso lock FOLDER --agents [--off], or ocluso lock --scratch --agents [--off]")
 	}
-	if err := a.refuseAgent("choosing where AI agents ask for Touch ID"); err != nil {
+	if err := a.refuseOrLoosen(p.has("off"), "choosing where AI agents ask for Touch ID"); err != nil {
 		return err
 	}
 	dir, place := "", scratchMark
@@ -246,6 +246,9 @@ func (a *App) lockAgents(p *args) error {
 // lowering a level does: a program that isn't recognised as an agent can't
 // turn it off unseen either.
 func (a *App) confirmEachOff(place string) error {
+	if a.alreadyAsked() {
+		return nil
+	}
 	b, err := a.touch()
 	if err != nil {
 		return fmt.Errorf("nothing was changed: %w", err)

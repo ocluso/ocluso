@@ -60,6 +60,13 @@ func (a *App) cmdAlerts(in []string) error {
 	if verb != "" && verb != "ok" && verb != "allowed" && !asks && !looks || p.has("show") && !asks || p.has("group") && verb != "ok" && !asks || p.has("remove") && verb != "allowed" {
 		return usagef("usage: ocluso alerts [--all] [--json], or: ocluso alerts ok [ID...], or: ocluso alerts ok --group ID, or: ocluso alerts ask [ID] [--group] [--show], or: ocluso alerts cloud [ID], or: ocluso alerts allowed [--remove ID]")
 	}
+	if verb == "ok" {
+		// What is ok is told no more: a program that can't be traced to you
+		// must not quiet what it does.
+		if err := a.loosen("marking alerts as fine"); err != nil {
+			return err
+		}
+	}
 	if verb == "allowed" {
 		return a.cmdAlertsAllowed(p)
 	}
@@ -153,6 +160,7 @@ func (a *App) cmdAlerts(in []string) error {
 		if it.Kind == "new" && it.Why != "" {
 			a.printf("              Look at this one: %s\n", it.Why)
 		}
+
 		if c := it.Cluster; c != nil {
 			name, login := "", "the cluster this login was saved for"
 			if len(c.Contexts) > 0 {
@@ -173,6 +181,9 @@ func (a *App) cmdAlerts(in []string) error {
 		}
 		if len(it.Chain) > 1 {
 			a.printf("              started by %s\n", strings.Join(it.Chain, " < "))
+		}
+		if it.Kind == "remote" && it.Open {
+			a.printf("              %s\n", remoteHelp(it.Item))
 		}
 	}
 	a.printf("\nAll fine: ocluso alerts ok   Not you: ocluso hacked\n")
@@ -338,6 +349,9 @@ func alertLine(it alerts.Item) string {
 	}
 	if it.Kind == "touch-id" || it.Kind == "protection" {
 		return protectionLine(it)
+	}
+	if it.Kind == "remote" {
+		return remoteLine(it)
 	}
 	if it.Kind == "keychain" {
 		return keychainLine(it)

@@ -88,6 +88,9 @@ var notifyConfirm = func(a *App, title, reason string) error {
 // it. A Mac without it (or without a Secure Enclave) can't ask: the person at
 // the command line decides. It says whether Touch ID was asked.
 func (a *App) confirmOff(title, reason string) (bool, error) {
+	if a.alreadyAsked() {
+		return true, nil
+	}
 	if !notifyCanAsk() {
 		return false, nil
 	}
@@ -133,7 +136,7 @@ func onOff(on bool) string { return map[bool]string{true: "on", false: "off"}[on
 
 // setSwitch is `ocluso notify SWITCH on|off`.
 func (a *App) setSwitch(s *notifySwitch, on bool) error {
-	if err := a.refuseAgent("changing what the Ocluso app tells you about"); err != nil {
+	if err := a.loosen("changing what the Ocluso app tells you about"); err != nil {
 		return err
 	}
 	f, err := a.load()
@@ -176,7 +179,7 @@ func (a *App) auditSwitch(result string) {
 // may have been changed by any program, so a switch the app had off stays off
 // only if the person confirms it with Touch ID, where the Mac has it.
 func (a *App) notifyFromApp(list string) error {
-	if err := a.refuseAgent("changing what the Ocluso app tells you about"); err != nil {
+	if err := a.loosen("changing what the Ocluso app tells you about"); err != nil {
 		return err
 	}
 	want := map[string]bool{}

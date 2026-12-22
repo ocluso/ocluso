@@ -44,6 +44,9 @@ type reportItem struct {
 	OthersCanRead bool   `json:"others_can_read,omitempty"`
 	KeepOut       string `json:"keep_out,omitempty"`
 	Fix           string `json:"fix,omitempty"` // for this one, when the place's fix does not do
+	// Kubernetes only: kubectl itself reads this file, or it is a copy that
+	// nothing uses.
+	KubectlReads *bool `json:"kubectl_reads,omitempty"`
 }
 
 // add lists one file, if a key is in it. What it returns may be filled in
@@ -212,7 +215,7 @@ func (a *App) cmdReport(in []string) error {
 		a.printf("\nMove most of them in one go (it shows a plan first): ocluso\n")
 	}
 	if own.Keys+aws.Keys > 0 {
-		a.printf("\nOcluso can take over the logins of gh, npm, aws, docker and terraform, and says what to do about others, such as az, Claude Code, Codex and Gemini CLI: ocluso logins. For the rest, sign in again with their own keychain option.\n")
+		a.printf("\nOcluso can take over the logins of gh, npm, aws, docker and terraform, and says what to do about others, such as az and the logins of AI tools: ocluso logins. For the rest, sign in again with their own keychain option.\n")
 	}
 	if n := removedKeys(f); n > 0 {
 		a.printf("\nTaken out of plain-text files with ocluso since %s: %s.\n", f.Settings.Removed.Since.Local().Format("2 Jan 2006"), plural(n, "key"))
@@ -452,7 +455,12 @@ func (a *App) reportPlaces(f *store.File, unattended bool) (places reportPlaces,
 						ns, vs = append(ns, printable(u.User)), append(vs, u.plain...)
 					}
 				}
-				kube.add(printable(tilde(k.path)), ns, vs...)
+				if it := kube.add(printable(tilde(k.path)), ns, vs...); it.Keys > 0 {
+					it.KubectlReads = ptr(true)
+					if othersCanRead(k.real) {
+						it.OthersCanRead, it.KeepOut = true, "chmod 600 "+shellPath(k.path)
+					}
+				}
 			}
 		}
 	}
@@ -466,6 +474,7 @@ func (a *App) reportPlaces(f *store.File, unattended bool) (places reportPlaces,
 		if len(kube.Items) > n {
 			it := &kube.Items[n]
 			it.Note = plural(o.Logins, "login") + ", not used by kubectl"
+			it.KubectlReads = ptr(false)
 			it.Fix = "If it is an old copy, delete it: " + printable("rm "+anywhere(o.File))
 			if o.OthersCanRead {
 				it.OthersCanRead, it.KeepOut = true, "chmod 600 "+shellPath(o.File)

@@ -35,6 +35,7 @@ var metaSpecs = []spec{
 	{"base-url", "", kString}, {"ca-file", "", kString}, {"header", "", kString},
 	{"short-lived", "", kBool}, {"no-short-lived", "", kBool},
 	{"locked-agents", "", kBool}, {"no-locked-agents", "", kBool},
+	{"read-only", "", kBool}, {"no-read-only", "", kBool}, {"ask-to-push", "", kBool}, {"no-ask-to-push", "", kBool},
 }
 
 // parseCommandEnv parses "gh=GH_TOKEN,glab=GITLAB_TOKEN" items.
@@ -176,7 +177,7 @@ func (a *App) applyMeta(t *store.Token, p *args) error {
 			return usagef("choose --locked-agents or --no-locked-agents")
 		}
 		if p.has("no-locked-agents") && t.LockedOnly {
-			if err := a.refuseAgent("giving a key to agents that aren't locked down"); err != nil {
+			if err := a.loosen("giving a key to agents that aren't locked down"); err != nil {
 				return err
 			}
 		}
@@ -187,6 +188,30 @@ func (a *App) applyMeta(t *store.Token, p *args) error {
 			return usagef("choose --stand-in or --no-stand-in")
 		}
 		t.StandIn = p.has("stand-in")
+	}
+	if p.has("read-only") || p.has("no-read-only") {
+		if p.has("read-only") && p.has("no-read-only") {
+			return usagef("choose --read-only or --no-read-only")
+		}
+		if p.has("read-only") && !t.ReadOnly { // ocluso then leaves it as it is
+			if err := a.refuseAgent("marking a key read-only"); err != nil {
+				return err
+			}
+		}
+		t.ReadOnly = p.has("read-only")
+	}
+	if p.has("ask-to-push") || p.has("no-ask-to-push") {
+		switch {
+		case p.has("ask-to-push") && p.has("no-ask-to-push"):
+			return usagef("choose --ask-to-push or --no-ask-to-push")
+		case p.has("ask-to-push") && t.Provider != "" && t.Provider != "github":
+			return usagef("--ask-to-push is for GitHub keys: it knows what gh and git do with them")
+		case p.has("no-ask-to-push") && t.AskToPush:
+			if err := a.refuseAgent("letting a GitHub key push without asking"); err != nil {
+				return err
+			}
+		}
+		t.AskToPush = p.has("ask-to-push")
 	}
 	if p.has("record-hosts") || p.has("no-record-hosts") {
 		if p.has("record-hosts") && p.has("no-record-hosts") {
@@ -322,8 +347,10 @@ func (a *App) cmdAdd(in []string) (err error) {
 	if err := validName(name); err != nil {
 		return usagef("%v", err)
 	}
-	if a.Agent && p.has("force") {
-		return a.refuseAgent("overwriting a token")
+	if p.has("force") {
+		if err := a.loosen("overwriting a token"); err != nil {
+			return err
+		}
 	}
 	f, err := a.load()
 	if err != nil {
@@ -414,7 +441,7 @@ func (a *App) cmdAdd(in []string) (err error) {
 	}
 	// A person typed a dangerous key and said nothing about who may use it.
 	note, chosen := "", false
-	for _, o := range []string{"touch-id", "no-touch-id", "agents", "no-agents", "stand-in", "no-stand-in", "base-url", "store"} {
+	for _, o := range []string{"touch-id", "no-touch-id", "agents", "no-agents", "stand-in", "no-stand-in", "base-url", "store", "ask-to-push", "no-ask-to-push", "read-only"} {
 		chosen = chosen || p.has(o)
 	}
 	why := ""
@@ -423,6 +450,10 @@ func (a *App) cmdAdd(in []string) (err error) {
 	}
 	if why != "" && a.stdinTTY() {
 		storeName, note = a.protectNew(f, t, value, why)
+	}
+	every := time.Duration(0) // how long one approval lasts, when ocluso chose Touch ID by itself
+	if why != "" && storeName == touchid.StoreName {
+		every = autoEvery(t, value)
 	}
 	// --force over a key whose value ocluso could not read (a Touch ID key not
 	// opened, a password manager that is locked): a Touch ID key's fingerprint
@@ -450,6 +481,11 @@ func (a *App) cmdAdd(in []string) (err error) {
 	}
 	if isTouch(t) {
 		backendDesc = "this Mac's keychain, behind Touch ID"
+	}
+	if every > 0 {
+		if err := setKeyEvery(name, every.String()); err != nil {
+			a.eprintf("ocluso: warning: %s asks for Touch ID at every use: %v\n  To ask once an hour: ocluso edit %s --every 1h\n", name, err, name)
+		}
 	}
 	a.printf("Stored %s in %s.\n%s", name, backendDesc, note)
 	if prev != nil { // --force: other places may have the one before
@@ -538,7 +574,8 @@ func firstNonEmpty(a, b string) string {
 }
 
 func (a *App) cmdEdit(in []string) error {
-	specs := append([]spec{{"clear-check", "", kBool}, {"from", "", kString}, {"field", "", kString}, {"check", "", kBool}, {"force", "f", kBool}, {"level", "", kString}}, append(append(touchSpecs, metaSpecs...), scopeSpecs...)...)
+	specs := append([]spec{{"clear-check", "", kBool}, {"from", "", kString}, {"field", "", kString}, {"check", "", kBool}, {"force", "f", kBool}, {"level", "", kString},
+		{"remote", "", kOpt}, {"no-remote", "", kBool}}, append(append(touchSpecs, metaSpecs...), scopeSpecs...)...)
 	if hasLevel(in) { // agents may raise a level (levels.go)
 		p, err := parse(in, specs, false)
 		if err != nil {
@@ -546,11 +583,11 @@ func (a *App) cmdEdit(in []string) error {
 		}
 		return a.editLevel(p)
 	}
-	if err := a.refuseAgent("editing token settings"); err != nil {
-		return err
-	}
 	p, err := parse(in, specs, false)
 	if err != nil {
+		return err
+	}
+	if err := a.refuseOrLoosen(editLoosens(p), "editing token settings"); err != nil {
 		return err
 	}
 	if len(p.pos) != 1 {
@@ -590,6 +627,20 @@ func (a *App) cmdEdit(in []string) error {
 			return err
 		}
 	}
+	remote, remoteSet := "", p.has("remote") || p.has("no-remote") // what it gets in SSH sessions (remote.go)
+	if remoteSet {
+		f, err := a.load()
+		if err != nil {
+			return err
+		}
+		t := f.Get(name)
+		if t == nil {
+			return noToken(f, name)
+		}
+		if remote, err = a.remoteMark(f, t, p); err != nil {
+			return err
+		}
+	}
 	var moved *movedKey
 	if p.has("from") {
 		if moved, err = a.prepareFrom(p, name); err != nil {
@@ -610,6 +661,9 @@ func (a *App) cmdEdit(in []string) error {
 		}
 		if err := a.applyScope(t, p); err != nil {
 			return err
+		}
+		if remoteSet {
+			t.Remote = remote
 		}
 		if o := awsOther(f, t); o != nil && (p.has("short-lived") || p.has("no-short-lived")) {
 			o.ShortLived = t.ShortLived // one key
@@ -664,6 +718,9 @@ func (a *App) cmdEdit(in []string) error {
 		return nil
 	}
 	a.audit(audit.Entry{Event: "edit", Via: "cli", Tokens: []string{out.Name}, Command: cmdline()})
+	if remoteSet {
+		a.printf("%s\n", remoteSaid(out))
+	}
 	if lowered != "" {
 		a.audit(audit.Entry{Event: "edit", Via: "cli", Tokens: []string{out.Name}, Command: cmdline(), Result: "level " + from + " -> " + lowered})
 	}
@@ -696,11 +753,14 @@ func (a *App) cmdEdit(in []string) error {
 	if p.has("for") {
 		a.hintSiblings(out)
 	}
+	if why := pushScopes(checkedScopes(out)); p.has("read-only") && why != "" {
+		a.printf("  GitHub said at its last check that %s. ocluso takes your word for it and won't offer to protect it.\n", why)
+	}
 	return nil
 }
 
 func (a *App) cmdRotate(in []string) error {
-	if err := a.refuseAgent("rotating a token"); err != nil {
+	if err := a.loosen("rotating a token"); err != nil {
 		return err
 	}
 	p, err := parse(in, append([]spec{{"expires", "", kString}, {"auto", "", kBool}, {"no-send", "", kBool}, {"yes", "y", kBool}, {"force", "f", kBool}}, valueSpecs...), false)
@@ -912,7 +972,7 @@ func (a *App) recordCheck(t *store.Token, r checks.Result, now time.Time) {
 }
 
 func (a *App) cmdRemove(in []string) (err error) {
-	if err := a.refuseAgent("deleting a token"); err != nil {
+	if err := a.loosen("deleting a token"); err != nil {
 		return err
 	}
 	p, err := parse(in, []spec{{"yes", "y", kBool}}, false)

@@ -25,6 +25,7 @@ import (
 	"github.com/DeeAjayi/ocluso/internal/policy"
 	"github.com/DeeAjayi/ocluso/internal/project"
 	"github.com/DeeAjayi/ocluso/internal/rcscan"
+	"github.com/DeeAjayi/ocluso/internal/record"
 	"github.com/DeeAjayi/ocluso/internal/runner"
 	"github.com/DeeAjayi/ocluso/internal/setup"
 	"github.com/DeeAjayi/ocluso/internal/shims"
@@ -122,6 +123,7 @@ func (a *App) cmdDoctor(in []string) error {
 		{"Installed ocluso", d.copies},
 		{"Approved folders", d.approvals},
 		{"Company policy", d.policy},
+		{"ocluso's own settings", d.record},
 		{"The broker", d.broker},
 	}...)
 	enc := json.NewEncoder(a.Stdout)
@@ -551,7 +553,7 @@ func (d *doctor) keys() {
 		d.ok("keys", "Keys", "none has expired, failed its last check or is due for replacement")
 	}
 	if n := len(openSensitive(d.f)); n > 0 {
-		d.ok("protect", "Production and admin keys", plural(n, "key")+" can be used by any program that asks. To change that: ocluso protect")
+		d.ok("protect", "Production, admin and GitHub push keys", plural(n, "key")+" can be used by any program that asks. To change that: ocluso protect")
 	}
 }
 
@@ -956,6 +958,26 @@ func (d *doctor) variables() {
 	}
 	if bad == 0 {
 		d.ok(id, "Variables", "no stored key is in plain text in this terminal")
+	}
+}
+
+// record is how ocluso's record of its settings stands (record.go).
+func (d *doctor) record() {
+	const id, title = "record", "ocluso's own settings"
+	r, _ := record.Read(recordPath())
+	state, why := recordCheck()
+	list, _ := outsideChanges()
+	switch {
+	case state == record.Broken:
+		d.fail(id, title, "ocluso's record of them doesn't check out ("+why+"), so AI agents get no keys", "look at what changed, then: ocluso changes accept")
+	case len(list) > 0:
+		d.warn(id, title, plural(len(list), "change")+" made outside ocluso don't count", "ocluso changes")
+	case r == nil:
+		d.ok(id, title, "no record yet; ocluso makes one the next time it reads them")
+	case r.By == record.ByChecksum:
+		d.ok(id, title, "nothing changed outside ocluso, as far as a checksum can tell. Without the signed Touch ID helper, a program that rewrote the record as well wouldn't be noticed")
+	default:
+		d.ok(id, title, "nothing changed outside ocluso; the record is vouched for by the Touch ID helper")
 	}
 }
 

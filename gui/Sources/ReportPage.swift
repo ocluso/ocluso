@@ -14,7 +14,7 @@ struct ReportPage: View {
     @State private var copied = false
 
     struct Full: Decodable {
-        struct Place: Decodable, Identifiable { struct Item: Decodable, Hashable { var `where`: String; var names: [String]?; var keys: Int }; var id: String; var title: String; var keys: Int; var items: [Item]?; var fix: String? }
+        struct Place: Decodable, Identifiable { struct Item: Decodable, Hashable { var `where`: String; var names: [String]?; var keys: Int; var others_can_read: Bool?; var keep_out: String?; var fix: String?; var fix_command: String?; var note: String? }; var id: String; var title: String; var keys: Int; var items: [Item]?; var fix: String? }
         var total: Int; var places: [Place]?; var removed_keys: Int?
     }
     struct Summary: Decodable { var plain_text_keys: Int; var removed_keys: Int?; var stored_keys: Int?; var overdue_keys: Int?; var ai_agents: Int?; var ai_agents_guarded: Int? }
@@ -76,11 +76,19 @@ struct ReportPage: View {
             }
             VStack(spacing: 0) {
                 ForEach(Array((f.places ?? []).flatMap { p in (p.items ?? []).map { (p.title, $0) } }.enumerated()), id: \.offset) { i, r in
-                    HStack(alignment: .firstTextBaseline, spacing: 12) {
-                        Text((r.1.names ?? []).isEmpty ? Fmt.count(r.1.keys, "key") : r.1.names!.joined(separator: "  ")).font(.system(size: 12.5, weight: .medium, design: .monospaced)).foregroundStyle(Palette.ink).lineLimit(1).truncationMode(.tail)
-                        Spacer(minLength: 8)
-                        Text(Folder.short(r.1.`where`)).font(.ui(size: 12)).foregroundStyle(Palette.faint).lineLimit(1).truncationMode(.middle)
-                        Text(r.0).font(.ui(size: 12)).foregroundStyle(Palette.amber).lineLimit(1).frame(width: 170, alignment: .trailing)
+                    VStack(alignment: .leading, spacing: 5) {
+                        HStack(alignment: .firstTextBaseline, spacing: 12) {
+                            Text((r.1.names ?? []).isEmpty ? Fmt.count(r.1.keys, "key") : r.1.names!.joined(separator: "  ")).font(.system(size: 12.5, weight: .medium, design: .monospaced)).foregroundStyle(Palette.ink).lineLimit(1).truncationMode(.tail)
+                            Spacer(minLength: 8)
+                            Text(Folder.short(r.1.`where`)).font(.ui(size: 12)).foregroundStyle(Palette.faint).lineLimit(1).truncationMode(.middle)
+                            Text(r.0).font(.ui(size: 12)).foregroundStyle(Palette.amber).lineLimit(1).frame(width: 170, alignment: .trailing)
+                        }
+                        if r.1.others_can_read == true { SaidLine(text: "Other users of this Mac can read it." + (r.1.keep_out.map { " Keep them out: \(Outside.text($0, max: 200))" } ?? ""), warn: true, command: Fix.command(r.1.keep_out)) }
+                        if let n = r.1.note, !n.isEmpty { SaidLine(text: KeyWords.sentence(Outside.text(n, max: 300))) }
+                        // A fix that is advice ("if nothing uses this copy, delete it") is said in words; only a command is copied.
+                        let c = Fix.command(r.1.fix, given: r.1.fix_command)
+                        if let f = r.1.fix, !f.isEmpty, f != c { SaidLine(text: KeyWords.sentence(Outside.text(f, max: 300)), command: c.flatMap { f.contains($0) ? $0 : nil }) }
+                        if let c, r.1.fix?.contains(c) != true || r.1.fix == c { SaidLine(text: "Fix: \(Outside.text(c, max: 200))", command: c) }
                     }
                     .padding(.horizontal, 14).padding(.vertical, 9)
                     .overlay(alignment: .top) { if i > 0 { Palette.separator.frame(height: 1) } }
