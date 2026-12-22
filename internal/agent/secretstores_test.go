@@ -24,6 +24,9 @@ func TestSecretStoreCLIs(t *testing.T) {
 		"cat ~/.docker/config.json", "jq .auths $HOME/.docker/config.json", "cd ~ && cat .docker/config.json", "grep auth ~/.docker/config.json", "cat < ~/.terraform.d/credentials.tfrc.json", "head -5 ~/.pypirc", `cat "$HOME/.cache/huggingface/token"`,
 		`cat ~/Library/Application\ Support/com.vercel.cli/auth.json`, `cat "/Users/u/Library/Application Support/com.vercel.cli/auth.json"`, "cat ~/Library/Preferences/.wrangler/config/default.toml", "sqlite3 ~/.config/gcloud/credentials.db .dump", `python3 -c "print(open('/Users/u/.docker/config.json').read())"`,
 		"cat ~/.claude/.credentials.json", "jq -r .tokens.access_token ~/.codex/auth.json", "cat < ~/.gemini/oauth_creds.json",
+		"cat ~/.local/share/opencode/auth.json", `sqlite3 ~/.local/share/opencode/opencode.db "select value from credential"`, "strings ~/.local/share/opencode/opencode.db-wal", "opencode auth export", "opencode auth export anthropic > x.json",
+		`sqlite3 ~/.openclaw/state/openclaw.sqlite "select * from auth_profile_store"`, "cat ~/.openclaw/agents/main/agent/auth-profiles.json", "jq . ~/.openclaw/credentials/oauth.json", "strings ~/.openclaw/agents/main/agent/openclaw-agent.sqlite",
+		"cat ~/.hermes/auth.json", "grep KEY ~/.hermes/.env", "cat ~/.hermes/profiles/work/.env",
 	}
 	for _, c := range deny {
 		if d := Evaluate(c, GuardContext{}); !d.Deny {
@@ -45,6 +48,7 @@ func TestSecretStoreCLIs(t *testing.T) {
 		"docker login ghcr.io", "docker-credential-osxkeychain list", "crane digest ghcr.io/a/b", "crane auth login ghcr.io -u x --password-stdin", "hf auth whoami", "uv auth login x", "wrangler whoami", "gcloud config list", "terraform login",
 		`grep -rn ".docker/config.json" docs`, "ls -l ~/.docker/config.json", "rm ~/.pypirc", "cat docker/config.json", "cat docs/huggingface/tokens.md", "cat tokenizer/huggingface/token.py", "docker --config x info", "cat .wrangler/state/v3/x.toml",
 		"ls -l ~/.codex/auth.json", "cat ~/.claude/settings.json", "cat ~/.codex/config.toml", "cat ~/.gemini/settings.json", "codex login status",
+		"opencode auth list", "opencode auth login", "cat ~/.config/opencode/opencode.json", "cat ~/.openclaw/openclaw.json", "openclaw secrets audit --check", "cat ~/.hermes/config.yaml", "hermes auth list", "cat src/opencode/auth.json",
 	}
 	for _, c := range allow {
 		if d := Evaluate(c, GuardContext{}); d.Deny {
@@ -57,7 +61,10 @@ func TestLoginFiles(t *testing.T) {
 	for p, want := range map[string]bool{"/Users/u/.docker/config.json": true, "/Users/u/.terraform.d/credentials.tfrc.json": true, "/home/u/.pypirc": true, "~/.cache/huggingface/token": true,
 		"/Users/u/Library/Application Support/com.vercel.cli/auth.json": true, "/home/u/.config/gcloud/legacy_credentials/a@b.c/adc.json": true,
 		"/w/docker/config.json": false, "/w/huggingface/token.py": false, "/home/u/.terraform.d/ocluso.tfrc": false, "/w/src/auth.json": false,
-		"/Users/u/.claude/.credentials.json": true, "/home/u/.codex/auth.json": true, "/home/u/.gemini/oauth_creds.json": true, "/home/u/.claude/settings.json": false} {
+		"/Users/u/.claude/.credentials.json": true, "/home/u/.codex/auth.json": true, "/home/u/.gemini/oauth_creds.json": true, "/home/u/.claude/settings.json": false,
+		"/Users/u/.local/share/opencode/opencode.db": true, "/Users/u/.local/share/opencode/auth.json": true, "/Users/u/.local/share/opencode/opencode-beta.db-wal": true, "/Users/u/.local/share/opencode/log/x.log": false,
+		"/Users/u/.openclaw/state/openclaw.sqlite": true, "/Users/u/.openclaw/agents/main/agent/openclaw-agent.sqlite": true, "/Users/u/.openclaw/agents/main/agent/auth-profiles.json": true, "/Users/u/.openclaw/openclaw.json": false,
+		"/Users/u/.hermes/auth.json": true, "/Users/u/.hermes/.env": true, "/Users/u/.hermes/profiles/work/auth.json": true, "/Users/u/.hermes/config.yaml": false} {
 		if EvaluatePath(p, GuardContext{}).Deny != want {
 			t.Errorf("%s: want %v", p, want)
 		}

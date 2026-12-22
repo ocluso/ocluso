@@ -365,3 +365,43 @@ func TestLoginsAI(t *testing.T) {
 		}
 	}
 }
+
+// The logins of opencode, OpenClaw and Hermes are shown and counted, and the
+// files are left as they were.
+func TestLoginsAIMore(t *testing.T) {
+	s := newSandbox(t)
+	r := func() string { return randomToken("zz", 40) }
+	oc, ockey, claw, clawkey, hermes, henv := r(), r(), r(), r(), r(), r()
+	files := map[string]string{
+		".local/share/opencode/opencode.db":                 "SQLite format 3\x00" + strings.Repeat("x", 5000) + `{"type":"oauth","methodID":"oauth","refresh":"` + oc + `","access":"` + r() + `","expires":1}`,
+		".local/share/opencode/opencode.db-wal":             `{"type":"key","key":"` + ockey + `"}`,
+		".openclaw/state/openclaw.sqlite":                   "SQLite format 3\x00" + `{"version":1,"profiles":{"openai:default":{"type":"oauth","provider":"openai","access":"` + r() + `","refresh":"` + claw + `"}}}`,
+		".openclaw/agents/main/agent/openclaw-agent.sqlite": `{"profiles":{"anthropic:default":{"type":"api_key","provider":"anthropic","key":"` + clawkey + `"}}}`,
+		".hermes/auth.json":                                 `{"providers":{"nous":{"access_token":"` + r() + `","refresh_token":"` + hermes + `"}}}`,
+		".hermes/.env":                                      "OPENROUTER_API_KEY=" + henv + "\nWEB_TOOLS_DEBUG=false\n",
+	}
+	for p, text := range files {
+		s.writeMode(p, text, 0o600)
+	}
+	var got struct {
+		Logins []struct{ Tool, What, State, Why string }
+	}
+	out, errb, code := s.tw("", nil, "logins", "--json")
+	must(t, code == 0 && json.Unmarshal([]byte(out), &got) == nil, "logins: %s%s", out, errb)
+	var seen []string
+	for _, l := range got.Logins {
+		must(t, l.State == "left" && l.Why != "" && len(l.Why) <= 300, "%+v", l) // the app shows 300 characters
+		seen = append(seen, l.Tool+" "+l.What)
+	}
+	must(t, strings.Join(seen, ", ") == "opencode ~/.local/share/opencode/opencode.db, openclaw ~/.openclaw/state/openclaw.sqlite, openclaw ~/.openclaw/agents/main/agent/openclaw-agent.sqlite, hermes ~/.hermes/auth.json, hermes ~/.hermes/.env", "found: %s", seen)
+	out, errb, code = s.tw("", nil, "report")
+	must(t, code == 0 && strings.HasPrefix(out, "6 keys in plain text, in 1 place") && strings.Contains(out, "OpenClaw") && strings.Contains(out, "Hermes"), "report: %s%s", out, errb)
+	for p, text := range files {
+		must(t, s.read(p) == text, "%s was changed", p)
+	}
+	for _, o := range s.outputs {
+		for _, v := range []string{oc, ockey, claw, clawkey, hermes, henv} {
+			must(t, !strings.Contains(o, v), "a login was printed")
+		}
+	}
+}
