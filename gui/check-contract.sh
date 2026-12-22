@@ -102,6 +102,12 @@ uses '"GITHUB_TOKEN":"work"' "$T2" "$T2/p" 'use GITHUB_TOKEN=third | use GITHUB_
 uses '' "$T1" "$T1" 'use GITHUB_TOKEN=third | use GITHUB_TOKEN=personal | nothing'
 echo "uses: a project's key menu changes the choice that holds there"
 rm "$OCLUSO_HOME/tokens.json"
+# Which program a command name is. Two remembered by hand: with no record to hold the file to, the CLI lists them.
+"$TW" programs --json | "$T/contract" programs 0
+rm -f "$OCLUSO_HOME/record.json"
+printf '{"programs":[{"command":"gh","path":"/opt/homebrew/bin/gh","real":"/opt/homebrew/Cellar/gh/2.83.0/bin/gh","sum":"00","stamp":"1:1:1:1:1","at":"2026-12-01T00:00:00Z"},{"command":"terraform","path":"/usr/local/bin/terraform","real":"/usr/local/bin/terraform","sum":"00","signer":"ABCDE12345/terraform","stamp":"1:1:1:1:1","at":"2026-12-02T00:00:00Z","by_you":true}]}\n' >"$OCLUSO_HOME/programs.json"
+"$TW" programs --json | "$T/contract" programs 2
+rm -f "$OCLUSO_HOME/programs.json" "$OCLUSO_HOME/record.json"
 mkdir -p "$T/A.app/Contents/Library/LaunchAgents" "$T/A.app/Contents/Resources"
 "$T/contract" holder "$T/A.app" no </dev/null
 touch "$T/A.app/Contents/Library/LaunchAgents/dev.ocluso.holder.plist" "$T/A.app/Contents/Resources/ocluso-holder"
