@@ -419,7 +419,7 @@ The Mac app tells you, once, when a key that wasn't there before turns up in a f
 - your shell files and shell history, and commands Claude Code saved
 - `.env`, `.tfvars`, `.npmrc`, `.yarnrc.yml` and compose files, and MCP settings, in projects Ocluso or Claude Code knows
 - your own MCP settings
-- kubeconfig, and the logins that AWS, Docker, Terraform, npm, gh, Hugging Face, PyPI, Vercel, Wrangler and gcloud keep in files
+- kubeconfig, and the logins that AWS, Docker, Terraform, npm, gh, Hugging Face, PyPI, Vercel, Wrangler, gcloud and az keep in files
 - `~/.netrc` and `~/.git-credentials`
 
 What was there at the first look is not news: **Clean up** lists it. Switch it off in Settings > Alerts.
@@ -632,6 +632,9 @@ Some logins can't be moved without breaking the program, so `ocluso logins` only
 | Vercel | vercel renews it and writes the new one back | `vercel logout`, then `ocluso add VERCEL_TOKEN --for vercel` |
 | Wrangler | wrangler renews it and writes the new one back | `wrangler logout`, then `ocluso add CLOUDFLARE_API_TOKEN --for wrangler`; or `wrangler login --use-keyring` |
 | gcloud | gcloud keeps and renews it itself | give other programs [a key for an hour](#keys-that-end-by-themselves). The gcloud login stays where it is |
+| az, sign-ins (`~/.azure/msal_token_cache.json`) | az renews them and writes them back. On a Mac and on Linux this file is plain text | a Mac with Company Portal: `az config set core.enable_broker_on_mac=true` (az 2.91 or later, a preview), `az account clear`, `az login`, and the broker keeps them. Otherwise `az logout` where you don't need it |
+| az, service principals (`~/.azure/service_principal_entries.json`) | az reads the secret from the file itself, and can't ask another program | `az logout --username APP_ID`. Azure's SDKs and terraform can get the secret from ocluso as `AZURE_CLIENT_SECRET` or `ARM_CLIENT_SECRET` with `ocluso run` |
+| az, `~/.azure/accessTokens.json` | left over from az before 2.30, which no newer az reads | delete it |
 | Claude Code | it renews it and writes the new one back | Mac: it uses the keychain, unless that was locked, as over SSH. Then `/logout`, and `/login` in a terminal on the Mac itself. Linux: it has no other place, so `/logout` where you don't need it |
 | Codex | it renews it and writes the new one back | `cli_auth_credentials_store = "keyring"` at the top of `~/.codex/config.toml`, then `codex login`. That deletes the file |
 | Gemini CLI | it renews it and writes the new one back | `export GEMINI_FORCE_ENCRYPTED_FILE_STORAGE=true` in your shell file, then start `gemini`. That moves the login and deletes the file |
