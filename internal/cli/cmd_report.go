@@ -218,7 +218,7 @@ func (a *App) cmdReport(in []string) error {
 		a.printf("\nMove most of them in one go (it shows a plan first): ocluso\n")
 	}
 	if own.Keys+aws.Keys > 0 {
-		a.printf("\nOcluso can take over the logins of gh, npm, aws, docker and terraform, and says what to do about others, such as az, Claude Code, Codex and Gemini CLI: ocluso logins. For the rest, sign in again with their own keychain option.\n")
+		a.printf("\nOcluso can take over the logins of gh, npm, aws, docker and terraform, and says what to do about others, such as az and the logins of AI tools: ocluso logins. For the rest, sign in again with their own keychain option.\n")
 	}
 	if n := removedKeys(f); n > 0 {
 		a.printf("\nTaken out of plain-text files with ocluso since %s: %s.\n", f.Settings.Removed.Since.Local().Format("2 Jan 2006"), plural(n, "key"))

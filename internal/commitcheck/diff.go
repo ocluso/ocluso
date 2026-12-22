@@ -59,9 +59,10 @@ type scanner struct {
 	wide    bool // UTF-16
 	hits    []Hit
 	allowed map[int]bool
-	pem     int // the line of a private key header, if it was the last one read
-	pgp     int // the line of a PGP private key header, if only armor lines came after it
-	pgpLast int // the last of those lines
+	pem     int  // the line of a private key header, if it was the last one read
+	cmds    bool // the file holds commands: see commandFile
+	pgp     int  // the line of a PGP private key header, if only armor lines came after it
+	pgpLast int  // the last of those lines
 }
 
 var errDiff = errors.New("git printed a diff ocluso does not understand")
@@ -82,6 +83,7 @@ func (s *scanner) run() error {
 			if s.file, err = fileName(line[4:]); err != nil {
 				return err
 			}
+			s.cmds = commandFile(s.file)
 		case strings.HasPrefix(line, "@@ "):
 			del, start, add, ok := hunk(line)
 			if !ok || s.file == "" {
@@ -179,6 +181,19 @@ func (s *scanner) look(b []byte, n int, whole bool) {
 		b = bytes.ReplaceAll(b, []byte{0}, nil)
 		found = append(found, s.f.find(b)...)
 	}
+	if whole && n == 1 && shebangRe.Match(b) {
+		s.cmds = true
+	}
+	// A test's password is committed on purpose.
+	if whole && s.cmds && !s.binary && len(b) <= commandLine && !testPath.MatchString(s.file) {
+		var known []Found
+		for _, x := range found {
+			known = append(known, Found{Start: x.start, End: x.end})
+		}
+		for _, x := range passwords(string(b), known) {
+			found = append(found, span{start: x.Start, end: x.End, kind: commandKind(x.Kind)})
+		}
+	}
 	var hits []Hit
 	for _, x := range found {
 		h := Hit{File: s.file, Line: n, Token: x.token, Kind: x.kind}
@@ -255,7 +270,7 @@ func (s *scanner) endFile() {
 		}
 	}
 	s.out.Allowed += len(s.allowed)
-	s.file, s.binary, s.wide, s.hits, s.allowed, s.pgp = "", false, false, nil, nil, 0
+	s.file, s.binary, s.wide, s.hits, s.allowed, s.cmds, s.pgp = "", false, false, nil, nil, false, 0
 }
 
 // hunk parses "@@ -1,2 +3,4 @@".

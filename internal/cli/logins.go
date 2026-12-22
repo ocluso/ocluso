@@ -54,7 +54,7 @@ const (
 )
 
 // Those after terraform are only shown; see logins_left.go, logins_azure.go and logins_ai.go.
-var loginTools = []string{loginGH, loginNPM, loginAWS, loginDocker, loginTerraform, "hf", "pypi", "vercel", "wrangler", "gcloud", loginAzure, loginClaude, loginCodex, loginGemini}
+var loginTools = []string{loginGH, loginNPM, loginAWS, loginDocker, loginTerraform, "hf", "pypi", "vercel", "wrangler", "gcloud", loginAzure, loginClaude, loginCodex, loginGemini, loginOpencode, loginOpenClaw, loginHermes}
 
 var loginMoves, leftTools = loginTools[:5], loginTools[5:]
 
@@ -197,7 +197,7 @@ func (a *App) findLogins(f *store.File, tools []string, read bool) (out []*login
 			out = append(out, a.dockerLogins(f)...)
 		case loginTerraform:
 			out = append(out, a.terraformLogins(f)...)
-		case loginClaude, loginCodex, loginGemini:
+		case loginClaude, loginCodex, loginGemini, loginOpencode, loginOpenClaw, loginHermes:
 			out = append(out, leftAILogins(tool)...)
 		default:
 			out = append(out, leftLogins(tool)...)
@@ -357,6 +357,9 @@ func (a *App) moveLogins(f *store.File, tools []string, p *args) error {
 		a.audit(audit.Entry{Event: "edit", Via: "cli", Tokens: []string{l.Token}, Result: "took over the login of " + l.Tool})
 		moved++
 		a.printf("Moved the login of %s to %s.\n", l.Tool, l.Token)
+		if l.Tool == loginGH {
+			a.protectLogin(l.Token, l.value)
+		}
 	}
 	if moved > 0 {
 		a.printf("They could be read until now. To be sure, replace them once: ocluso rotate NAME\n")
