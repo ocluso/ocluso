@@ -397,6 +397,10 @@ ocluso hacked --cancel             # asks once, then cancels them all at the sam
 - Left alone unless you name them: keys replaced since the break-in (`--since 7d` says when that was), and keys behind
   Touch ID.
 - Cancelling is safe on a computer you don't trust. Making the new keys there isn't.
+- Then the AI tools on the computer, Claude Code, Codex, Gemini CLI and opencode, with where to end their logins:
+  for Claude, Log out of all devices at claude.ai/settings/account; for ChatGPT, Active sessions in its Security settings,
+  which OpenAI says leaves out Codex CLI, so also `codex logout`; for Gemini CLI, its access at myaccount.google.com/linkedapps.
+  opencode has only `opencode auth logout`, which signs out that computer alone. A tool whose login lay in a plain file is marked.
 
 ### When a new key appears in plain text
 
@@ -623,7 +627,7 @@ Some logins can't be moved without breaking the program, so `ocluso logins` only
 | Gemini CLI | it renews it and writes the new one back | `export GEMINI_FORCE_ENCRYPTED_FILE_STORAGE=true` in your shell file, then start `gemini`. That moves the login and deletes the file |
 
 The keychain keeps these three out of reach of programs that only search for files. A program running as you can still ask the keychain.
-`ocluso hacked` doesn't know them: after a break-in, end their sessions on the account pages of Claude, ChatGPT and Google.
+After a break-in, `ocluso hacked` names them, with where to end their logins.
 
 AI agents that use ocluso's guard are stopped from reading these files, and from commands that print such a login, like `hf auth token`.
 
