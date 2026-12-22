@@ -127,7 +127,17 @@ type detectedPair struct {
 	Pattern   string `json:"pattern,omitempty"` // what the other half must look like
 	Wrong     string `json:"wrong,omitempty"`   // said when it doesn't
 	OneHour   bool   `json:"one_hour,omitempty"`
-	Main      bool   `json:"main,omitempty"` // the pasted half is the one to show afterwards: the one Touch ID guards
+	Main      bool   `json:"main,omitempty"`       // the pasted half is the one to show afterwards: the one Touch ID guards
+	OtherOpen bool   `json:"other_open,omitempty"` // what is missing is no secret, and can be shown as it is typed
+	// A third value that the two need and that is no secret, such as Azure's tenant ID.
+	Extra *detectedExtra `json:"extra,omitempty"`
+}
+
+type detectedExtra struct {
+	Label   string `json:"label"`   // "Tenant ID"
+	Base    string `json:"base"`    // its usual name; what follows the halves' names goes on it too
+	Pattern string `json:"pattern"` // what it must look like
+	Wrong   string `json:"wrong"`   // said when it doesn't
 }
 
 var variableRe = regexp.MustCompile(`^[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+$`)
@@ -195,16 +205,26 @@ func detectKey(f *store.File, value, hint string) detected {
 		_, _, o := checks.PairOf(n)
 		return o
 	}
-	// A pair's names must both be free. With the other half stored already, this one completes it.
+	// The names that go with n and are taken: the other half's, or the third value's.
+	taken := func(n string) bool {
+		if o := other(n); o != "" && used(o) != nil {
+			return true
+		}
+		_, _, extra := checks.Family(n)
+		return half >= 0 && extra != "" && used(extra) != nil
+	}
+	// A pair's names must all be free. With the other half stored already, this one completes it.
 	pair := func(n string) *detectedPair {
-		o := other(n)
-		if o == "" || used(o) != nil {
+		if other(n) == "" || taken(n) {
 			return nil
 		}
 		base, otherBase := pr.Bases(n)
-		d := &detectedPair{Title: pr.Title, This: pr.Labels[half], Other: pr.Labels[1-half], Base: base, OtherBase: otherBase, OneHour: pr.OneHour, Main: pr.Guard == half}
+		d := &detectedPair{Title: pr.Title, This: pr.Labels[half], Other: pr.Labels[1-half], Base: base, OtherBase: otherBase, OneHour: pr.OneHour, Main: pr.Guard == half, OtherOpen: pr.Open[1-half]}
 		if pr.Strict[1-half] {
 			d.Pattern, d.Wrong = pr.Shapes[1-half].String(), pr.Wrong[1-half]
+		}
+		if _, _, extraBase := checks.Family(base); pr.Extra != nil {
+			d.Extra = &detectedExtra{Label: pr.Extra.Label, Base: extraBase, Pattern: pr.Extra.Shape.String(), Wrong: pr.Extra.Wrong}
 		}
 		return d
 	}
@@ -220,7 +240,7 @@ func detectKey(f *store.File, value, hint string) detected {
 	default: // those programs already get the other one
 		out.Taken = t.Name
 		for _, suffix := range []string{"_2", "_3", "_4", "_5", "_6", "_7", "_8", "_9"} {
-			if n := env + suffix; used(n) == nil && (other(n) == "" || used(other(n)) == nil) {
+			if n := env + suffix; used(n) == nil && !taken(n) {
 				out.Name, out.Pair = n, pair(n)
 				break
 			}

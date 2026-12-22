@@ -13,8 +13,8 @@ struct DetectResponse: Codable, Equatable {
     var source: String? // a reference to this secret manager, not a key
     var pair: Pair? // it is half of a key of two values: what the other half is
 
-    /// Mirrors the CLI's table of such keys (AWS, Tailscale OAuth, Datadog). The Add sheet asks for
-    /// the other half too and stores both in one step (`ocluso add --pair`).
+    /// Mirrors the CLI's table of such keys (AWS, Tailscale OAuth, Datadog, Docker Hub, Azure). The Add sheet
+    /// asks for the other half too, and for the third value some need, and stores all in one step (`ocluso add --pair`).
     struct Pair: Codable, Equatable {
         var title: String // "AWS access key"
         var this: String // what was pasted: "Access key ID"
@@ -25,6 +25,21 @@ struct DetectResponse: Codable, Equatable {
         var wrong: String? // said when it doesn't
         var one_hour: Bool? // AWS: commands can get a key that ends after an hour instead
         var main: Bool? // the pasted half is the one to show afterwards
+        var other_open: Bool? // what is missing is no secret (a username, a client ID): shown as it is typed
+        var extra: Extra? // a third value the two need, which is no secret: Azure's tenant ID
+
+        struct Extra: Codable, Equatable {
+            var label: String // "Tenant ID"
+            var base: String // its usual name
+            var pattern: String // what it must look like
+            var wrong: String // said when it doesn't
+        }
+        /// The third value's name follows the halves' names: AZURE_TENANT_ID_CI.
+        func extraName(for name: String) -> String? {
+            guard let x = extra, name.hasPrefix(base) else { return nil }
+            let tail = name.dropFirst(base.count)
+            return tail.isEmpty || tail.hasPrefix("_") ? x.base + tail : nil
+        }
 
         /// What follows one name goes on the other: AWS_ACCESS_KEY_ID_WORK, AWS_SECRET_ACCESS_KEY_WORK.
         func otherName(for name: String) -> String? {
@@ -61,7 +76,7 @@ struct TokenForm: View {
     var close: (() -> Void)? // in the menu bar panel: goes back to the list
     var done: ((String) -> Void)? // on the first-run page: what comes after
     var preset: Preset? // for the previews: what was pasted, and what the CLI said of it
-    struct Preset { var key = "", half = "", name = "", commands = "", more = false, found = DetectResponse() }
+    struct Preset { var key = "", half = "", extra = "", name = "", commands = "", more = false, found = DetectResponse() }
     @EnvironmentObject var store: TokenStore
     @Environment(\.dismiss) private var dismiss
 
@@ -77,9 +92,11 @@ struct TokenForm: View {
     @State private var pasted = PasteWatch()
     // A key of two halves: the other one, and for AWS what commands get
     @State private var otherHalf = ""
+    @State private var extraValue = "" // the third value, where the key has one
     @State private var pastedHalf = PasteWatch()
     @State private var oneHour = true
     @FocusState private var halving: Bool
+    @FocusState private var extring: Bool
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var elsewhere = false // the value stays in another secret manager
     @State private var reference = ""
@@ -116,6 +133,7 @@ struct TokenForm: View {
         (self.mode, self.suggestedName, self.embedded, self.convert, self.close, self.done, self.preset) = (mode, suggestedName, embedded, convert, close, done, preset)
         guard let p = preset else { return }
         (_value, _otherHalf, _name, _commands) = (State(initialValue: p.key), State(initialValue: p.half), State(initialValue: p.name), State(initialValue: p.commands))
+        _extraValue = State(initialValue: p.extra)
         (_more, _found, _foundFor) = (State(initialValue: p.more), State(initialValue: p.found), State(initialValue: p.key))
     }
 
@@ -161,8 +179,12 @@ struct TokenForm: View {
                     } else if isAdd {
                         SecureField(pair?.this ?? "Value", text: secret, prompt: Text("Paste the key"))
                         if let p = pair {
-                            SecureField(p.other, text: half, prompt: Text("Paste the \(DetectResponse.Pair.said(p.other))"))
+                            halfField(p, prompt: "Paste the \(DetectResponse.Pair.said(p.other))")
                             if let w = pairNote { Text(w.text).font(.caption).foregroundStyle(w.warn ? Theme.warn : .secondary) }
+                            if let x = p.extra {
+                                TextField(x.label, text: $extraValue, prompt: Text("Paste the \(DetectResponse.Pair.said(x.label))")).autocorrectionDisabled()
+                                if let w = extraNote { Text(w.text).font(.caption).foregroundStyle(w.warn ? Theme.warn : .secondary) }
+                            }
                             if p.one_hour == true { Toggle("Commands get a one-hour key", isOn: $oneHour).help(oneHourMeans) }
                         }
                         Picker("Store in", selection: $storeChoice) {
@@ -237,7 +259,7 @@ struct TokenForm: View {
                 if let e = error, !(isAdd && !more) { InlineError(text: e) }
                 Spacer()
                 if saving { ProgressView().controlSize(.small) }
-                if !embedded { Button("Cancel") { if let close { value = ""; otherHalf = ""; close() } else if let convert { store.sheet = .convert(convert) } else { dismiss() } }.keyboardShortcut(.cancelAction).buttonStyle(MainButton(strong: false)).disabled(saving) }
+                if !embedded { Button("Cancel") { if let close { value = ""; otherHalf = ""; extraValue = ""; close() } else if let convert { store.sheet = .convert(convert) } else { dismiss() } }.keyboardShortcut(.cancelAction).buttonStyle(MainButton(strong: false)).disabled(saving) }
                 Button(canvas ? "Add Key" : isAdd ? (elsewhere || isReference && !more ? "Add" : (close == nil ? "Store in \(targetStore)" : "Store")) : "Save") { Task { await save() } }
                     .keyboardShortcut(.defaultAction)
                     .buttonStyle(MainButton())
@@ -251,7 +273,7 @@ struct TokenForm: View {
         .task(id: trimmed + "\u{0}" + nameHint) { await detect() }
         .onAppear(perform: load)
         .onChange(of: isPair) { _, on in if on, otherHalf.isEmpty { halving = true } }
-        .onChange(of: trimmed.isEmpty) { _, empty in if empty { otherHalf = "" } }
+        .onChange(of: trimmed.isEmpty) { _, empty in if empty { otherHalf = ""; extraValue = "" } }
         .animation(reduceMotion ? nil : .easeOut(duration: 0.18), value: isPair)
     }
 
@@ -260,8 +282,12 @@ struct TokenForm: View {
         VStack(alignment: .leading, spacing: 10) {
             SecureField("Key", text: secret, prompt: Text("Paste the key, or a reference like op://Private/GitHub/token")).focused($pasting).modifier(FieldLook(on: pasting)).accessibilityLabel(pair?.this ?? "Key")
             if let p = pair {
-                SecureField(p.other, text: half, prompt: Text("Now the \(DetectResponse.Pair.said(p.other))")).focused($halving).modifier(FieldLook(on: halving)).accessibilityLabel(p.other)
+                halfField(p, prompt: "Now the \(DetectResponse.Pair.said(p.other))").focused($halving).modifier(FieldLook(on: halving)).accessibilityLabel(p.other)
                     .transition(.opacity)
+                if let x = p.extra {
+                    TextField(x.label, text: $extraValue, prompt: Text("And the \(DetectResponse.Pair.said(x.label))")).autocorrectionDisabled().focused($extring).modifier(FieldLook(on: extring)).accessibilityLabel(x.label)
+                        .transition(.opacity)
+                }
             }
             TextField("Name", text: safeName, prompt: Text("Its name, like GITHUB_TOKEN")).focused($naming).modifier(FieldLook(on: naming)).accessibilityLabel("Name")
             Text(hint).font(.ui(size: 12.5)).foregroundStyle(found?.old != nil || isPair && pairNote?.warn == true ? Theme.warn : Theme.soft).frame(maxWidth: .infinity, minHeight: S(34), alignment: .topLeading).fixedSize(horizontal: false, vertical: true)
@@ -303,7 +329,7 @@ struct TokenForm: View {
                 VStack(alignment: .leading, spacing: 5) {
                     Text(p.other).font(.ui(size: 12)).foregroundStyle(Palette.faint)
                     HStack(spacing: 8) {
-                        SecureField(p.other, text: half, prompt: Text("Paste the \(DetectResponse.Pair.said(p.other))"))
+                        halfField(p, prompt: "Paste the \(DetectResponse.Pair.said(p.other))")
                             .textFieldStyle(.plain).font(.system(size: 13, design: .monospaced)).focused($halving).accessibilityLabel(p.other)
                         if let w = pairNote { Text(w.text).font(.ui(size: 12)).foregroundStyle(w.warn ? Palette.amber : Palette.green).lineLimit(1).fixedSize() }
                     }
@@ -313,6 +339,21 @@ struct TokenForm: View {
                 }
                 .padding(.top, 12)
                 .transition(.opacity)
+                if let x = p.extra {
+                    VStack(alignment: .leading, spacing: 5) {
+                        Text(x.label).font(.ui(size: 12)).foregroundStyle(Palette.faint)
+                        HStack(spacing: 8) {
+                            TextField(x.label, text: $extraValue, prompt: Text("Paste the \(DetectResponse.Pair.said(x.label))")).autocorrectionDisabled()
+                                .textFieldStyle(.plain).font(.system(size: 13, design: .monospaced)).focused($extring).accessibilityLabel(x.label)
+                            if let w = extraNote { Text(w.text).font(.ui(size: 12)).foregroundStyle(w.warn ? Palette.amber : Palette.green).lineLimit(1).fixedSize() }
+                        }
+                        .padding(.horizontal, 10).frame(height: 34)
+                        .background(Palette.window, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                        .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(extring ? Palette.mintFill : Palette.separator, lineWidth: extring ? 1.5 : 1))
+                    }
+                    .padding(.top, 12)
+                    .transition(.opacity)
+                }
             }
             HStack(alignment: .top, spacing: 12) {
                 VStack(alignment: .leading, spacing: 5) {
@@ -369,7 +410,7 @@ struct TokenForm: View {
         guard !trimmed.isEmpty, foundFor == trimmed else { return nil }
         if let old = found?.old { return ("An old \(old), already replaced", Palette.amber) }
         if let from = found?.source { return ("Stays in \(from)", Palette.mint) }
-        if let p = pair { return ("Half of \(p.aTitle)", Palette.green) }
+        if let p = pair { return ("\(p.extra == nil ? "Half" : "Part") of \(p.aTitle)", Palette.green) }
         if let l = found?.label { return ("Looks like \(l.first.map { "AEIOU".contains($0) } == true ? "an" : "a") \(l) key", Palette.green) }
         return ("Not a kind ocluso knows", Palette.faint)
     }
@@ -387,6 +428,17 @@ struct TokenForm: View {
         return name
     }
     private var halfTrimmed: String { otherHalf.trimmingCharacters(in: .whitespacesAndNewlines) }
+    private var extraTrimmed: String { extraValue.trimmingCharacters(in: .whitespacesAndNewlines) }
+    /// The other half's field: hidden as it is typed, unless it is no secret.
+    @ViewBuilder private func halfField(_ p: DetectResponse.Pair, prompt: String) -> some View {
+        if p.other_open == true { TextField(p.other, text: half, prompt: Text(prompt)).autocorrectionDisabled() } else { SecureField(p.other, text: half, prompt: Text(prompt)) }
+    }
+    /// Beside the third field: what is wrong with it, or the name it will get.
+    private var extraNote: (text: String, warn: Bool)? {
+        guard let p = pair, let x = p.extra, !extraTrimmed.isEmpty else { return nil }
+        if extraTrimmed.range(of: x.pattern, options: .regularExpression) == nil { return ("That is not a \(DetectResponse.Pair.said(x.label))", true) }
+        return p.extraName(for: name).map { ("Stored as \($0)", false) }
+    }
     private var half: Binding<String> { Binding(get: { otherHalf }, set: { pastedHalf.changed(from: otherHalf, to: $0); otherHalf = AWSPair.split($0)?.secret ?? $0 }) }
     /// Beside the second field: what is wrong with it, or the name it will get.
     private var pairNote: (text: String, warn: Bool)? {
@@ -544,6 +596,7 @@ struct TokenForm: View {
         store.addInFull = true
         value = ""
         otherHalf = ""
+        extraValue = ""
         store.sheet = .add
         close()
     }
@@ -578,8 +631,9 @@ struct TokenForm: View {
         if let old = found?.old { return "This is an old \(old) that you already replaced." }
         if let p = pair {
             if let w = pairNote, w.warn { return w.text + "." }
+            if let x = p.extra, extraNote?.warn == true { return x.wrong + "." }
             let title = p.aTitle.prefix(1).uppercased() + p.aTitle.dropFirst()
-            return "\(title) has two halves, and both are stored together." + (p.one_hour == true && !list.isEmpty ? " \(list.formatted(.list(type: .and))) will get a key that lasts an hour." : goes)
+            return (p.extra == nil ? "\(title) has two halves, and both are stored together." : "\(title) is three values, and all are stored together.") + (p.one_hour == true && !list.isEmpty ? " \(list.formatted(.list(type: .and))) will get a key that lasts an hour." : goes)
         }
         guard let f = found else { return goes }
         if let from = f.source { return "It stays in \(from). Ocluso reads it there each time." + goes }
@@ -609,7 +663,7 @@ struct TokenForm: View {
         return trimmed.hasPrefix("https://start.1password.com/open/i") || store.sources.contains { trimmed.hasPrefix($0.id + "://") }
     }
     private var targetStore: String { Token.storeLabel(storeChoice == "default" ? store.defaultStore : storeChoice) }
-    private var canSave: Bool { !(saving || name.isEmpty || (isPair && (pairNote == nil || pairNote?.warn == true || foundFor != trimmed)) || isAdd && KeyShape.matches(name) || (isAdd && !elsewhere && trimmed.isEmpty) || (elsewhere && refText.isEmpty) || (agentAccess == "some" && chosenAgents.isEmpty) || (canvas && scope == "some" && scopeFolders.isEmpty)) }
+    private var canSave: Bool { !(saving || name.isEmpty || (isPair && (pairNote == nil || pairNote?.warn == true || foundFor != trimmed || pair?.extra != nil && extraNote?.warn != false)) || isAdd && KeyShape.matches(name) || (isAdd && !elsewhere && trimmed.isEmpty) || (elsewhere && refText.isEmpty) || (agentAccess == "some" && chosenAgents.isEmpty) || (canvas && scope == "some" && scopeFolders.isEmpty)) }
     private var refText: String { reference.trimmingCharacters(in: .whitespacesAndNewlines) }
     private var trimmed: String { value.trimmingCharacters(in: .whitespacesAndNewlines) }
 
@@ -693,13 +747,14 @@ struct TokenForm: View {
             if !dirs.isEmpty { args += ["--only", dirs.joined(separator: ","), "--elsewhere", elsewhereMode] }
         }
         if isAdd && !elsewhere && !ref { args.append("--stdin") }
-        let r = await store.perform(args, stdin: isAdd && !elsewhere && !ref ? (pair == nil ? trimmed : trimmed + "\n" + halfTrimmed) : nil)
+        let r = await store.perform(args, stdin: isAdd && !elsewhere && !ref ? (pair == nil ? trimmed : trimmed + "\n" + halfTrimmed + (half?.extra == nil ? "" : "\n" + extraTrimmed)) : nil)
         guard r.ok else { error = r.message; return } // keep the pasted value for another try
         value = ""
         otherHalf = ""
+        extraValue = ""
         if clearClip { pasted.clear(); pastedHalf.clear() }
         if let convert { store.addedFor[convert.path, default: []].insert(args[1]) }
-        store.succeeded(pair.map { "Added \(args[1]) and \($0)" } ?? (isAdd ? "Added \(args[1])" : "Saved \(args[1])"))
+        store.succeeded(pair.map { o in half?.extraName(for: args[1]).map { "Added \(args[1]), \(o) and \($0)" } ?? "Added \(args[1]) and \(o)" } ?? (isAdd ? "Added \(args[1])" : "Saved \(args[1])"))
         if let convert { store.sheet = .convert(convert); return }
         if !suggestedName.isEmpty { Task { await store.refreshReports() } } // a project waited for this key
         let shown = half?.main == true ? args[1] : pair ?? args[1] // of two halves, the one Touch ID guards: an AWS key's secret

@@ -119,7 +119,7 @@ var commands = []*command{
 			option{"from", "", "REFERENCE", "kept in another secret manager and read there each time; see: ocluso sources", ""},
 			option{"field", "", "NAME", "which field, if the 1Password item has several", ""},
 			option{"aws-profile", "", "PROFILE", "use an AWS profile: temporary credentials, nothing stored", "aws"},
-			option{"pair", "", "", "a key of two halves (AWS, Tailscale OAuth, Datadog): asks for both, stores both or neither", ""},
+			option{"pair", "", "", "a key of several parts (AWS, Azure, Datadog, Docker Hub, Tailscale OAuth): asks for all, stores all or none", ""},
 			option{"stdin", "", "", "read the value from a pipe", ""},
 			option{"from-env", "", "[=VAR]", "take the value from this terminal's variable", ""},
 			option{"from-rc", "", "FILE:LINE", "take it from a line that cleanup --dry-run lists", ""},

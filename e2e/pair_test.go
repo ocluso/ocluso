@@ -175,3 +175,115 @@ func TestAddDatadogPair(t *testing.T) {
 	out, errb, code = s2.tw("", nil, "check", "DD_APP_KEY")
 	must(t, code != 0 && strings.Contains(out+errb, "refused it together with DD_API_KEY"), "refused: %s%s", out, errb)
 }
+
+// A Docker Hub token is only of use, and can only be checked, with its username.
+func TestAddDockerPair(t *testing.T) {
+	s := newSandbox(t)
+	user, token := "dckr"+strings.ToLower(randomToken("", 8)), "dckr_pat_"+randomToken("", 27)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body, _ := io.ReadAll(r.Body)
+		if r.Method != "POST" || r.URL.Path != "/v2/auth/token" || !strings.Contains(string(body), `"identifier":"`+user+`"`) || !strings.Contains(string(body), `"secret":"`+token+`"`) {
+			w.WriteHeader(401)
+			io.WriteString(w, `{"errinfo":null,"message":"unauthorized"}`)
+			return
+		}
+		io.WriteString(w, `{"access_token":"made.for.now"}`)
+	}))
+	t.Cleanup(srv.Close)
+
+	out, _, _ := s.tw(token, nil, "_detect")
+	must(t, strings.Contains(out, `"provider":"docker"`) && strings.Contains(out, `"name":"DOCKERHUB_TOKEN"`) && strings.Contains(out, `"other":"Username"`) &&
+		strings.Contains(out, `"other_base":"DOCKERHUB_USERNAME"`) && strings.Contains(out, `"other_open":true`) && strings.Contains(out, `"main":true`) && !strings.Contains(out, "extra"), "detect: %s", out)
+
+	// Named by the username, with the token given first: each still lands in its place.
+	out, errb, code := s.tw(token+"\n"+user, nil, "add", "DOCKERHUB_USERNAME", "--pair", "--api-url", srv.URL)
+	must(t, code == 0 && strings.Contains(out, "Stored DOCKERHUB_USERNAME and DOCKERHUB_TOKEN"), "add: %s%s", out, errb)
+	out, _, _ = s.tw("", nil, "run", "-t", "DOCKERHUB_USERNAME", "-t", "DOCKERHUB_TOKEN", "--", "sh", "-c",
+		`[ "$DOCKERHUB_USERNAME" = "`+user+`" ] && [ "$DOCKERHUB_TOKEN" = "`+token+`" ] && echo BOTH`)
+	must(t, strings.Contains(out, "BOTH"), "run: %s", out)
+	for _, n := range []string{"DOCKERHUB_TOKEN", "DOCKERHUB_USERNAME"} {
+		out, errb, code = s.tw("", nil, "check", n)
+		must(t, code == 0 && strings.Contains(out, "accepted by Docker Hub"), "check %s: %s%s", n, out, errb)
+	}
+
+	// A token by itself is stored, and its check says what it needs.
+	s2 := newSandbox(t)
+	out, errb, code = s2.tw(token, nil, "add", "DOCKER_HUB_TOKEN", "--api-url", srv.URL)
+	must(t, code == 0, "add alone: %s%s", out, errb)
+	out, errb, _ = s2.tw("", nil, "check", "DOCKER_HUB_TOKEN")
+	must(t, strings.Contains(out+errb, "store the username as DOCKER_HUB_USERNAME"), "check alone: %s%s", out, errb)
+	// With the wrong username, Docker Hub refuses the two.
+	s2.tw("someoneelse", nil, "add", "DOCKER_HUB_USERNAME", "--api-url", srv.URL)
+	out, errb, code = s2.tw("", nil, "check", "DOCKER_HUB_TOKEN")
+	must(t, code != 0 && strings.Contains(out+errb, "refused DOCKER_HUB_USERNAME and DOCKER_HUB_TOKEN together"), "wrong pair: %s%s", out, errb)
+}
+
+// An Azure service principal is three values: the secret, and the client ID
+// and tenant ID that it is of no use without.
+func TestAddAzurePair(t *testing.T) {
+	s := newSandbox(t)
+	guid := func() string {
+		b := make([]byte, 16)
+		rand.Read(b)
+		h := hex.EncodeToString(b)
+		return h[:8] + "-" + h[8:12] + "-" + h[12:16] + "-" + h[16:20] + "-" + h[20:]
+	}
+	client, tenant, secret := guid(), guid(), randomToken("", 3)+"8Q~"+randomToken("", 34)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		r.ParseForm()
+		switch {
+		case r.Method != "POST" || r.URL.Path != "/"+tenant+"/oauth2/v2.0/token":
+			w.WriteHeader(400)
+			io.WriteString(w, `{"error":"invalid_request","error_codes":[90002]}`)
+		case r.Form.Get("client_id") != client:
+			w.WriteHeader(400)
+			io.WriteString(w, `{"error":"unauthorized_client","error_codes":[700016]}`)
+		case r.Form.Get("client_secret") != secret || r.Form.Get("grant_type") != "client_credentials" || r.Form.Get("scope") == "":
+			w.WriteHeader(401)
+			io.WriteString(w, `{"error":"invalid_client","error_description":"AADSTS7000215: Invalid client secret provided.","error_codes":[7000215]}`)
+		default:
+			io.WriteString(w, `{"token_type":"Bearer","expires_in":3599,"access_token":"made.for.now"}`)
+		}
+	}))
+	t.Cleanup(srv.Close)
+
+	// The secret has a mark of its own. The sheet asks for the two IDs.
+	out, _, _ := s.tw(secret, nil, "_detect")
+	must(t, strings.Contains(out, `"provider":"azure"`) && strings.Contains(out, `"name":"AZURE_CLIENT_SECRET"`) && strings.Contains(out, `"other":"Client ID"`) &&
+		strings.Contains(out, `"other_base":"AZURE_CLIENT_ID"`) && strings.Contains(out, `"other_open":true`) && strings.Contains(out, `"main":true`) &&
+		strings.Contains(out, `"extra":{"label":"Tenant ID","base":"AZURE_TENANT_ID"`), "detect: %s", out)
+	out, _, _ = s.tw(secret, nil, "_detect", "ARM_CLIENT_SECRET_CI")
+	must(t, strings.Contains(out, `"other_base":"ARM_CLIENT_ID"`) && strings.Contains(out, `"base":"ARM_TENANT_ID"`), "detect, Terraform's names: %s", out)
+
+	_, errb, code := s.tw(secret+"\n"+client, nil, "add", "AZURE_CLIENT_SECRET", "--pair")
+	must(t, code != 0 && strings.Contains(errb, "three lines"), "two values: %s", errb)
+	_, errb, code = s.tw(secret+"\n"+client+"\nnot a tenant", nil, "add", "AZURE_CLIENT_SECRET", "--pair")
+	must(t, code != 0, "four words: %s", errb)
+	_, errb, code = s.tw(secret+"\n"+client+"\n../common", nil, "add", "AZURE_CLIENT_SECRET", "--pair")
+	must(t, code != 0 && strings.Contains(errb, "A tenant ID looks like"), "bad tenant: %s", errb)
+	_, errb, code = s.tw(secret+"\nnot-an-id\n"+tenant, nil, "add", "AZURE_CLIENT_SECRET", "--pair")
+	must(t, code != 0 && strings.Contains(errb, "A client ID looks like"), "bad client ID: %s", errb)
+	out, _, _ = s.tw("", nil, "list", "--quiet")
+	must(t, !strings.Contains(out, "AZURE"), "bad input was stored: %s", out)
+
+	// Named by the secret: the secret, the client ID, then the tenant.
+	out, errb, code = s.tw(secret+"\n"+client+"\n"+tenant, nil, "add", "AZURE_CLIENT_SECRET", "--pair", "--for", "apicall", "--api-url", srv.URL)
+	must(t, code == 0 && strings.Contains(out, "Stored AZURE_CLIENT_ID, AZURE_CLIENT_SECRET and AZURE_TENANT_ID") &&
+		strings.Contains(out, "-t AZURE_CLIENT_ID -t AZURE_CLIENT_SECRET -t AZURE_TENANT_ID"), "add: %s%s", out, errb)
+	out, _, _ = s.tw("", nil, "run", "-t", "AZURE_CLIENT_ID", "-t", "AZURE_CLIENT_SECRET", "-t", "AZURE_TENANT_ID", "--", "sh", "-c",
+		`[ "$AZURE_CLIENT_ID" = "`+client+`" ] && [ "$AZURE_CLIENT_SECRET" = "`+secret+`" ] && [ "$AZURE_TENANT_ID" = "`+tenant+`" ] && echo ALL`)
+	must(t, strings.Contains(out, "ALL"), "run: %s", out)
+	// Any of the three is checked with the other two.
+	for _, n := range []string{"AZURE_CLIENT_SECRET", "AZURE_CLIENT_ID", "AZURE_TENANT_ID"} {
+		out, errb, code = s.tw("", nil, "check", n)
+		must(t, code == 0 && strings.Contains(out, "accepted by Microsoft"), "check %s: %s%s", n, out, errb)
+	}
+	// A second one, by Terraform's names and named by its tenant: the client ID comes first then.
+	out, errb, code = s.tw(client+"\n"+secret+"x\n"+tenant, nil, "add", "ARM_TENANT_ID_CI", "--pair", "--api-url", srv.URL)
+	must(t, code == 0 && strings.Contains(out, "Stored ARM_CLIENT_ID_CI, ARM_CLIENT_SECRET_CI and ARM_TENANT_ID_CI"), "add by tenant: %s%s", out, errb)
+	out, errb, code = s.tw("", nil, "check", "ARM_CLIENT_SECRET_CI")
+	must(t, code != 0 && strings.Contains(out+errb, "not a secret of the app in ARM_CLIENT_ID_CI") && !strings.Contains(out+errb, secret), "wrong secret: %s%s", out, errb)
+	// A pasted secret is now a second one: its names must all be free.
+	out, _, _ = s.tw(randomToken("", 3)+"7Q~"+randomToken("", 34), nil, "_detect")
+	must(t, strings.Contains(out, `"taken":"AZURE_CLIENT_SECRET"`) && strings.Contains(out, `"name":"AZURE_CLIENT_SECRET_2"`) && strings.Contains(out, `"extra"`), "detect, second: %s", out)
+}

@@ -30,6 +30,7 @@ var usualCommands = map[string][]string{
 	"HF_TOKEN": {"hf", "huggingface-cli"}, "FLY_API_TOKEN": {"fly", "flyctl"}, "VAULT_TOKEN": {"vault"},
 	"TAILSCALE_OAUTH_CLIENT_ID": {"tofu", "terraform", "terragrunt", "pulumi"}, "TAILSCALE_OAUTH_CLIENT_SECRET": {"tofu", "terraform", "terragrunt", "pulumi"}, "TAILSCALE_API_KEY": {"tofu", "terraform", "terragrunt", "pulumi"},
 	"DD_API_KEY": {"tofu", "terraform", "terragrunt", "pulumi"}, "DD_APP_KEY": {"tofu", "terraform", "terragrunt", "pulumi"},
+	"ARM_CLIENT_ID": {"tofu", "terraform", "terragrunt", "pulumi"}, "ARM_CLIENT_SECRET": {"tofu", "terraform", "terragrunt", "pulumi"}, "ARM_TENANT_ID": {"tofu", "terraform", "terragrunt", "pulumi"},
 }
 
 type startKey struct {

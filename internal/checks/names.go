@@ -20,9 +20,10 @@ var (
 )
 
 // noWord lists providers whose name in a variable says too little: an AWS
-// variable can hold a region, and a Terraform token belongs to one host,
-// often not app.terraform.io.
-var noWord = map[string]bool{"aws": true, "jwt": true, "custom": true, "terraform": true}
+// variable can hold a region, a Terraform token belongs to one host, often
+// not app.terraform.io, DOCKER_HOST is a setting, and an AZURE_ key can be a
+// storage account's or Azure OpenAI's, which the check doesn't take.
+var noWord = map[string]bool{"aws": true, "jwt": true, "custom": true, "terraform": true, "docker": true, "azure": true}
 
 // byEnv returns the provider whose usual variable name is name, also with
 // endings like _2 or _PROD after it.

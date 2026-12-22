@@ -35,15 +35,24 @@ func pairNames() string {
 }
 
 // addPair stores a key that is two values (checks.Pairs) in one step: one
-// half under name and the other under the name that goes with it. Both are
-// stored or neither, so a command never finds half a key.
+// half under name and the other under the name that goes with it, and with
+// them the third value some pairs need (Azure's tenant). All are stored or
+// none, so a command never finds part of a key.
 func (a *App) addPair(p *args, name string) error {
+	_, halves, extraName := checks.Family(name)
+	if name == extraName { // named by its third value: the halves are what is asked for first
+		name = halves[0]
+	}
 	pr, first, otherName := checks.PairOf(name)
 	if pr == nil {
 		return usagef("--pair is for keys of two halves: %s. What follows the name goes on both halves: %s_WORK", pairNames(), checks.Pairs[0].Names[0][0])
 	}
 	var names [2]string
 	names[first], names[1-first] = name, otherName
+	all := names[:]
+	if extraName != "" {
+		all = append(all, extraName)
+	}
 	if p.has("short-lived") && !pr.OneHour {
 		return usagef("--short-lived is for AWS access keys")
 	}
@@ -52,7 +61,8 @@ func (a *App) addPair(p *args, name string) error {
 		return err
 	}
 	var pair [2]*store.Token
-	for i, n := range names {
+	var extra *store.Token
+	for i, n := range all {
 		if f.Get(n) != nil {
 			return fmt.Errorf("%s already exists, so nothing was changed. To replace the key: ocluso rotate %s", n, n)
 		}
@@ -66,7 +76,11 @@ func (a *App) addPair(p *args, name string) error {
 		if err := f.Conflict(t); err != nil {
 			return err
 		}
-		pair[i] = t
+		if i == 2 {
+			extra = t
+		} else {
+			pair[i] = t
+		}
 	}
 	guard, plain := pair[pr.Guard], pair[1-pr.Guard]
 	storeName := ""
@@ -91,9 +105,12 @@ func (a *App) addPair(p *args, name string) error {
 		}
 		guardStore = touchid.StoreName
 	}
-	x, y, err := a.readPair(p, pr, names[first], names[1-first])
+	x, y, z, err := a.readPair(p, pr, names[first], names[1-first], extraName)
 	if err != nil {
 		return err
+	}
+	if extra != nil && !pr.Extra.Shape.MatchString(z) {
+		return errors.New(pr.Extra.Wrong + ". Nothing was stored")
 	}
 	if pr.Provider == "aws" && (strings.HasPrefix(x, "ASIA") || strings.HasPrefix(y, "ASIA")) {
 		return errors.New("that is a temporary key (ASIA…): it ends by itself and needs a session token too, so there is nothing to keep. Store the long-lived one, which starts with AKIA")
@@ -102,7 +119,7 @@ func (a *App) addPair(p *args, name string) error {
 	if err != nil {
 		return err
 	}
-	for _, v := range values {
+	for _, v := range values[:] {
 		if err := validateValue(v); err != nil {
 			return err
 		}
@@ -118,24 +135,40 @@ func (a *App) addPair(p *args, name string) error {
 	if why := sensitive(guard, values[pr.Guard]); why != "" && !chosen && !a.Agent && a.stdinTTY() {
 		guardStore, note = a.protectNew(f, guard, values[pr.Guard], why)
 		plain.AgentDenied = guard.AgentDenied
+		if extra != nil {
+			extra.AgentDenied = guard.AgentDenied
+		}
 	}
 	if _, _, err := a.storeNewToken(plain, values[1-pr.Guard], storeName, false, "cli"); err != nil {
 		return err
 	}
+	undo := func(err error) error {
+		for _, n := range all {
+			a.dropHalf(n)
+		}
+		return fmt.Errorf("nothing was stored: %w", err)
+	}
+	if extra != nil {
+		if _, _, err := a.storeNewToken(extra, z, storeName, false, "cli"); err != nil {
+			return undo(err)
+		}
+	}
 	backend, _, err := a.storeNewToken(guard, values[pr.Guard], guardStore, false, "cli")
 	if err != nil {
-		a.dropHalf(plain.Name)
-		a.dropHalf(guard.Name)
-		return fmt.Errorf("nothing was stored: %w", err)
+		return undo(err)
 	}
 	if isTouch(guard) {
 		backend = "this Mac's keychain, the " + pr.Said(pr.Guard) + " behind Touch ID"
 	}
-	a.printf("Stored %s and %s in %s.\n%s", names[0], names[1], backend, note)
+	a.printf("Stored %s in %s.\n%s", andList(all), backend, note)
 	if isTouch(guard) {
 		a.printTouchLoss(guard)
 	}
-	a.printf("  injected as: $%s and $%s", pair[0].EnvSummary(), pair[1].EnvSummary())
+	injected := []string{"$" + pair[0].EnvSummary(), "$" + pair[1].EnvSummary()}
+	if extra != nil {
+		injected = append(injected, "$"+extra.EnvSummary())
+	}
+	a.printf("  injected as: %s", andList(injected))
 	if len(guard.Commands) > 0 {
 		a.printf(" into: %s (automatic via shims)", strings.Join(guard.Commands, ", "))
 	}
@@ -153,31 +186,50 @@ func (a *App) addPair(p *args, name string) error {
 		return err
 	}
 	a.hintSiblings(guard)
-	a.printf("Use it: ocluso run -t %s -t %s -- <command>   |   verify: ocluso check %s\n", names[0], names[1], guard.Name)
+	a.printf("Use it: ocluso run -t %s -- <command>   |   verify: ocluso check %s\n", strings.Join(all, " -t "), guard.Name)
 	return nil
 }
 
-// readPair reads both halves: two lines on stdin, or two hidden prompts on the
-// terminal. The first is meant as the half that was named.
-func (a *App) readPair(p *args, pr *checks.Pair, name, other string) (x, y string, err error) {
+// andList writes names as a list in a sentence: "A and B", "A, B and C".
+func andList(n []string) string {
+	if len(n) < 2 {
+		return strings.Join(n, "")
+	}
+	return strings.Join(n[:len(n)-1], ", ") + " and " + n[len(n)-1]
+}
+
+// readPair reads both halves, and the third value where the pair has one:
+// lines on stdin, or hidden prompts on the terminal. The first is meant as
+// the half that was named; z is the third value.
+func (a *App) readPair(p *args, pr *checks.Pair, name, other, extra string) (x, y, z string, err error) {
 	if p.has("stdin") || !a.stdinTTY() {
 		b, err := io.ReadAll(io.LimitReader(a.Stdin, 1<<20))
 		if err != nil {
-			return "", "", err
+			return "", "", "", err
 		}
 		v := strings.Fields(string(b))
-		if len(v) != 2 {
-			return "", "", fmt.Errorf("--pair reads two lines: the %s, then the %s. Nothing was stored", pr.Said(0), pr.Said(1))
+		switch {
+		case extra == "" && len(v) == 2:
+			return v[0], v[1], "", nil
+		case extra != "" && len(v) == 3:
+			return v[0], v[1], v[2], nil
+		case extra != "":
+			return "", "", "", fmt.Errorf("--pair reads three lines here: the %s, the %s, then the %s. Nothing was stored", pr.Said(0), pr.Said(1), strings.ToLower(pr.Extra.Label[:1])+pr.Extra.Label[1:])
 		}
-		return v[0], v[1], nil
+		return "", "", "", fmt.Errorf("--pair reads two lines: the %s, then the %s. Nothing was stored", pr.Said(0), pr.Said(1))
 	}
 	if x, err = a.readValue(p, name, nil); err != nil {
-		return "", "", err
+		return "", "", "", err
 	}
 	if y, err = a.readValue(p, other, nil); err != nil {
-		return "", "", err
+		return "", "", "", err
 	}
-	return strings.TrimSpace(x), strings.TrimSpace(y), nil
+	if extra != "" {
+		if z, err = a.readValue(p, extra, nil); err != nil {
+			return "", "", "", err
+		}
+	}
+	return strings.TrimSpace(x), strings.TrimSpace(y), strings.TrimSpace(z), nil
 }
 
 // dropHalf takes back one half after the other could not be stored.

@@ -1,8 +1,13 @@
 package checks
 
 import (
+	"context"
+	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
+
+	"github.com/DeeAjayi/ocluso/internal/store"
 )
 
 func TestPairs(t *testing.T) {
@@ -68,5 +73,97 @@ func TestPairs(t *testing.T) {
 	}
 	if aws.Said(0) != "access key ID" || dd.Said(0) != "API key" || ts.Said(1) != "client secret" {
 		t.Errorf("said: %s, %s, %s", aws.Said(0), dd.Said(0), ts.Said(1))
+	}
+}
+
+// A pair can need a third value. Its name goes with the halves' names.
+func TestFamily(t *testing.T) {
+	for name, want := range map[string][3]string{
+		"AZURE_TENANT_ID_CI":   {"AZURE_CLIENT_ID_CI", "AZURE_CLIENT_SECRET_CI", "AZURE_TENANT_ID_CI"},
+		"ARM_CLIENT_SECRET":    {"ARM_CLIENT_ID", "ARM_CLIENT_SECRET", "ARM_TENANT_ID"},
+		"DOCKER_HUB_TOKEN_ORG": {"DOCKER_HUB_USERNAME_ORG", "DOCKER_HUB_TOKEN_ORG", ""},
+		"DD_APP_KEY":           {"DD_API_KEY", "DD_APP_KEY", ""},
+		"AZURE_TENANT_IDS":     {},
+		"AZURE_STORAGE_KEY":    {},
+	} {
+		p, halves, extra := Family(name)
+		if got := [3]string{halves[0], halves[1], extra}; got != want || (p == nil) != (want[0] == "") {
+			t.Errorf("Family(%s) = %v, want %v", name, got, want)
+		}
+	}
+	for _, p := range Pairs {
+		if p.Extra != nil && (len(p.Extra.Names) != len(p.Names) || p.Extra.Shape == nil || p.Extra.Wrong == "") {
+			t.Errorf("%s: the third value needs a name for each pair of names, a shape and a message", p.Provider)
+		}
+	}
+	az, secret := PairFor("azure"), "abc"+"8Q~"+strings.Repeat("zZ9-", 8)+"ab" // made up, and not written out as a key
+	id := "00001111-aaaa-2222-bbbb-3333cccc4444"
+	if v, err := az.Halves(secret, id, 0); err != nil || v != [2]string{id, secret} {
+		t.Errorf("azure: %v %v", v, err)
+	}
+	if _, err := az.Halves("my-app", secret, 0); err == nil {
+		t.Error("azure took a client ID that is no ID")
+	}
+	for _, x := range []string{id, "contoso.onmicrosoft.com"} {
+		if !az.Extra.Shape.MatchString(x) {
+			t.Errorf("%s is a tenant", x)
+		}
+	}
+	for _, x := range []string{"../common", "common/x", "contoso", "a b.com", ""} {
+		if az.Extra.Shape.MatchString(x) {
+			t.Errorf("%q is no tenant", x)
+		}
+	}
+	for value, want := range map[string]string{secret: "azure", "dckr_pat_" + strings.Repeat("aB3", 9): "docker", id: ""} {
+		if got := Detect(value); got != want {
+			t.Errorf("Detect = %q, want %q", got, want)
+		}
+	}
+	for name, want := range map[string]string{"AZURE_CLIENT_SECRET_PROD": "azure", "DOCKERHUB_TOKEN_2": "docker", "DOCKER_HOST": "", "AZURE_STORAGE_KEY": "", "DOCKER_REGISTRY_TOKEN": ""} {
+		if got, _ := FromName(name); got != want {
+			t.Errorf("FromName(%s) = %q, want %q", name, got, want)
+		}
+	}
+}
+
+// What Microsoft answers decides what ocluso says, and whether the key is surely dead.
+func TestAzureAnswers(t *testing.T) {
+	id, tenant, secret := "00001111-aaaa-2222-bbbb-3333cccc4444", "contoso.onmicrosoft.com", "abc"+"8Q~"+strings.Repeat("zZ9-", 8)+"ab"
+	for _, c := range []struct {
+		code       int
+		body, want string
+		dead       bool
+	}{
+		{200, `{"token_type":"Bearer","access_token":"made"}`, "accepted by Microsoft", false},
+		{401, `{"error":"invalid_client","error_codes":[7000215]}`, "not a secret of the app", true},
+		{401, `{"error":"invalid_client","error_codes":[7000222]}`, "has expired", true},
+		{400, `{"error":"unauthorized_client","error_codes":[700016]}`, "client ID or the tenant ID is wrong", false},
+		{400, `{"error":"invalid_request","error_codes":[90002]}`, "knows no tenant", false},
+		{400, `{"error":"access_denied","error_codes":[53003]}`, "Conditional Access", false},
+		{400, `{"error":"invalid_request","error_description":"` + secret + `","error_codes":[90014]}`, "(AADSTS90014)", false},
+		{503, `busy`, "try later", false},
+	} {
+		path := ""
+		s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			path = r.URL.Path
+			w.WriteHeader(c.code)
+			w.Write([]byte(c.body))
+		}))
+		e := env()
+		e.Lookup = func(n string) (string, *store.Token, error) {
+			return map[string]string{"AZURE_CLIENT_ID": id, "AZURE_TENANT_ID": tenant}[n], &store.Token{Name: n}, nil
+		}
+		r := Run(context.Background(), &store.Token{Name: "AZURE_CLIENT_SECRET", Provider: "azure", APIURL: s.URL}, secret, e)
+		s.Close()
+		if !strings.Contains(r.Message, c.want) || r.Dead() != c.dead || path != "/"+tenant+"/oauth2/v2.0/token" {
+			t.Errorf("%d %s: %+v (dead %v, path %s)", c.code, c.body, r, r.Dead(), path)
+		}
+		noLeak(t, r, secret)
+	}
+	// A tenant that is no tenant is never put in an address.
+	e := env()
+	e.Lookup = func(n string) (string, *store.Token, error) { return "../common", &store.Token{Name: n}, nil }
+	if r := Run(context.Background(), &store.Token{Name: "AZURE_CLIENT_SECRET", Provider: "azure", APIURL: "http://127.0.0.1:1"}, secret, e); r.Status != "error" || !strings.Contains(r.Message, "is not a tenant ID") {
+		t.Errorf("bad tenant: %+v", r)
 	}
 }

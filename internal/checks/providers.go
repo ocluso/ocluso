@@ -84,6 +84,11 @@ var table = []Provider{
 	{Name: "tailscale", Label: "Tailscale", Page: "https://login.tailscale.com/admin/settings/keys", Prefixes: []string{"tskey-api-", "tskey-client-"},
 		Envs: []string{"TAILSCALE_API_KEY", "TAILSCALE_OAUTH_CLIENT_SECRET", "TAILSCALE_OAUTH_CLIENT_ID"},
 		API:  "https://api.tailscale.com", Path: "/api/v2/tailnet/-/devices"},
+	// Both are checked in pairs.go: a token with its username, a secret with its client and tenant.
+	{Name: "docker", Label: "Docker Hub", Page: "https://app.docker.com/settings/personal-access-tokens", Prefixes: []string{"dckr_pat_", "dckr_oat_"},
+		Envs: []string{"DOCKERHUB_TOKEN", "DOCKER_HUB_TOKEN", "DOCKERHUB_USERNAME", "DOCKER_HUB_USERNAME"}, API: "https://hub.docker.com"},
+	{Name: "azure", Label: "Azure", Page: "https://portal.azure.com/#view/Microsoft_AAD_RegisteredApps/ApplicationsListBlade",
+		Envs: []string{"AZURE_CLIENT_SECRET", "ARM_CLIENT_SECRET", "AZURE_CLIENT_ID", "ARM_CLIENT_ID", "AZURE_TENANT_ID", "ARM_TENANT_ID"}, API: "https://login.microsoftonline.com"},
 	{Name: "pagerduty", Label: "PagerDuty", Page: "https://support.pagerduty.com/main/docs/api-access-keys", Envs: []string{"PAGERDUTY_TOKEN", "PAGERDUTY_API_KEY"},
 		API: "https://api.pagerduty.com", Path: "/abilities", Header: "Authorization: Token token=%s"},
 
@@ -194,6 +199,10 @@ func Capabilities(name string) Can {
 		c.Notes["check"] = "API keys, and OAuth clients with both halves in ocluso"
 	case "datadog":
 		c.Notes["check"] = "an application key needs its API key in ocluso"
+	case "docker":
+		c.Notes["check"] = "needs the username and the token in ocluso"
+	case "azure":
+		c.Notes["check"] = "a service principal's secret, with its client ID and tenant ID in ocluso"
 	}
 	if len(c.Notes) == 0 {
 		c.Notes = nil
