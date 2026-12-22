@@ -58,8 +58,12 @@ func checkShort(f *store.File, t *store.Token) error {
 		if strings.TrimRight(t.APIURL, "/") != "" {
 			return nil
 		}
+	case "kube":
+		if t.Kube.SA != "" {
+			return nil
+		}
 	}
-	return fmt.Errorf("--short-lived is for AWS access keys, Tailscale OAuth clients, Cloudflare tokens that may create tokens, Vault and JFrog tokens, and GitHub and GitLab tokens once ocluso knows an app to sign in through (ocluso sign-in-app). For Google, and GitHub Apps of your own, see the last lines of: ocluso sources")
+	return fmt.Errorf("--short-lived is for AWS access keys, Tailscale OAuth clients, Cloudflare tokens that may create tokens, Vault and JFrog tokens, Kubernetes service accounts' tokens, and GitHub and GitLab tokens once ocluso knows an app to sign in through (ocluso sign-in-app). For Google, and GitHub Apps of your own, see the last lines of: ocluso sources")
 }
 
 // awsOther returns the other half of an AWS key, or nil.
@@ -153,6 +157,9 @@ func (a *App) shorten(f *store.File, r *resolved) error {
 		t := f.Get(n)
 		if !shortLived(f, t) || done[values[n]] {
 			continue
+		}
+		if shortKind(f, t) == "kube" {
+			continue // only kube-login gives it out (kubelogin.go)
 		}
 		if shortKind(f, t) == "vault" {
 			if err := a.shortenVault(f, r, t, values, made); err != nil {

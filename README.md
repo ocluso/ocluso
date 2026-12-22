@@ -802,6 +802,22 @@ ocluso edit JFROG_ACCESS_TOKEN --short-lived --api-url https://acme.jfrog.io
   Turning it on makes one token for 5 minutes, to see that JFrog allows it; an admin can forbid it or set a shorter
   maximum.
 
+**Kubernetes.** A service account's token from a Secret never ends. Once `ocluso kube move` has it, kubectl (and the
+other clients) can get one for the same account that ends after an hour instead; `kube move` and `report` say which
+logins could.
+
+```bash
+ocluso edit kube-deployer --short-lived
+```
+
+- ocluso asks the cluster's TokenRequest API for it, with the token that doesn't end, which then asks for Touch ID once
+  an hour in each terminal or AI agent conversation. One is used again while the approval is open.
+- The account must be allowed to ask for its own tokens: `create` on `serviceaccounts/token`, for its own name. Without
+  it kubectl gets nothing, and the message has the Role and RoleBinding an admin can apply. A cluster that extends
+  tokens may make them last longer; kubectl asks again after the hour all the same.
+- Logins with a certificate, or that are a person's (OIDC, `aws eks get-token`), aren't offered: they end already, or
+  the cluster can't make tokens for them.
+
 **GitHub and GitLab, by signing in.** In place of a token, you sign in once in the browser through an app (the device
 flow: ocluso shows an address and a code). ocluso keeps what the sign-in gave, and commands get keys that end by themselves:
 after 8 hours from a GitHub App, after 2 hours from GitLab. Once ocluso knows an app for the address, `ocluso add`,
