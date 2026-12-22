@@ -83,7 +83,7 @@ struct ConversationPage: View {
                 (Text(title(first)).foregroundColor(Palette.ink) + Text(" · " + state.0).foregroundColor(state.1))
                     .font(.ui(size: 22, weight: .semibold)).lineLimit(2).accessibilityAddTraits(.isHeader)
                 HStack(spacing: 6) {
-                    FactChip(text: "Started \(Self.clock(first.time)) · \(Self.length(last.time.timeIntervalSince(first.time)))")
+                    FactChip(text: "Started \(Self.clock(first.time)) · \(Self.length((recent ? now : last.time).timeIntervalSince(first.time)))") // as the sentence below counts it
                     if let c = first.cwd { FactChip(text: Folder.short(c)) }
                     if let s = first.session { FactChip(text: "session \(s.prefix(8))…") }
                     if let w = window { FactChip(text: "window open · \(Self.length(w.timeIntervalSince(now))) left", tone: .warn) }

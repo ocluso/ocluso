@@ -1142,9 +1142,9 @@ func (d *doctor) broker() {
 	rep, err := src.src.Status()
 	switch {
 	case err != nil:
-		d.fail(id, title, "it is installed but did not answer: "+err.Error(), "sudo launchctl kickstart -k system/com.ocluso.broker   (or reinstall: ocluso broker install)")
+		d.fail(id, title, "it is installed but did not answer: "+err.Error(), "sudo launchctl kickstart -k system/com.ocluso.broker   ("+vaultFix("again")+")")
 	case staleBroker(rep.Version) != "":
-		d.warn(id, title, "it runs ocluso "+orUnknown(rep.Version)+", not "+Version, "ocluso broker update > update.sh, review it, then: sudo sh update.sh")
+		d.warn(id, title, "it runs ocluso "+orUnknown(rep.Version)+", not "+Version, vaultFix("update"))
 	default:
 		d.ok(id, title, fmt.Sprintf("installed, runs ocluso %s, holds %d key(s)", rep.Version, held(rep.Tokens)))
 	}

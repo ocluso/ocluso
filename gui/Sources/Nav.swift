@@ -122,6 +122,10 @@ final class Nav: ObservableObject {
         return out
     }
 
+    /// How many things need you: the number Home's headline, the menu bar and the Dock all say. An agent
+    /// that is waiting is said in words of its own ("1 waiting"), so it is not in this number.
+    var needCount: Int { needs.filter { if case .ask = $0 { return false }; return true }.count }
+
     /// Keys in shell files, .env files and MCP settings are one thing to the user: keys in plain text.
     /// One card says so, and its button shows every place with its own way out.
     private static func together(_ tips: [Tip], _ n: (shell: Int, env: Int, mcp: Int, files: Int)) -> [Tip] {
