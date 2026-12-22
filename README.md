@@ -164,6 +164,7 @@ secret managers, SSH keys, version managers, scripts and cron, and log tools:
 | `level --floor ask` | Every key is at least this; new keys start there. Anyone may raise it; lowering it is for people, with Touch ID from Ask up |
 | `edit NAME --level never-handed-out` | Choose one key's level. AI agents may raise it; lowering is for people, takes Touch ID from Ask up, and is logged |
 | `cleanup [FILE:LINE…] [--dry-run] [--yes] [--json]` | Remove shell-file lines, history entries and commands saved by Claude Code whose key ocluso already stores. Asks first. Humans only |
+| `running [--json]` | Programs and Docker containers, also stopped ones, holding keys ocluso didn't give them, with the fix for each. Names only. See [below](#what-holds-a-key-right-now) |
 | `unset NAME…` | Unset a key's variable in every open zsh and bash terminal, at its next prompt. For a key you exported by hand. Humans only |
 | `integrations [--json]` | Which tools and MCP servers are connected, and which are missing |
 | `agents [add PROGRAM\|remove PROGRAM]` | The AI tools that use your keys. `add` names one ocluso doesn't know, which counts as you until then |
@@ -209,7 +210,7 @@ ocluso cleanup ~/.zshrc:19        # just this line
   a command in your history, `cleanup` asks first. To do just this: `ocluso unset NAME`. Close fish
   terminals, and any opened before an `ocluso setup` that includes this.
 - **Running programs** keep their copy until restarted. The list shows names only, and macOS
-  hides system programs from it.
+  hides system programs from it. `ocluso running` shows every program and container that holds a key.
 - Terminal scrollback can't be reached: clear it yourself (Cmd-K).
 
 Programs that relied on the export stop getting it. Bind them first with
@@ -1026,6 +1027,32 @@ searches them for your stored keys, without showing any, and says which agent sa
 when. A key found there was most likely sent to the AI provider too, so replace it. "Not found"
 is no proof: deleted conversations, other machines and scrambled values can't be checked. The
 audit log also notes when a key was hidden from a command's output.
+
+### What holds a key right now?
+
+```bash
+ocluso running            # programs and Docker containers, and the fix for each
+ocluso running --json
+```
+
+It lists your programs that were started with a variable named like a key you keep in ocluso, or plainly a
+secret (`…_TOKEN`, `…_API_KEY`, `…PASSWORD`), and that ocluso didn't give them. ocluso marks what it starts
+with `OCLUSO_ACTIVE`, but anyone can copy that, so a program counts as ocluso's only if the log shows a live
+ocluso process above it handing out those keys before the program started. A program with the mark that
+the log doesn't back up is listed apart: "says it came from ocluso, but the log doesn't show it". Find out
+what started it. Variables named like a key that ocluso doesn't keep are listed too, but not counted: they
+are often an app's own login for its helpers.
+
+If `docker` is installed and answers within a few seconds, containers come too, running and stopped. A stopped
+one keeps the key in its settings until `docker rm`. Docker gives ocluso only the names of the variables. Whether
+ocluso started a container is a guess from the log, which doesn't name containers. A `.env` in a program's
+folder, or in the folder `docker compose` ran in, is counted with `ocluso convert --dry-run` as the fix.
+`ocluso report` shows the number, and so does `report --summary` for a company.
+
+It changes nothing and never reads a key, so AI agents may run it too. Not seen: keys a program read from a
+file, keys a terminal exported after it started (open terminals are listed as "may still have"), other users'
+programs, macOS's own programs (such as `/bin/zsh` or `/bin/sleep`), and containers while Docker isn't
+running.
 
 ### Is everything working?
 
@@ -1869,6 +1896,38 @@ well-behaved agents apart; it is not a security boundary. See
 **Break-in** (⌘8) shows every key that could still be used, the most dangerous first. One button revokes the ones ocluso can
 revoke, after asking once more, and each row says when its key is dead. For the rest it opens the provider's page. **Clean up**
 also takes over the logins of gh, npm, aws, docker and terraform, and puts them back. A key's page has Touch ID and, for AWS, one-hour keys.
+
+### ocluso protects itself
+
+An agent that removes its variables and cuts itself loose from its own process no longer looks
+like an agent. So the commands that make ocluso less careful also look at who started them:
+lowering a level, giving a key to agents or to more programs, deleting or overwriting a key,
+showing or sending a value, approving a repository or a program, resuming paused agents,
+switching an alert or the log off, taking ocluso's guards away (`teardown`), unlocking an agent.
+
+- Started from your terminal app, the Ocluso app, Raycast or an SSH session: nothing changes.
+- Started from where nobody can be seen (launchd, `at`, a program whose parent quit, a fake
+  `.app`) or through tmux or screen, which any program can type into: Touch ID asks once, with
+  the command in the window. Where it can't ask, the command is refused, and you get an alert.
+- Making things stricter is never asked about.
+
+ocluso's own files are held to a record. Who may have each key, its level, the app's alerts,
+where the log goes, the AI tools, programs and repositories you approved: a change to those
+files that ocluso didn't make doesn't count where it loosens anything, and you are told once.
+With the signed Touch ID helper the record has a check value that no other program can make, and
+nothing is asked. Without it (Linux, a build from source) the record is a checksum, which catches
+a change to the files alone. If the record itself doesn't check out, AI agents get no keys until
+you look.
+
+```bash
+ocluso changes          # what was changed outside ocluso, and how the record stands
+ocluso changes accept   # make the files as they are count (Touch ID, once)
+```
+
+In a normal week this asks nothing: your own commands come from your terminal or the app, and
+ocluso's own writes are recorded as they are made. It is a seatbelt, not a wall: a program running
+as you can still delete the record along with its mark, or open Terminal and type there. See
+[docs/THREAT_MODEL.md](docs/THREAT_MODEL.md).
 
 ### Any other AI app
 

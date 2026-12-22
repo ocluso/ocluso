@@ -184,9 +184,27 @@ func (f *File) Forget(command string) (n int) {
 	return n
 }
 
+// Watch lets the CLI hold this file to ocluso's record of its settings
+// (internal/cli/record.go). Loaded may leave out what the record doesn't have.
+var Watch struct {
+	Loaded func(path string, f *File)
+	Saved  func(path string, f *File)
+}
+
 // Load reads the file at path. A file that is missing is empty; one that can't
 // be read is an error, or damaging it would be a way around the question.
 func Load(path string) (*File, error) {
+	f, err := load(path)
+	if err == nil && Watch.Loaded != nil {
+		Watch.Loaded(path, f)
+	}
+	return f, err
+}
+
+// LoadAsIs is Load without the record: what the file says.
+func LoadAsIs(path string) (*File, error) { return load(path) }
+
+func load(path string) (*File, error) {
 	f := &File{}
 	b, err := os.ReadFile(path)
 	if errors.Is(err, os.ErrNotExist) {
@@ -233,7 +251,13 @@ func Update(path string, fn func(*File)) error {
 	if err = errors.Join(err, tmp.Close()); err != nil {
 		return err
 	}
-	return os.Rename(tmp.Name(), path)
+	if err := os.Rename(tmp.Name(), path); err != nil {
+		return err
+	}
+	if Watch.Saved != nil {
+		Watch.Saved(path, f)
+	}
+	return nil
 }
 
 // AdminOnly reports whether only an administrator can change what path

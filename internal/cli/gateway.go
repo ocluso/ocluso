@@ -165,7 +165,7 @@ func (a *App) outgoingOption(v string) error {
 		if pol, _ := policy.Current(); pol.Outgoing != "" {
 			return errors.New("--outgoing off is not allowed" + pol.Ask())
 		}
-		return a.refuseAgent("--outgoing off")
+		return a.loosen("--outgoing off")
 	}
 	return usagef("--outgoing is redact, block or off")
 }

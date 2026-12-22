@@ -229,6 +229,9 @@ func (a *App) askProgram(p programs.Program, was *programs.Program, names []stri
 // confirmProgram asks with Touch ID, or in the terminal where there is no
 // helper for it. An agent has only Touch ID.
 func (a *App) confirmProgram(cmd, question, reason string, q *touchid.Ask) error {
+	if a.alreadyAsked() {
+		return nil
+	}
 	if _, err := touchid.Helper(); err != nil {
 		switch {
 		case a.Agent || !a.stdinTTY():
@@ -272,7 +275,7 @@ func (a *App) cmdPrograms(in []string) error {
 	cmd := p.pos[1]
 	switch {
 	case p.pos[0] == "allow" && len(p.pos) <= 3:
-		if err := a.refuseAgent("allowing a program"); err != nil {
+		if err := a.loosen("allowing a program"); err != nil {
 			return err
 		}
 		path := programAt(cmd)

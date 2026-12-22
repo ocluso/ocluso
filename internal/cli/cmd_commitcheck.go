@@ -40,7 +40,7 @@ func (a *App) cmdCommitCheck(in []string) error {
 	}
 	git, err := commitcheck.FindGit(config.ShimDir())
 	if p.has("install") || p.has("remove") {
-		if rerr := a.refuseAgent("changing this repository's git hook"); rerr != nil {
+		if rerr := a.refuseOrLoosen(p.has("remove"), "changing this repository's git hook"); rerr != nil {
 			return rerr
 		}
 		if err != nil {
