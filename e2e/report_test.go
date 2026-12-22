@@ -1,6 +1,7 @@
 package e2e
 
 import (
+	"os"
 	"strings"
 	"testing"
 )
@@ -43,4 +44,35 @@ func TestReportFindsKeysInFunctions(t *testing.T) {
 	for _, v := range []string{a, b, c} {
 		must(t, strings.Contains(text(s.home+"/.bashrc"), v) && !strings.Contains(out, v), "moved or shown")
 	}
+}
+
+// Everything small in ~/.aws, and temporary keys apart, by profile.
+func TestReportAWSFiles(t *testing.T) {
+	s := newSandbox(t)
+	id := func(p string) string { return p + strings.ToUpper(randomToken("", 16)) }
+	a, b, tmp, bare := randomToken("zz", 38), randomToken("zz", 38), randomToken("zz", 38), randomToken("zz", 38)
+	s.put(".aws/credentials", "[default]\naws_access_key_id = "+id("AKIA")+"\naws_secret_access_key = "+a+"\n[prod]\naws_access_key_id = "+id("AKIA")+"\naws_secret_access_key = "+b+
+		"\n[work]\naws_access_key_id = "+id("ASIA")+"\naws_secret_access_key = "+tmp+"\naws_session_token = "+randomToken("zz", 120)+"\n")
+	old := s.put(".aws/old_secret", bare+"\n")
+	os.Chmod(old, 0o644)
+	s.put(".aws/old_id", id("AKIA")+"\n")
+	out, errb, code := s.run(s.home, "", s.env(), twBin, "report")
+	t.Log(out)
+	must(t, code == 0 && strings.HasPrefix(out, "3 keys in plain text, in 1 place"), "temporary keys count apart: %s %s", out, errb)
+	must(t, strings.Contains(out, "AWS keys in ~/.aws: 3\n  ~/.aws/credentials           profiles default, prod\n    Fix: ocluso logins move aws\n"), "by profile: %s", out)
+	must(t, strings.Contains(out, "~/.aws/old_secret            AWS secret key, alone in its file\n    Other users of this computer can read it. Keep them out: chmod 600 ~/.aws/old_secret\n"), "bare file: %s", out)
+	must(t, strings.Contains(out, "Temporary AWS keys, which end by themselves: 1\n  ~/.aws/credentials           profile work\n"), "temporary: %s", out)
+	js, _, _ := s.run(s.home, "", s.env(), twBin, "report", "--json")
+	sum, _, _ := s.run(s.home, "", s.env(), twBin, "report", "--summary", "--json")
+	must(t, strings.Contains(js, `"total":3`) && strings.Contains(js, `"id":"aws_temporary"`) && strings.Contains(js, `"temporary":true`) && strings.Contains(js, `"others_can_read":true`), "json: %s", js)
+	must(t, strings.Contains(sum, `"plain_text_keys":3`) && strings.Contains(sum, `"aws_temporary":1`) && !strings.Contains(sum, "old_secret"), "summary: %s", sum)
+	for _, v := range []string{a, b, tmp, bare} {
+		must(t, !strings.Contains(out+errb+js+sum, v), "printed a value")
+	}
+
+	// ocluso's own decoy is no key, and its profile is not named.
+	_, errb, code = s.tw("", nil, "decoy", "plant", "aws", "--yes")
+	must(t, code == 0 && strings.Contains(s.read(".aws/credentials"), "[prod-admin-old]"), "plant: %s", errb)
+	out, _, _ = s.run(s.home, "", s.env(), twBin, "report")
+	must(t, strings.HasPrefix(out, "3 keys in plain text") && !strings.Contains(out, "prod-admin-old"), "decoy: %s", out)
 }
