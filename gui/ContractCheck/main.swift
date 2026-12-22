@@ -118,6 +118,9 @@ do {
             let r = try d.decode(PlainResponse.self, from: data)
             guard let w = r.watch, (try? NSRegularExpression(pattern: w.pattern)) != nil else { print("plain: nothing to watch"); exit(1) }
             print("decoded plain:", w.files.count, "files to watch")
+        case "review":
+            let r = try d.decode(MonthlyReview.Review.self, from: data)
+            print("decoded review:", r.items.count, "items,", r.due == true ? "due" : "not due")
         case "hacked": print("decoded hacked:", try d.decode(HackedResponse.self, from: data).keys.count)
         case "doctor": print("decoded doctor:", try d.decode(DoctorResponse.self, from: data).checks.count, "checks")
         case "keep": print("decoded keep:", try d.decode(FoundResponse.self, from: data).files.count, "files")
