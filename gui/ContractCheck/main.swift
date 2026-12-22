@@ -46,6 +46,13 @@ do {
         let n = HomeTiles.refusals(AuditEntry.joined(log.entries))
         guard n == (1, 2) else { print("REFUSALS FAILED: \(n)"); exit(1) }
         print("conversations: uses without a session id join the right row")
+    } else if args.count > 1 && args[1] == "scope" {
+        // The command under Where can it be used pastes as one word, and a folder with a comma is never sent to --only.
+        let got = [KeyScopeChoice.shellWord("~/Projects/acme,~/Projects/web"), KeyScopeChoice.shellWord("~/Projects/Finance App"), KeyScopeChoice.shellWord("~/it's")]
+        guard got == ["~/Projects/acme,~/Projects/web", "'~/Projects/Finance App'", "'~/it'\\''s'"] else { print("SCOPE FAILED: \(got)"); exit(1) }
+        let a = KeyScopeChoice.args(scope: "some", dirs: ["/x/a,b", "/x/c"], elsewhere: "never")
+        guard a == ["--only", "/x/c", "--elsewhere", "never"], KeyScopeChoice.args(scope: "some", dirs: ["/x/a,b"], elsewhere: "never").isEmpty else { print("SCOPE FAILED: \(a)"); exit(1) }
+        print("scope: the command is quoted, and folders with a comma stay out")
     } else if args.count > 1 && args[1] == "sealed" {
         checkSealed()
     } else if args.count > 1 && args[1] == "alertkinds" {
