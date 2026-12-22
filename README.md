@@ -1079,6 +1079,11 @@ The check looks at the lines a commit would add, for your stored keys (also base
 and for the key formats of about 35 services, such as GitHub, OpenAI, AWS and Stripe, and
 [your own](#your-companys-and-your-own-key-formats). It prints the file, the line and the key's name, never the value.
 
+In shell scripts, Makefiles, Dockerfiles, justfiles, `package.json` and CI settings (GitHub Actions, GitLab CI, CircleCI,
+Buildkite, Jenkins and a few more), it also looks for passwords that a command names: `PGPASSWORD=…`, `sshpass -p`,
+`mysql -p…`, `--password=…`, an `Authorization:` header, `curl -u user:…` and a password in an address. Notes, docs and
+files in test folders are left out, because their commands are examples. So are variables such as `$PGPASSWORD`.
+
 - Your own pre-commit hook keeps working, and `--remove` restores it byte for byte. Hooks run by
   husky, the pre-commit framework or lefthook, and hooks that aren't shell scripts, are left alone:
   you get the lines to add.
