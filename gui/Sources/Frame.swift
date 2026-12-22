@@ -40,7 +40,7 @@ extension Nav {
     var section: Section {
         switch page {
         case .keys, .activity, .alerts: return .home
-        case .vault, .clean, .breakIn, .sealed, .report: return .keys
+        case .vault, .clean, .programs, .breakIn, .sealed, .report: return .keys
         case .projects: return .projects
         case .integrations, .mcp: return .agents
         }
@@ -352,7 +352,7 @@ struct SectionTabs: View {
     static func tabs(_ s: Nav.Section, plain: Int = 0, mcp: Int = 0, alerts: Int = 0) -> [Tab] {
         switch s {
         case .home: return [Tab(page: .keys, title: "Overview"), Tab(page: .activity, title: "History"), Tab(page: .alerts, title: "Alerts", count: alerts)]
-        case .keys: return [Tab(page: .vault, title: "All keys"), Tab(page: .clean, title: "Clean up", count: plain), Tab(page: .sealed, title: "Sealed and Vault"), Tab(page: .report, title: "Report")]
+        case .keys: return [Tab(page: .vault, title: "All keys"), Tab(page: .clean, title: "Clean up", count: plain), Tab(page: .programs, title: "Programs"), Tab(page: .sealed, title: "Sealed and Vault"), Tab(page: .report, title: "Report")]
         case .agents: return [Tab(page: .integrations, title: "Agents"), Tab(page: .mcp, title: "MCP servers", count: mcp)]
         case .projects: return []
         }

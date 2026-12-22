@@ -147,6 +147,8 @@ struct MainLayout: View {
             ReportPage()
         } else if nav.page == .clean {
             PlainPage()
+        } else if nav.page == .programs {
+            ProgramsPage()
         } else if nav.page == .breakIn {
             BreakInPage()
         } else {

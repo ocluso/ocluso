@@ -39,7 +39,7 @@ final class Nav: ObservableObject {
     static let shared = Nav()
 
     /// `keys` is what needs you. `vault` is every key. The first five are the main places; the rest sit lower in the sidebar.
-    enum Page: String, CaseIterable { case keys = "Needs you", vault = "Keys", activity = "History", alerts = "Alerts", projects = "Projects", integrations = "Agents", mcp = "MCP servers", sealed = "Sealed and Vault", report = "Report", clean = "Clean up", breakIn = "Break-in" }
+    enum Page: String, CaseIterable { case keys = "Needs you", vault = "Keys", activity = "History", alerts = "Alerts", projects = "Projects", integrations = "Agents", mcp = "MCP servers", sealed = "Sealed and Vault", report = "Report", clean = "Clean up", programs = "Programs", breakIn = "Break-in" }
     enum Item: Hashable {
         case ask(String), key(String), tip(String), folder(String), task(String), command(String), tool(String), server(String), health, plain, alert(String), conversation(String), variable(String)
     }
