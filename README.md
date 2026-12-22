@@ -152,7 +152,7 @@ secret managers, SSH keys, version managers, scripts and cron, and log tools:
 | `lock` / `lock DIR --every 1h` / `lock DIR --off` / `lock --list` | Every key used in a folder asks for Touch ID, once per window. Alone: close every open window now. See [below](#touch-id-once-an-hour) |
 | `pause --session ID` / `pause --agents` / `pause --list` | Stop giving keys to one agent conversation (its `session` in `ocluso log --json`), or to all agents, new conversations too. Terminals keep working; refusals are logged as `paused` |
 | `resume --session ID` / `resume --agents` / `resume --all` | Give paused agents their keys again. Humans only |
-| `protect [NAME…]` | Make production and admin keys ask before they are used. Humans only. See [below](#production-and-admin-keys) |
+| `protect [NAME…]` | Make production and admin keys, and GitHub keys that can push, ask before they are used. Humans only. See [below](#production-and-admin-keys-and-github-keys-that-can-push) |
 | `level [NAME…] [--json]` | How careful ocluso is with each key (Standard, Ask, Never handed out, Vault), the highest level it could reach, and why not. See [below](#how-careful-levels) |
 | `level --floor ask` | Every key is at least this; new keys start there. Anyone may raise it; lowering it is for people, with Touch ID from Ask up |
 | `edit NAME --level never-handed-out` | Choose one key's level. AI agents may raise it; lowering is for people, takes Touch ID from Ask up, and is logged |
@@ -552,16 +552,61 @@ The hostnames also appear in the audit log and command traces.
   you set a proxy yourself, Ocluso leaves it alone and notes nothing.
 - AI agents can't switch it off.
 
-### Production and admin keys
+### Production and admin keys, and GitHub keys that can push
 
 When you type a key into `ocluso add` that is a live Stripe key, an OpenAI or Anthropic admin key, or has PROD, LIVE, ADMIN
 or ROOT in its name, it gets the best protection there is: Touch ID at every use, or on a computer without it a
 [stand-in](#programs-that-never-get-the-real-key) if the provider allows one, or else it is off-limits to AI agents. If you decline the prompt, the key is still
-stored. `--no-touch-id` or `--agents` turns this off.
+stored. `--no-touch-id` or `--agents` turns this off. GitHub keys with `admin:org`, `admin:enterprise` or `delete_repo`
+count as admin keys.
 
-Keys that came from a pipe, a file or the app are left as they are. `ocluso protect` lists those and protects them, and
-`ocluso protect NAME` does it for any other key. A key that asks for Touch ID doesn't work in jobs that run while you are
-away.
+**A GitHub key that can push code or change workflows** stays where it is, and ocluso's own
+[rules](#rules-what-a-key-may-do) decide what it may do without a question. Someone who takes such a key can change a workflow
+and have it print your repositories' secrets, so:
+
+```toml
+# what ocluso does for such a key, where your own rules say nothing about it
+read    = "allow"           # gh pr list, git fetch, gh api GETs
+write   = "touch-id 1h"     # git push, gh pr create and merge
+admin   = "touch-id each"   # gh secret set, gh release create, git push --force, deletes, workflow runs
+unknown = "touch-id 1h"     # whatever ocluso can't sort: tofu, curl, scripts
+```
+
+An approval of a write, or of a program ocluso can't sort, lasts an hour for that terminal or AI agent conversation, and
+ends early when the screen locks or the Mac sleeps. Nothing asks when the key is added or protected. `ocluso rules explain` and `ocluso rules test -t NAME -- git push`
+show it. That counts:
+
+- a classic key (`ghp_`) or an OAuth key (`gho_`) whose last `ocluso check` showed `repo`, `public_repo`,
+  `workflow`, `write:packages` or an `admin:` scope. Until it has been checked, ocluso assumes it can push.
+- a fine-grained key (`github_pat_`). GitHub doesn't say what those may do, so ocluso assumes they can push. For one that
+  can't: `ocluso edit NAME --read-only` (or `ocluso add NAME --read-only`), and ocluso leaves it alone.
+- not GitHub App keys: `ghs_` and [`github-app://`](#keys-that-end-by-themselves) end within the hour by themselves. For a
+  key that only scripts or CI use, an App is the better choice.
+
+**Your own rules win.** Rules you signed with `ocluso rules apply`, in force and naming the key (`[key.GITHUB_TOKEN]`) or
+`[provider.github]`, take the place of ocluso's. A file that isn't applied, was changed since, or is in watch mode can only make
+them stricter: anything running as you can write that file, and watch mode is about your own rules. Off for one key:
+`ocluso edit NAME --no-ask-to-push` (back on: `--ask-to-push`). AI agents can't switch it off or mark a key read-only.
+
+**gh's own login** is different: gh uses it all day, and it can always push. When `ocluso logins move gh` takes it over in a
+terminal, it goes behind Touch ID, sealed in the Secure Enclave, and asks once an hour for each terminal or AI agent
+conversation for any use, also reads (`--every` changes that). From a pipe it only says so; `ocluso protect` does it later.
+
+Keys that came from a pipe, a file or the app are left as they are, and so are the keys you stored before this version.
+`ocluso protect` lists those and protects them once you say yes, and `ocluso protect NAME` does it for any other key. A key
+that asks for Touch ID doesn't work in jobs that run while you are away. **Over SSH** nothing can ask: reads with such a GitHub
+key go through, but a push or another change is refused until you make it at the Mac. With gh's login behind Touch ID, gh
+over SSH doesn't work for that login at all ([keys that ask for Touch ID](#keys-that-ask-for-touch-id)).
+
+What it doesn't cover, a seatbelt, not a wall:
+
+- The rules hold for use through ocluso: shims, `ocluso run`, the MCP server. Until the keys that don't ask are sealed, a
+  program that reads your keychain itself gets a GitHub key that only has rules. gh's login, sealed, isn't readable that way.
+- ocluso sorts gh and git commands. Other programs linked to the key (`--for tofu`) are "unknown": they ask once an hour like
+  a push, whatever they do with the key, reads too.
+- While a window is open, a program running as you that passes for that terminal or agent can use the key for writes too.
+- ocluso doesn't look the rights of a fine-grained key up anywhere, so one that is read-only asks for pushes it can't make
+  until you mark it.
 
 ### How careful: levels
 
@@ -615,6 +660,7 @@ ocluso logins                  # what is there
 ocluso logins move --dry-run   # what would change
 ocluso logins move             # asks first
 ocluso logins move aws:dev     # only one profile, registry or host
+ocluso logins check aws        # which AWS keys still work (asks AWS)
 ocluso logins restore gh       # undo
 ```
 
@@ -1221,6 +1267,9 @@ ocluso lock --list                              # what asks, and what is open
 
 A command either gets a key or it doesn't. Rules go further: `gh pr list` goes through, `gh secret set` asks for
 Touch ID, an AI agent may read but not push.
+
+GitHub keys that can push have rules of ocluso's own until yours name them ([see above](#production-and-admin-keys-and-github-keys-that-can-push)).
+Watch mode is about your rules: it doesn't switch those off.
 
 ```sh
 ocluso rules init                                  # writes ~/.config/ocluso/rules.toml, in watch mode

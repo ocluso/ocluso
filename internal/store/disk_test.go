@@ -344,3 +344,28 @@ func TestNewShortLivedHidden(t *testing.T) {
 		t.Fatalf("saved again: %s", raw2)
 	}
 }
+
+// An older ocluso that drops ask_to_push from tokens.json must not let a
+// GitHub key push without a question.
+func TestOldVersionKeepsAskToPush(t *testing.T) {
+	p := filepath.Join(t.TempDir(), "tokens.json")
+	f := &File{Tokens: []*Token{{Name: "GITHUB_TOKEN", Env: []string{"GITHUB_TOKEN"}, Provider: "github", AskToPush: true, CreatedAt: time.Now().UTC().Truncate(time.Second)}}}
+	if err := Save(p, f); err != nil {
+		t.Fatal(err)
+	}
+	oldSave(t, p, nil)
+	g, err := Load(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !g.Get("GITHUB_TOKEN").AskToPush {
+		t.Error("ask_to_push was lost")
+	}
+	g.Get("GITHUB_TOKEN").AskToPush = false // switched off by the user: stays off
+	if err := Save(p, g); err != nil {
+		t.Fatal(err)
+	}
+	if h, _ := Load(p); h.Get("GITHUB_TOKEN").AskToPush {
+		t.Error("switched off, and back on")
+	}
+}

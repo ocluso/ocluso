@@ -104,7 +104,7 @@ func (a *App) checkRules(t *store.Token) error {
 		a.audit(e)
 		return notApproved{msg: fmt.Sprintf("%s was not used: the rules can't be read (%v). Fix %s, or ask the user to", t.Name, err, tilde(rulesPath()))}
 	}
-	if len(sets) == 0 {
+	if len(sets) == 0 && a.githubRules(t) == nil {
 		return nil
 	}
 	if a.rulesState == rulesUnchecked && !a.rulesWarned {
@@ -112,15 +112,17 @@ func (a *App) checkRules(t *store.Token) error {
 		a.eprintf("ocluso: warning: %s\n", a.rulesNote)
 	}
 	u := a.ruleUse(t)
-	r := rules.Decide(sets, u)
-	if !r.Ruled || r.Decision.Kind == rules.Allow && !r.RemoteRefused && len(r.Then) == 0 {
+	r, from, user := a.decide(t, sets, u)
+	quiet := func(r rules.Result) bool {
+		return !r.Ruled || r.Decision.Kind == rules.Allow && !r.RemoteRefused && len(r.Then) == 0
+	}
+	if user.Watch && !quiet(user) { // what the user's own rules would do, also next to ocluso's
+		a.audit(audit.Entry{Event: "rules", Via: a.use.via, Tokens: []string{t.Name}, Command: cmdline(), Result: ruleLine(u.Action, user), Extra: true})
+	}
+	if quiet(r) || r.Watch {
 		return nil
 	}
-	if r.Watch {
-		a.audit(audit.Entry{Event: "rules", Via: a.use.via, Tokens: []string{t.Name}, Command: cmdline(), Result: ruleLine(u.Action, r), Extra: true})
-		return nil
-	}
-	return a.enforce(t, sets, u, r)
+	return a.enforce(t, from, u, r)
 }
 
 // ruleLine is the log's Result for a decision: "would touch-id each: admin,
@@ -225,9 +227,13 @@ func (a *App) rulesExplain(p *args) error {
 		return exitError{exitErr, ""}
 	case len(sets) == 0 && a.rulesNote != "":
 		a.printf("No rules count: %s.\n", a.rulesNote)
+		a.explainGitHubRules(p)
 		return nil
 	case len(sets) == 0:
-		a.printf("No rules: every command that gets a key gets it as before.\nStart with: ocluso rules init\n")
+		a.printf("No rules of yours yet. Start with: ocluso rules init\n")
+		if a.explainGitHubRules(p) == 0 {
+			a.printf("Every command that gets a key gets it as before.\n")
+		}
 		return nil
 	}
 	a.printf("Rules: %s\n", path)
@@ -250,6 +256,9 @@ func (a *App) rulesExplain(p *args) error {
 			continue
 		}
 		lines := rules.Explain(sets, n.name, n.provider)
+		if f != nil && a.githubRules(f.Get(n.name)) != nil {
+			lines = append(lines, githubRulesLine(n.name))
+		}
 		a.printf("%s\n", n.name)
 		for _, l := range lines {
 			a.printf("  %s\n", l)
@@ -274,11 +283,12 @@ func (a *App) ruledKeys(f *store.File, sets []*rules.Set) (out []ruledKey) {
 		return nil
 	}
 	for _, t := range f.Tokens {
+		covered := a.githubRules(t) != nil
 		for _, s := range sets {
-			if s.Covers(t.Name, t.Provider) {
-				out = append(out, ruledKey{t.Name, t.Provider})
-				break
-			}
+			covered = covered || s.Covers(t.Name, t.Provider)
+		}
+		if covered {
+			out = append(out, ruledKey{t.Name, t.Provider})
 		}
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].name < out[j].name })
@@ -327,7 +337,11 @@ func (a *App) rulesTest(p *args) error {
 	var rows []row
 	for _, k := range keys {
 		u := rules.Use{Key: k.name, Provider: k.provider, Action: act, Who: who, Folder: dir, Now: now, Zone: zone}
-		r := rules.Decide(sets, u)
+		var t *store.Token
+		if f != nil {
+			t = f.Get(k.name)
+		}
+		r, _, _ := a.decide(t, sets, u)
 		d := r.Decision.String()
 		if at, ok := rules.OpensAt(sets, u); ok {
 			z := ruleZoneOf(r, u)
@@ -364,8 +378,8 @@ func (a *App) rulesTest(p *args) error {
 			a.printf("      %s\n", b)
 		}
 	}
-	if watching(sets) {
-		a.printf("Watch mode: nothing is asked or refused yet.\n")
+	if len(sets) > 0 && watching(sets) {
+		a.printf("Watch mode: your rules ask and refuse nothing yet. %s still count.\n", upperFirst(githubRulesSource))
 	}
 	return nil
 }
