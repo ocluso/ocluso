@@ -655,7 +655,7 @@ func (a *App) setProposal(id, state string) error {
 
 // rulesAccept applies a waiting proposal, signed with Touch ID.
 func (a *App) rulesAccept(p *args) error {
-	if err := a.refuseAgent("accepting a rule proposal"); err != nil {
+	if err := a.loosen("accepting a rule proposal"); err != nil {
 		return err
 	}
 	if len(p.pos) != 1 {
@@ -743,7 +743,7 @@ func (a *App) rulesDecline(p *args) error {
 // rulesUndo takes out a rule an agent added at once. No Touch ID: it only
 // goes back to what the user had.
 func (a *App) rulesUndo(p *args) error {
-	if err := a.refuseAgent("undoing a rule"); err != nil {
+	if err := a.loosen("undoing a rule"); err != nil {
 		return err
 	}
 	if len(p.pos) != 1 {

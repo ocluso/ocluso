@@ -251,6 +251,8 @@ func (a *App) Run(argv []string) int {
 		err = a.cmdScanRC(rest)
 	case "guard":
 		err = a.cmdGuard(rest)
+	case "changes":
+		err = a.cmdChanges(rest)
 	case "hook":
 		err = a.cmdHook(rest)
 	case "mcp":

@@ -287,7 +287,7 @@ func (a *App) cmdTrust(in []string) error {
 	if p.has("list") {
 		return a.trustList(p.has("json"))
 	}
-	if err := a.refuseAgent("approving a repository's token requests"); err != nil {
+	if err := a.loosen("approving a repository's token requests"); err != nil {
 		return err
 	}
 	if len(p.pos) > 1 {

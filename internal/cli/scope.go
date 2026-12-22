@@ -27,7 +27,7 @@ func (a *App) applyScope(t *store.Token, p *args) error {
 	if !p.has("only") && !p.has("everywhere") && !p.has("elsewhere") {
 		return nil
 	}
-	if err := a.refuseAgent("choosing where a key may be used"); err != nil {
+	if err := a.loosen("choosing where a key may be used"); err != nil {
 		return err
 	}
 	if p.has("only") && p.has("everywhere") {
