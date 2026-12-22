@@ -16,6 +16,7 @@ import (
 	"github.com/DeeAjayi/ocluso/internal/config"
 	"github.com/DeeAjayi/ocluso/internal/decoy"
 	"github.com/DeeAjayi/ocluso/internal/dotenv"
+	"github.com/DeeAjayi/ocluso/internal/keyformat"
 )
 
 // Finding is one suspicious assignment. It never includes the value.
@@ -206,6 +207,9 @@ func classify(name, raw string) (Finding, bool) {
 	case valueRe.MatchString(val):
 		f.Kind, f.Value = "literal", val
 		f.Reason = "value has a known token format"
+	case keyformat.In(val) != nil:
+		f.Kind, f.Value = "literal", val
+		f.Reason = "value has the format of " + keyformat.In(val).Label()
 	case name == "AWS_SECRET_ACCESS_KEY" && len(val) == 40 && !strings.ContainsAny(val, " $"): // may contain "/"
 		f.Kind, f.Value = "literal", val
 		f.Reason = "AWS secret key"
