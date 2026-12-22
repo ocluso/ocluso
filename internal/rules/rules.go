@@ -750,6 +750,24 @@ func (s *Set) Covers(name, provider string) bool {
 	return false
 }
 
+// Names reports whether s says something about this key in particular: a
+// table that is on for its name or provider, or a [[rule]] that names it. A
+// [[rule]] for every key doesn't count.
+func (s *Set) Names(name, provider string) bool {
+	for _, k := range s.Keys {
+		if k.on() && k.Covers(name, provider) {
+			return true
+		}
+	}
+	for i := range s.Rules {
+		x := &s.Rules[i]
+		if !x.Off && (len(x.Keys) > 0 || x.Provider != "") && x.coversKey(name, provider) {
+			return true
+		}
+	}
+	return false
+}
+
 // ID names a rule for counting its rate: where it is and what it says, so that
 // a changed rule starts counting again.
 func (x *Rule) ID(source string) string {
