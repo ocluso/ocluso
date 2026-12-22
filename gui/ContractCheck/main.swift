@@ -106,6 +106,9 @@ do {
     } else if args.count > 1 {
         let d = Fmt.decoder()
         switch args[1] {
+        case "programs":
+            let r = try d.decode(ProgramsResponse.self, from: data)
+            print("decoded programs:", r.programs?.count ?? 0, "remembered,", r.commands?.count ?? 0, "commands")
         case "where": print("decoded where:", try d.decode(WhereResponse.self, from: data).tokens.count, "keys")
         case "integrations": print("decoded integrations:", try d.decode(IntegrationsResponse.self, from: data).tools.count, "tools")
         case "sources": print("decoded sources:", try d.decode(SourcesResponse.self, from: data).sources.count)

@@ -11,6 +11,7 @@ struct KeyAccess: View {
                 KeyWhere(token: token).frame(maxWidth: .infinity, alignment: .topLeading)
                 KeyWhen(token: token).frame(maxWidth: .infinity, alignment: .topLeading)
             }
+            if token.commands?.isEmpty == false { KeyCommands(token: token) }
             KeyLevelControl(token: token).id("level")
             SealedOnKey(token: token)
         }
