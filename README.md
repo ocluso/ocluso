@@ -1145,11 +1145,18 @@ ocluso commit-check              # check what is staged now
 The check looks at the lines a commit would add, for your stored keys (also base64 and URL-encoded)
 and for the key formats of about 35 services, such as GitHub, OpenAI, AWS and Stripe, and
 [your own](#your-companys-and-your-own-key-formats). It prints the file, the line and the key's name, never the value.
+It also decodes what a key can be wrapped in: a private key in base64 (kubeconfig's `client-key-data`), a
+Kubernetes service account token, and the values under a Kubernetes Secret's `data:` when the Secret is added
+with them (not certificates, user names, addresses without a password or placeholders).
 
 In shell scripts, Makefiles, Dockerfiles, justfiles, `package.json` and CI settings (GitHub Actions, GitLab CI, CircleCI,
 Buildkite, Jenkins and a few more), it also looks for passwords that a command names: `PGPASSWORD=…`, `sshpass -p`,
-`mysql -p…`, `--password=…`, an `Authorization:` header, `curl -u user:…` and a password in an address. Notes, docs and
+`mysql -p…`, `docker login -p`, `--password=…`, an `Authorization:` header, `curl -u user:…` and a password in an address.
+In CI settings it also reads `NAME: value` under `variables:`, `env:` and `with:` when the name says password, token or key
+and the value looks generated (16 characters or more, letters and digits): CI often starts a throwaway database with
+`POSTGRES_PASSWORD: postgres`, and that is left alone. Notes, docs and
 files in test folders are left out, because their commands are examples. So are variables such as `$PGPASSWORD`.
+These passwords are possible keys: they warn and don't stop the commit.
 
 - Your own pre-commit hook keeps working, and `--remove` restores it byte for byte. Hooks run by
   husky, the pre-commit framework or lefthook, and hooks that aren't shell scripts, are left alone:
@@ -1158,6 +1165,19 @@ files in test folders are left out, because their commands are examples. So are 
 - Only a key Ocluso is sure of stops the commit: a stored key's value, a key format, a private key. A
   possible key, such as a password typed into a command, is printed as a warning and the commit goes
   ahead; `ocluso:allow` on the line quiets it. `--json` lists those under `possible`, apart from `hits`.
+- Each key comes with a fix (`fix`, and `fix_command` in `--json`) that keeps it in ocluso. Names and paths only,
+  never a value, and nothing is changed until you say yes:
+  - in an env or config file that `ocluso convert` can change, `ocluso convert FILE` stores the key and leaves a
+    placeholder in its place: the program's own `${VAR}` in a linked file, `ocluso://NAME` elsewhere;
+  - in CI settings (GitHub Actions, GitLab CI, CircleCI and others), the CI's own variable and where to set it,
+    such as `${{ secrets.NAME }}` and `gh secret set NAME` (which asks for Touch ID when gh's key is protected: it
+    changes the repository's secrets). A CI server runs without ocluso, so the CI keeps the key;
+    `ocluso add NAME` keeps a copy here too if you want one;
+  - a password in a command, such as `docker login -p` or `PGPASSWORD=`: `ocluso add NAME`, then the stdin or
+    environment form (`--password-stdin`, `sshpass -e`), run with `ocluso run -t NAME`.
+
+  A git hook has no terminal, so the fix is printed. Run `ocluso commit-check` yourself in a terminal and it offers
+  to run convert for you; convert shows the change and asks again before it writes.
 - Keys in 1Password are not compared, because each commit would ask for Touch ID. Neither are short or ordinary values.
 - If ocluso is deleted or can't run, commits go through. So do `git commit --no-verify` and programs that
   skip hooks, so this catches accidents, not intent.
