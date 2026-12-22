@@ -403,6 +403,10 @@ ocluso hacked --cancel             # asks once, then cancels them all at the sam
 - Left alone unless you name them: keys replaced since the break-in (`--since 7d` says when that was), and keys behind
   Touch ID.
 - Cancelling is safe on a computer you don't trust. Making the new keys there isn't.
+- Then the AI tools on the computer, Claude Code, Codex, Gemini CLI and opencode, with where to end their logins:
+  for Claude, Log out of all devices at claude.ai/settings/account; for ChatGPT, Active sessions in its Security settings,
+  which OpenAI says leaves out Codex CLI, so also `codex logout`; for Gemini CLI, its access at myaccount.google.com/linkedapps.
+  opencode has only `opencode auth logout`, which signs out that computer alone. A tool whose login lay in a plain file is marked.
 
 ### When a new key appears in plain text
 
@@ -630,7 +634,7 @@ Some logins can't be moved without breaking the program, so `ocluso logins` only
 | Gemini CLI | it renews it and writes the new one back | `export GEMINI_FORCE_ENCRYPTED_FILE_STORAGE=true` in your shell file, then start `gemini`. That moves the login and deletes the file |
 
 The keychain keeps these three out of reach of programs that only search for files. A program running as you can still ask the keychain.
-`ocluso hacked` doesn't know them: after a break-in, end their sessions on the account pages of Claude, ChatGPT and Google.
+After a break-in, `ocluso hacked` names them, with where to end their logins.
 
 AI agents that use ocluso's guard are stopped from reading these files, and from commands that print such a login, like `hf auth token`.
 
@@ -683,6 +687,9 @@ ocluso kube protect prod         # AI agents may not use the context "prod"
   cluster is yours: turn on Entra sign-in, then turn off local accounts.
 - After moving, kubectl signs in to one of those clusters to see that it works. If it can't, your file is
   put back. `--no-check` skips that.
+- Test clusters on your own computer, such as kind and Docker Desktop, are one line in the plan. Those that are
+  gone, whose address on this computer refuses a connection, `move` offers to take out of kubeconfig, with their
+  cluster and login. It asks first, in a terminal, and keeps a copy of the file beside it. It tries no other address.
 - The login is for Kubernetes clients only. `ocluso run -t`, `.env` and config files can't use it.
 - `ocluso kube restore NAME` writes a login back. It asks first, in a terminal.
 - `protect` watches kubectl and helm as agents usually start them, and every login ocluso keeps. An
@@ -997,8 +1004,8 @@ ocluso commit-check              # check what is staged now
 ```
 
 The check looks at the lines a commit would add, for your stored keys (also base64 and URL-encoded)
-and for the key formats of about 35 services, such as GitHub, OpenAI, AWS and Stripe. It prints the file, the line and
-the key's name, never the value.
+and for the key formats of about 35 services, such as GitHub, OpenAI, AWS and Stripe, and
+[your own](#your-companys-and-your-own-key-formats). It prints the file, the line and the key's name, never the value.
 
 - Your own pre-commit hook keeps working, and `--remove` restores it byte for byte. Hooks run by
   husky, the pre-commit framework or lefthook, and hooks that aren't shell scripts, are left alone:
@@ -1010,6 +1017,42 @@ the key's name, never the value.
 - Keys in 1Password are not compared, because each commit would ask for Touch ID. Neither are short or ordinary values.
 - If ocluso is deleted or can't run, commits go through. So do `git commit --no-verify` and programs that
   skip hooks, so this catches accidents, not intent.
+
+### Your company's and your own key formats
+
+Keys of your own services, such as a deploy token that starts with `acme_dep_`, can be added to the
+formats ocluso knows. A key in one of them counts like a GitHub token: commit-check stops it, report and
+cleanup find it in files, `.env` values in it can be moved, and it is masked in ocluso's log and in what goes
+to an AI provider through a stand-in. ocluso doesn't mask keys it doesn't store in other programs' output,
+whatever their format.
+
+Add them to `~/.config/ocluso/rules.toml` as `[[format]]`. A company puts the same in its policy file
+([docs/COMPANIES.md](docs/COMPANIES.md#its-own-key-formats)), and you can't remove or replace those.
+
+```toml
+[[format]]
+id          = "acme-deploy"
+description = "Acme deploy token"            # shown in findings
+regex       = '''acme_dep_[A-Za-z0-9]{32}'''
+keywords    = ["acme_dep_"]                  # optional: the line must hold one, in any case
+entropy     = 3.5                            # optional: the key must be more random than this
+secretGroup = 1                              # optional: the regex group that is the key
+```
+
+The names are those of a Gitleaks rule, so one can be copied from a `.gitleaks.toml`; rename `[[rules]]`
+to `[[format]]` and leave out `path` and allowlists, which ocluso doesn't use. The regex is Go's (RE2).
+
+- Every key must start with fixed text of at least 3 characters: the start of the regex, or `prefix = "acme"`
+  when the regex starts looser. A pattern without one would find keys everywhere, and isn't used.
+- Like ocluso's own formats, a match with a word such as `example` after that text, or little variety, is taken
+  for a placeholder. If your test keys say `test`, keep that in the fixed text: `acme_test_`.
+- Formats only add to what ocluso looks for, so they count without `ocluso rules apply`.
+
+```bash
+ocluso formats                          # each one, where it comes from, and what is wrong with it
+ocluso formats test config/ fixtures/   # where they find keys: file, line and format, never the key
+ocluso formats test . --all             # the formats ocluso knows, too
+```
 
 ### Help, Tab and scripts
 

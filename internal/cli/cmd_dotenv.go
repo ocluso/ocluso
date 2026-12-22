@@ -17,6 +17,7 @@ import (
 	"github.com/DeeAjayi/ocluso/internal/config"
 	"github.com/DeeAjayi/ocluso/internal/decoy"
 	"github.com/DeeAjayi/ocluso/internal/dotenv"
+	"github.com/DeeAjayi/ocluso/internal/keyformat"
 	"github.com/DeeAjayi/ocluso/internal/project"
 	"github.com/DeeAjayi/ocluso/internal/redact"
 	"github.com/DeeAjayi/ocluso/internal/runner"
@@ -203,7 +204,7 @@ func (c *classifier) look(e dotenv.Entry) (keyKind, string) {
 		kind := checks.Detect(v)
 		m := urlPassRe.FindStringSubmatch(v)
 		password := m != nil && !dummyValue.MatchString(m[1]) && !obviousRe.MatchString(m[1]) && !strings.Contains(v, "@127.")
-		if publicVar.MatchString(e.Var) || !password && (kind == "" || kind == "jwt") {
+		if publicVar.MatchString(e.Var) || !password && (kind == "" || kind == "jwt") && keyformat.In(v) == nil {
 			return notKey, ""
 		}
 	}

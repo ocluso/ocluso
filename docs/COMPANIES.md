@@ -67,6 +67,7 @@ A file that only root can write sets rules the user can't switch off in Ocluso:
 | `log_level` | `names` (time, key name, who, result) or `full` (also the program's name and the folder, not its arguments). From ocluso 0.11 also `trace`: the user's and the computer's name, the AI session, where a key went, why one was refused, and key fingerprints. Older versions refuse a policy with it. See [LOGS.md](LOGS.md#levels-what-each-one-sends) |
 | `log_token` | The receiver's token. Everybody on the laptop can read this file, so it must only allow adding lines |
 | `log_required` | If lines were lost because the queue was full, or the queue can't be used: `warn` says so in `ocluso policy`, `block` stops ocluso from using keys until that is solved |
+| `key_formats` | Your own key formats, found and masked like the ones Ocluso knows. See [below](#its-own-key-formats). From the release after ocluso 0.15; older versions refuse a policy with it, so update first |
 
 All rules are optional. Send the file with your device management, owned by root, mode 644. Every
 folder above it must belong to root too and be closed to others, or the file is ignored. `ocluso policy` shows
@@ -77,6 +78,42 @@ one laptop first.
 from their own keychain, or run another program. To enforce where traffic goes, use your network and your
 gateway's own keys. If your company manages Claude Code's settings with its own `ANTHROPIC_BASE_URL`, that
 wins, and `run --stand-in` says so and does not start it.
+
+### Its own key formats
+
+Keys of your own services can count like a GitHub token everywhere Ocluso looks: commit-check stops them, `ocluso report` and
+cleanup find them, and they are masked in Ocluso's log and in requests sent to AI providers through a stand-in. Each format has
+the fields of a Gitleaks rule, written as JSON:
+
+```json
+{
+  "version": 1,
+  "key_formats": [
+    {"id": "acme-deploy", "description": "Acme deploy token", "regex": "acme_dep_[A-Za-z0-9]{32}",
+     "keywords": ["acme_dep_"], "entropy": 3.5}
+  ]
+}
+```
+
+| Field | Meaning |
+|---|---|
+| `id` | Needed, and different for each format. A user's format with the same id in their `rules.toml` is not used: yours counts |
+| `description` (or `name`) | What a key of this format is called in findings |
+| `regex` | A Go (RE2) regular expression. In JSON, a backslash is written twice: `"\\bacme_"` |
+| `prefix` | Fixed text in every key, if the regex doesn't start with it |
+| `keywords` | Optional: the line must hold one of these, in any case |
+| `entropy` | Optional: the key must have more Shannon entropy than this, in bits for each character |
+| `secretGroup` | Optional: the regex group that is the key. Without it, the first group that matched, or else the whole match |
+| `tags` | Accepted and not used |
+
+Every key must start with fixed text of at least 3 characters: the start of the regex, or `prefix`. A format without one,
+with a regex Go can't read, or with an id used twice, is skipped; the rest of the file still counts, and `ocluso formats` on
+the laptop says what is wrong. A field Ocluso doesn't know, such as Gitleaks' `path` or `allowlists`, is a mistake in the
+file, which stops Ocluso from giving out keys like any other. Try formats on sample files first:
+`ocluso formats test FILE`, which prints the file, the line and the format, never the key.
+
+Users can add formats of their own in `rules.toml`, and can't take yours away. Formats only add to what Ocluso looks for:
+they don't mask keys Ocluso doesn't store in other programs' output.
 
 ## Collect it on macOS
 

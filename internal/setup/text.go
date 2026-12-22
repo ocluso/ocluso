@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"regexp"
 	"strings"
+
+	"github.com/DeeAjayi/ocluso/internal/keyformat"
 )
 
 // Marker styles for the blocks ocluso adds to text files.
@@ -214,7 +216,7 @@ func maskSecrets(line string) string {
 		}
 		return sub[1] + q + hidden + q
 	})
-	return secretShape.ReplaceAllString(line, hidden)
+	return keyformat.Mask(secretShape.ReplaceAllString(line, hidden), hidden)
 }
 
 func splitLines(s string) []string {
