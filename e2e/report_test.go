@@ -99,6 +99,7 @@ func TestReportAWSFiles(t *testing.T) {
 	must(t, strings.Contains(out, "~/.aws/old_secret            AWS secret key, alone in its file\n    Other users of this computer can read it. Keep them out: chmod 600 ~/.aws/old_secret\n"), "bare file: %s", out)
 	must(t, strings.Contains(out, "Temporary AWS keys, which end by themselves: 1\n  ~/.aws/credentials           profile work\n"), "temporary: %s", out)
 	js, _, _ := s.run(s.home, "", s.env(), twBin, "report", "--json")
+	must(t, strings.Contains(js, `"fix_command":"rm ~/.aws/old_secret"`) && strings.Contains(js, `"fix_command":"ocluso logins move aws"`), "fix_command: %s", js)
 	sum, _, _ := s.run(s.home, "", s.env(), twBin, "report", "--summary", "--json")
 	must(t, strings.Contains(js, `"total":3`) && strings.Contains(js, `"id":"aws_temporary"`) && strings.Contains(js, `"temporary":true`) && strings.Contains(js, `"others_can_read":true`), "json: %s", js)
 	must(t, strings.Contains(sum, `"plain_text_keys":3`) && strings.Contains(sum, `"aws_temporary":1`) && !strings.Contains(sum, "old_secret"), "summary: %s", sum)
