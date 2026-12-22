@@ -154,7 +154,7 @@ secret managers, SSH keys, version managers, scripts and cron, and log tools:
 | `hacked` / `hacked --cancel [NAME…]` | A break-in? Every key, the worst first, and cancel them at once. Humans only. See [below](#after-a-break-in) |
 | `alerts` / `alerts ok` | Did something new use a key, or was anything refused? Humans only. See [below](#when-something-new-uses-a-key) |
 | `logins` / `logins move [gh\|npm\|aws\|docker\|terraform]` | Take over the logins those programs keep themselves. Humans only. See [below](#logins-of-gh-npm-aws-docker-and-terraform) |
-| `rules` / `rules --json` / `rules init` / `rules test -- CMD` / `rules apply` / `rules lock` / `rules report` / `rules suggest` | What a key may do: reads go through, secrets and releases ask, at set times or how often. See [below](#rules-what-a-key-may-do) |
+| `rules` / `rules --json` / `rules init` / `rules test -- CMD` / `rules test --replay 7d` / `rules apply` / `rules lock` / `rules report` / `rules suggest` | What a key may do: reads go through, secrets and releases ask, at set times or how often. See [below](#rules-what-a-key-may-do) |
 | `remote` / `remote refuse` | What keys get in a session that came in over SSH: handed out with an alert, or refused. See [below](#keys-used-over-ssh) |
 | `lock` / `lock DIR --every 1h` / `lock DIR --off` / `lock --list` | Every key used in a folder asks for Touch ID, once per window. Alone: close every open window now. See [below](#touch-id-once-an-hour) |
 | `pause --session ID` / `pause --agents` / `pause --list` | Stop giving keys to one agent conversation (its `session` in `ocluso log --json`), or to all agents, new conversations too. Terminals keep working; refusals are logged as `paused` |
@@ -1371,7 +1371,14 @@ ocluso rules test -- gh secret set DEPLOY_KEY      # what would happen, and whic
 ocluso rules test --agent claude-code -- git push origin main
 ocluso rules apply                                 # shows the changes, signs them with Touch ID
 ocluso rules report                                # how often the rules would have asked
+ocluso rules test --replay 7d                      # what rules.toml would have done with last week's log
+ocluso rules test --replay 7d --file draft.toml    # the same for a draft, or one [[rule]] (--file - reads it)
 ```
+
+A replay only reads. It sorts every use the log kept again and decides it by the rules given, as if they were in
+force and you had said yes to every Touch ID: what would have been refused, asked, paused or told you, grouped and
+counted (`--json` for the app). Rates and Touch ID windows count per conversation or terminal, as they do when a
+key is used. The log doesn't say whether anyone was at the Mac, so rules for `nobody` don't count in a replay.
 
 ```toml
 watch = true                     # record what would happen, change nothing
