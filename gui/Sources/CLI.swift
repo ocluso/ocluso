@@ -10,8 +10,21 @@ enum CLI {
         let stderr: String
         var timedOut = false
         var ok: Bool { code == 0 }
+        /// What a person should read of what the CLI said. After it refuses an AI agent, the CLI goes on to tell
+        /// the agent how to use keys; that part is not for the app's window. And when the CLI takes the app
+        /// itself for an agent (the app was started from one), say what to do about that.
+        static func forPeople(_ said: String) -> String {
+            var s = said
+            if let r = s.range(of: "How to use tokens with ocluso") { s = String(s[..<r.lowerBound]) }
+            s = s.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard s.contains("not available to AI agents") else { return s }
+            var who = "an AI agent"
+            if let a = s.range(of: "(detected: "), let b = s.range(of: ")", range: a.upperBound..<s.endIndex) { who = Agents.label(String(s[a.upperBound..<b.lowerBound])) }
+            return "Ocluso was started from \(who), so it may look but not change anything. Quit Ocluso and open it from the Dock or Finder."
+        }
+
         var message: String {
-            var s = Outside.text(stderr.trimmingCharacters(in: .whitespacesAndNewlines), lines: true, max: 1500)
+            var s = Outside.text(Self.forPeople(stderr), lines: true, max: 1500)
             for prefix in ["ocluso: ", "error: "] where s.hasPrefix(prefix) { s.removeFirst(prefix.count) }
             // A sentence starts with a capital, but a key name stays as it is.
             if !s.isEmpty { return s.prefix(while: { !$0.isWhitespace }).allSatisfy(\.isLetter) ? s.prefix(1).uppercased() + s.dropFirst() : s }

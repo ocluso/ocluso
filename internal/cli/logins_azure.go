@@ -140,9 +140,3 @@ func azureLogins() (out []*login) {
 	}
 	return out
 }
-
-// othersRead reports whether other users of this computer can read the file.
-func othersRead(path string) bool {
-	fi, err := os.Stat(path)
-	return err == nil && fi.Mode().Perm()&0o044 != 0
-}

@@ -399,7 +399,7 @@ func TestLoginsAzure(t *testing.T) {
 	must(t, code == 0 && strings.Contains(out, "Nothing to move"), "move: %s%s", out, errb)
 	out, errb, code = s.tw("", nil, "report")
 	must(t, code == 0 && strings.HasPrefix(out, "4 keys in plain text, in 1 place") && strings.Contains(out, "Azure, 2 sign-ins\n") &&
-		strings.Contains(out, "Azure, 1 service principal with a secret, which other users of this computer can read") &&
+		strings.Contains(out, "Azure, 1 service principal with a secret\n    Other users of this computer can read it. Keep them out: chmod 600 ") &&
 		strings.Contains(out, "Azure, left over from az before 2.30"), "report: %s%s", out, errb)
 	js, _, _ := s.tw("", nil, "report", "--json")
 	must(t, strings.Contains(js, `"where":"~/.azure/msal_token_cache.json"`), "%s", js)

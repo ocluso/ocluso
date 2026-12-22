@@ -154,7 +154,8 @@ func TestAzureLogins(t *testing.T) {
 	if strings.Join(got, "|") != "Azure sign-ins|service principal "+app+"|service principal APP_ID|~/.azure/accessTokens.json" {
 		t.Errorf("found %q", got)
 	}
-	if !othersRead(filepath.Join(d, "service_principal_entries.json")) || othersRead(filepath.Join(d, "msal_token_cache.json")) {
+	_ = os.Chmod(d, 0o755) // a folder others may enter, as ~/.azure is
+	if !othersRead(d, filepath.Join(d, "service_principal_entries.json")) || othersRead(d, filepath.Join(d, "msal_token_cache.json")) {
 		t.Error("who can read them")
 	}
 
