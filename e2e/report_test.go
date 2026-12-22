@@ -1,6 +1,7 @@
 package e2e
 
 import (
+	"os"
 	"strings"
 	"testing"
 )
@@ -35,6 +36,20 @@ func TestReport(t *testing.T) {
 	must(t, code != 0, "agents may not ask")
 }
 
+// A project's own MCP settings are read too, as `integrations` reads them.
+func TestReportProjectMCP(t *testing.T) {
+	s := newSandbox(t)
+	key := randomToken("ghp_", 35) + "1"
+	s.put("app/.mcp.json", `{"mcpServers":{"github":{"command":"npx","args":["-y","x"],"env":{"GITHUB_PERSONAL_ACCESS_TOKEN":"`+key+`"}}}}`)
+	out, errb, code := s.run(s.home+"/app", "", s.env(), twBin, "report")
+	must(t, code == 0 && strings.HasPrefix(out, "1 key in plain text") && strings.Contains(out, ".mcp.json"), "a project's .mcp.json: %s %s", out, errb)
+	js, _, _ := s.run(s.home+"/app", "", s.env(), twBin, "report", "--json")
+	must(t, strings.Contains(js, `"total":1`) && !strings.Contains(out+js, key), "%s", js)
+	// The same file is not counted twice when the user's own settings name it.
+	out, _, _ = s.run(s.home, "", s.env(), twBin, "report")
+	must(t, !strings.Contains(out, "2 keys"), "counted twice: %s", out)
+}
+
 // Keys that no export sets are still keys.
 func TestReportFindsKeysInFunctions(t *testing.T) {
 	s := newSandbox(t)
@@ -65,4 +80,35 @@ func TestReportPossibleKeys(t *testing.T) {
 	out, errb, code = s.run(s.home, "", s.env(), twBin, "report")
 	must(t, code == 0 && strings.HasPrefix(out, "1 key in plain text, in 1 place") && strings.Contains(out, "Shell files: 1") && !strings.Contains(out, "Possible keys"), "stored: %s %s", out, errb)
 	must(t, !strings.Contains(out+errb, v), "printed a value")
+}
+
+// Everything small in ~/.aws, and temporary keys apart, by profile.
+func TestReportAWSFiles(t *testing.T) {
+	s := newSandbox(t)
+	id := func(p string) string { return p + strings.ToUpper(randomToken("", 16)) }
+	a, b, tmp, bare := randomToken("zz", 38), randomToken("zz", 38), randomToken("zz", 38), randomToken("zz", 38)
+	s.put(".aws/credentials", "[default]\naws_access_key_id = "+id("AKIA")+"\naws_secret_access_key = "+a+"\n[prod]\naws_access_key_id = "+id("AKIA")+"\naws_secret_access_key = "+b+
+		"\n[work]\naws_access_key_id = "+id("ASIA")+"\naws_secret_access_key = "+tmp+"\naws_session_token = "+randomToken("zz", 120)+"\n")
+	old := s.put(".aws/old_secret", bare+"\n")
+	os.Chmod(old, 0o644)
+	s.put(".aws/old_id", id("AKIA")+"\n")
+	out, errb, code := s.run(s.home, "", s.env(), twBin, "report")
+	t.Log(out)
+	must(t, code == 0 && strings.HasPrefix(out, "3 keys in plain text, in 1 place"), "temporary keys count apart: %s %s", out, errb)
+	must(t, strings.Contains(out, "AWS keys in ~/.aws: 3\n  ~/.aws/credentials           profiles default, prod\n    Fix: ocluso logins move aws\n"), "by profile: %s", out)
+	must(t, strings.Contains(out, "~/.aws/old_secret            AWS secret key, alone in its file\n    Other users of this computer can read it. Keep them out: chmod 600 ~/.aws/old_secret\n"), "bare file: %s", out)
+	must(t, strings.Contains(out, "Temporary AWS keys, which end by themselves: 1\n  ~/.aws/credentials           profile work\n"), "temporary: %s", out)
+	js, _, _ := s.run(s.home, "", s.env(), twBin, "report", "--json")
+	sum, _, _ := s.run(s.home, "", s.env(), twBin, "report", "--summary", "--json")
+	must(t, strings.Contains(js, `"total":3`) && strings.Contains(js, `"id":"aws_temporary"`) && strings.Contains(js, `"temporary":true`) && strings.Contains(js, `"others_can_read":true`), "json: %s", js)
+	must(t, strings.Contains(sum, `"plain_text_keys":3`) && strings.Contains(sum, `"aws_temporary":1`) && !strings.Contains(sum, "old_secret"), "summary: %s", sum)
+	for _, v := range []string{a, b, tmp, bare} {
+		must(t, !strings.Contains(out+errb+js+sum, v), "printed a value")
+	}
+
+	// ocluso's own decoy is no key, and its profile is not named.
+	_, errb, code = s.tw("", nil, "decoy", "plant", "aws", "--yes")
+	must(t, code == 0 && strings.Contains(s.read(".aws/credentials"), "[prod-admin-old]"), "plant: %s", errb)
+	out, _, _ = s.run(s.home, "", s.env(), twBin, "report")
+	must(t, strings.HasPrefix(out, "3 keys in plain text") && !strings.Contains(out, "prod-admin-old"), "decoy: %s", out)
 }
