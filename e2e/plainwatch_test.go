@@ -17,6 +17,7 @@ type plainAnswer struct {
 		OthersCanRead    bool   `json:"others_can_read"`
 		KeepOut          string `json:"keep_out"`
 		KubectlReads     *bool  `json:"kubectl_reads"`
+		FixCommand       string `json:"fix_command"`
 	}
 	Watch *struct {
 		Files, Folders []string
@@ -196,7 +197,7 @@ func TestPlainAWSAndKubeCopies(t *testing.T) {
 			"- {name: " + user + ", context: {cluster: far, user: " + user + "}}\nusers:\n- name: " + user + "\n  user:\n    token: " + randomToken("tok", 40) + "\n"
 	}
 	s.put(".kube/config", kube("ada"))
-	s.put(".kube/config.bak", kube("old"))
+	os.Chmod(s.put(".kube/config.bak", kube("old")), 0o644)
 	old := s.put(".aws/old_secret", randomToken("zz", 38)+"\n")
 	os.Chmod(old, 0o644)
 	a := s.plain()
@@ -206,11 +207,13 @@ func TestPlainAWSAndKubeCopies(t *testing.T) {
 		got[strings.TrimPrefix(o.File, s.home)] = i
 	}
 	i, ok := got["/.aws/old_secret"]
-	must(t, ok && a.Others[i].Place == "aws" && a.Others[i].OthersCanRead && a.Others[i].KeepOut == "chmod 600 ~/.aws/old_secret" && strings.HasPrefix(a.Others[i].Fix, "if nothing uses this copy, delete it"), "aws: %+v", a.Others)
+	must(t, ok && a.Others[i].Place == "aws" && a.Others[i].OthersCanRead && a.Others[i].KeepOut == "chmod 600 ~/.aws/old_secret" && strings.HasPrefix(a.Others[i].Fix, "if nothing uses this copy, delete it") && a.Others[i].FixCommand == "rm ~/.aws/old_secret", "aws: %+v", a.Others)
 	i, ok = got["/.kube/config"]
-	must(t, ok && a.Others[i].KubectlReads != nil && *a.Others[i].KubectlReads, "kubeconfig: %+v", a.Others)
+	must(t, ok && a.Others[i].KubectlReads != nil && *a.Others[i].KubectlReads && a.Others[i].FixCommand == "ocluso kube move", "kubeconfig: %+v", a.Others)
 	i, ok = got["/.kube/config.bak"]
-	must(t, ok && a.Others[i].KubectlReads != nil && !*a.Others[i].KubectlReads && strings.Contains(a.Others[i].Fix, "rm ~/.kube/config.bak") && a.Others[i].More == 1, "copy: %+v", a.Others)
+	must(t, ok && a.Others[i].KubectlReads != nil && !*a.Others[i].KubectlReads && a.Others[i].FixCommand == "rm ~/.kube/config.bak" && a.Others[i].More == 1, "copy: %+v", a.Others)
+	// Both places decide "other users can read it" the same way.
+	must(t, a.Others[i].OthersCanRead && a.Others[i].KeepOut == "chmod 600 ~/.kube/config.bak", "copy readable: %+v", a.Others[i])
 
 	// A new copy is news; a file whose key is gone is forgotten.
 	s.put(".aws/backup", randomToken("zz", 38)+"\n")

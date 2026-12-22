@@ -44,6 +44,9 @@ type reportItem struct {
 	OthersCanRead bool   `json:"others_can_read,omitempty"`
 	KeepOut       string `json:"keep_out,omitempty"`
 	Fix           string `json:"fix,omitempty"` // for this one, when the place's fix does not do
+	// FixCommand is the runnable part of Fix, if it has one: what the app
+	// offers to copy. Fix stays the words.
+	FixCommand string `json:"fix_command,omitempty"`
 	// Kubernetes only: kubectl itself reads this file, or it is a copy that
 	// nothing uses.
 	KubectlReads *bool `json:"kubectl_reads,omitempty"`
@@ -475,7 +478,8 @@ func (a *App) reportPlaces(f *store.File, unattended bool) (places reportPlaces,
 			it := &kube.Items[n]
 			it.Note = plural(o.Logins, "login") + ", not used by kubectl"
 			it.KubectlReads = ptr(false)
-			it.Fix = "If it is an old copy, delete it: " + printable("rm "+anywhere(o.File))
+			it.FixCommand = printable("rm " + anywhere(o.File))
+			it.Fix = "If it is an old copy, delete it: " + it.FixCommand
 			if o.OthersCanRead {
 				it.OthersCanRead, it.KeepOut = true, "chmod 600 "+shellPath(o.File)
 			}
@@ -507,7 +511,7 @@ func (a *App) reportPlaces(f *store.File, unattended bool) (places reportPlaces,
 		{"Azure, left over from az before 2.30", azureLeftOver()},
 	} {
 		file := azureFiles()[i]
-		if it := own.add(printable(tilde(file)), []string{x.what}, x.values...); it.Keys > 0 && othersRead(home, file) {
+		if it := own.add(printable(tilde(file)), []string{x.what}, x.values...); it.Keys > 0 && othersCanRead(file) {
 			it.OthersCanRead, it.KeepOut = true, "chmod 600 "+shellPath(file)
 		}
 	}
