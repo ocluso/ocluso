@@ -700,9 +700,14 @@ Some logins can't be moved without breaking the program, so `ocluso logins` only
 | Claude Code | it renews it and writes the new one back | Mac: it uses the keychain, unless that was locked, as over SSH. Then `/logout`, and `/login` in a terminal on the Mac itself. Linux: it has no other place, so `/logout` where you don't need it |
 | Codex | it renews it and writes the new one back | `cli_auth_credentials_store = "keyring"` at the top of `~/.codex/config.toml`, then `codex login`. That deletes the file |
 | Gemini CLI | it renews it and writes the new one back | `export GEMINI_FORCE_ENCRYPTED_FILE_STORAGE=true` in your shell file, then start `gemini`. That moves the login and deletes the file |
+| opencode (`~/.local/share/opencode/opencode.db`, older `auth.json`) | it renews it and writes the new one back | it has no other place, so `opencode auth logout` where you don't need it. Newer versions copy `auth.json` into `opencode.db` and leave the file: once `opencode auth list` shows your logins, delete it |
+| OpenClaw (`~/.openclaw/state/openclaw.sqlite`, and one per agent) | it renews its logins and writes them back | API keys can come from elsewhere: `openclaw secrets audit --check` lists those in plain text, `openclaw secrets configure --apply` moves them. Older `auth-profiles.json` and `credentials/oauth.json`: `openclaw doctor --fix`, then delete them |
+| Hermes (`~/.hermes/auth.json`) | it renews it and writes the new one back | it has no other place, so `hermes logout` where you don't need it |
+| Hermes (`~/.hermes/.env`) | Hermes reads its keys from it before your environment | take a key's line out, then `ocluso add NAME --for hermes` |
 
-The keychain keeps these three out of reach of programs that only search for files. A program running as you can still ask the keychain.
-After a break-in, `ocluso hacked` names them, with where to end their logins.
+The keychain keeps the first three out of reach of programs that only search for files. A program running as you can still ask the keychain.
+Google Antigravity keeps its login in the keychain, so there is no file to show.
+After a break-in, `ocluso hacked` names these tools, with where to end their logins.
 
 AI agents that use ocluso's guard are stopped from reading these files, and from commands that print such a login, like `hf auth token`.
 
