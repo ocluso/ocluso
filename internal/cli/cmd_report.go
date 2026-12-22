@@ -285,9 +285,13 @@ func (a *App) cmdReport(in []string) error {
 	possible, maybe := places.possible()
 	held := a.runningCount(f)
 	if p.has("json") {
+		short := shortCandidates(f)
+		if short == nil {
+			short = []shortOffer{}
+		}
 		// total, places and their keys count sure keys only; possible ones are apart.
 		return json.NewEncoder(a.Stdout).Encode(map[string]any{"total": total, "places": places.list(), "folders_looked_in": looked, "removed_keys": removedKeys(f),
-			"possible_keys": maybe, "possible": possible, "running_not_from_ocluso": held})
+			"possible_keys": maybe, "possible": possible, "could_be_short_lived": short, "running_not_from_ocluso": held})
 	}
 	if p.has("share") { // safe to post: no names, no paths
 		a.printf("%s\n", shareLine(removedKeys(f), total))
@@ -352,6 +356,12 @@ func (a *App) cmdReport(in []string) error {
 	}
 	if own.Keys+aws.Keys > 0 {
 		a.printf("\nOcluso can take over the logins of gh, npm, aws, docker and terraform, and says what to do about others, such as az and the logins of AI tools: ocluso logins. For the rest, sign in again with their own keychain option.\n")
+	}
+	if short := shortCandidates(f); len(short) > 0 {
+		a.printf("\nCould be short-lived: commands would get keys that end within the hour, made from these. The key they are made from then asks for Touch ID, once an hour:\n")
+		for _, o := range short {
+			a.printf("  %-28s %s\n", o.Name, o.Command)
+		}
 	}
 	if held > 0 {
 		a.printf("\nPrograms and containers holding keys ocluso didn't give them: %d. Which, and how to fix each: ocluso running\n", held)
