@@ -243,7 +243,7 @@ func (a *App) rulesExplain(p *args) error {
 		}
 		lines := rules.Explain(sets, n.name, n.provider)
 		if f != nil && a.githubRules(f.Get(n.name)) != nil {
-			lines = append(lines, githubRulesLine(n.name))
+			lines = append(lines, githubRulesLine(f.Get(n.name)))
 		}
 		a.printf("%s\n", n.name)
 		for _, l := range lines {
@@ -365,7 +365,7 @@ func (a *App) rulesTest(p *args) error {
 		}
 	}
 	if len(sets) > 0 && watching(sets) {
-		a.printf("Watch mode: your rules ask and refuse nothing yet. %s still count.\n", upperFirst(githubRulesSource))
+		a.printf("Watch mode: your rules ask and refuse nothing yet. ocluso's own rules for keys marked --ask-to-push or --ask-to-change still count.\n")
 	}
 	return nil
 }
