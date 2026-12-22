@@ -105,3 +105,7 @@ func (f *Finder) Command(cmd string) []Found {
 	sort.Slice(out, func(i, j int) bool { return out[i].Start < out[j].Start })
 	return out
 }
+
+// SecretName reports whether a variable's name plainly says it holds a secret,
+// by the rules commands are checked with.
+func SecretName(name string) bool { return cmdNameRe.MatchString(name) && !cmdNotRe.MatchString(name) }
