@@ -42,6 +42,16 @@ const grokAgent = "GROK_AGENT"
 // another reason, so only a plain name or "1" counts there.
 var sharedMarkers = []string{"AI_AGENT", "AGENT"}
 
+// AllMarkers are every variable Detect reads. The Mac app drops them all for
+// the commands it runs (gui/Sources/CLI.swift), being a person's.
+func AllMarkers() []string {
+	var out []string
+	for _, m := range Markers {
+		out = append(out, m.Env)
+	}
+	return append(append(out, grokAgent), sharedMarkers...)
+}
+
 // Unnamed is an agent that says it is one, but not which.
 const Unnamed = "ai-agent"
 
