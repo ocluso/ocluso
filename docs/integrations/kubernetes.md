@@ -36,6 +36,10 @@ ocluso kube
 
 It lists every context in `~/.kube/config` and the files in `KUBECONFIG`, and says which logins are a plain token or key, which already use a command (EKS, GKE, AKS), and which it would leave alone.
 
+It also names other kubeconfig files in `~/.kube` that kubectl doesn't use, such as an old `config.bak` or a copy in a folder there (not kubectl's `cache` and `http-cache`), with how many logins each holds in plain text and whether other users of the Mac can read it. A forgotten copy keeps its logins long after you have moved the ones in use. Ocluso leaves these files as they are: delete an old copy, or `chmod 600` one you keep.
+
+**Tailscale:** `tailscale configure kubeconfig` writes a user called `tailscale-auth` whose token is the stand-in `unused`. The token is never used: Tailscale's API server proxy knows who you are from your Tailscale identity. So there is nothing to protect, and ocluso leaves it out of `move`.
+
 ## Move the logins
 
 ```bash

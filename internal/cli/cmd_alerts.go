@@ -346,6 +346,9 @@ func alertLine(it alerts.Item) string {
 	if it.Kind == "remote" {
 		return remoteLine(it)
 	}
+	if it.Kind == "keychain" {
+		return keychainLine(it)
+	}
 	if it.Kind == "refused" {
 		s := who + " was refused " + firstNonEmpty(keys, "something") + ": " + printable(it.Why)
 		if it.Count > 1 {

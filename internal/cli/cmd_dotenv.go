@@ -143,7 +143,7 @@ func walkBelow(dir string, list func(dir string) []string) []string {
 
 var (
 	publicVar  = regexp.MustCompile(`(?i)^(?:NEXT_PUBLIC_|VITE_|REACT_APP_|EXPO_PUBLIC_|NUXT_PUBLIC_|GATSBY_|PUBLIC_)|PUBLISHABLE`)
-	settingVar = regexp.MustCompile(`(?i)TOKENS$|^MAX_|_MAX_|EXPIR|_(?:LIMIT|COUNT|LENGTH|SIZE|MODE|TYPE|ALGORITHM|HEADER|ISSUER|AUDIENCE|ENABLED|DISABLED|REQUIRED|REGION|TIMEOUT|LIFETIME|DAYS|HOURS|MINUTES|SECONDS|ROUNDS|PREFIX|ADDRESS)$|PUBLIC_KEY`)
+	settingVar = regexp.MustCompile(`(?i)TOKENS$|^MAX_|_MAX_|EXPIR|_(?:LIMIT|COUNT|LENGTH|SIZE|MODE|TYPE|ALGORITHM|HEADER|ENABLED|DISABLED|REQUIRED|TIMEOUT|LIFETIME|DAYS|HOURS|MINUTES|SECONDS|ROUNDS|PREFIX)$|PUBLIC_KEY`)
 	passVar    = regexp.MustCompile(`(?i)_PASS$|^PASS$|PASSPHRASE|.+_PWD$`) // besides secretName
 	settingVal = regexp.MustCompile(`(?i)^(?:true|false|yes|no|on|off|none|null|[0-9]{1,5}|(?:\.{1,2}|~)/.*|/.*\.(?:pem|key|crt|json|txt)|https?://[^@]*)$`)
 	urlPassRe  = regexp.MustCompile(`^[a-z][a-z0-9+.\-]*://[^:/@\s]*:([^@/\s]{8,})@[^/:@\s]+\.[^/:@\s]+`)
@@ -184,9 +184,10 @@ func newClassifier(f *store.File, file *dotenv.File, only []string) *classifier 
 }
 
 // secretVar reports whether a variable's name says it holds a secret. A
-// public one is built into the app for everyone to see.
+// public one is built into the app for everyone to see. dotenv.SettingName has
+// the names that shell files and commands also treat as settings.
 func secretVar(v string) bool {
-	return v == "AWS_ACCESS_KEY_ID" || (secretName.MatchString(v) || passVar.MatchString(v)) && !publicName.MatchString(v) && !publicVar.MatchString(v) && !settingVar.MatchString(v)
+	return v == "AWS_ACCESS_KEY_ID" || (secretName.MatchString(v) || passVar.MatchString(v)) && !publicName.MatchString(v) && !publicVar.MatchString(v) && !settingVar.MatchString(v) && !dotenv.SettingName(v)
 }
 
 func (c *classifier) look(e dotenv.Entry) (keyKind, string) {
