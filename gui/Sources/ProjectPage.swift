@@ -78,6 +78,7 @@ struct ProjectTop: View {
                 if let p = project, p.waits {
                     StateChip(text: p.state == "changed" ? "List changed" : "Not approved", tone: .warn)
                 }
+                if !gone { AskEachProject(folder: folder) }
                 if !gone { Button("Show in Finder") { Nav.reveal(folder) }.buttonStyle(PillButton()) }
                 Button { store.addOnlyHere = Folder.full(folder); store.show(sheet: .add) } label: { Label("Add a Key for This Project", systemImage: "plus") }.buttonStyle(MintButton())
                     .disabled(store.loadState == .cliMissing)

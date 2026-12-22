@@ -85,7 +85,7 @@ struct MonthlyReview: View {
         working = true
         defer { working = false }
         let r = await store.perform(a)
-        if r.ok { settled[i.id] = "Done" ; error = nil } else { error = r.message }
+        if r.ok { settled[i.id] = i.kind == "scratch" ? "Asks each time now" : "Done"; error = nil } else { error = r.message }
     }
 
     private func keep(_ i: Review.Item) async {
