@@ -212,10 +212,10 @@ struct ProgramsPage: View {
                     Text("Looking\u{2026}").font(.ui(size: 13)).foregroundStyle(Palette.faint)
                 } else if !all.isEmpty {
                     VStack(spacing: 0) {
-                        if wide { header }
+                        if wide { header(end: all.contains { $0.now.needsYou } ? Self.askWidth : Self.endWidth) }
                         ForEach(Array(all.enumerated()), id: \.element.id) { i, c in
                             if wide || i > 0 { Hairline() }
-                            row(c, wide: wide, real: shown == nil)
+                            row(c, wide: wide, real: shown == nil, end: all.contains { $0.now.needsYou } ? Self.askWidth : Self.endWidth)
                         }
                     }
                     .background(Palette.box, in: HomeTiles.shape)
@@ -239,25 +239,25 @@ struct ProgramsPage: View {
 
     // MARK: A row per command
 
-    private static let nameWidth: CGFloat = 110, howWidth: CGFloat = 128, getsWidth: CGFloat = 190, endWidth: CGFloat = 52
+    private static let nameWidth: CGFloat = 110, howWidth: CGFloat = 128, getsWidth: CGFloat = 190, endWidth: CGFloat = 52, askWidth: CGFloat = 104
 
-    private var header: some View {
+    private func header(end: CGFloat) -> some View {
         HStack(spacing: 12) {
             Text("Command").frame(width: S(Self.nameWidth), alignment: .leading)
             Text("Which program it is").frame(maxWidth: .infinity, alignment: .leading)
             Text("How Ocluso knows").frame(width: S(Self.howWidth), alignment: .leading)
-            Text("Gets").frame(width: S(Self.getsWidth + Self.endWidth) + 12, alignment: .leading)
+            Text("Gets").frame(width: S(Self.getsWidth + end) + 12, alignment: .leading)
         }
         .font(.ui(size: 11.5)).foregroundStyle(Palette.faint).lineLimit(1)
         .padding(.horizontal, 16).padding(.vertical, 9)
         .accessibilityHidden(true)
     }
 
-    private func row(_ c: Command, wide: Bool, real: Bool) -> some View {
+    private func row(_ c: Command, wide: Bool, real: Bool, end: CGFloat) -> some View {
         let now = c.now, more = c.others, isOpen = open == c.name
         let name = Text(c.name).font(.mono(size: 13, weight: .semibold)).foregroundStyle(Palette.ink).lineLimit(1).truncationMode(.middle)
         // The same words as the key's page uses for this command (CommandProgram.check and .chip).
-        let says = now.state == "new" ? "Ocluso remembers its program the first time it gets a key." : ["refused", "asks"].contains(now.state) ? (now.why ?? now.check) : now.check
+        let says = now.state == "new" ? "Remembered the first time it gets a key" : now.state == "refused" ? (now.why ?? now.check) : now.check
         let which = VStack(alignment: .leading, spacing: 3) {
             if let p = now.path {
                 Text(Outside.text(Folder.short(p), max: 200)).font(.mono(size: 13)).foregroundStyle(Palette.soft).lineLimit(1).truncationMode(.middle)
@@ -265,8 +265,11 @@ struct ProgramsPage: View {
             } else {
                 Text("No \(c.name) on your PATH").font(.ui(size: 13)).foregroundStyle(Palette.soft)
             }
-            Text(Outside.text(says, max: 300)).font(.ui(size: 13)).foregroundStyle(now.needsYou ? Palette.amber : Palette.faint).fixedSize(horizontal: false, vertical: true)
-                .help(now.how == "signature" ? "Signed by \(Outside.text(now.signer ?? "", max: 80))" : "")
+            // With no program on PATH the line above has said it all.
+            if now.path != nil || now.state != "missing" {
+                Text(Outside.text(says, max: 300)).font(.ui(size: 13)).foregroundStyle(now.needsYou ? Palette.amber : Palette.faint).fixedSize(horizontal: false, vertical: true)
+                    .help(now.how == "signature" ? "Signed by \(Outside.text(now.signer ?? "", max: 80))" : "")
+            }
             if !more.isEmpty {
                 Button(isOpen ? "Hide the \(more.count == 1 ? "other" : "others")" : "\(more.count) more remembered") { withMotion { open = isOpen ? nil : c.name } }
                     .buttonStyle(LinkButton(quiet: true))
@@ -314,7 +317,7 @@ struct ProgramsPage: View {
                     which.frame(maxWidth: .infinity, alignment: .leading)
                     how.frame(width: S(Self.howWidth), alignment: .leading)
                     keys.frame(width: S(Self.getsWidth), alignment: .leading)
-                    forgetButton.frame(minWidth: S(Self.endWidth), alignment: .trailing)
+                    forgetButton.frame(width: S(end), alignment: .trailing)
                 }
             } else {
                 VStack(alignment: .leading, spacing: 6) {
@@ -325,7 +328,7 @@ struct ProgramsPage: View {
                 }
             }
             if wide, isOpen, !more.isEmpty {
-                others.padding(.leading, S(Self.nameWidth) + 12).padding(.top, 10).padding(.trailing, S(Self.getsWidth + Self.endWidth) + 24).transition(.opacity)
+                others.padding(.leading, S(Self.nameWidth) + 12).padding(.top, 10).padding(.trailing, S(Self.getsWidth + end) + 24).transition(.opacity)
             }
         }
         .padding(.horizontal, 16).padding(.vertical, 12)
