@@ -3,19 +3,54 @@ import SwiftUI
 // The Simple view (APP_DESIGN.md §5–6, build step 4): the same facts as the lanes, as cards and sentences.
 
 /// 24 hourly cells: green fine, amber needs a look, red refused or stopped, grey quiet. Each says its hour.
+/// When its card appears the cells grow from the bottom, left to right, once.
 struct HealthStrip: View {
     let lane: LaneData
     var now = Date()
+    /// Whether this strip is new on screen. A card that only moves, because one beside it was opened, is not:
+    /// its cells stay as they are.
+    @State private var fresh: Bool
+
+    init(lane: LaneData, now: Date = Date()) {
+        self.lane = lane
+        self.now = now
+        _fresh = State(initialValue: Shown.isNew(Self.key(lane)))
+    }
 
     var body: some View {
-        HStack(spacing: 2) {
-            ForEach(lane.slots.indices, id: \.self) { h in
-                let (colour, words) = cell(h)
-                RoundedRectangle(cornerRadius: 2).fill(colour).frame(maxWidth: .infinity).help(words)
-            }
+        Group {
+            if fresh { DrawnIn(duration: 0.4) { t in cells(t) } } else { cells(1) }
         }
         .frame(height: 12)
         .accessibilityElement().accessibilityLabel(summary)
+        .onAppear { Shown.live[Self.key(lane), default: 0] += 1 }
+        .onDisappear { Shown.live[Self.key(lane), default: 1] -= 1; Shown.left[Self.key(lane)] = Date() }
+    }
+
+    private func cells(_ t: CGFloat) -> some View {
+        HStack(spacing: 2) {
+            ForEach(lane.slots.indices, id: \.self) { h in
+                let (colour, words) = cell(h)
+                RoundedRectangle(cornerRadius: 2).fill(colour).frame(maxWidth: .infinity)
+                    .scaleEffect(x: 1, y: Self.grown(h, of: lane.slots.count, at: t), anchor: .bottom).help(words)
+            }
+        }
+    }
+
+    /// How tall cell `i` is when the strip is `t` drawn: each takes 0.4 of the time, the last starts at 0.6.
+    static func grown(_ i: Int, of n: Int, at t: CGFloat) -> CGFloat {
+        let start = n > 1 ? 0.6 * CGFloat(i) / CGFloat(n - 1) : 0
+        return min(1, max(0, (t - start) / 0.4))
+    }
+
+    private static func key(_ l: LaneData) -> String { "\(l.actor)/\(l.span)/\(l.id)" }
+
+    /// The strips on screen, and when each last left it.
+    private enum Shown {
+        nonisolated(unsafe) static var live: [String: Int] = [:]
+        nonisolated(unsafe) static var left: [String: Date] = [:]
+        /// Not on screen now, and not a moment ago either.
+        static func isNew(_ key: String) -> Bool { (live[key] ?? 0) <= 0 && (left[key].map { Date().timeIntervalSince($0) > 1 } ?? true) }
     }
 
     private func cell(_ h: Int) -> (Color, String) {
@@ -44,6 +79,8 @@ struct CardChip: View {
     var look: Look = .plain
     /// False where the chip names an agent or a person, not a key or a host.
     var mono = true
+    /// True only while what it names waits for your answer.
+    var pulse = false
     var body: some View {
         Text(text).font(mono ? .mono(size: 10, weight: .medium) : .ui(size: 10, weight: .medium)).monospacedDigit().lineLimit(1)
             .foregroundStyle(tone)
@@ -51,6 +88,7 @@ struct CardChip: View {
             .background(fill, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
             .overlay(RoundedRectangle(cornerRadius: 6, style: .continuous)
                 .strokeBorder(edge, style: StrokeStyle(lineWidth: 1, dash: look == .missing || look == .quiet ? [3, 2] : [])))
+            .modifier(Pulse(on: pulse, radius: 6))
     }
     private var tone: Color {
         switch look { case .plain: Palette.soft; case .ask: Palette.amber; case .refused, .missing: Palette.red; case .quiet: Palette.faint }

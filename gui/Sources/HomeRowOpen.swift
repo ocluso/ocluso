@@ -57,25 +57,27 @@ struct HomeRowOpen: View {
             Canvas { ctx, size in
                 for i in top.indices {
                     let y = CGFloat(i) * (boxH + gap) + boxH / 2, hot = row.hot?.key == top[i].key, none = top[i].value.uses == 0
+                    let asks = none && top[i].value.asking > 0
                     var p = Path()
                     p.move(to: CGPoint(x: 2, y: size.height / 2))
                     p.addCurve(to: CGPoint(x: size.width, y: y), control1: CGPoint(x: size.width * 0.55, y: size.height / 2), control2: CGPoint(x: size.width * 0.45, y: y))
-                    ctx.stroke(p.trimmedPath(from: 0, to: t), with: .color(hot ? Palette.amberFill : none ? Palette.red : Palette.line),
+                    ctx.stroke(p.trimmedPath(from: 0, to: t), with: .color(hot || asks ? Palette.amberFill : none ? Palette.red : Palette.line),
                                style: StrokeStyle(lineWidth: hot ? 3 : 1.5, lineCap: .round, dash: none ? [3, 4] : []))
                 }
             }
             .frame(width: S(56), height: height).accessibilityHidden(true)
             VStack(spacing: gap) {
                 ForEach(top, id: \.key) { k, v in
-                    let hot = row.hot?.key == k
+                    let hot = row.hot?.key == k, asks = v.uses == 0 && v.asking > 0 // Home only counts a request that still waits
                     Button { nav.open(.key(k)) } label: {
                         VStack(alignment: .leading, spacing: 1) {
                             Text(k).font(.mono(size: 13, weight: .semibold)).foregroundStyle(Palette.ink).lineLimit(1).truncationMode(.middle)
-                            Text(said(k, v, hot: hot)).font(.ui(size: 11.5)).foregroundStyle(hot ? Palette.amber : v.uses == 0 ? Palette.red : Palette.faint).lineLimit(1)
+                            Text(said(k, v, hot: hot)).font(.ui(size: 11.5)).foregroundStyle(hot || asks ? Palette.amber : v.uses == 0 ? Palette.red : Palette.faint).lineLimit(1)
                         }
                         .padding(.horizontal, 10).frame(maxWidth: .infinity, minHeight: boxH, maxHeight: boxH, alignment: .leading)
                         .background(Palette.window, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-                        .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(hot ? Palette.amberFill : Palette.separator))
+                        .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(hot || asks ? Palette.amberFill : Palette.separator))
+                        .modifier(Pulse(on: asks))
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain).help("Open \(k)")

@@ -45,6 +45,8 @@ struct KeyLine: View {
     /// How many times its usual rate this hour, when far above it.
     let times: Double?
     let width: CGFloat
+    /// An agent waits for your answer about this key now. A request you answered stays in the day's log.
+    var waiting = false
     var openHost: ((KeyHost) -> Void)?
 
     private var people: [(who: String, reach: Reach)] {
@@ -65,15 +67,17 @@ struct KeyLine: View {
             HStack(spacing: 0) {
                 VStack(spacing: gap) {
                     ForEach(who, id: \.who) { p in
+                        let asks = asks(p.reach), amber = hot == p.who || asks
                         box(p.who, said(p.reach, hot: hot == p.who ? hour?.reach[p.who]?.uses : nil), mono: false,
-                            tone: hot == p.who ? Palette.amber : p.reach.uses == 0 ? Palette.red : Palette.faint, edge: hot == p.who ? Palette.amberFill : Palette.separator, height: boxH)
+                            tone: amber ? Palette.amber : p.reach.uses == 0 && p.reach.stopped > 0 ? Palette.red : Palette.faint, edge: amber ? Palette.amberFill : Palette.separator, height: boxH)
+                            .modifier(Pulse(on: asks))
                     }
                 }
                 .frame(width: min(S(210), width * 0.3))
                 Canvas { ctx, size in
                     for (i, p) in who.enumerated() {
-                        let none = p.reach.uses == 0
-                        curve(&ctx, size, from: y(i, who.count), to: height / 2, colour: hot == p.who ? Palette.amberFill : none ? Palette.red : Palette.mintFill,
+                        let none = p.reach.uses == 0, asks = asks(p.reach)
+                        curve(&ctx, size, from: y(i, who.count), to: height / 2, colour: hot == p.who || asks ? Palette.amberFill : none ? (p.reach.stopped > 0 ? Palette.red : Palette.line) : Palette.mintFill,
                               width: none ? 1.5 : 1.5 + 3 * CGFloat(p.reach.uses) / CGFloat(most), dashed: none, t: min(1, t * 2))
                     }
                 }
@@ -133,8 +137,11 @@ struct KeyLine: View {
         .accessibilityElement(children: .combine)
     }
 
+    /// It never used the key today, asked for it, and still waits.
+    private func asks(_ r: Reach) -> Bool { r.uses == 0 && r.asking > 0 && waiting }
+
     private func said(_ r: Reach, hot: Int?) -> String {
-        if r.uses == 0 { return r.asking > 0 ? "asking now" : "stopped or refused" }
+        if r.uses == 0 { return asks(r) ? "asking now" : r.stopped > 0 ? "stopped or refused" : "asked for it today" }
         return Fmt.count(r.uses, "use") + " today" + (hot.map { " \u{00B7} \($0) this hour" } ?? "") + (r.stopped > 0 ? " \u{00B7} \(r.stopped) stopped" : "")
     }
 }

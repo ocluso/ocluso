@@ -96,7 +96,7 @@ struct ProjectCard: View {
                 says.font(.ui(size: 13)).foregroundStyle(Palette.soft).fixedSize(horizontal: false, vertical: true).multilineTextAlignment(.leading)
             }
             HealthStrip(lane: lane, now: now)
-            FlowRow(spacing: 6) { ForEach(chips, id: \.0) { CardChip(text: $0.0, look: $0.1) } }
+            FlowRow(spacing: 6) { ForEach(chips, id: \.0) { CardChip(text: $0.0, look: $0.1, pulse: $0.1 == .ask) } }
         }
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .topLeading)
@@ -152,7 +152,9 @@ struct ProjectCard: View {
         let all = keys.map { k -> (String, CardChip.Look) in
             if k.missing { return ("\(k.name) \u{00B7} missing", .missing) }
             guard let r = k.reach else { return (waits ? k.name : "\(k.name) \u{00B7} not used today", waits ? .plain : .quiet) }
-            return r.asking > 0 ? ("\(k.name) \u{00B7} asks", .ask) : r.uses == 0 && r.stopped > 0 ? ("\(k.name) \u{00B7} refused", .refused) : ("\(k.name) \(r.uses)", .plain)
+            if r.asking > 0, Pulse.waiting(k.name, store) { return ("\(k.name) \u{00B7} asks", .ask) } // a request you answered stays in the day's log
+            if r.uses == 0 { return r.stopped > 0 ? ("\(k.name) \u{00B7} refused", .refused) : ("\(k.name) \u{00B7} asked", .plain) }
+            return ("\(k.name) \(r.uses)", .plain)
         }
         if all.isEmpty { return [("Lists no keys", .quiet)] }
         return all.count > 5 ? Array(all.prefix(4)) + [("\(all.count - 4) more", .quiet)] : all
@@ -185,6 +187,7 @@ struct ProjectCard: View {
         let boxH = S(40), gap: CGFloat = 6, n = top.count + (more > 0 ? 1 : 0)
         let height = max(CGFloat(n) * boxH + CGFloat(max(n - 1, 0)) * gap, S(34))
         let most = max(top.compactMap { $0.reach?.uses }.max() ?? 1, 1)
+        let asked = Set(top.filter { asks($0) }.map(\.name))
         return DrawnIn { t in HStack(spacing: 0) {
             VStack(alignment: .leading, spacing: 3) {
                 UseBars(slots: lane.slots, span: .day, now: now).frame(height: S(28)).scaleEffect(x: 1, y: t, anchor: .bottom)
@@ -194,11 +197,11 @@ struct ProjectCard: View {
             Canvas { ctx, size in
                 for i in 0..<top.count {
                     let y = CGFloat(i) * (boxH + gap) + boxH / 2, k = top[i]
-                    let uses = k.reach?.uses ?? 0, bad = k.missing || (uses == 0 && (k.reach?.stopped ?? 0) > 0)
+                    let uses = k.reach?.uses ?? 0, bad = k.missing || (uses == 0 && (k.reach?.stopped ?? 0) > 0), asks = asked.contains(k.name)
                     var p = Path()
                     p.move(to: CGPoint(x: 2, y: size.height / 2))
                     p.addCurve(to: CGPoint(x: size.width, y: y), control1: CGPoint(x: size.width * 0.55, y: size.height / 2), control2: CGPoint(x: size.width * 0.45, y: y))
-                    ctx.stroke(p.trimmedPath(from: 0, to: t), with: .color(bad ? Palette.red : uses == 0 ? Palette.line : Palette.mintFill),
+                    ctx.stroke(p.trimmedPath(from: 0, to: t), with: .color(asks ? Palette.amberFill : bad ? Palette.red : uses == 0 ? Palette.line : Palette.mintFill),
                                style: StrokeStyle(lineWidth: uses == 0 ? 1.5 : 1.5 + 2.5 * CGFloat(uses) / CGFloat(most), lineCap: .round, dash: uses == 0 ? [3, 4] : []))
                 }
             }
@@ -214,7 +217,7 @@ struct ProjectCard: View {
 
     @ViewBuilder private func box(_ k: (name: String, reach: Reach?, missing: Bool), height: CGFloat) -> some View {
         let token = store.tokens.first { $0.name == k.name }
-        let needs = token.map { $0.needsAttention } ?? false
+        let needs = token.map { $0.needsAttention } ?? false, asks = asks(k)
         let (says, tone) = said(k, token: token)
         let face = VStack(alignment: .leading, spacing: 1) {
             Text(k.name).font(.mono(size: 13, weight: .semibold)).foregroundStyle(Palette.ink).lineLimit(1).truncationMode(.middle)
@@ -223,7 +226,8 @@ struct ProjectCard: View {
         .padding(.horizontal, 10).frame(maxWidth: .infinity, minHeight: height, maxHeight: height, alignment: .leading)
         .background(Palette.window, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous)
-            .strokeBorder(k.missing ? Palette.red.opacity(0.5) : needs ? Palette.amberFill : Palette.separator, style: StrokeStyle(lineWidth: 1, dash: k.reach == nil && !k.missing ? [3, 2] : [])))
+            .strokeBorder(k.missing ? Palette.red.opacity(0.5) : needs || asks ? Palette.amberFill : Palette.separator, style: StrokeStyle(lineWidth: 1, dash: k.reach == nil && !k.missing ? [3, 2] : [])))
+        .modifier(Pulse(on: asks))
         .contentShape(Rectangle())
         if token != nil {
             Button { nav.open(.key(k.name)) } label: { face }.buttonStyle(.plain).help("Open \(k.name)").accessibilityLabel("\(k.name), \(says)")
@@ -232,13 +236,28 @@ struct ProjectCard: View {
         }
     }
 
+    /// An agent asked for this key here and still waits for your answer: its box says "asking now".
+    private func asks(_ k: (name: String, reach: Reach?, missing: Bool)) -> Bool {
+        guard let r = k.reach, !k.missing, store.tokens.contains(where: { $0.name == k.name }) else { return false }
+        return r.uses == 0 && r.asking > 0 && Pulse.waiting(k.name, store)
+    }
+
     /// "103 uses today", "3 uses · ends on Friday", "listed, not used today", "you don't have it".
     private func said(_ k: (name: String, reach: Reach?, missing: Bool), token: Token?) -> (String, Color) {
         if k.missing || token == nil { return ("you don\u{2019}t have it", Palette.red) }
         let needs = token.flatMap { $0.needsAttention ? NeedRow.says($0) : nil }
         guard let r = k.reach else { return (needs ?? "listed, not used today", needs == nil ? Palette.faint : Palette.amber) }
-        if r.uses == 0 { return (r.asking > 0 ? "asking now" : "refused \(Fmt.count(r.stopped, "time"))", r.asking > 0 ? Palette.amber : Palette.red) }
+        if r.uses == 0 {
+            if asks(k) { return ("asking now", Palette.amber) }
+            return r.stopped > 0 ? ("refused \(Fmt.count(r.stopped, "time"))", Palette.red) : (needs ?? "asked for today", needs == nil ? Palette.faint : Palette.amber)
+        }
         return (Fmt.count(r.uses, "use") + (needs.map { " \u{00B7} " + $0 } ?? " today"), needs == nil ? Palette.faint : Palette.amber)
+    }
+
+    /// "Codex · Review open pull requests"; only "Codex" where the conversation has no title of its own.
+    @MainActor private static func talk(_ l: LaneData, in folder: String, named: Bool) -> String {
+        let title = HomeRow.title(l, in: folder), agent = Agents.label(l.actor)
+        return named && title != agent ? agent + " \u{00B7} " + title : title
     }
 
     /// "Its file lists A and B. 2 conversations today: Review open pull requests (98 uses) and …"
@@ -261,7 +280,7 @@ struct ProjectCard: View {
         for (i, l) in mine.prefix(2).enumerated() {
             let stopped = l.reach.values.reduce(0) { $0 + $1.stopped }
             out = out + Text(i == 0 ? "" : mine.count == 2 ? " and " : ", ")
-                + Text((agents.count > 1 ? Agents.label(l.actor) + " \u{00B7} " : "") + HomeRow.title(l, in: name)).fontWeight(.semibold).foregroundColor(Palette.ink)
+                + Text(Self.talk(l, in: name, named: agents.count > 1)).fontWeight(.semibold).foregroundColor(Palette.ink)
                 + Text(" (\(Fmt.count(l.total, "use"))\(stopped > 0 ? ", \(stopped) stopped" : ""))")
         }
         return out + Text(mine.count > 2 ? " and \(mine.count - 2) more." : ".")

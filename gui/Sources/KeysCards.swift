@@ -102,7 +102,7 @@ struct KeyCard: View {
             }
             HealthStrip(lane: lane, now: now)
             FlowRow(spacing: 6) {
-                ForEach(chips, id: \.0) { CardChip(text: $0.0, look: $0.1, mono: false) }
+                ForEach(chips, id: \.0) { CardChip(text: $0.0, look: $0.1, mono: false, pulse: $0.1 == .ask) }
             }
         }
         .padding(16)
@@ -118,9 +118,15 @@ struct KeyCard: View {
             .sorted { a, b in (a.who == "You · Terminal" ? 1 : 0, -a.reach.uses, a.who) < (b.who == "You · Terminal" ? 1 : 0, -b.reach.uses, b.who) }
     }
 
+    /// An agent waits for your answer about this key now. A request you answered stays in the day's log.
+    private var waiting: Bool { Pulse.waiting(token.name, store) }
+
     private var chips: [(String, CardChip.Look)] {
+        let waiting = waiting
         let all = people.map { p -> (String, CardChip.Look) in
-            p.reach.asking > 0 ? ("\(p.who) · asks", .ask) : p.reach.uses == 0 && p.reach.stopped > 0 ? ("\(p.who) · refused", .refused) : ("\(p.who) \(p.reach.uses)", .plain)
+            if p.reach.asking > 0, waiting { return ("\(p.who) · asks", .ask) }
+            if p.reach.uses == 0 { return p.reach.stopped > 0 ? ("\(p.who) · refused", .refused) : ("\(p.who) · asked", .plain) }
+            return ("\(p.who) \(p.reach.uses)", .plain)
         }
         return all.isEmpty ? [(idle, .quiet)] : all
     }
@@ -156,7 +162,7 @@ struct KeyCard: View {
         let hot = times == nil ? nil : hour?.reach.max { ($0.value.uses, $1.key) < ($1.value.uses, $0.key) }
         let boxH = S(40), gap: CGFloat = 6, n = top.count + (more.isEmpty ? 0 : 1)
         let height = max(CGFloat(n) * boxH + CGFloat(max(n - 1, 0)) * gap, S(34))
-        let most = max(top.map(\.reach.uses).max() ?? 1, 1)
+        let most = max(top.map(\.reach.uses).max() ?? 1, 1), waiting = waiting
         return DrawnIn { t in HStack(spacing: 0) {
             VStack(alignment: .leading, spacing: 3) {
                 UseBars(slots: lane.slots, span: .day, now: now).frame(height: S(28)).scaleEffect(x: 1, y: t, anchor: .bottom)
@@ -168,18 +174,22 @@ struct KeyCard: View {
                     let y = CGFloat(i) * (boxH + gap) + boxH / 2
                     let r = i < top.count ? top[i].reach : Reach(uses: more.reduce(0) { $0 + $1.reach.uses })
                     let isHot = i < top.count && hot?.key == top[i].who, none = r.uses == 0
+                    let asks = none && r.asking > 0 && waiting, quiet = none && r.stopped == 0 && !asks
                     var p = Path()
                     p.move(to: CGPoint(x: 2, y: size.height / 2))
                     p.addCurve(to: CGPoint(x: size.width, y: y), control1: CGPoint(x: size.width * 0.55, y: size.height / 2), control2: CGPoint(x: size.width * 0.45, y: y))
-                    ctx.stroke(p.trimmedPath(from: 0, to: t), with: .color(isHot ? Palette.amberFill : none ? Palette.red : Palette.mintFill),
+                    ctx.stroke(p.trimmedPath(from: 0, to: t), with: .color(isHot || asks ? Palette.amberFill : quiet ? Palette.line : none ? Palette.red : Palette.mintFill),
                                style: StrokeStyle(lineWidth: none ? 1.5 : 1.5 + 2.5 * CGFloat(r.uses) / CGFloat(most), lineCap: .round, dash: none ? [3, 4] : []))
                 }
             }
             .frame(width: S(64), height: height).accessibilityHidden(true)
             VStack(spacing: gap) {
                 ForEach(top, id: \.who) { p in
-                    let isHot = hot?.key == p.who
-                    box(p.who, said(p.reach, hot: isHot ? hot?.value.uses : nil), tone: isHot ? Palette.amber : p.reach.uses == 0 ? Palette.red : Palette.faint, edge: isHot ? Palette.amberFill : Palette.separator, height: boxH)
+                    let isHot = hot?.key == p.who, asks = p.reach.uses == 0 && p.reach.asking > 0 && waiting
+                    let quiet = p.reach.uses == 0 && p.reach.stopped == 0 && !asks // asked earlier, and you answered
+                    box(p.who, said(p.reach, hot: isHot ? hot?.value.uses : nil, asks: asks), tone: isHot || asks ? Palette.amber : p.reach.uses == 0 && !quiet ? Palette.red : Palette.faint,
+                        edge: isHot || asks ? Palette.amberFill : Palette.separator, height: boxH)
+                        .modifier(Pulse(on: asks))
                 }
                 if !more.isEmpty { box("\(more.count) more", Fmt.count(more.reduce(0) { $0 + $1.reach.uses }, "use") + " today", tone: Palette.faint, edge: Palette.separator, height: boxH) }
             }
@@ -200,8 +210,8 @@ struct KeyCard: View {
     }
 
     /// "103 uses today", "46 uses today · 46 this hour", "asking now", "stopped or refused".
-    private func said(_ r: Reach, hot: Int?) -> String {
-        if r.uses == 0 { return r.asking > 0 ? "asking now" : "stopped or refused" }
+    private func said(_ r: Reach, hot: Int?, asks: Bool) -> String {
+        if r.uses == 0 { return asks ? "asking now" : r.stopped > 0 ? "stopped or refused" : "asked for it today" }
         return Fmt.count(r.uses, "use") + " today" + (hot.map { " \u{00B7} \($0) this hour" } ?? "") + (r.stopped > 0 ? " \u{00B7} \(r.stopped) stopped" : "")
     }
 
