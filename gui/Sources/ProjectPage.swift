@@ -84,6 +84,7 @@ struct ProjectTop: View {
                     }
                     .buttonStyle(.plain).help("See what its key list asks for, and approve it")
                 }
+                if !gone { AskEachProject(folder: folder) }
                 if !gone { Button("Show in Finder") { Nav.reveal(folder) }.buttonStyle(PillButton()) }
                 Button { store.addOnlyHere = Folder.full(folder); store.show(sheet: .add) } label: { Label("Add a Key for This Project", systemImage: "plus") }.buttonStyle(MintButton())
                     .disabled(store.loadState == .cliMissing)
