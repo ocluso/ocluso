@@ -271,6 +271,19 @@ func TestCommitCheckCommandPasswords(t *testing.T) {
 	r.silent(pw)
 }
 
+// A PGP private key is stopped, its public key is not.
+func TestCommitCheckPGPKey(t *testing.T) {
+	s := newSandbox(t)
+	r := s.newRepo("repo")
+	body := randomToken("", 64) + "\n" + randomToken("", 64) + "\n=Ab3x\n"
+	r.write("keys/me.asc", "-----BEGIN PGP PRIVATE KEY BLOCK-----\n\n"+body+"-----END PGP PRIVATE KEY BLOCK-----\n")
+	r.write("keys/me.pub.asc", "-----BEGIN PGP PUBLIC KEY BLOCK-----\n\n"+body+"-----END PGP PUBLIC KEY BLOCK-----\n")
+	r.git("add", "-A")
+	res := r.check()
+	must(t, len(res.Hits) == 1 && res.Hits[0] == checkHit{File: "keys/me.asc", Line: 1, Kind: "PGP private key"}, "hits: %+v", res)
+	r.silent(body[:64])
+}
+
 func TestCommitCheckNever1Password(t *testing.T) {
 	s := newSandbox(t)
 	opDir := filepath.Join(s.root, "op")

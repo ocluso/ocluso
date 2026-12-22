@@ -1,0 +1,60 @@
+# Planted keys in internal/detectcompare/corpus that ocluso finds: file#kind or
+# file#kind:name, then what the key is.
+# TestDetectorCompare (internal/cli) fails when ocluso no longer finds one of them.
+# Finding more is fine. To write this file again: make detector-baseline
+.github/workflows/deploy.yml#aws-access-key:gha_key_id	AWS access key ID
+.github/workflows/deploy.yml#aws-secret-key:gha_secret	AWS secret access key
+.github/workflows/deploy.yml#github-fine-grained	GitHub token (fine-grained)
+.github/workflows/deploy.yml#npm:workflow_npm	npm token
+.github/workflows/deploy.yml#opaque-token:deploy_hook	token with no known format
+.github/workflows/deploy.yml#slack-webhook:notify	Slack webhook
+.gitlab-ci.yml#gitlab-pat	GitLab token
+.gitlab-ci.yml#gitlab-pat:private_token	GitLab token
+.gitlab-ci.yml#password:mysql_root	password
+.npmrc#npm:npmjs	npm token
+Makefile#github-classic:release_token	GitHub token (classic)
+Makefile#password:make_pgpassword	password
+Makefile#password:make_sshpass	password
+config/app.json#private-key-escaped	private key (one line, \n written out)
+config/app.json#sendgrid	SendGrid key
+config/settings.yaml#openai-project	OpenAI key
+config/settings.yaml#rsa-private-key	private key (PEM)
+config/settings.yaml#slack-bot	Slack bot token
+deploy/k8s/deployment.yaml#huggingface	Hugging Face token
+deploy/k8s/secret.yaml#slack-bot	Slack bot token
+deploy/keys/deploy_key#openssh-private-key	private key (OpenSSH)
+infra/terraform/main.tf#aws-access-key:provider_key_id	AWS access key ID
+infra/terraform/main.tf#github-classic:provider	GitHub token (classic)
+infra/terraform/terraform.tfvars#databricks	Databricks token
+infra/terraform/terraform.tfvars#github-classic:github_token	GitHub token (classic)
+notebooks/churn-model.ipynb#anthropic:notebook	Anthropic key
+notebooks/churn-model.ipynb#aws-access-key:notebook_key_id	AWS access key ID
+notebooks/churn-model.ipynb#gemini	Gemini key
+notebooks/churn-model.ipynb#groq	Groq key
+notebooks/churn-model.ipynb#huggingface:notebook	Hugging Face token
+notebooks/churn-model.ipynb#openai-project:notebook	OpenAI key
+payments-api/.env#anthropic	Anthropic key
+payments-api/.env#aws-access-key	AWS access key ID
+payments-api/.env#aws-secret-key	AWS secret access key
+payments-api/.env#github-classic	GitHub token (classic)
+payments-api/.env#opaque-token:session_secret	token with no known format
+payments-api/.env#openai-project	OpenAI key
+payments-api/.env#sendgrid	SendGrid key
+payments-api/.env#stripe-test-secret	Stripe secret key (test mode)
+payments-api/.env#url-password:database_url	password in an address
+payments-api/docker-compose.yml#aws-access-key:worker_key_id	AWS access key ID
+payments-api/docker-compose.yml#aws-secret-key:worker_secret	AWS secret access key
+payments-api/docker-compose.yml#slack-webhook	Slack webhook
+scripts/restore-db.sh#opaque-token:status_bearer	token with no known format
+scripts/restore-db.sh#password:curl_user	password
+scripts/restore-db.sh#password:mysql	password
+scripts/restore-db.sh#password:pgpassword	password
+scripts/restore-db.sh#password:sshpass	password
+scripts/rotate-certs.sh#opaque-token:cloudflare	Cloudflare API token
+scripts/rotate-certs.sh#vault	Vault token
+services/billing/.env.production#hex32:datadog	Datadog API key
+services/billing/.env.production#hex64:secret_key_base	Rails secret_key_base
+services/billing/.env.production#opaque-token:internal_token	token with no known format
+services/billing/.env.production#opaque-token:paypal_secret	token with no known format
+services/billing/.env.production#password:db_password	password
+services/billing/.env.production#password:redis_password	password

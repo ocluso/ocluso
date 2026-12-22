@@ -61,6 +61,8 @@ type scanner struct {
 	allowed map[int]bool
 	pem     int  // the line of a private key header, if it was the last one read
 	cmds    bool // the file holds commands: see commandFile
+	pgp     int  // the line of a PGP private key header, if only armor lines came after it
+	pgpLast int  // the last of those lines
 }
 
 var errDiff = errors.New("git printed a diff ocluso does not understand")
@@ -110,7 +112,7 @@ func (s *scanner) header() (string, error) {
 // hunk reads exactly the lines the hunk header announced, so a committed line
 // that looks like a diff header cannot confuse the reader.
 func (s *scanner) hunk(del, line, add int) error {
-	s.pem = 0
+	s.pem, s.pgp = 0, 0
 	for del > 0 || add > 0 {
 		c, err := s.r.ReadByte()
 		if err != nil {
@@ -209,6 +211,20 @@ func (s *scanner) look(b []byte, n int, whole bool) {
 		if pemHeader.Match(b) && !testPath.MatchString(s.file) {
 			s.pem = n
 		}
+		if s.pgp > 0 && s.pgpLast == n-1 {
+			switch {
+			case pemBody.Match(b) && !placeholder(string(pemBody.FindSubmatch(b)[1]), true):
+				hits = append(hits, Hit{File: s.file, Line: s.pgp, Kind: pgpKey})
+				s.pgp = 0
+			case pgpArmor.Match(b):
+				s.pgpLast = n
+			default:
+				s.pgp = 0
+			}
+		}
+		if pgpHeader.Match(b) && !testPath.MatchString(s.file) {
+			s.pgp, s.pgpLast = n, n
+		}
 	}
 	// A decoy is stopped even on a line marked to let keys through.
 	var decoys []Hit
@@ -254,7 +270,7 @@ func (s *scanner) endFile() {
 		}
 	}
 	s.out.Allowed += len(s.allowed)
-	s.file, s.binary, s.wide, s.hits, s.allowed, s.cmds = "", false, false, nil, nil, false
+	s.file, s.binary, s.wide, s.hits, s.allowed, s.cmds, s.pgp = "", false, false, nil, nil, false, 0
 }
 
 // hunk parses "@@ -1,2 +3,4 @@".

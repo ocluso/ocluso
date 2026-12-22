@@ -4,6 +4,8 @@ import (
 	"regexp"
 	"sort"
 	"strings"
+
+	"github.com/DeeAjayi/ocluso/internal/dotenv"
 )
 
 // Passwords in a command have no format of their own: what is around them says
@@ -14,7 +16,7 @@ const word = `("[^"]*"|'[^']*'|[^\s;&|"'` + "`" + `]+)`
 var (
 	cmdAssignRe = regexp.MustCompile(`(?:^|[\s;&|("'` + "`" + `])([A-Za-z_][A-Za-z0-9_]*)=` + word)
 	cmdNameRe   = regexp.MustCompile(`(?i)(?:TOKEN|SECRET|API_?KEY|ACCESS_KEY|PRIVATE_KEY|PASSWORD|PASSWD|PASSPHRASE|_PWD$|_PASS$|_PAT$|^PAT_)`)
-	cmdNotRe    = regexp.MustCompile(`(?i)TOKENS|TOKENIZ|_(?:FILE|PATH|URL|ID|NAME|DIR|TTL)$`)
+	cmdNotRe    = regexp.MustCompile(`(?i)TOKENS|TOKENIZ`) // and dotenv.SettingName
 	cmdFlagRe   = regexp.MustCompile(`(?i)(?:^|\s)--?((?:[a-z0-9]+-)*(?:password|passwd|passphrase|token|api-?key|access-?key|secret-?key)|(?:[a-z0-9]+-)+secret)(?:=|\s+)` + word)
 	cmdHeaderRe = regexp.MustCompile(`(?i)\b((?:proxy-)?authorization|x-api-key|api-key|apikey|private-token|x-auth-token|x-access-token)\s*:\s*(?:(?:bearer|basic|token|digest)\s+)?([^\s"'` + "`" + `\\,;&|]+)`)
 	cmdSSHRe    = regexp.MustCompile(`\bsshpass\s+-p\s*` + word)
@@ -26,6 +28,7 @@ var (
 	localHostRe = regexp.MustCompile(`(?i)^(?:localhost|127(?:\.\d+){3}|0\.0\.0\.0|\[::1?\]|host\.docker\.internal)$`)
 	letterRe    = regexp.MustCompile(`[A-Za-z]`)
 	digitRe     = regexp.MustCompile(`[0-9]`)
+	camelRe     = regexp.MustCompile(`([a-z0-9])([A-Z])`)
 	oneCaseRe   = regexp.MustCompile(`^(?:[a-z]+|[A-Z]+|[0-9:.,/-]+)$`) // also a port, a date or an address
 	varNameRe   = regexp.MustCompile(`^[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+$`) // the name of another variable
 )
@@ -47,6 +50,12 @@ func typed(v string) bool {
 		return false
 	}
 	return true
+}
+
+// snake writes a JSON key as a variable's name: tokenEndpoint is TOKEN_ENDPOINT.
+func snake(n string) string {
+	n = camelRe.ReplaceAllString(n, "${1}_$2")
+	return strings.ToUpper(strings.ReplaceAll(n, "-", "_"))
 }
 
 // Command returns the keys in a command line: stored ones, those with a known
@@ -84,12 +93,12 @@ func passwords(cmd string, found []Found) []Found {
 		out = append(out, Found{Start: start, End: end, Kind: kind})
 	}
 	for _, m := range cmdAssignRe.FindAllStringSubmatchIndex(cmd, -1) {
-		if n := cmd[m[2]:m[3]]; cmdNameRe.MatchString(n) && !cmdNotRe.MatchString(n) {
+		if n := cmd[m[2]:m[3]]; cmdNameRe.MatchString(n) && !cmdNotRe.MatchString(n) && !dotenv.SettingName(n) {
 			add(n, m[4], m[5], false)
 		}
 	}
 	for _, m := range cmdJSONRe.FindAllStringSubmatchIndex(cmd, -1) {
-		if n := cmd[m[2]:m[3]]; cmdNameRe.MatchString(strings.ReplaceAll(n, "-", "_")) && !cmdNotRe.MatchString(n) {
+		if n := cmd[m[2]:m[3]]; cmdNameRe.MatchString(strings.ReplaceAll(n, "-", "_")) && !cmdNotRe.MatchString(n) && !dotenv.SettingName(snake(n)) {
 			add(n, m[4], m[5], false)
 		}
 	}

@@ -1,0 +1,22 @@
+slack:
+  bot_token: @@slack-bot@@
+  signing_secret: @@hex32:signing_secret=Slack signing secret@@
+  channel: "#orders"
+
+openai:
+  api_key: @@openai-project@@
+  model: gpt-4.1-mini
+
+deploy:
+  host: web1.acme-shop.io
+  ssh_key: |
+    @@rsa-private-key@@
+  host_key: "@@ssh-public-key:host_key=SSH host key (public)@@"
+
+auth:
+  jwt_public_key: |
+    @@public-key-pem@@
+  # From the library's README, for trying the decoder by hand.
+  sample_token: "@@text:sample_jwt=example token from a library's docs|eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIxMjM0NTY3ODkwIiwibmFtZSI6IkpvaG4gRG9lIiwiaWF0IjoxNTE2MjM5MDIyfQ.SflKxwRJSMeKKF2QT4fwpMeJf36POk6yJV_adQssw5c@@"
+  password_min_length: 12
+  password_reset_token_ttl: 3600

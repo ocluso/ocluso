@@ -84,3 +84,38 @@ func TestOtherLayoutsAreLeft(t *testing.T) {
 		}
 	}
 }
+
+func TestRemove(t *testing.T) {
+	in := "# mine\napiVersion: v1\nclusters:\n- cluster:\n    server: https://127.0.0.1:1\n  name: kind-old\n- cluster:\n    server: https://x\n  name: prod\n" +
+		"contexts:\n- context: {cluster: kind-old, user: kind-old}\n  name: kind-old\n- context:\n    cluster: prod\n    user: admin\n  name: prod\ncurrent-context: prod\n" +
+		"users:\n- name: kind-old\n  user:\n    client-key-data: S0VZ\n- name: admin\n  user:\n    token: abc\n"
+	out, err := Remove(in, "contexts", []string{"kind-old"})
+	if err == nil {
+		out, err = Remove(out, "clusters", []string{"kind-old"})
+	}
+	if err == nil {
+		out, err = Remove(out, "users", []string{"kind-old"})
+	}
+	want := "# mine\napiVersion: v1\nclusters:\n- cluster:\n    server: https://x\n  name: prod\n" +
+		"contexts:\n- context:\n    cluster: prod\n    user: admin\n  name: prod\ncurrent-context: prod\n" +
+		"users:\n- name: admin\n  user:\n    token: abc\n"
+	if err != nil || out != want {
+		t.Fatalf("%v %q", err, out)
+	}
+	for name, c := range map[string]string{
+		"missing":    "users:\n- name: x\n  user: {}\n",
+		"twice":      "users:\n- name: dev\n  user: {}\n- name: dev\n  user: {}\n",
+		"flow":       "users: [{name: dev, user: {}}]\n",
+		"deep name":  "users:\n- user:\n    name: dev\n",
+		"odd name":   "users:\n- name: &a dev\n  user: {}\n",
+		"two lists":  "users:\n- name: dev\nusers:\n- name: x\n",
+		"no list":    "apiVersion: v1\n",
+		"tabs":       "users:\n- name: dev\n\tuser: {}\n",
+		"documents":  "a: b\n---\nusers:\n- name: dev\n",
+		"not a list": "users:\n  dev: {}\n",
+	} {
+		if out, err := Remove(c, "users", []string{"dev"}); err == nil {
+			t.Errorf("%s: %q", name, out)
+		}
+	}
+}

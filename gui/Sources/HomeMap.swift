@@ -327,9 +327,12 @@ struct HomeLanes: View {
         var out = Dictionary(grouping: flows, by: \.key).map { k, f -> KeyBox in
             let mine = f.filter { $0.row != nil && $0.row == home.row }
             let y = (mine.first?.y ?? f.map(\.y).reduce(0, +) / CGFloat(f.count)) - H / 2
-            return KeyBox(id: k, y: y, uses: f.reduce(0) { $0 + $1.uses }, mine: mine.reduce(0) { $0 + $1.uses }, lit: !mine.isEmpty,
+            let uses = f.reduce(0) { $0 + $1.uses }
+            // The key's own rate, as its page says it: every use of it this hour against its usual.
+            let hot = rows.contains { $0.row.hot?.key == k }
+            return KeyBox(id: k, y: y, uses: uses, mine: mine.reduce(0) { $0 + $1.uses }, lit: !mine.isEmpty,
                           stopped: rows.reduce(0) { $0 + ($1.reach[k]?.stopped ?? 0) }, asking: f.contains(where: \.asking),
-                          times: window == nil ? rows.compactMap { $0.row.hot?.key == k ? $0.row.hot?.times : nil }.max() : nil)
+                          times: window == nil && hot ? Usual.shared.farAbove(k, uses: store.usesThisHour(k, now: now), at: now) : nil)
         }.sorted { ($0.y, $0.id) < ($1.y, $1.id) }
         // On a map taller than the window they start at the top, where they are in sight.
         if bottom > 620 {

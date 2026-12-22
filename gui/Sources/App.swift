@@ -140,7 +140,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         if !store.asks.isEmpty {
             m.addItem(DockItem(store.asks.count == 1 ? "\(store.asks[0].who) is waiting for you" : "\(store.asks.count) agents are waiting for you") { store.show(); Nav.shared.go(.keys) })
         }
-        let n = Nav.shared.needs.filter { if case .ask = $0 { return false }; return true }.count
+        let n = Nav.shared.needCount
         if n > 0 { m.addItem(DockItem(n == 1 ? "1 thing needs you" : "\(n) things need you") { store.show(); Nav.shared.go(.keys) }) }
         if !m.items.isEmpty { m.addItem(.separator()) }
         let ready = store.loadState != .cliMissing && !store.presenting

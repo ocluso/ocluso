@@ -33,6 +33,13 @@ func TestWhatLooksLikeAKey(t *testing.T) {
 		"JWT_PUBLIC_KEY=abcdefgh12345":                             "no",
 		"TLS_KEY=./certs/server.key":                               "no",
 		"TOKEN_ENDPOINT_SECRET=https://login.acme.io/token":        "no",
+		// The name says it is an address or a setting; only a key's own format counts then.
+		"OAUTH2_TOKEN_ENDPOINT=/oauth2/v1/token":                      "no",
+		"OAUTH2_TOKEN_ENDPOINT=login.acme.io/oauth2/v2.0/token":       "no",
+		"OIDC_TOKEN_URI=/connect/token2":                              "no",
+		"TOKEN_HOST=auth2.acme-internal.io":                           "no",
+		"API_TOKEN_SCOPES=repo,read:org,gist2":                        "no",
+		"OAUTH2_TOKEN_ENDPOINT=" + "ghp_" + strings.Repeat("aB3", 12): "key",
 		"PORT=3000":             "no",
 		"NODE_ENV=development":  "no",
 		"MAX_TOKENS=4096":       "no",

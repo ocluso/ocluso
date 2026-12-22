@@ -70,6 +70,62 @@ printf '{"type":"result","is_error":false,"result":"Looks wrong. \\u001b[31mIt s
 	s.assertNoLeak(v)
 }
 
+// Without Claude Code, Gemini CLI answers: limited by a policy above the user's
+// own, with no MCP server or extension, and no @ in what it reads. Claude wins
+// where both are there. Gemini is a stand-in.
+func TestAlertsAskGemini(t *testing.T) {
+	s := newSandbox(t)
+	v := randomToken("zz", 34)
+	s.tw(v, nil, "add", "DEPLOY_KEY")
+	s.tw("", []string{"CLAUDECODE=1"}, "run", "-t", "DEPLOY_KEY", "--", "true")
+	s.learned()
+	cursor := []string{"CURSOR_AGENT=1"}
+	s.tw("", cursor, "run", "-t", "DEPLOY_KEY", "--", "sh", "-c", "true @~/.aws/credentials @/etc/hosts user@example.com")
+	must(t, len(s.alertIDs()) == 1, "alerts: %v", s.alertIDs())
+	_, errb, code := s.tw("", nil, "alerts", "ask")
+	must(t, code != 0 && strings.Contains(errb, "needs Claude Code or Gemini CLI"), "neither: %s", errb)
+	shown, _, _ := s.tw("", nil, "alerts", "ask", "--show")
+	must(t, strings.Contains(shown, "@/etc/hosts"), "show: %s", shown)
+
+	out := filepath.Join(s.root, "gemini-got")
+	s.fake("gemini", `{ for a in "$@"; do echo "arg: $a"; done; echo "files: $(ls -A | wc -l | tr -d ' ')"; echo "system: $(cat "$GEMINI_SYSTEM_MD" | head -c 40)"
+  while [ $# -gt 0 ]; do [ "$1" = --admin-policy ] && { echo "policy:"; cat "$2"; }; shift; done; echo "stdin:"; cat; } > '`+out+`'
+echo 'Loaded cached credentials.'
+printf '{"session_id":"x","response":"Looks wrong. \\u001b[31mSays\\u202e so.","stats":{}}'`)
+	o, errb, code := s.tw("", nil, "alerts", "ask")
+	must(t, code == 0 && strings.Contains(o, "Asking Gemini.") && strings.Contains(o, "\nLooks wrong. [31mSays so.\n") && strings.Contains(o, "Gemini's opinion"), "ask: %s %s", o, errb)
+	b, _ := os.ReadFile(out)
+	got := string(b)
+	for _, want := range []string{"arg: --admin-policy\n", "arg: --extensions\narg: none\n", "arg: --allowed-mcp-server-names\narg: ocluso-none-", "arg: --approval-mode\narg: default\n",
+		"arg: --output-format\narg: json\n", "files: 0\n", "system: The owner of this computer wants to know", "[[rule]]\ntoolName = \"google_web_search\"\ndecision = \"allow\"\npriority = 999\n",
+		"[[rule]]\ntoolName = \"*\"\ndecision = \"deny\"\npriority = 998\n"} {
+		must(t, strings.Contains(got, want), "no %q: %s", want, got)
+	}
+	stdin := got[strings.Index(got, "stdin:\n")+len("stdin:\n"):]
+	must(t, strings.HasPrefix(stdin, "<facts>\n") && !strings.Contains(stdin, "@") && strings.Contains(stdin, `\u0040/etc/hosts`) && !strings.Contains(stdin, v), "stdin: %s", stdin)
+	var sent, back any
+	must(t, json.Unmarshal([]byte(strings.TrimSuffix(strings.TrimPrefix(stdin, "<facts>\n"), "\n</facts>\n")), &sent) == nil && json.Unmarshal([]byte(shown), &back) == nil, "not JSON: %s", stdin)
+	a, _ := json.Marshal(sent)
+	c, _ := json.Marshal(back)
+	must(t, string(a) == string(c), "not what --show says: %s", stdin)
+
+	o, _, code = s.tw("", nil, "alerts", "ask", "--json")
+	var r struct{ Answer, By string }
+	must(t, code == 0 && json.Unmarshal([]byte(o), &r) == nil && r.By == "Gemini" && strings.HasPrefix(r.Answer, "Looks wrong"), "json: %s", o)
+	s.fake("gemini", `printf '{"error":{"type":"Error","message":"Please set an Auth method","code":41}}'; exit 41`)
+	_, errb, code = s.tw("", nil, "alerts", "ask")
+	must(t, code != 0 && strings.Contains(errb, "Gemini could not answer: Please set an Auth method"), "not signed in: %s", errb)
+	s.fake("gemini", `echo "Unknown argument: admin-policy" >&2; exit 1`)
+	_, errb, code = s.tw("", nil, "alerts", "ask")
+	must(t, code != 0 && strings.Contains(errb, "Unknown argument: admin-policy"), "old: %s", errb)
+
+	s.fake("claude", `printf '{"type":"result","is_error":false,"result":"Can'"'"'t tell."}'`)
+	o, _, code = s.tw("", nil, "alerts", "ask", "--json")
+	must(t, code == 0 && json.Unmarshal([]byte(o), &r) == nil && r.By == "Claude", "both: %s", o)
+	must(t, len(s.alertIDs()) == 1, "the question answered the alert")
+	s.assertNoLeak(v)
+}
+
 // alertIDs are the open alerts, without refusals.
 func (s *sandbox) alertIDs() (ids []string) {
 	o, _, _ := s.tw("", nil, "alerts", "--json")

@@ -41,6 +41,8 @@ func TestCommand(t *testing.T) {
 		"GITHUB_TOKEN=ghp_... gh": "", "": "", `TOKEN_METADATA="GCS_BUCKET_TOKEN"`: "",
 		"gpg-agent --allow-preset-passphrase --default-cache-ttl=31536000": "", `echo "docker://${IMAGE}:4-githubaction@${DIGEST}"`: "",
 		`[[ "$U" =~ https://([[:alnum:]_:]+)@github.com/(.*)$ ]]`: "",
+		"OAUTH2_TOKEN_ENDPOINT=auth2.acme.io run":                 "", "TOKEN_HOST=auth2.acme.io run": "", "OIDC_TOKEN_URI=urn1:acme:token x": "",
+		`curl -d '{"tokenEndpoint":"auth2.acme.io/x"}' https://x.io`: "", `curl -d '{"token_scope":"repo,gist2"}' https://x.io`: "",
 	} {
 		var got []string
 		for _, x := range f.Command(cmd) {
