@@ -4,7 +4,7 @@ import SwiftUI
 struct AlertsResponse: Codable {
     struct Item: Codable, Hashable, Identifiable {
         var id: String
-        var kind: String // new | refused | host (a command that had the key connected to a new host) | touch-id | protection | decoy
+        var kind: String // new | refused | host (a command that had the key connected to a new host) | touch-id | protection | decoy | remote | keychain
         var host: String?
         /// Where a Kubernetes login went. The CLI compared it with the clusters the login was saved for.
         struct Cluster: Codable, Hashable {
@@ -77,9 +77,28 @@ struct AlertsResponse: Codable {
         }
         var decoy: Decoy?
         var isDecoy: Bool { kind == "decoy" }
+        /// For kind remote: a key used, or refused, in a session that came in over SSH. How it came in, and from where.
+        var remote: String?
+        var addr: String?
+        var refused: Bool?
+        var wasRefused: Bool { refused == true }
+        /// Kind keychain: a program read a secret with security, op or secret-tool without ocluso, as the keychain watch saw it.
+        /// One with nobody behind it says the watch itself may miss reads.
+        var isKeychainRead: Bool { kind == "keychain" && !watchWarning }
+        var watchWarning: Bool { kind == "keychain" && (who ?? "").isEmpty && (from ?? "").isEmpty && command == nil }
+        /// For a keychain read: what the watch saw, as a sentence.
+        var readWhy: String {
+            let w = Outside.text(why ?? "", max: 200)
+            return w.isEmpty ? title + "." : w.prefix(1).uppercased() + w.dropFirst() + "."
+        }
+        /// What came in over SSH, in words: "from 192.0.2.7", "tmux attached over ssh".
+        var cameIn: String {
+            let how = Outside.text(remote ?? "ssh", max: 40)
+            return (how == "ssh" ? "an SSH session" : how) + (addr.map { " from \(Outside.text($0, max: 60))" } ?? "")
+        }
 
         /// A program that isn't ocluso asked the Touch ID helper, or a guard went or changed. Never answered by "Was that you?" alone.
-        var isTamper: Bool { kind == "touch-id" || kind == "protection" }
+        var isTamper: Bool { kind == "touch-id" || kind == "protection" || isKeychainRead }
         var isAgent: Bool { !["", "human"].contains(who ?? "") }
         var name: String {
             if isAgent, client == nil, let w = who, Agents.known.contains(w) { return Agents.label(w) } // our own words: no quotes
@@ -99,6 +118,9 @@ struct AlertsResponse: Codable {
             case "protection": return Outside.text(why ?? "Ocluso\u{2019}s protection changed", max: 100).replacingOccurrences(of: "'", with: "\u{2019}")
             case "host": return "\(program) with \(keys) reached a new host"
             case "proposal": return "\(name) wrote a rule for you"
+            case "remote": return "\(keys) was \(wasRefused ? "refused" : "used") over SSH"
+            case "keychain" where watchWarning: return "The keychain watch may miss reads"
+            case "keychain": return "\(isAgent || from?.isEmpty == false ? name : "A program") read your keychain without Ocluso"
             case "decoy":
                 if decoy?.test == true { return "Test: this is what a decoy alert looks like" }
                 let who = isAgent ? name : (from?.isEmpty == false ? name : "A program")
@@ -110,6 +132,8 @@ struct AlertsResponse: Codable {
         var notice: String {
             switch kind {
             case "touch-id": return "Something tried a Touch ID key"
+            case "remote": return "\(keys) \(wasRefused ? "refused" : "used") over SSH"
+            case "keychain" where !watchWarning: return "Keychain read without Ocluso"
             case "host": return "\(keys) reached a new host"
             case "new": return "\(keys): first use by \(name)"
             case "decoy" where decoy?.test != true: return "\(name) used a decoy key"
@@ -128,6 +152,8 @@ struct AlertsResponse: Codable {
             if kind == "touch-id" { return "\(Outside.name(from ?? "", max: 120)), \(when). Ocluso didn\u{2019}t ask." }
             if kind == "protection" { return "In \(Outside.name(file ?? "", max: 120)), \(when). Ocluso didn\u{2019}t make this change. Was it you?" }
             if kind == "host" { return reached + (place.map { " \($0.says)." } ?? "") + (folder.map { " In \(Outside.name($0, max: 60))." } ?? "") }
+            if kind == "remote" { return (wasRefused ? "Refused in " : "Handed out in ") + cameIn + "." + (wasRefused && why?.isEmpty == false ? " " + Outside.text(why ?? "", max: 120).prefix(1).uppercased() + Outside.text(why ?? "", max: 120).dropFirst() + "." : "") }
+            if watchWarning { return Outside.text(why ?? "", max: 200).replacingOccurrences(of: "The keychain watch may miss reads: ", with: "").prefix(1).uppercased() + Outside.text(why ?? "", max: 200).replacingOccurrences(of: "The keychain watch may miss reads: ", with: "").dropFirst() + "." }
             if kind == "refused" { return (tokens?.isEmpty == false ? "\(keys): " : "") + Outside.text(why ?? "", max: 120) }
             if kind == "decoy", let d = decoy {
                 if d.test == true { return "Nothing was touched. A real one names who, which decoy, where, and what it tried." }
@@ -279,10 +305,12 @@ struct AlertsResponse: Codable {
         let decoys = items.filter(\.isDecoy).prefix(1).map { a in // first: nothing real uses a decoy
             Tip(id: "alert-\(a.id)", symbol: "scope", title: a.title, short: "decoy", text: a.text, button: "Review", command: "ocluso alerts", hideable: false) { AlertWatch.shared.review(a.id) }
         }
-        return decoys + items.filter { ($0.kind == "new" || $0.kind == "host" || $0.isTamper) && ($0.group.map { seen.insert($0).inserted } ?? true) }.prefix(3 - decoys.count).map { a in
+        return decoys + items.filter { ($0.kind == "new" || $0.kind == "host" || $0.kind == "remote" || $0.isTamper) && ($0.group.map { seen.insert($0).inserted } ?? true) }.prefix(3 - decoys.count).map { a in
             let n = members(a).count
-            return a.isTamper
-                ? Tip(id: "alert-\(a.id)", symbol: a.kind == "touch-id" ? "touchid" : "shield.slash", title: a.title, short: a.kind == "touch-id" ? "Touch ID" : "protection",
+            return a.kind == "remote"
+                ? Tip(id: "alert-\(a.id)", symbol: "network", title: a.title, short: "over SSH", text: a.text, button: "Review", command: "ocluso alerts", hideable: false) { AlertWatch.shared.review(a.id) }
+                : a.isTamper
+                ? Tip(id: "alert-\(a.id)", symbol: a.kind == "touch-id" ? "touchid" : a.isKeychainRead ? "key" : "shield.slash", title: a.title, short: a.kind == "touch-id" ? "Touch ID" : a.isKeychainRead ? "keychain" : "protection",
                       text: a.text, button: "Review", command: "ocluso alerts", hideable: false) { AlertWatch.shared.review(a.id) }
                 : a.kind == "host" && n > 1
                 ? Tip(id: "alert-\(a.id)", symbol: "arrow.up.forward", title: "\(a.program) with \(a.keys) reached \(n) \(Outside.name(a.owner?.label ?? "", max: 40)) addresses", short: "new hosts",
@@ -316,7 +344,8 @@ struct AlertsResponse: Codable {
 
     /// What there is to know about it, a line each.
     static func lines(_ a: AlertsResponse.Item) -> [Line] {
-        var l = [Line("", a.kind == "host" ? a.reached : a.isTamper ? a.title + "." : (a.serious ? a.text : "Was that you?"))]
+        var l = [Line("", a.kind == "host" ? a.reached : a.isKeychainRead ? a.readWhy : a.isTamper ? a.title + "." : a.kind == "remote" || a.watchWarning ? a.text : (a.serious ? a.text : "Was that you?"), odd: a.isKeychainRead)]
+        if a.kind == "remote", a.count > 1 { l.append(Line("Today", "\(a.count) times")) }
         if a.kind == "touch-id" { l.append(Line("Program", Outside.name(a.from ?? "", max: 200), mono: true, odd: true)) }
         if a.kind == "protection", let f = a.file { l.append(Line("File", Outside.name(f, max: 200), mono: true)) }
         if a.kind == "host" {
@@ -362,6 +391,7 @@ struct AlertDetail: View {
                 }
             }
             if let a = watch.asking[item.id] { ClaudeSays(state: a, looked: looked) }
+            if item.kind == "remote" { RemoteAnswers(item: item) } else if item.watchWarning { WarningAnswer(item: item) } else {
             HStack(spacing: 8) {
                 Button("That's Fine") { Task { await watch.ok([item.id]); watch.opened = nil } }.buttonStyle(MainButton(strong: false))
                     .help("It was you or something you expect: don't mention it again")
@@ -378,9 +408,65 @@ struct AlertDetail: View {
                 }
                 Button("Decide Later") { watch.opened = nil; if case .alert = Nav.shared.opened { Nav.shared.close() } }.buttonStyle(LinkButton()).keyboardShortcut(.cancelAction)
             }
+            }
             if tracing, let u = item.use { InlineTrace(ref: u) }
         }
         .padding(.leading, 40).padding(.trailing, 14).padding(.top, 2).padding(.bottom, 12)
+    }
+}
+
+/// A key used, or refused, over SSH: let it out quietly from now on, refuse it there, or neither. Letting it out is for
+/// a person at the Mac: the CLI refuses it from an SSH session, and asks for Touch ID where the Mac has it.
+struct RemoteAnswers: View {
+    let item: AlertsResponse.Item
+    @ObservedObject private var watch = AlertWatch.shared
+    @State private var working = false
+    @State private var error: String?
+    private var key: String? { item.tokens?.count == 1 ? item.tokens?.first : nil }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 8) {
+                if let k = key {
+                    Button("Allow Over SSH") { Task { await edit(k, "--remote") } }.buttonStyle(MainButton(strong: false)).disabled(working)
+                        .help("\(k) is handed out in SSH sessions without an alert from now on. Asks for Touch ID")
+                    if !item.wasRefused {
+                        Button("Refuse Over SSH") { Task { await edit(k, "--no-remote") } }.buttonStyle(MainButton(strong: false)).disabled(working)
+                            .help("\(k) is refused in SSH sessions from now on")
+                    }
+                }
+                Button(item.wasRefused ? "Keep Refusing" : "Fine for Today") { Task { await watch.ok([item.id]); watch.opened = nil } }.buttonStyle(MainButton(strong: false)).disabled(working)
+                    .help(item.wasRefused ? "Nothing changes" : "Nothing changes; the next use over SSH tomorrow alerts again")
+                if !item.wasRefused {
+                    Button("Not Me: Revoke Keys\u{2026}") { watch.opened = nil; Nav.shared.go(.breakIn) }.buttonStyle(MainButton(strong: false)).foregroundStyle(Theme.bad)
+                }
+                Spacer(minLength: 8)
+                Button("Decide Later") { watch.opened = nil; if case .alert = Nav.shared.opened { Nav.shared.close() } }.buttonStyle(LinkButton()).keyboardShortcut(.cancelAction)
+            }
+            if let error { InlineError(text: error) }
+        }
+    }
+
+    private func edit(_ key: String, _ flag: String) async {
+        working = true
+        defer { working = false }
+        let r = await TokenStore.shared.perform(["edit", key, flag])
+        guard r.ok else { error = Outside.text(r.message, max: 300); return }
+        await watch.ok([item.id])
+        watch.opened = nil
+    }
+}
+
+/// The keychain watch's own warning: there is nothing to allow or revoke.
+struct WarningAnswer: View {
+    let item: AlertsResponse.Item
+    @ObservedObject private var watch = AlertWatch.shared
+    var body: some View {
+        HStack(spacing: 8) {
+            Button("Got It") { Task { await watch.ok([item.id]); watch.opened = nil } }.buttonStyle(MainButton(strong: false))
+            Spacer(minLength: 8)
+            Button("Decide Later") { watch.opened = nil; if case .alert = Nav.shared.opened { Nav.shared.close() } }.buttonStyle(LinkButton()).keyboardShortcut(.cancelAction)
+        }
     }
 }
 
