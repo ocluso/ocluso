@@ -82,7 +82,7 @@ var table = []Provider{
 	{Name: "datadog", Label: "Datadog", Page: "https://app.datadoghq.com/organization-settings/api-keys", Envs: []string{"DD_API_KEY", "DATADOG_API_KEY", "DD_APP_KEY", "DATADOG_APP_KEY"},
 		API: "https://api.datadoghq.com", Path: "/api/v1/validate", Header: "DD-API-KEY: %s"},
 	{Name: "tailscale", Label: "Tailscale", Page: "https://login.tailscale.com/admin/settings/keys", Prefixes: []string{"tskey-api-", "tskey-client-"},
-		Envs: []string{"TAILSCALE_API_KEY", "TAILSCALE_OAUTH_CLIENT_SECRET", "TAILSCALE_OAUTH_CLIENT_ID"},
+		Envs: []string{"TAILSCALE_API_KEY", "TAILSCALE_OAUTH_CLIENT_SECRET", "TAILSCALE_OAUTH_CLIENT_ID", "TS_API_CLIENT_SECRET", "TS_API_CLIENT_ID", "TS_OAUTH_CLIENT_SECRET", "TS_OAUTH_CLIENT_ID"},
 		API:  "https://api.tailscale.com", Path: "/api/v2/tailnet/-/devices"},
 	// Both are checked in pairs.go: a token with its username, a secret with its client and tenant.
 	{Name: "docker", Label: "Docker Hub", Page: "https://app.docker.com/settings/personal-access-tokens", Prefixes: []string{"dckr_pat_", "dckr_oat_"},

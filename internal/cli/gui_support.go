@@ -127,8 +127,11 @@ type detectedPair struct {
 	Pattern   string `json:"pattern,omitempty"` // what the other half must look like
 	Wrong     string `json:"wrong,omitempty"`   // said when it doesn't
 	OneHour   bool   `json:"one_hour,omitempty"`
-	Main      bool   `json:"main,omitempty"`       // the pasted half is the one to show afterwards: the one Touch ID guards
-	OtherOpen bool   `json:"other_open,omitempty"` // what is missing is no secret, and can be shown as it is typed
+	// One-hour keys put the key that makes them behind Touch ID, asked once an
+	// hour (Tailscale's): the app offers them and doesn't choose them.
+	OneHourTouch bool `json:"one_hour_touch,omitempty"`
+	Main         bool `json:"main,omitempty"`       // the pasted half is the one to show afterwards: the one Touch ID guards
+	OtherOpen    bool `json:"other_open,omitempty"` // what is missing is no secret, and can be shown as it is typed
 	// A third value that the two need and that is no secret, such as Azure's tenant ID.
 	Extra *detectedExtra `json:"extra,omitempty"`
 }
@@ -219,7 +222,7 @@ func detectKey(f *store.File, value, hint string) detected {
 			return nil
 		}
 		base, otherBase := pr.Bases(n)
-		d := &detectedPair{Title: pr.Title, This: pr.Labels[half], Other: pr.Labels[1-half], Base: base, OtherBase: otherBase, OneHour: pr.OneHour, Main: pr.Guard == half, OtherOpen: pr.Open[1-half]}
+		d := &detectedPair{Title: pr.Title, This: pr.Labels[half], Other: pr.Labels[1-half], Base: base, OtherBase: otherBase, OneHour: pr.OneHour, OneHourTouch: pr.OneHour && pr.Provider != "aws", Main: pr.Guard == half, OtherOpen: pr.Open[1-half]}
 		if pr.Strict[1-half] {
 			d.Pattern, d.Wrong = pr.Shapes[1-half].String(), pr.Wrong[1-half]
 		}

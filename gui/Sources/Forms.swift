@@ -23,7 +23,8 @@ struct DetectResponse: Codable, Equatable {
         var other_base: String // and of what is missing
         var pattern: String? // what the other half must look like
         var wrong: String? // said when it doesn't
-        var one_hour: Bool? // AWS: commands can get a key that ends after an hour instead
+        var one_hour: Bool? // AWS, Tailscale: commands can get a key that ends after an hour instead
+        var one_hour_touch: Bool? // Tailscale: that puts the secret behind Touch ID, asked once an hour, so it is offered and not chosen
         var main: Bool? // the pasted half is the one to show afterwards
         var other_open: Bool? // what is missing is no secret (a username, a client ID): shown as it is typed
         var extra: Extra? // a third value the two need, which is no secret: Azure's tenant ID
@@ -76,7 +77,7 @@ struct TokenForm: View {
     var close: (() -> Void)? // in the menu bar panel: goes back to the list
     var done: ((String) -> Void)? // on the first-run page: what comes after
     var preset: Preset? // for the previews: what was pasted, and what the CLI said of it
-    struct Preset { var key = "", half = "", extra = "", name = "", commands = "", more = false, found = DetectResponse() }
+    struct Preset { var key = "", half = "", extra = "", name = "", commands = "", more = false, found = DetectResponse(), oneHour: Bool? }
     @EnvironmentObject var store: TokenStore
     @Environment(\.dismiss) private var dismiss
 
@@ -134,6 +135,7 @@ struct TokenForm: View {
         guard let p = preset else { return }
         (_value, _otherHalf, _name, _commands) = (State(initialValue: p.key), State(initialValue: p.half), State(initialValue: p.name), State(initialValue: p.commands))
         _extraValue = State(initialValue: p.extra)
+        _oneHour = State(initialValue: p.oneHour ?? (p.found.pair?.one_hour_touch != true))
         (_more, _found, _foundFor) = (State(initialValue: p.more), State(initialValue: p.found), State(initialValue: p.key))
     }
 
@@ -273,6 +275,7 @@ struct TokenForm: View {
         .task(id: trimmed + "\u{0}" + nameHint) { await detect() }
         .onAppear(perform: load)
         .onChange(of: isPair) { _, on in if on, otherHalf.isEmpty { halving = true } }
+        .onChange(of: pair?.one_hour_touch) { _, touch in oneHour = touch != true } // chosen for AWS, offered where it costs a Touch ID question
         .onChange(of: trimmed.isEmpty) { _, empty in if empty { otherHalf = ""; extraValue = "" } }
         .animation(reduceMotion ? nil : .easeOut(duration: 0.18), value: isPair)
     }
@@ -395,6 +398,10 @@ struct TokenForm: View {
                 .padding(.top, 10)
                 .help(oneHourMeans).accessibilityHint(oneHourMeans)
                 .transition(.opacity)
+                if pair?.one_hour_touch == true, oneHour {
+                    Text("To make it, Ocluso asks for Touch ID once an hour.").font(.ui(size: 12)).foregroundStyle(Palette.faint)
+                        .frame(maxWidth: .infinity, alignment: .trailing).padding(.top, 4).transition(.opacity)
+                }
             }
             Toggle("Clear the clipboard afterwards", isOn: $clearClip).toggleStyle(.checkbox).tint(Palette.mintFill)
                 .font(.ui(size: 13)).foregroundStyle(Palette.soft).padding(.top, 14)
@@ -450,7 +457,10 @@ struct TokenForm: View {
         return ("Stored as \(n)", false)
     }
     private var oneHourMeans: String {
-        oneHour ? "Each command gets a key made from this one, which ends after an hour. Such a key can't change IAM." : "Each command gets the long-lived key itself."
+        if pair?.one_hour_touch == true {
+            return oneHour ? "Each command gets a key that Tailscale makes from this client and ends after an hour, as TAILSCALE_API_KEY. To make it, Ocluso asks for Touch ID once an hour." : "Each command gets the client ID and the secret themselves."
+        }
+        return oneHour ? "Each command gets a key made from this one, which ends after an hour. Such a key can't change IAM." : "Each command gets the long-lived key itself."
     }
 
     private var checkLine: String {
@@ -633,7 +643,7 @@ struct TokenForm: View {
             if let w = pairNote, w.warn { return w.text + "." }
             if let x = p.extra, extraNote?.warn == true { return x.wrong + "." }
             let title = p.aTitle.prefix(1).uppercased() + p.aTitle.dropFirst()
-            return (p.extra == nil ? "\(title) has two halves, and both are stored together." : "\(title) is three values, and all are stored together.") + (p.one_hour == true && !list.isEmpty ? " \(list.formatted(.list(type: .and))) will get a key that lasts an hour." : goes)
+            return (p.extra == nil ? "\(title) has two halves, and both are stored together." : "\(title) is three values, and all are stored together.") + (p.one_hour == true && oneHour && !list.isEmpty ? " \(list.formatted(.list(type: .and))) will get a key that lasts an hour." : goes)
         }
         guard let f = found else { return goes }
         if let from = f.source { return "It stays in \(from). Ocluso reads it there each time." + goes }

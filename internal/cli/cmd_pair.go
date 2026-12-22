@@ -54,7 +54,7 @@ func (a *App) addPair(p *args, name string) error {
 		all = append(all, extraName)
 	}
 	if p.has("short-lived") && !pr.OneHour {
-		return usagef("--short-lived is for AWS access keys")
+		return usagef("--short-lived is for AWS access keys and Tailscale OAuth clients")
 	}
 	f, err := a.load()
 	if err != nil {
@@ -83,6 +83,12 @@ func (a *App) addPair(p *args, name string) error {
 		}
 	}
 	guard, plain := pair[pr.Guard], pair[1-pr.Guard]
+	// AWS's one-hour keys are a mark on the key. Tailscale's are turned on once
+	// both halves are stored, and put the secret behind Touch ID (shortauto.go).
+	shortFlag := false
+	if pr.Provider != "aws" && guard.ShortLived {
+		guard.ShortLived, plain.ShortLived, shortFlag = false, false, true
+	}
 	storeName := ""
 	if st := p.str("store"); st != "" {
 		storeName = normalizeStore(st)
@@ -176,9 +182,16 @@ func (a *App) addPair(p *args, name string) error {
 	if w := scopeText(guard); w != "" {
 		a.printf("  where: %s\n", w)
 	}
-	if guard.ShortLived {
+	switch {
+	case pr.Provider != "aws":
+		if pr.OneHour && !p.has("no-short-lived") { // says what it could be, or turns it on
+			if err := a.offerShort(guard.Name, values[pr.Guard], shortFlag); err != nil {
+				return err
+			}
+		}
+	case guard.ShortLived:
 		a.printf("  commands get a key that lasts an hour, made from this one. It can't change IAM\n")
-	} else if pr.OneHour {
+	case pr.OneHour:
 		a.printf("  commands get this key itself. For one that lasts an hour: ocluso edit %s --short-lived\n", guard.Name)
 	}
 	if p.has("check") {

@@ -69,7 +69,7 @@ terraform apply
 
 For Google, ocluso asks `gcloud` for a fresh access token each time, so the Google provider never sees a service account key file.
 
-Some providers take a key of two values, and one without the other is of no use. `--pair` asks for both and stores both or neither; in the app, paste one half into **Add Key** and it asks for the other. `ocluso check` then tries the two together.
+Some providers take a key of two values, and one without the other is of no use. `--pair` asks for both and stores both or neither; in the app, paste one half into **Add Key** and it asks for the other. `ocluso check` then tries the two together. For a Tailscale OAuth client, add `--short-lived` and commands get a key that Tailscale ends after an hour, as `TAILSCALE_API_KEY`; the client's secret then asks for Touch ID once an hour.
 
 An Azure service principal needs a third value, the tenant ID, and `--pair` asks for it too. `ARM_SUBSCRIPTION_ID` is no secret: leave it in the provider block or in your shell. If you sign in with `az login` instead, there is no secret to store, and nothing to set up here.
 

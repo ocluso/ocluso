@@ -53,11 +53,13 @@ var Pairs = []Pair{
 		Wrong:  [2]string{"An access key ID starts with AKIA and has 20 characters", "A secret access key has 40 characters"},
 		Strict: [2]bool{true, true}, Guard: 1, OneHour: true},
 	// The ID's shape is not documented, so it is only told from the secret.
-	{Provider: "tailscale", Title: "Tailscale OAuth client", Names: [][2]string{{"TAILSCALE_OAUTH_CLIENT_ID", "TAILSCALE_OAUTH_CLIENT_SECRET"}},
+	// The names are those of cli/shortauto.go, which makes its one-hour keys.
+	{Provider: "tailscale", Title: "Tailscale OAuth client",
+		Names:  [][2]string{{"TAILSCALE_OAUTH_CLIENT_ID", "TAILSCALE_OAUTH_CLIENT_SECRET"}, {"TS_API_CLIENT_ID", "TS_API_CLIENT_SECRET"}, {"TS_OAUTH_CLIENT_ID", "TS_OAUTH_CLIENT_SECRET"}},
 		Labels: [2]string{"Client ID", "Client secret"},
 		Shapes: [2]*regexp.Regexp{nil, regexp.MustCompile(`^tskey-client-[A-Za-z0-9-]+$`)},
 		Wrong:  [2]string{"", "A client secret starts with tskey-client-"},
-		Strict: [2]bool{false, true}, Guard: 1},
+		Strict: [2]bool{false, true}, Guard: 1, OneHour: true},
 	// The API key only sends data in. The application key reads and changes things.
 	{Provider: "datadog", Title: "Datadog key pair", Names: [][2]string{{"DD_API_KEY", "DD_APP_KEY"}, {"DATADOG_API_KEY", "DATADOG_APP_KEY"}},
 		Labels: [2]string{"API key", "Application key"},

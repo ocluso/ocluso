@@ -95,10 +95,10 @@ func TestAddTailscalePair(t *testing.T) {
 
 	out, _, _ := s.tw(secret, nil, "_detect")
 	must(t, strings.Contains(out, `"provider":"tailscale"`) && strings.Contains(out, `"name":"TAILSCALE_OAUTH_CLIENT_SECRET"`) && strings.Contains(out, `"other":"Client ID"`) &&
-		strings.Contains(out, `"other_base":"TAILSCALE_OAUTH_CLIENT_ID"`) && strings.Contains(out, `"main":true`) && !strings.Contains(out, "one_hour") && !strings.Contains(out, "pattern"), "detect: %s", out)
+		strings.Contains(out, `"other_base":"TAILSCALE_OAUTH_CLIENT_ID"`) && strings.Contains(out, `"main":true`) && strings.Contains(out, `"one_hour":true`) && strings.Contains(out, `"one_hour_touch":true`) && !strings.Contains(out, "pattern"), "detect: %s", out)
 
-	_, errb, code := s.tw(secret+"\n"+id, nil, "add", "TAILSCALE_OAUTH_CLIENT_SECRET", "--pair", "--short-lived")
-	must(t, code != 0 && strings.Contains(errb, "--short-lived is for AWS"), "short-lived: %s", errb)
+	_, errb, code := s.tw(secret+"\n"+id, nil, "add", "DD_API_KEY", "--pair", "--short-lived")
+	must(t, code != 0 && strings.Contains(errb, "--short-lived is for AWS access keys and Tailscale OAuth clients"), "short-lived: %s", errb)
 	_, errb, code = s.tw(secret+"\n"+secret+"x", nil, "add", "TAILSCALE_OAUTH_CLIENT_SECRET", "--pair")
 	must(t, code != 0 && strings.Contains(errb, "both values look like the client secret"), "two secrets: %s", errb)
 	_, errb, code = s.tw(id+"\nnot-a-secret", nil, "add", "TAILSCALE_OAUTH_CLIENT_ID", "--pair")
@@ -108,7 +108,8 @@ func TestAddTailscalePair(t *testing.T) {
 
 	// Named by the ID, with the secret given first: each still lands in its place.
 	out, errb, code = s.tw(secret+"\n"+id, nil, "add", "TAILSCALE_OAUTH_CLIENT_ID", "--pair", "--for", "apicall", "--api-url", srv.URL)
-	must(t, code == 0 && strings.Contains(out, "Stored TAILSCALE_OAUTH_CLIENT_ID and TAILSCALE_OAUTH_CLIENT_SECRET") && !strings.Contains(out, "hour"), "add: %s%s", out, errb)
+	must(t, code == 0 && strings.Contains(out, "Stored TAILSCALE_OAUTH_CLIENT_ID and TAILSCALE_OAUTH_CLIENT_SECRET") &&
+		strings.Contains(out, "Tailscale can make keys that end after an hour") && strings.Contains(out, "ocluso edit TAILSCALE_OAUTH_CLIENT_SECRET --short-lived"), "add: %s%s", out, errb)
 	out, _, _ = s.tw("", nil, "run", "-t", "TAILSCALE_OAUTH_CLIENT_ID", "-t", "TAILSCALE_OAUTH_CLIENT_SECRET", "--", "sh", "-c",
 		`[ "$TAILSCALE_OAUTH_CLIENT_ID" = "`+id+`" ] && [ "$TAILSCALE_OAUTH_CLIENT_SECRET" = "`+secret+`" ] && echo BOTH`)
 	must(t, strings.Contains(out, "BOTH"), "run: %s", out)
@@ -286,4 +287,26 @@ func TestAddAzurePair(t *testing.T) {
 	// A pasted secret is now a second one: its names must all be free.
 	out, _, _ = s.tw(randomToken("", 3)+"7Q~"+randomToken("", 34), nil, "_detect")
 	must(t, strings.Contains(out, `"taken":"AZURE_CLIENT_SECRET"`) && strings.Contains(out, `"name":"AZURE_CLIENT_SECRET_2"`) && strings.Contains(out, `"extra"`), "detect, second: %s", out)
+}
+
+// --pair --short-lived for a Tailscale OAuth client: both halves are stored,
+// the secret goes behind Touch ID, and commands get a key for the hour.
+func TestShortLivedTailscalePair(t *testing.T) {
+	x, _, _ := newTimedBox(t)
+	id, secret := "k"+randomToken("", 12)+"CNTRL", "tskey-client-"+randomToken("", 40)
+	ts := newE2ETailscale(t, id, secret)
+	x.env = append(x.env, "OCLUSO_TEST_TAILSCALE="+ts.srv.URL)
+	out, code := x.do(secret+"\n"+id, "add", "TS_API_CLIENT_ID", "--pair", "--short-lived", "--for", "apicall")
+	must(t, code == 0 && strings.Contains(out, "Stored TS_API_CLIENT_ID and TS_API_CLIENT_SECRET") && strings.Contains(out, "asks for Touch ID from now on"), "add: %s", out)
+	must(t, x.stored("ocluso-touch-id", "TS_API_CLIENT_SECRET") && !x.stored("ocluso", "TS_API_CLIENT_SECRET"), "the secret is not behind Touch ID")
+	x.prompts()
+	o, e, _ := x.run(x.home, "", x.sandbox.env(x.env...), twBin, "run", "-t", "TS_API_CLIENT_ID", "-t", "TS_API_CLIENT_SECRET", "--", "sh", "-c",
+		`[ -n "$TAILSCALE_API_KEY" ] && echo made; echo "id=${TS_API_CLIENT_ID:-none} secret=${TS_API_CLIENT_SECRET:-none}"`)
+	n, _ := ts.count()
+	must(t, n == 1 && strings.Contains(o, "made") && strings.Contains(o, "id=none secret=none"), "use: %d %s%s", n, o, e)
+
+	// --no-short-lived, as the app sends it for "The key itself": stored as they are, and nothing is offered.
+	out, code = x.do(secret+"\n"+id, "add", "TAILSCALE_OAUTH_CLIENT_ID_2", "--pair", "--no-short-lived")
+	must(t, code == 0 && strings.Contains(out, "Stored TAILSCALE_OAUTH_CLIENT_ID_2 and TAILSCALE_OAUTH_CLIENT_SECRET_2") && !strings.Contains(out, "hour"), "add, the key itself: %s", out)
+	must(t, x.stored("ocluso", "TAILSCALE_OAUTH_CLIENT_SECRET_2"), "the second secret is not in the plain keychain")
 }
