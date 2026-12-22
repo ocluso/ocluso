@@ -26,7 +26,8 @@ import (
 
 // The app tells the user when a key appears in plain text. It watches files and
 // asks `ocluso _plain FILE...` what is new in those that changed. `_plain` alone
-// looks everywhere and says what to watch.
+// looks everywhere and says what to watch. Only sure keys are news: possible
+// ones (see commitcheck.Possible) are counted apart and never alerted about.
 //
 // What was there at the first look is not news: Clean up lists it. Remembered
 // are places and names, never a value or anything made from one.
@@ -37,7 +38,12 @@ type plainSpot struct {
 	File  string   `json:"file"`
 	Names []string `json:"names,omitempty"` // variables, servers, logins
 	More  int      `json:"more,omitempty"`  // keys without a name
-	Fix   string   `json:"fix,omitempty"`
+	// Possible counts the possible keys there too. They are never news.
+	Possible int    `json:"possible,omitempty"`
+	Fix      string `json:"fix,omitempty"`
+	// FixCommand is the runnable part of Fix, if it has one: what the app
+	// offers to copy. Fix stays the words.
+	FixCommand string `json:"fix_command,omitempty"`
 	// Other users of this computer can read it, and the command that stops
 	// that, as in report.
 	OthersCanRead bool   `json:"others_can_read,omitempty"`
@@ -103,10 +109,16 @@ func (s *plainState) learn(l *plainLook) (news []plainSpot) {
 		scope := firstNonEmpty(sp.scope, sp.Place)
 		old := s.Spots[sp.id()]
 		n := sp
-		n.Names, n.More = nil, max(0, sp.More-old.More)
-		for _, x := range sp.Names {
-			if !contains(old.Names, x) {
-				n.Names = append(n.Names, x)
+		n.Names, n.More, n.Possible = nil, max(0, sp.More-old.More), 0
+		if (len(sp.Names) == 0) != (len(old.Names) == 0) && len(old.Names)+old.More > 0 {
+			// Read another way than last time (kubectl came or went): names
+			// and a count can't be compared, so only more keys are news.
+			n.More = max(0, len(sp.Names)+sp.More-len(old.Names)-old.More)
+		} else {
+			for _, x := range sp.Names {
+				if !contains(old.Names, x) {
+					n.Names = append(n.Names, x)
+				}
 			}
 		}
 		if len(n.Names)+n.More > 0 && (s.Scopes[scope] || sp.added && !s.Since.IsZero()) {
@@ -136,7 +148,18 @@ type plainLook struct {
 	known  map[string]plainSpot // what the last looks found, if known
 }
 
-func (l *plainLook) add(p plainSpot) { l.spots = append(l.spots, p) }
+func (l *plainLook) add(p plainSpot) {
+	if p.FixCommand == "" && strings.HasPrefix(p.Fix, "ocluso ") { // the fix is a command
+		p.FixCommand = p.Fix
+	}
+	l.spots = append(l.spots, p)
+}
+
+// sure reports whether a key that is possible for that reason is a sure one
+// all the same: ocluso knows its value by a fingerprint.
+func (l *plainLook) sure(possible, value string) bool {
+	return possible == "" || knownValue(l.f, value)
+}
 
 func isFile(path string) bool {
 	fi, err := os.Stat(path)
@@ -206,7 +229,12 @@ func (l *plainLook) shellFiles(home string, _ []string) {
 		by[file] = &plainSpot{Place: "shell_files", File: file}
 	}
 	for _, x := range rcscan.Scan(home) {
-		if sp := by[x.File]; sp != nil && x.Kind == "literal" && !contains(sp.Names, x.Name) {
+		sp := by[x.File]
+		switch {
+		case sp == nil || x.Kind != "literal":
+		case !l.sure(x.Possible, x.Value):
+			sp.Possible++
+		case !contains(sp.Names, x.Name):
 			sp.Names = append(sp.Names, x.Name)
 		}
 	}
@@ -249,6 +277,10 @@ func (l *plainLook) mcpFile(c setup.MCPConfig, scope string) {
 	sp := plainSpot{Place: "mcp", File: c.Path, scope: scope, added: l.added(c.Path, scope)}
 	for _, e := range entries {
 		for _, k := range e.Keys {
+			if !l.sure(k.Possible, k.Value) {
+				sp.Possible++
+				continue
+			}
 			n := printable(firstNonEmpty(e.Name, wholeFile)) + ": " + printable(k.Name)
 			if e.For != "" { // the same server for another project is another key
 				n += " (" + printable(tilde(e.For)) + ")"
@@ -276,25 +308,44 @@ func (l *plainLook) savedFile(file, scope string) {
 	if err != nil {
 		return
 	}
-	found := map[string]bool{}
+	found, maybe := map[string]bool{}, map[string]bool{}
 	for _, c := range cmds {
-		for _, v := range c.values {
-			found[v] = true
+		for i, v := range c.values {
+			if l.sure(c.possible[i], v) {
+				found[v] = true
+			} else {
+				maybe[v] = true
+			}
 		}
 	}
-	l.add(plainSpot{Place: "saved_commands", File: file, More: len(found), Fix: "ocluso cleanup", scope: scope, added: l.added(file, scope)})
+	for v := range found {
+		delete(maybe, v)
+	}
+	l.add(plainSpot{Place: "saved_commands", File: file, More: len(found), Possible: len(maybe), Fix: "ocluso cleanup", scope: scope, added: l.added(file, scope)})
 }
 
 func (l *plainLook) kubernetes(_ string, _ []string) {
 	files := kubeFiles()
 	users := l.a.kubeUsers(files)
+	seen := map[string]bool{}
 	for _, k := range files {
-		if k.err != nil { // without kubectl too
-			continue
-		}
 		sp := plainSpot{Place: "kubernetes", File: k.path, KubectlReads: ptr(true)}
 		if othersCanRead(k.real) {
 			sp.OthersCanRead, sp.KeepOut = true, "chmod 600 "+shellPath(k.path)
+		}
+		seen[sp.id()] = true
+		if k.err != nil {
+			// Without kubectl, or a file it can't read: its logins are
+			// counted as report counts them, and as the copies below.
+			found := map[string]bool{}
+			for _, m := range kubePlain.FindAllStringSubmatch(k.text, -1) {
+				found[m[1]] = true
+			}
+			if sp.More = len(found); sp.More > 0 {
+				sp.Fix, sp.FixCommand = "kubectl is needed to move them. Install it, then: ocluso kube move", "ocluso kube move"
+			}
+			l.add(sp)
+			continue
 		}
 		for _, u := range users {
 			if u.f != k || len(u.plain) == 0 || localCluster(u.clusters) {
@@ -310,7 +361,8 @@ func (l *plainLook) kubernetes(_ string, _ []string) {
 	// Copies kubectl does not use: named, never changed.
 	for _, o := range l.a.kubeOthers(files, false) { // no kubectl: this runs in the background
 		sp := plainSpot{Place: "kubernetes", File: o.File, Names: append([]string{}, o.Users...), KubectlReads: ptr(false),
-			Fix: "If it is an old copy, delete it: " + printable("rm "+anywhere(o.File))}
+			FixCommand: printable("rm " + anywhere(o.File))}
+		sp.Fix = "If it is an old copy, delete it: " + sp.FixCommand
 		if len(sp.Names) == 0 {
 			sp.More = o.Logins
 		}
@@ -318,6 +370,14 @@ func (l *plainLook) kubernetes(_ string, _ []string) {
 			sp.OthersCanRead, sp.KeepOut = true, "chmod 600 "+shellPath(o.File)
 		}
 		l.add(sp)
+		seen[sp.id()] = true
+	}
+	// A file that is gone, or no longer holds a login, is forgotten: so that
+	// Clean up doesn't keep what an earlier look found.
+	for id, sp := range l.known {
+		if sp.Place == "kubernetes" && !seen[id] {
+			l.add(plainSpot{Place: sp.Place, File: sp.File})
+		}
 	}
 }
 
@@ -330,7 +390,7 @@ func (l *plainLook) aws(home string, _ []string) {
 		if s.where == awsCredentials() {
 			continue
 		}
-		sp := plainSpot{Place: "aws", File: s.where, Names: s.names, Fix: awsFix(s)}
+		sp := plainSpot{Place: "aws", File: s.where, Names: s.names, Fix: awsFix(s), FixCommand: awsFixCommand(s)}
 		if s.temporary {
 			sp.Place = "aws_temporary"
 		}
@@ -520,7 +580,11 @@ func (l *plainLook) envFile(file, dir string) {
 	}
 	sp := plainSpot{Place: "env_files", File: v.File, scope: dir, added: l.added(file, dir)}
 	for _, x := range v.Plain {
-		if x.Reason == "" && !contains(sp.Names, x.Var) {
+		switch {
+		case x.Reason != "":
+		case x.Possible != "":
+			sp.Possible++
+		case !contains(sp.Names, x.Var):
 			sp.Names = append(sp.Names, x.Var)
 		}
 	}
@@ -548,7 +612,11 @@ func (l *plainLook) configFile(file, dir string) {
 	}
 	sp := plainSpot{Place: "config_files", File: doc.path, Fix: "ocluso convert " + anywhere(doc.path), scope: dir, added: l.added(file, dir)}
 	for _, c := range cc.Changes {
-		if c.plain != "" && !contains(sp.Names, c.Var) {
+		switch {
+		case c.plain == "":
+		case c.possible != "":
+			sp.Possible++
+		case !contains(sp.Names, c.Var):
 			sp.Names = append(sp.Names, c.Var)
 		}
 	}
@@ -676,7 +744,11 @@ func (a *App) cmdPlainEnv(names []string) error {
 		}
 		c.times[n] = 1
 		v := os.Getenv(n)
-		if kind, _ := c.look(dotenv.Entry{Var: n, Value: v}); kind == plainKey || rcscan.LooksSecret(n, v) {
+		e := dotenv.Entry{Var: n, Value: v}
+		// Only a sure key: a name alone is no reason to speak up at every prompt.
+		kind, _ := c.look(e)
+		why, secret := rcscan.Key(n, v)
+		if kind == plainKey && c.possible(e) == "" || secret && (why == "" || knownValue(f, v)) {
 			found = append(found, n)
 		}
 	}

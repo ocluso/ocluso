@@ -114,6 +114,12 @@ duplicate definitions and files tracked by Git. Use `--skip NAME` to leave a key
 Use `ocluso report` for a read-only inventory of plaintext credentials, or `ocluso report --summary`
 for [counts without names](docs/COMPANIES.md).
 
+The report counts a key only when Ocluso is sure of it: it is the value of a key you stored, it has a
+service's key format (such as GitHub's or OpenAI's), or it is a private key. A value that only its
+variable's name says is a key (`INTERNAL_API_KEY=9f8a…`), or a password typed into a command, is listed
+apart under **Possible keys**, with why, and is not counted. In `--json`, `total` and each place's
+`keys` and `items` are sure keys only; possible ones are in `possible_keys` and `possible`.
+
 Step-by-step guides for AWS, Google Cloud, Terraform, Pulumi, Kubernetes, Docker, GitHub, GitLab, Node,
 Python and AI SDKs, databases, Stripe, deploy platforms, Heroku, AI agents, IDEs, 1Password, Vault and other
 secret managers, SSH keys, version managers, scripts and cron, and log tools:
@@ -160,6 +166,7 @@ secret managers, SSH keys, version managers, scripts and cron, and log tools:
 | `level --floor ask` | Every key is at least this; new keys start there. Anyone may raise it; lowering it is for people, with Touch ID from Ask up |
 | `edit NAME --level never-handed-out` | Choose one key's level. AI agents may raise it; lowering is for people, takes Touch ID from Ask up, and is logged |
 | `cleanup [FILE:LINE…] [--dry-run] [--yes] [--json]` | Remove shell-file lines, history entries and commands saved by Claude Code whose key ocluso already stores. Asks first. Humans only |
+| `running [--json]` | Programs and Docker containers, also stopped ones, holding keys ocluso didn't give them, with the fix for each. Names only. See [below](#what-holds-a-key-right-now) |
 | `unset NAME…` | Unset a key's variable in every open zsh and bash terminal, at its next prompt. For a key you exported by hand. Humans only |
 | `integrations [--json]` | Which tools and MCP servers are connected, and which are missing |
 | `agents [add PROGRAM\|remove PROGRAM]` | The AI tools that use your keys. `add` names one ocluso doesn't know, which counts as you until then |
@@ -205,7 +212,7 @@ ocluso cleanup ~/.zshrc:19        # just this line
   a command in your history, `cleanup` asks first. To do just this: `ocluso unset NAME`. Close fish
   terminals, and any opened before an `ocluso setup` that includes this.
 - **Running programs** keep their copy until restarted. The list shows names only, and macOS
-  hides system programs from it.
+  hides system programs from it. `ocluso running` shows every program and container that holds a key.
 - Terminal scrollback can't be reached: clear it yourself (Cmd-K).
 
 Programs that relied on the export stop getting it. Bind them first with
@@ -433,6 +440,7 @@ The Mac app tells you, once, when a key that wasn't there before turns up in a f
 - `~/.netrc` and `~/.git-credentials`
 
 What was there at the first look is not news: **Clean up** lists it. Switch it off in Settings > Alerts.
+Only keys Ocluso is sure of are news; a possible key (see `ocluso report` above) is not.
 
 An **open terminal** (zsh, bash) says it itself, at the next prompt after you export a key there, with the command that moves
 it. Terminals opened before an `ocluso setup` that includes this don't. `export OCLUSO_NO_ENV_NOTE=1` in your shell file
@@ -619,7 +627,7 @@ Instead of choosing between flags, choose one level per key:
 |---|---|---|
 | **Standard** | Shims hand the key to the commands it is for; output is masked | Nothing |
 | **Ask** | Touch ID before use, every time or once for a while. A person's `--level ask` also seals the value in this Mac's keychain | A touch per use or per window |
-| **Never handed out** | Programs get a [stand-in](#programs-that-never-get-the-real-key) or an AWS key that ends within the hour, never the key | Only where the provider has one |
+| **Never handed out** | Programs get a [stand-in](#programs-that-never-get-the-real-key) or a [key that ends within the hour](#keys-that-end-by-themselves) (AWS, Tailscale, Cloudflare), never the key | Only where the provider has one |
 | **Vault** | The [broker](docs/BROKER.md) holds the key under its own macOS user | Your admin password to install it, and again after updates (`ocluso broker update`) |
 
 ```
@@ -738,6 +746,32 @@ ocluso add GITHUB_TOKEN --from github-app://APP-ID/MY_APP/OWNER/REPO --for gh   
 `--short-lived` covers both halves of an AWS key. For AWS single sign-on, use `--aws-profile`. If no temporary key can be made, the command doesn't get the real one
 instead. Temporary AWS keys can't use IAM. Leave out `/REPO` for everything the GitHub App is installed on. AI agents may
 use the token an app's key makes, not the key itself. A repository can't ask for keys of this kind.
+
+**Tailscale and Cloudflare.** When `ocluso add` gets a Tailscale OAuth client (both halves) or a Cloudflare token that may
+create tokens, it says what it can do and offers it. `ocluso report` lists the keys you have that could do it.
+
+```bash
+ocluso edit TAILSCALE_OAUTH_CLIENT_SECRET --short-lived                # commands get $TAILSCALE_API_KEY, for an hour
+ocluso edit CF_MAKER --short-lived --like CLOUDFLARE_API_TOKEN         # tokens for the hour, with that token's rights
+```
+
+- The key they are made from asks for Touch ID from then on: once an hour in each terminal or AI agent conversation, and
+  again after the screen locks. Without that, any program running as you could have ocluso make new keys.
+- **Tailscale:** commands get an API access token as `TAILSCALE_API_KEY`, which the Terraform provider reads, in place of
+  `TAILSCALE_OAUTH_CLIENT_ID` and `_SECRET` (the names `TS_API_CLIENT_*` work too). It has every scope of the client, and
+  Tailscale ends it after an hour. Tools that need the client itself, such as `get-authkey` or the Kubernetes operator,
+  can't use it: give them a client of their own.
+- **Cloudflare:** when you turn it on, ocluso asks Cloudflare for the token's rights and makes tokens with the same rights,
+  except making tokens. A token from the template *Create additional tokens* has no other rights, so name a token in
+  ocluso that has the rights the new ones need, with `--like`. Each new token ends after an hour, and ocluso deletes it at
+  the first use after that; one it misses stays in your list at Cloudflare, expired. They aren't tied to your IP address,
+  because that takes another request and breaks when your network changes. To offer this, `ocluso add` asks Cloudflare
+  about a token that you type at a terminal; from a pipe or a script it asks nothing.
+- One key for the hour is used again while it has more than 15 minutes left and the approval is open; `ocluso lock` ends
+  both. Each key made is in the log, as `mint`, never with its value.
+- Limits: the key they are made from is still on this Mac. During an approval, a program running as you can have keys
+  made, as it can use any key you opened. A key made for the hour works anywhere until it ends. An ocluso older than 0.16
+  that is still running (an MCP server started before the update) can't read the key at all, rather than hand it out.
 
 ### Kubernetes
 
@@ -1022,6 +1056,32 @@ when. A key found there was most likely sent to the AI provider too, so replace 
 is no proof: deleted conversations, other machines and scrambled values can't be checked. The
 audit log also notes when a key was hidden from a command's output.
 
+### What holds a key right now?
+
+```bash
+ocluso running            # programs and Docker containers, and the fix for each
+ocluso running --json
+```
+
+It lists your programs that were started with a variable named like a key you keep in ocluso, or plainly a
+secret (`…_TOKEN`, `…_API_KEY`, `…PASSWORD`), and that ocluso didn't give them. ocluso marks what it starts
+with `OCLUSO_ACTIVE`, but anyone can copy that, so a program counts as ocluso's only if the log shows a live
+ocluso process above it handing out those keys before the program started. A program with the mark that
+the log doesn't back up is listed apart: "says it came from ocluso, but the log doesn't show it". Find out
+what started it. Variables named like a key that ocluso doesn't keep are listed too, but not counted: they
+are often an app's own login for its helpers.
+
+If `docker` is installed and answers within a few seconds, containers come too, running and stopped. A stopped
+one keeps the key in its settings until `docker rm`. Docker gives ocluso only the names of the variables. Whether
+ocluso started a container is a guess from the log, which doesn't name containers. A `.env` in a program's
+folder, or in the folder `docker compose` ran in, is counted with `ocluso convert --dry-run` as the fix.
+`ocluso report` shows the number, and so does `report --summary` for a company.
+
+It changes nothing and never reads a key, so AI agents may run it too. Not seen: keys a program read from a
+file, keys a terminal exported after it started (open terminals are listed as "may still have"), other users'
+programs, macOS's own programs (such as `/bin/zsh` or `/bin/sleep`), and containers while Docker isn't
+running.
+
 ### Is everything working?
 
 ```bash
@@ -1095,6 +1155,9 @@ files in test folders are left out, because their commands are examples. So are 
   husky, the pre-commit framework or lefthook, and hooks that aren't shell scripts, are left alone:
   you get the lines to add.
 - Obvious placeholders are skipped. If a line only looks like a key, put `ocluso:allow` in a comment on it.
+- Only a key Ocluso is sure of stops the commit: a stored key's value, a key format, a private key. A
+  possible key, such as a password typed into a command, is printed as a warning and the commit goes
+  ahead; `ocluso:allow` on the line quiets it. `--json` lists those under `possible`, apart from `hits`.
 - Keys in 1Password are not compared, because each commit would ask for Touch ID. Neither are short or ordinary values.
 - If ocluso is deleted or can't run, commits go through. So do `git commit --no-verify` and programs that
   skip hooks, so this catches accidents, not intent.

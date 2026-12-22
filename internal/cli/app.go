@@ -83,6 +83,7 @@ type App struct {
 	scopeTitle             map[string]string // Touch ID keys kept to other folders: what their prompt says
 	checking               bool              // reads are for checking keys with their providers, not for a command
 	decoySeen              map[string]bool   // decoy signals this process raised already (decoys.go)
+	children               childCache        // where keys made for the hour are kept, if not the key holder (a test's)
 	behind                 *agent.Behind     // who is behind this command (loosen.go), once looked at
 	personSeen             bool              // a person was seen behind it, or said yes (loosen.go)
 	personAsked            bool              // with Touch ID: the next question about the same command is skipped
@@ -763,8 +764,8 @@ func (a *App) resolveTokens(f *store.File, names []string, aliases map[string]st
 		if explicit {
 			return nil, err
 		}
-		a.eprintf("ocluso: warning: AWS key not injected: %v\n", err)
-		r.drop(func(n string) bool { t := f.Get(n); return t != nil && t.Provider == "aws" })
+		a.eprintf("ocluso: warning: short-lived key not injected: %v\n", err)
+		r.drop(func(n string) bool { t := f.Get(n); return t != nil && (t.Provider == "aws" || shortLived(f, t)) })
 	}
 	if awsSet == "keys" && r.env["AWS_ACCESS_KEY_ID"] != "" && r.env["AWS_SECRET_ACCESS_KEY"] != "" && r.env["AWS_SESSION_TOKEN"] == "" {
 		r.env["AWS_SESSION_TOKEN"] = runner.Unset // it would belong to other credentials

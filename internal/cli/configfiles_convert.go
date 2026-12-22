@@ -208,7 +208,7 @@ func (a *App) planConfig(f *store.File, tr *project.Trust, st *convertStore, d *
 		if kind != plainKey {
 			continue
 		}
-		ch.plain = e.Value
+		ch.plain, ch.possible = e.Value, c.possible(e)
 		if ch.Reason = why; ch.Reason == "" {
 			ch.Reason = d.obstacle(v, tf)
 		}

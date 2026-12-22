@@ -180,6 +180,8 @@ func (a *App) Run(argv []string) int {
 		err = a.cmdDotenv(rest)
 	case "project":
 		err = a.cmdProject(rest)
+	case "running":
+		err = a.cmdRunning(rest)
 	case "seen":
 		err = a.cmdSeen(rest)
 	case "where":

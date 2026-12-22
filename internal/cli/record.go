@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -79,7 +80,7 @@ func samePath(a, b string) bool { return filepath.Clean(a) == filepath.Clean(b) 
 func keySnap(t *store.Token) record.Key {
 	return record.Key{Created: t.CreatedAt, NoAgents: t.AgentDenied, Agents: t.AgentsAllowed, Level: store.LevelRank(t.Level),
 		StandIn: t.StandIn, ShortLived: t.ShortLived, LockedOnly: t.LockedOnly, Only: t.Only, AsksOut: t.Elsewhere != "", Commands: t.Commands,
-		AskToPush: t.AskToPush, ReadOnly: t.ReadOnly, Remote: t.Remote}
+		AskToPush: t.AskToPush, ReadOnly: t.ReadOnly, Remote: t.Remote, ShortRight: compactJSON(t.ShortPolicies)}
 }
 
 func settingsSnap(s *store.Settings) record.Settings {
@@ -165,6 +166,9 @@ func applyKey(t *store.Token, k record.Key) {
 		t.Elsewhere = ""
 	}
 	t.AskToPush, t.ReadOnly, t.Remote = k.AskToPush, k.ReadOnly, k.Remote
+	if k.ShortRight != "" {
+		t.ShortPolicies = json.RawMessage(k.ShortRight)
+	}
 }
 
 // applySettings makes s what counts: eff, with what only the record has.
@@ -542,4 +546,14 @@ func tellOnce(id string, again time.Duration, it alerts.Item) {
 		s.Tell(it)
 		return true
 	})
+}
+
+// compactJSON is b without the spaces that saving with indents puts in, so
+// that the record compares what it says, not how it was laid out.
+func compactJSON(b []byte) string {
+	var c bytes.Buffer
+	if json.Compact(&c, b) != nil {
+		return string(b)
+	}
+	return c.String()
 }
