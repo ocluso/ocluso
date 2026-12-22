@@ -266,7 +266,8 @@ project's own runner (npm, pnpm, yarn, bun, uv, poetry or docker) when that is c
 
 **A program started without ocluso gets the text `ocluso://MY_APP_STRIPE_KEY`.** So do programs that
 read only the file: `dotenv` with `override: true`, python's `dotenv_values()`, and Docker's
-`env_file:`. For Compose, list the keys under `environment:` as `- STRIPE_KEY`.
+`env_file:`. For Compose, list the keys under `environment:` as `- STRIPE_KEY`. The container then
+has them in its environment, which `docker inspect` shows even after it stops, until it is removed.
 
 **The file is a request**, like `.ocluso.toml` below. `convert` approves the file it wrote.
 References that came with a repository do nothing until you run `ocluso trust`, which shows
@@ -303,6 +304,15 @@ tofu plan
   `docker compose -f other/compose.yml` get what is linked there, or nothing. The same goes for the keys of a
   `.env` when a command gets them without `ocluso run`.
 - What Compose loads by itself (`compose.override.yaml`, `include:`) is part of the approval.
+- A container still gets the key in its environment, and keeps it for as long as the container
+  exists, stopped or not: `docker inspect` shows it until the container is removed (`docker compose rm`
+  removes the stopped ones). So `convert` also shows the lines that hand the key over as a
+  [Compose secret](https://docs.docker.com/compose/how-tos/use-secrets/) instead, a file at
+  `/run/secrets/NAME` (Docker Compose 2.6.1 or later): for a service built from your own code, which then
+  reads that file, and for the `postgres`, `mysql`, `mariadb` and `mongo` images, which read it through
+  their own `_FILE` variables. You paste them in and approve the file again; ocluso doesn't rewrite that
+  part itself. A service that later asks for the same secret needs a new approval. The file is still
+  in the container, so anyone who can use docker on that machine can read it there.
 
 **Hidden keys and saved output.** Ocluso writes `[REDACTED:NAME]` where a key would show. That is
 fine on a screen, but not in a file or pipe, so you get a warning there. `tofu state pull`, `tofu
