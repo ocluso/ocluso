@@ -129,7 +129,7 @@ See [Python and AI SDKs](python-ai.md) for how that works; it is the same for No
 ## Check it works
 
 ```bash
-ocluso dotenv                    # which keys the env files refer to, and which are still plain text
+ocluso convert --dry-run         # which keys the env files refer to, and which are still plain text
 ocluso doctor
 ocluso log --since 1h            # which keys `npm run dev` got, from which folder
 ```

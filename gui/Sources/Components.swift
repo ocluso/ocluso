@@ -170,7 +170,22 @@ struct SymbolMark: View {
     }
 }
 
-/// Who did something: you, or an agent.
+/// The icon of an agent's own app, from the copy on this Mac: the maker's logo where BrandIcons may not have it.
+enum AppIcons {
+    /// The app of each agent. OpenAI's app is Codex's too.
+    static let ids: [String: [String]] = ["codex": ["com.openai.codex"], "vscode": ["com.microsoft.VSCode", "com.microsoft.VSCodeInsiders"], "claude-desktop": ["com.anthropic.claudefordesktop"],
+                                          "antigravity": ["com.google.antigravity", "com.google.antigravity-ide"], "grok": ["com.anysphere.sand"], "kiro": ["dev.kiro.desktop"], "goose": ["com.block.goose"]]
+    @MainActor private static var found: [String: NSImage?] = [:]
+    @MainActor static func image(_ actor: String) -> NSImage? {
+        if let i = found[actor] { return i }
+        let url = (ids[actor] ?? []).lazy.compactMap { NSWorkspace.shared.urlForApplication(withBundleIdentifier: $0) }.first
+        let i = url.map { NSWorkspace.shared.icon(forFile: $0.path) }
+        found[actor] = i
+        return i
+    }
+}
+
+/// Who did something: you, or an agent. An agent has its maker's logo, else its app's icon, else two letters.
 struct ActorMark: View {
     let actor: String
     var size: CGFloat = 22
@@ -178,22 +193,33 @@ struct ActorMark: View {
         switch actor {
         case "human": symbol("person", Theme.you)
         case "check": symbol("checkmark", Theme.good)
-        case "claude-code", "claude-desktop": mark("claude", Color(nsColor: NSColor(name: nil) { $0.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? Theme.ns(0xE08A6A) : Theme.ns(0xB9552F) }))
-        case "codex": letters("CX")
+        case "claude-code": claude
+        case "claude-desktop": if AppIcons.image(actor) != nil { app("CD") } else { claude }
         case "cursor": mark("cursor")
         case "gemini-cli": mark("googlegemini")
         case "windsurf": mark("windsurf")
-        case "devin": letters("D")
         case "copilot": mark("githubcopilot")
-        case "vscode": letters("VS")
         case "zed": mark("zedindustries")
         case "junie": mark("jetbrains")
         case "cline": mark("cline")
         case "opencode": mark("opencode")
+        case "qwen-code": mark("qwen")
+        case "codex": app("CX")
+        case "vscode": app("VS")
+        case "grok": app("GK")
+        case "antigravity": app("AG")
+        case "kiro": app("KI")
+        case "goose": app("GO")
+        case "devin": letters("D")
         case "amp": letters("AM") // Simple Icons' "amp" is AMP the web page format
-        case "goose": letters("GO")
+        case "augment": letters("AU")
         default: symbol("sparkles", Theme.agent)
         }
+    }
+    private var claude: some View { mark("claude", Color(nsColor: NSColor(name: nil) { $0.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? Theme.ns(0xE08A6A) : Theme.ns(0xB9552F) })) }
+    /// App icons have a margin of their own, so they take more of the square than a bare mark.
+    @ViewBuilder private func app(_ s: String) -> some View {
+        if let i = AppIcons.image(actor) { Image(nsImage: i).resizable().interpolation(.high).frame(width: size * 0.92, height: size * 0.92).frame(width: size, height: size).accessibilityHidden(true) } else { letters(s) }
     }
     private func symbol(_ n: String, _ tint: Color) -> some View { Glyph(size: size) { Image(systemName: n).font(.system(size: size * (size >= 34 ? 0.42 : 0.6), weight: .medium)) }.foregroundStyle(tint) }
     @ViewBuilder private func mark(_ slug: String, _ tint: Color = Theme.ink) -> some View {

@@ -13,9 +13,11 @@ import (
 	"time"
 
 	"github.com/DeeAjayi/ocluso/internal/checks"
+	"github.com/DeeAjayi/ocluso/internal/commitcheck"
 	"github.com/DeeAjayi/ocluso/internal/config"
 	"github.com/DeeAjayi/ocluso/internal/decoy"
 	"github.com/DeeAjayi/ocluso/internal/dotenv"
+	"github.com/DeeAjayi/ocluso/internal/keyformat"
 	"github.com/DeeAjayi/ocluso/internal/project"
 	"github.com/DeeAjayi/ocluso/internal/redact"
 	"github.com/DeeAjayi/ocluso/internal/runner"
@@ -33,6 +35,9 @@ type dotenvPlain struct {
 	Var    string `json:"var"`
 	Line   int    `json:"line"`
 	Reason string `json:"reason"` // why it can't be moved; "" if it can
+	// Possible says why it is only a possible key; "" if it is sure. See
+	// commitcheck.Possible.
+	Possible string `json:"possible,omitempty"`
 }
 
 type dotenvView struct {
@@ -142,7 +147,7 @@ func walkBelow(dir string, list func(dir string) []string) []string {
 
 var (
 	publicVar  = regexp.MustCompile(`(?i)^(?:NEXT_PUBLIC_|VITE_|REACT_APP_|EXPO_PUBLIC_|NUXT_PUBLIC_|GATSBY_|PUBLIC_)|PUBLISHABLE`)
-	settingVar = regexp.MustCompile(`(?i)TOKENS$|^MAX_|_MAX_|EXPIR|_(?:LIMIT|COUNT|LENGTH|SIZE|MODE|TYPE|ALGORITHM|HEADER|ISSUER|AUDIENCE|ENABLED|DISABLED|REQUIRED|REGION|TIMEOUT|LIFETIME|DAYS|HOURS|MINUTES|SECONDS|ROUNDS|PREFIX|ADDRESS)$|PUBLIC_KEY`)
+	settingVar = regexp.MustCompile(`(?i)TOKENS$|^MAX_|_MAX_|EXPIR|_(?:LIMIT|COUNT|LENGTH|SIZE|MODE|TYPE|ALGORITHM|HEADER|ENABLED|DISABLED|REQUIRED|TIMEOUT|LIFETIME|DAYS|HOURS|MINUTES|SECONDS|ROUNDS|PREFIX)$|PUBLIC_KEY`)
 	passVar    = regexp.MustCompile(`(?i)_PASS$|^PASS$|PASSPHRASE|.+_PWD$`) // besides secretName
 	settingVal = regexp.MustCompile(`(?i)^(?:true|false|yes|no|on|off|none|null|[0-9]{1,5}|(?:\.{1,2}|~)/.*|/.*\.(?:pem|key|crt|json|txt)|https?://[^@]*)$`)
 	urlPassRe  = regexp.MustCompile(`^[a-z][a-z0-9+.\-]*://[^:/@\s]*:([^@/\s]{8,})@[^/:@\s]+\.[^/:@\s]+`)
@@ -183,9 +188,10 @@ func newClassifier(f *store.File, file *dotenv.File, only []string) *classifier 
 }
 
 // secretVar reports whether a variable's name says it holds a secret. A
-// public one is built into the app for everyone to see.
+// public one is built into the app for everyone to see. dotenv.SettingName has
+// the names that shell files and commands also treat as settings.
 func secretVar(v string) bool {
-	return v == "AWS_ACCESS_KEY_ID" || (secretName.MatchString(v) || passVar.MatchString(v)) && !publicName.MatchString(v) && !publicVar.MatchString(v) && !settingVar.MatchString(v)
+	return v == "AWS_ACCESS_KEY_ID" || (secretName.MatchString(v) || passVar.MatchString(v)) && !publicName.MatchString(v) && !publicVar.MatchString(v) && !settingVar.MatchString(v) && !dotenv.SettingName(v)
 }
 
 func (c *classifier) look(e dotenv.Entry) (keyKind, string) {
@@ -199,7 +205,7 @@ func (c *classifier) look(e dotenv.Entry) (keyKind, string) {
 		kind := checks.Detect(v)
 		m := urlPassRe.FindStringSubmatch(v)
 		password := m != nil && !dummyValue.MatchString(m[1]) && !obviousRe.MatchString(m[1]) && !strings.Contains(v, "@127.")
-		if publicVar.MatchString(e.Var) || !password && (kind == "" || kind == "jwt") {
+		if publicVar.MatchString(e.Var) || !password && (kind == "" || kind == "jwt") && keyformat.In(v) == nil {
 			return notKey, ""
 		}
 	}
@@ -231,6 +237,38 @@ func (c *classifier) look(e dotenv.Entry) (keyKind, string) {
 		return keptKey, fmt.Sprintf("is an old value of %s, replaced on %s; put the right key in the file first", old.Name, at.Local().Format("2 Jan 2006"))
 	}
 	return plainKey, ""
+}
+
+// possible says why the key in e is only a possible one, "" if it is sure:
+// ocluso knows the value, or it has a known format.
+func (c *classifier) possible(e dotenv.Entry) string {
+	if knownValue(c.f, e.Value) {
+		return ""
+	}
+	why := commitcheck.ByName
+	if urlPassRe.MatchString(e.Value) {
+		why = commitcheck.InAddress
+	}
+	return commitcheck.Possible(e.Var, e.Value, why)
+}
+
+// knownValue reports whether v is, or was, the value of a stored key, as far
+// as ocluso can tell without reading one: by the fingerprints it keeps of old
+// values, and of keys behind Touch ID or in another manager.
+func knownValue(f *store.File, v string) bool {
+	p := f.Fingerprint(v)
+	if p == "" {
+		return false
+	}
+	if t, _ := f.Retired(v); t != nil {
+		return true
+	}
+	for _, t := range f.Tokens {
+		if t.LastPrint == p {
+			return true
+		}
+	}
+	return false
 }
 
 // viewDotenv describes one file.
@@ -277,10 +315,10 @@ func (a *App) viewDotenv(f *store.File, tr *project.Trust, path string) (*dotenv
 			v.Refs = append(v.Refs, r)
 		}
 		if e.BadAddr {
-			v.Ignored = append(v.Ignored, dotenvPlain{displayName(e.Var), e.Line, e.Problem})
+			v.Ignored = append(v.Ignored, dotenvPlain{Var: displayName(e.Var), Line: e.Line, Reason: e.Problem})
 		}
 		if kind, why := c.look(e); kind == plainKey || kind == keptKey {
-			v.Plain = append(v.Plain, dotenvPlain{e.Var, e.Line, why})
+			v.Plain = append(v.Plain, dotenvPlain{e.Var, e.Line, why, c.possible(e)})
 		}
 	}
 	return v, nil

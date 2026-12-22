@@ -82,6 +82,8 @@ func TestVersionManagers(t *testing.T) {
 			name, args = twBin, []string{"run", "-t", "GITHUB_TOKEN", "--", "terraform", "version"}
 		}
 		env := append(s.env("VM_ROOT="+vm, "SHLVL=1"), "PATH="+strings.Join(append(path, "/usr/bin", "/bin"), ":"))
+		// Three machines in one: a terraform in a new place would be asked about.
+		os.Remove(filepath.Join(s.home, ".config", "ocluso", "programs.json"))
 		if name == "terraform" {
 			// What the shell would find first: exec.Command looks in our PATH, not the child's.
 			for _, d := range path {

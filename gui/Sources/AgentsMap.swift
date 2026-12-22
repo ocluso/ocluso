@@ -28,6 +28,7 @@ struct AgentsMap: View {
     @State private var focus: String?
     @State private var focusLane: String?
     @State private var open: Set<String> = []
+    @State private var adding = false
 
     var body: some View {
         TimelineView(.periodic(from: .now, by: 60)) { t in page(now: t.date) }
@@ -65,7 +66,9 @@ struct AgentsMap: View {
                     HStack(spacing: 16) {
                         MapLink(title: "MCP servers") { nav.go(.mcp) }
                         MapLink(title: "Connect") { store.show(sheet: .agents) }
+                        MapLink(title: "One is missing") { adding = true }
                     }
+                    if adding { AddAITool(open: $adding).padding(.top, 6) }
                 }
                 if !cards.isEmpty {
                     NeedGrid(count: cards.count) { all in ForEach(all ? Array(cards) : Array(cards.prefix(3))) { $0.view } }

@@ -59,24 +59,35 @@ func interpreter(real string) bool { return interpreterRe.MatchString(filepath.B
 // testClientDir is set only in test builds, which run in a temporary folder.
 var testClientDir = func() string { return "" }
 
+const inRepository = "in the current repository"
+
 // badPlace says why a program there proves nothing, or "".
 func badPlace(exe string) string {
-	under := func(dir string) bool {
-		dir = physical(dir)
-		return dir != "/" && strings.HasPrefix(exe, strings.TrimRight(dir, "/")+"/")
-	}
-	if d := testClientDir(); d != "" && under(d) {
+	if d := testClientDir(); d != "" && under(exe, d) {
 		return ""
 	}
+	return firstNonEmpty(temporary(exe), inRepo(exe))
+}
+
+func under(exe, dir string) bool {
+	dir = physical(dir)
+	return dir != "/" && strings.HasPrefix(exe, strings.TrimRight(dir, "/")+"/")
+}
+
+func temporary(exe string) string {
 	for _, d := range []string{os.TempDir(), "/tmp", "/var/tmp", "/private/tmp", "/private/var/tmp", "/private/var/folders", "/dev/shm", "/run/user"} {
-		if under(d) {
+		if under(exe, d) {
 			return "in a temporary folder"
 		}
 	}
+	return ""
+}
+
+func inRepo(exe string) string {
 	// A Homebrew folder is a git repository too, but not the current one.
 	root := envRoot(".")
-	if _, err := os.Lstat(filepath.Join(root, ".git")); err == nil && under(root) && !strings.Contains(exe, "/Cellar/") {
-		return "in the current repository"
+	if _, err := os.Lstat(filepath.Join(root, ".git")); err == nil && under(exe, root) && !strings.Contains(exe, "/Cellar/") {
+		return inRepository
 	}
 	return ""
 }

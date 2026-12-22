@@ -15,6 +15,16 @@ do {
             let new = all.filter { $0.time >= since.addingTimeInterval(-30) }
             guard AuditEntry.joined(LogDay.join(Array(all[...i]), new, at: since)) == whole else { print("LOG JOIN FAILED at \(i)"); exit(1) }
         }
+    } else if args.count > 1 && args[1] == "agents" {
+        // The filter in History: the four with the most commands, the chosen one, and none that is hidden.
+        let who = ["claude-code": 5, "codex": 4, "grok": 4, "newagent": 3, "cursor": 2, "zed": 1]
+        let rows = who.flatMap { a, n in (0..<n).map { ["time": "2026-12-21T10:0\($0):00Z", "event": "access", "actor": a, "tokens": ["K"]] as [String: Any] } } + [["time": "2026-12-21T11:00:00Z", "event": "access", "actor": "human", "tokens": ["K"]]]
+        let log = try Fmt.decoder().decode(LogResponse.self, from: JSONSerialization.data(withJSONObject: ["entries": rows])).entries
+        let (a, b) = MainActor.assumeIsolated { (HistoryPage.tools(log, chosen: "All"), HistoryPage.tools(log, chosen: "Zed")) }
+        guard a.shown == ["Claude Code", "Codex", "Grok", "newagent"], a.more.map(\.0) == ["Cursor", "Zed"], b.shown.last == "Zed", b.more.map(\.0) == ["Cursor"] else { print("AGENTS FAILED: \(a) \(b)"); exit(1) }
+        let t = try Fmt.decoder().decode(TraceResponse.self, from: data)
+        guard let s = t.started_by, !s.isEmpty else { print("AGENTS FAILED: a trace without started_by"); exit(1) }
+        print("agents: none is hidden, and a trace says what started it")
     } else if args.count > 1 && args[1] == "conversations" {
         // Uses logged without a session id join the one identified conversation of the same agent in that folder.
         func use(_ s: String?, _ folder: String, agent: String = "claude-code", event: String = "access", result: String? = nil) -> [String: Any] {
@@ -38,8 +48,27 @@ do {
         print("conversations: uses without a session id join the right row")
     } else if args.count > 1 && args[1] == "sealed" {
         checkSealed()
+    } else if args.count > 1 && args[1] == "alertkinds" {
+        // Kinds remote (#157) and keychain (#152): their own words, not "used KEY for the first time".
+        let d = Fmt.decoder()
+        let r = try d.decode(AlertsResponse.self, from: Data(#"""
+        {"alerts":[
+         {"id":"r1","kind":"remote","at":"2026-12-22T10:00:00Z","last":"2026-12-22T10:05:00Z","count":3,"tokens":["GITHUB_TOKEN"],"who":"human","remote":"ssh","addr":"192.0.2.7","command":"gh pr list"},
+         {"id":"r2","kind":"remote","at":"2026-12-22T10:00:00Z","last":"2026-12-22T10:00:00Z","count":1,"tokens":["DB_PROD"],"who":"human","remote":"tmux attached over ssh","refused":true,"why":"keys are refused in SSH sessions"},
+         {"id":"k1","kind":"keychain","at":"2026-12-22T10:00:00Z","last":"2026-12-22T10:00:00Z","count":1,"who":"","from":"python3 in ~/shop","why":"security find-generic-password -w read an item of ocluso's outside ocluso","command":"security find-generic-password -s ocluso -a X -w"},
+         {"id":"k2","kind":"keychain","at":"2026-12-22T10:00:00Z","last":"2026-12-22T10:00:00Z","count":1,"why":"The keychain watch may miss reads: eslogger dropped events"}]}
+        """#.utf8))
+        let a = Dictionary(uniqueKeysWithValues: r.alerts.map { ($0.id, $0) })
+        func check(_ ok: Bool, _ what: String) { guard ok else { print("ALERT KINDS FAILED: \(what)"); exit(1) } }
+        check(a["r1"]!.title == "GITHUB_TOKEN was used over SSH" && a["r1"]!.text == "Handed out in an SSH session from 192.0.2.7.", "remote: \(a["r1"]!.title) / \(a["r1"]!.text)")
+        check(a["r2"]!.title == "DB_PROD was refused over SSH" && a["r2"]!.text.hasPrefix("Refused in tmux attached over ssh."), "refused: \(a["r2"]!.text)")
+        check(a["k1"]!.isKeychainRead && a["k1"]!.isTamper && a["k1"]!.title == "\u{201C}python3 in ~/shop\u{201D} read your keychain without Ocluso", "keychain: \(a["k1"]!.title)")
+        check(a["k2"]!.watchWarning && !a["k2"]!.isTamper && a["k2"]!.title == "The keychain watch may miss reads" && a["k2"]!.text == "Eslogger dropped events.", "warning: \(a["k2"]!.title) / \(a["k2"]!.text)")
+        print("alert kinds: remote and keychain have their own words")
     } else if args.count > 1 && args[1] == "home" {
         await checkHome()
+    } else if args.count > 1 && args[1] == "plainfix" {
+        checkPlain()
     } else if args.count > 1 && args[1] == "rules" {
         // Saving keeps every rule in the file: what the app doesn't know stays as written, and a switch stays off.
         // stdin: `ocluso rules --json` of the file the script wrote.

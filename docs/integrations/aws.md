@@ -107,6 +107,15 @@ ocluso run -t AWS_ACCESS_KEY_ID -t AWS_SECRET_ACCESS_KEY -- aws iam list-users
 
 **Undo:** `ocluso logins restore aws` writes every key back, or `ocluso logins restore aws:PROFILE` one profile.
 
+**Other files in ~/.aws.** `ocluso report` looks at every small file there, not only `credentials`: copies such as a bare file that holds only a secret key, and the temporary keys and SSO sign-ins the AWS CLI caches there. It names the profiles, lists temporary keys apart (they end by themselves, so they are not in its total), and says when other users of the computer can read a file, with the `chmod` that stops it. `logins move` takes over profiles in `credentials` only; for a copy that nothing uses, delete the file.
+
+**Old keys.** `ocluso logins check aws` asks AWS about each key in `~/.aws/credentials` with
+[`sts:GetCallerIdentity`](https://docs.aws.amazon.com/STS/latest/APIReference/API_GetCallerIdentity.html), and only when you run
+it. Each profile's key works, is dead (AWS has no record of it, or a temporary key's time is up), is refused for another reason,
+or couldn't be checked: no network, or a profile in AWS China or GovCloud, which ocluso doesn't ask. A key is only called dead or refused
+when AWS said so. At a terminal it then offers to delete those profiles; `--delete` does it without asking. A copy of the file is kept
+first, with every key blanked out, and the command says where. Settings for the profile in `~/.aws/config` stay.
+
 ## Keys exported in your shell or a .env file
 
 The quickest way is to let ocluso find them:

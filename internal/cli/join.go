@@ -817,7 +817,7 @@ func (nopWriter) Write(p []byte) (int, error) { return len(p), nil }
 func (a *App) joinRepo(dir string) (did bool, err error) { return a.join(dir, false) }
 
 func (a *App) join(dir string, anyTemplate bool) (bool, error) {
-	if err := a.refuseAgent("approving a repository's token requests"); err != nil {
+	if err := a.loosen("approving a repository's token requests"); err != nil {
 		return true, err
 	}
 	pl, err := a.planRepo(dir, true, anyTemplate)

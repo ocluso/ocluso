@@ -26,7 +26,7 @@ func attended(pid int, inspect func(int) (process, bool)) bool {
 		if !ok {
 			return false
 		}
-		if p.tty || window(p) {
+		if p.tty || window(p, inspect) {
 			return true
 		}
 		pid = p.parent
@@ -37,11 +37,7 @@ func attended(pid int, inspect func(int) (process, bool)) bool {
 // window reports whether p is an app or a session that people sit in. Tools
 // that only live inside an app's folder aren't: Python, git from Xcode, an
 // agent's own program, ocluso.
-func window(p process) bool {
+func window(p process, inspect func(int) (process, bool)) bool {
 	name := strings.TrimSuffix(filepath.Base(p.exe), ":")
-	if windows[name] || name == "sshd-session" {
-		return true
-	}
-	return strings.Contains(p.exe, ".app/Contents/MacOS/") && !interpreters[strings.ToLower(strings.TrimRight(name, "0123456789."))] &&
-		agentName(p) == "" && name != "ocluso"
+	return muxes[name] || name == "login" || seat(p, inspect) != ""
 }

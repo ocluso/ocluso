@@ -60,7 +60,7 @@ func (a *App) cmdDecoy(in []string) error {
 		verb, p.pos = p.pos[0], p.pos[1:]
 	}
 	// Which values are decoys is the last thing an agent should learn.
-	if err := a.refuseAgent("ocluso decoy"); err != nil {
+	if err := a.refuseOrLoosen(verb == "remove" || verb == "rm", "ocluso decoy"); err != nil {
 		return err
 	}
 	switch verb {

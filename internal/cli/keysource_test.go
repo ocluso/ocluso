@@ -540,6 +540,9 @@ func TestRemoveAKeyWhoseValueIsGone(t *testing.T) {
 // update of ocluso doesn't reach the daemon's own copy.
 func TestBrokerStatusNamesAStaleBroker(t *testing.T) {
 	a, out, _ := testApp(t)
+	was := vaultApp
+	defer func() { vaultApp = was }()
+	vaultApp = func() string { return "" } // whatever app this Mac has
 	testBroker(t, map[string]broker.TokenPolicy{
 		"GH":    {Hosts: []string{"api.github.com"}, AgentAllowed: true},
 		"LATER": {Hosts: []string{"api.example.com"}},
@@ -567,7 +570,7 @@ func TestBrokerStatusNamesAStaleBroker(t *testing.T) {
 
 	installedBroker = func() *socketSource { return nil }
 	out.Reset()
-	if err := a.brokerStatus(nil); err != nil || !strings.Contains(out.String(), "No broker is installed") {
+	if err := a.brokerStatus(nil); err != nil || !strings.Contains(out.String(), "No broker (the Vault) is installed") {
 		t.Errorf("no broker: %v %s", err, out)
 	}
 	d = &doctor{a: a}
@@ -704,13 +707,20 @@ func TestBrokerStatusJSON(t *testing.T) {
 	}
 
 	installedBroker = func() *socketSource { return nil }
-	out.Reset()
-	if err := a.brokerStatus([]string{"--json"}); err != nil {
-		t.Fatal(err)
-	}
-	st = map[string]any{}
-	json.Unmarshal(out.Bytes(), &st)
-	if st["installed"] != false || st["answering"] != false || st["fix"] != "ocluso broker install" {
-		t.Errorf("not installed: %s", out)
+	for app, want := range map[string]string{"": "ocluso broker install (a script to read, then run with sudo)", "/Applications/Ocluso.app": "in Ocluso: Keys › Sealed and Vault › Set Up…"} {
+		vaultApp = func() string { return app }
+		out.Reset()
+		if err := a.brokerStatus([]string{"--json"}); err != nil {
+			t.Fatal(err)
+		}
+		st = map[string]any{}
+		json.Unmarshal(out.Bytes(), &st)
+		if st["installed"] != false || st["answering"] != false || st["fix"] != want {
+			t.Errorf("not installed, app %q: %s", app, out)
+		}
+		out.Reset()
+		if a.brokerStatus(nil); !strings.Contains(out.String(), "To set one up: "+want) {
+			t.Errorf("app %q: %s", app, out)
+		}
 	}
 }

@@ -40,7 +40,9 @@ type convertChange struct {
 	Hazard string `json:"hazard,omitempty"`
 	entry  int
 	plain  string // what a config file holds, whether it can be moved or not
-	value  string // to store; for "add", what the user typed
+	// possible: why plain is only a possible key; "" if it is sure
+	possible string
+	value    string // to store; for "add", what the user typed
 }
 
 type convertFile struct {
@@ -882,7 +884,9 @@ func (a *App) printStartIn(dir, file, usual string) {
 	start := firstNonEmpty(usual, "COMMAND")
 	if uses, _ := regexp.MatchString(`(?m)^\s*(?:-\s*)?env_file\s*:`, composeText(dir)); uses && file != "" {
 		a.printf("\nDocker Compose passes env_file: on as it is, so a container would get the text ocluso://NAME.\n" +
-			"List those keys under environment: too, as `- NAME` without a value.\n")
+			"List those keys under environment: too, as `- NAME` without a value.\n" +
+			"A container keeps the keys of its environment as long as it exists, stopped or not: `docker inspect`\n" +
+			"shows them until it is removed. Remove the stopped ones there: docker compose rm\n")
 	}
 	cd := ""
 	if dir != envDir(".") && (file != "" || dir != envRoot(".")) {

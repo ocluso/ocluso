@@ -60,10 +60,11 @@ type checkHit struct {
 }
 
 type checkResult struct {
-	OK      bool
-	Hits    []checkHit
-	Allowed int
-	Skipped []string
+	OK       bool
+	Hits     []checkHit
+	Possible []checkHit
+	Allowed  int
+	Skipped  []string
 }
 
 func (r *gitRepo) check(extra ...string) checkResult {
@@ -249,6 +250,84 @@ func TestCommitCheckProviderKeys(t *testing.T) {
 	res = r.check()
 	must(t, len(res.Hits) == 3 && len(res.Skipped) == 1, "damaged: %+v", res)
 	r.silent(old, new)
+}
+
+// Keys inside Kubernetes files and CI settings, which only what they encode or
+// the setting's name gives away, are stopped and never printed.
+func TestCommitCheckWrappedKeys(t *testing.T) {
+	s := newSandbox(t)
+	r := s.newRepo("repo")
+	b64 := func(v string) string { return base64.StdEncoding.EncodeToString([]byte(v)) }
+	pemKey := "-----BEGIN EC PRIVATE KEY-----\n" + randomToken("", 64) + "\n" + randomToken("", 56) + "\n-----END EC PRIVATE KEY-----\n"
+	claims := `{"iss":"kubernetes/serviceaccount","kubernetes.io/serviceaccount/namespace":"ci","sub":"system:serviceaccount:ci:deployer"}`
+	enc := base64.RawURLEncoding.EncodeToString
+	saToken := enc([]byte(`{"alg":"RS256"}`)) + "." + enc([]byte(claims)) + "." + randomToken("", 342)
+	pw := randomToken("Pw7", 17)
+	r.write("deploy/kubeconfig.yaml", "apiVersion: v1\nkind: Config\nusers:\n- name: ci\n  user:\n    token: "+saToken+"\n- name: admin\n  user:\n    client-key-data: "+b64(pemKey)+"\n")
+	r.write("deploy/secret.yaml", "apiVersion: v1\nkind: Secret\nmetadata:\n  name: db\ndata:\n  DATABASE_USER: "+b64("payments_service")+"\n  DATABASE_PASSWORD: "+b64(pw)+"\n")
+	r.write(".gitlab-ci.yml", "variables:\n  POSTGRES_PASSWORD: "+pw+"\n  MYSQL_PASSWORD: mysql\n")
+	r.write("Makefile", "push:\n\tdocker login -u ci -p "+pw+" ghcr.io\n")
+	// A Stripe test key is a possible key, not a sure one: it doesn't stop the commit.
+	r.write("config/app.json", `{"stripe": {"secretKey": "`+randomToken("sk_"+"test_51", 97)+`"}}`+"\n")
+	r.git("add", "-A")
+	res := r.check()
+	want := []checkHit{
+		{File: "deploy/kubeconfig.yaml", Line: 6, Kind: "Kubernetes service account token"},
+		{File: "deploy/kubeconfig.yaml", Line: 9, Kind: "private key (base64)"},
+		{File: "deploy/secret.yaml", Line: 7, Kind: "Kubernetes Secret value"},
+	}
+	must(t, len(res.Hits) == len(want), "hits: %+v", res)
+	for i, h := range want {
+		must(t, res.Hits[i] == h, "hit %d: %+v, want %+v", i, res.Hits[i], h)
+	}
+	// Passwords in commands and CI settings are possible keys.
+	maybe := []checkHit{
+		{File: ".gitlab-ci.yml", Line: 2, Kind: "POSTGRES_PASSWORD in a command"},
+		{File: "Makefile", Line: 2, Kind: "registry password in a command"},
+	}
+	must(t, len(res.Possible) == len(maybe), "possible: %+v", res)
+	for i, h := range maybe {
+		must(t, res.Possible[i] == h, "possible %d: %+v, want %+v", i, res.Possible[i], h)
+	}
+	_, errb, code := s.run(r.dir, "", r.env, twBin, "commit-check")
+	must(t, code != 0 && strings.Contains(errb, "deploy/secret.yaml:7") && strings.Contains(errb, "Kubernetes Secret value"), "%d %s", code, errb)
+	must(t, !strings.Contains(errb, pw), "a value was printed")
+	r.silent(pw, saToken[len(saToken)-40:], b64(pemKey)[20:60], b64(pw))
+}
+
+// A password a command names is found in scripts, build files and CI
+// settings, not in notes, and never printed. It is a possible key: commit-check
+// warns and lets the commit through.
+func TestCommitCheckCommandPasswords(t *testing.T) {
+	s := newSandbox(t)
+	r := s.newRepo("repo")
+	pw := randomToken("Pw7", 12)
+	r.write("scripts/backup.sh", "#!/bin/sh\nPGPASSWORD="+pw+" pg_dump -h db.acme.com app\n")
+	r.write(".github/workflows/ci.yml", "jobs:\n  t:\n    steps:\n      - run: sshpass -p '"+pw+"' scp a b:\n")
+	r.write("README.md", "PGPASSWORD="+pw+" pg_dump -h db.acme.com app\n")
+	r.write("Makefile", "seed:\n\tmysql -u root -p"+pw+" app # ocluso:allow\n")
+	r.git("add", "-A")
+	res := r.check()
+	must(t, res.OK && len(res.Hits) == 0 && len(res.Possible) == 2 && res.Allowed == 1, "hits: %+v", res)
+	must(t, res.Possible[0] == checkHit{File: ".github/workflows/ci.yml", Line: 4, Kind: "ssh password in a command"}, "%+v", res.Possible[0])
+	must(t, res.Possible[1] == checkHit{File: "scripts/backup.sh", Line: 2, Kind: "PGPASSWORD in a command"}, "%+v", res.Possible[1])
+	out, errb, code := s.run(r.dir, "", r.env, twBin, "commit-check")
+	all := out + errb
+	must(t, code == 0 && strings.Contains(all, "scripts/backup.sh:2") && strings.Contains(all, "PGPASSWORD in a command"), "%d %s", code, all)
+	r.silent(pw)
+}
+
+// A PGP private key is stopped, its public key is not.
+func TestCommitCheckPGPKey(t *testing.T) {
+	s := newSandbox(t)
+	r := s.newRepo("repo")
+	body := randomToken("", 64) + "\n" + randomToken("", 64) + "\n=Ab3x\n"
+	r.write("keys/me.asc", "-----BEGIN PGP PRIVATE KEY BLOCK-----\n\n"+body+"-----END PGP PRIVATE KEY BLOCK-----\n")
+	r.write("keys/me.pub.asc", "-----BEGIN PGP PUBLIC KEY BLOCK-----\n\n"+body+"-----END PGP PUBLIC KEY BLOCK-----\n")
+	r.git("add", "-A")
+	res := r.check()
+	must(t, len(res.Hits) == 1 && res.Hits[0] == checkHit{File: "keys/me.asc", Line: 1, Kind: "PGP private key"}, "hits: %+v", res)
+	r.silent(body[:64])
 }
 
 func TestCommitCheckNever1Password(t *testing.T) {
@@ -488,4 +567,30 @@ func dirNames(dir string) (out []string) {
 		out = append(out, e.Name())
 	}
 	return out
+}
+
+// A sure key stops the commit. One that only its name says is a key does not:
+// commit-check lists possible keys apart, as warnings, and exits as for a
+// clean commit.
+func TestCommitCheckSureOrPossible(t *testing.T) {
+	s := newSandbox(t)
+	r := s.newRepo("repo")
+	_, errb, code := r.run(r.dir, "", r.env, twBin, "commit-check", "--install")
+	must(t, code == 0, "install: %s", errb)
+
+	r.write("config.sh", "export INTERNAL_API_KEY="+randomToken("", 32)+"\n")
+	r.git("add", "-A")
+	out, errb, code := r.run(r.dir, "", r.env, twBin, "commit-check", "--json")
+	var res struct {
+		OK             bool
+		Hits, Possible []checkHit
+	}
+	must(t, code == 0 && json.Unmarshal([]byte(out), &res) == nil && res.OK && len(res.Hits) == 0 && res.Possible != nil, "possible: %d %s %s", code, out, errb)
+	r.git("commit", "-qm", "possible")
+
+	gh := randomToken("ghp_", 36)
+	r.write("deploy.sh", "GITHUB_TOKEN="+gh+" ./deploy\n")
+	r.git("add", "-A")
+	out, code = r.try("commit", "-qm", "sure")
+	must(t, code != 0 && strings.Contains(out, "deploy.sh:1  GitHub token") && !strings.Contains(out, gh), "sure: %d %s", code, out)
 }

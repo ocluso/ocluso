@@ -58,18 +58,6 @@ struct LaneData: Identifiable, Hashable {
     var session: String?
     var total: Int { slots.reduce(0) { $0 + $1.uses } }
     var stopped: Int { marks.filter { $0.kind == .stopped }.count }
-    /// Two letters for the lane's badge.
-    var badge: String { Self.badge(actor) }
-    static func badge(_ actor: String) -> String {
-        switch actor {
-        case "human": return "›_"
-        case "claude-code": return "CC"
-        case "codex": return "CX"
-        case "gemini-cli": return "GE"
-        case "cursor": return "CU"
-        default: return String(Agents.label(actor).prefix(2)).uppercased()
-        }
-    }
 }
 
 enum Lanes {
@@ -299,6 +287,16 @@ struct LaneTrack: View {
     }
 }
 
+/// Who a lane belongs to: the agent's logo, or a prompt for you in a terminal.
+struct LaneBadge: View {
+    let actor: String
+    var size: CGFloat = 16
+    var tint: Color = Palette.soft
+    var body: some View {
+        if actor == "human" { Text("\u{203A}_").font(.ui(size: size * 0.55, weight: .bold)).foregroundStyle(tint).accessibilityHidden(true) } else { ActorMark(actor: actor, size: size) }
+    }
+}
+
 /// A conversation's label: a badge, its name, its folder, one note.
 struct LaneLabel: View {
     let lane: LaneData
@@ -307,7 +305,7 @@ struct LaneLabel: View {
     var tint: Color = Palette.soft
     var body: some View {
         HStack(spacing: 12) {
-            Text(lane.badge).font(.ui(size: 11, weight: .semibold)).foregroundStyle(tint)
+            LaneBadge(actor: lane.actor, size: 22, tint: tint)
                 .frame(width: 34, height: 34)
                 .background(Palette.field, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
                 .overlay(RoundedRectangle(cornerRadius: 9, style: .continuous).strokeBorder(Palette.separator))

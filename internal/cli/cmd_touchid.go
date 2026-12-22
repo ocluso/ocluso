@@ -245,7 +245,7 @@ func (a *App) printTouchLoss(t *store.Token) {
 // checkTouchOptions validates the options together, before anything happens.
 func (a *App) checkTouchOptions(p *args) error {
 	if p.has("every") {
-		if err := a.refuseAgent("--every"); err != nil {
+		if err := a.loosen("--every"); err != nil {
 			return err
 		}
 		if p.has("no-touch-id") {
@@ -260,7 +260,7 @@ func (a *App) checkTouchOptions(p *args) error {
 	if !p.has("touch-id") && !p.has("no-touch-id") && !p.has("keep-in") {
 		return nil
 	}
-	if err := a.refuseAgent("--touch-id"); err != nil {
+	if err := a.refuseOrLoosen(p.has("no-touch-id"), "--touch-id"); err != nil {
 		return err
 	}
 	switch {
@@ -453,7 +453,11 @@ func (a *App) editTouch(p *args, name string) error {
 			return fmt.Errorf("%s now asks for Touch ID, but the old copy is still in %s: %w\n  Try again: ocluso edit %s --touch-id", name, storeLabel(from), err, name)
 		}
 	}
-	a.printf("%s now asks for Touch ID or your password every time it is used. The copy that didn't ask is gone.\n", name)
+	when := "every time it is used"
+	if p.has("every") && p.str("every") != "0" { // edit says how often, next
+		when = "when it is used"
+	}
+	a.printf("%s now asks for Touch ID or your password %s. The copy that didn't ask is gone.\n", name, when)
 	a.printTouchLoss(t)
 	a.printf("  A program could have read it before today. To be sure, replace it once: ocluso rotate %s\n", name)
 	for _, l := range f.Settings.MCP {

@@ -32,7 +32,7 @@ import (
 var sendSpecs = []spec{{"as", "", kString}, {"app", "", kString}, {"env", "", kString}, {"login", "", kString}, {"all-branches", "", kBool}, {"by-hand", "", kString}, {"forget", "", kString}, {"force", "f", kBool}, {"dry-run", "n", kBool}, {"json", "", kBool}, {"server", "", kString}, {"yes", "y", kBool}}
 
 func (a *App) cmdSend(in []string) error {
-	if err := a.refuseAgent("sending a key to another place"); err != nil {
+	if err := a.loosen("sending a key to another place"); err != nil {
 		return err
 	}
 	p, err := parse(in, sendSpecs, false)
@@ -92,8 +92,11 @@ func sendable(t *store.Token) error {
 	if t.KeyFile != nil {
 		return notPlain(t)
 	}
-	if t.ShortLived {
+	if t.ShortLived && t.Provider == "aws" {
 		return fmt.Errorf("%s is only for making temporary keys. GitHub Actions can sign in to AWS without a key (OIDC). To send it anyway: ocluso edit %s --no-short-lived", t.Name, t.Name)
+	}
+	if t.ShortLived {
+		return fmt.Errorf("%s is only for making keys that end within the hour; another place should get a key of its own. To send it anyway: ocluso edit %s --no-short-lived", t.Name, t.Name)
 	}
 	return copyRefused(t, "")
 }
