@@ -139,7 +139,7 @@ func ruleOf(result string) (decision, class, label string, ok bool) {
 }
 
 var rulesSpecs = []spec{{"key", "t", kString}, {"agent", "", kString}, {"ssh", "", kBool}, {"nobody", "", kBool}, {"days", "", kString}, {"json", "", kBool}, {"force", "", kBool}, {"off", "", kBool},
-	{"why", "", kString}, {"replaces", "", kString}, {"remove", "", kString}}
+	{"why", "", kString}, {"replaces", "", kString}, {"remove", "", kString}, {"replay", "", kString}, {"file", "", kString}, {"proposal", "", kString}}
 
 func (a *App) cmdRules(in []string) error {
 	sub := ""
@@ -283,9 +283,12 @@ func (a *App) ruledKeys(f *store.File, sets []*rules.Set) (out []ruledKey) {
 
 // rulesTest says what the rules would do with a command, and runs nothing.
 func (a *App) rulesTest(p *args) error {
+	if p.has("replay") {
+		return a.rulesReplay(p)
+	}
 	cmd := p.after
 	if len(cmd) == 0 {
-		return usagef("usage: ocluso rules test [-t NAME] [--agent NAME] [--ssh] [--nobody] -- COMMAND [ARGS...]")
+		return usagef("usage: ocluso rules test [-t NAME] [--agent NAME] [--ssh] [--nobody] -- COMMAND [ARGS...]\n   or: ocluso rules test --replay 7d [--file PATH|- | --proposal ID] [-t NAME] [--json]")
 	}
 	sets, err := a.ruleSets()
 	if err != nil {
