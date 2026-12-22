@@ -183,6 +183,9 @@ struct ProgramsPage: View {
     /// For pictures of the whole window, and of a row that is open.
     nonisolated(unsafe) static var previewRows: Preview?
     nonisolated(unsafe) static var previewOpen: String?
+    /// Where "Forget" shows. True: on every command with a program remembered. False: only on a command with a
+    /// program you allowed; the others keep it in their right-click menu.
+    nonisolated(unsafe) static var forgetOnEveryRow = true
 
     @EnvironmentObject var store: TokenStore
     @ObservedObject private var nav = Nav.shared
@@ -310,10 +313,12 @@ struct ProgramsPage: View {
             }
             if c.keys.count > 4 { CardChip(text: "+\(c.keys.count - 4)", look: .quiet) }
         }
+        let forgetSays = "Ocluso forgets which program \(c.name) is: the next one with that name gets its keys, and is remembered. The same as ocluso programs forget \(c.name)"
+        let forgetShows = main != nil && (Self.forgetOnEveryRow || c.programs.contains(where: \.by_you))
         let forgetButton = HStack(spacing: 0) {
-            if main != nil {
+            if forgetShows {
                 Button("Forget") { if real { forget(c.name) } }.buttonStyle(LinkButton(quiet: true)).disabled(store.loadState == .cliMissing || store.busy)
-                    .help("Ocluso forgets which program \(c.name) is: the next one with that name gets its keys, and is remembered. The same as ocluso programs forget \(c.name)")
+                    .help(forgetSays)
                     .accessibilityLabel("Forget which program \(c.name) is")
             }
         }
@@ -352,6 +357,13 @@ struct ProgramsPage: View {
         }
         .padding(.horizontal, 16).padding(.vertical, 12)
         .frame(maxWidth: .infinity, alignment: .leading)
+        .contentShape(Rectangle())
+        .contextMenu {
+            // Where the row shows no "Forget", a right-click still has it.
+            if main != nil, !forgetShows {
+                Button("Forget Which Program \(c.name) Is") { if real { forget(c.name) } }.disabled(store.loadState == .cliMissing || store.busy).help(forgetSays)
+            }
+        }
         .accessibilityElement(children: .contain)
     }
 
