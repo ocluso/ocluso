@@ -157,6 +157,9 @@ do {
             let r = try d.decode(PlainResponse.self, from: data)
             guard let w = r.watch, (try? NSRegularExpression(pattern: w.pattern)) != nil else { print("plain: nothing to watch"); exit(1) }
             print("decoded plain:", w.files.count, "files to watch")
+        case "review":
+            let r = try d.decode(MonthlyReview.Review.self, from: data)
+            print("decoded review:", r.items.count, "items,", r.due == true ? "due" : "not due")
         case "ask-each":
             let r = try d.decode(AskEachList.self, from: data)
             guard r.agents_each != nil, r.agents_scratch != nil, r.scratch_folders?.isEmpty == false else { print("lock --list: no ask-each fields"); exit(1) }
