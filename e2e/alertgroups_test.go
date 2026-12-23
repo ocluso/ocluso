@@ -26,7 +26,7 @@ func TestAlertGroups(t *testing.T) {
 		"items": []any{
 			item("lam", "tofu", "lambda.eu-west-1.amazonaws.com"), item("kms", "tofu", "kms.eu-central-1.amazonaws.com"),
 			item("bkt", "tofu", "tfy-state-123.s3.us-east-1.amazonaws.com"), item("goo", "tofu", "oauth2.googleapis.com"),
-			item("tsc", "tofu", "api.tailscale.com"), item("crl", "curl", "sts.amazonaws.com"),
+			item("tsc", "tofu", "api.linode.com"), item("crl", "curl", "sts.amazonaws.com"),
 		}}
 	b, _ := json.Marshal(state)
 	must(t, os.WriteFile(filepath.Join(s.home, ".config", "ocluso", "alerts.json"), b, 0o600) == nil, "seed")
@@ -53,7 +53,7 @@ func TestAlertGroups(t *testing.T) {
 		case "goo":
 			must(t, a.Owner.Label == "Google" && a.Owner.Covers && a.Place.Text == "Google's address, not GitHub's", "google: %+v", a)
 		case "tsc":
-			must(t, a.Owner.Label == "tailscale.com" && !a.Owner.Covers, "domain: %+v", a)
+			must(t, a.Owner.Label == "linode.com" && !a.Owner.Covers, "domain: %+v", a)
 		}
 	}
 	must(t, group["lam"] == group["kms"] && group["lam"] == group["bkt"] && group["lam"] != group["goo"] && group["lam"] != group["crl"] && group["lam"] != "", "groups: %v", group)

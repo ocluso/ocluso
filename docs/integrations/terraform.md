@@ -61,10 +61,17 @@ terraform apply
 | Cloudflare | `CLOUDFLARE_API_TOKEN` | `ocluso add CLOUDFLARE_API_TOKEN --for tofu,terraform` |
 | AWS | temporary credentials | `ocluso add aws-dev --aws-profile dev --for tofu,terraform` ([AWS guide](aws.md)) |
 | Google Cloud | your gcloud sign-in, as a token for an hour | `ocluso add GOOGLE_OAUTH_ACCESS_TOKEN --from gcloud://active --for tofu,terraform` |
-| Datadog, PagerDuty, others | their own variable | `ocluso add DD_API_KEY --for tofu,terraform` |
+| Datadog | `DD_API_KEY` and `DD_APP_KEY` | `ocluso add DD_API_KEY --pair --for tofu,terraform`, which asks for both |
+| Tailscale | an OAuth client: `TAILSCALE_OAUTH_CLIENT_ID` and `TAILSCALE_OAUTH_CLIENT_SECRET` | `ocluso add TAILSCALE_OAUTH_CLIENT_ID --pair --for tofu,terraform` |
+| Azure | a service principal: `ARM_CLIENT_ID`, `ARM_CLIENT_SECRET` and `ARM_TENANT_ID` | `ocluso add ARM_CLIENT_ID --pair --for tofu,terraform`, which asks for all three |
+| PagerDuty, others | their own variable | `ocluso add PAGERDUTY_TOKEN --for tofu,terraform` |
 | GitLab | `GITLAB_TOKEN` | `ocluso add GITLAB_TOKEN --for tofu,terraform` |
 
 For Google, ocluso asks `gcloud` for a fresh access token each time, so the Google provider never sees a service account key file.
+
+Some providers take a key of two values, and one without the other is of no use. `--pair` asks for both and stores both or neither; in the app, paste one half into **Add Key** and it asks for the other. `ocluso check` then tries the two together. For a Tailscale OAuth client, add `--short-lived` and commands get a key that Tailscale ends after an hour, as `TAILSCALE_API_KEY`; the client's secret then asks for Touch ID once an hour.
+
+An Azure service principal needs a third value, the tenant ID, and `--pair` asks for it too. `ARM_SUBSCRIPTION_ID` is no secret: leave it in the provider block or in your shell. If you sign in with `az login` instead, there is no secret to store, and nothing to set up here.
 
 ## One repository, declared in the repository
 

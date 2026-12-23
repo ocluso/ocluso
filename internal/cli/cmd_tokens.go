@@ -290,12 +290,17 @@ func (a *App) syncShims(f *store.File) {
 }
 
 func (a *App) cmdAdd(in []string) (err error) {
-	p, err := parse(in, append(append(append([]spec{{"force", "f", kBool}, {"store", "", kString}, {"from-rc", "", kString}, {"aws-profile", "", kString}, {"from", "", kString}, {"field", "", kString}}, metaSpecs...), scopeSpecs[:2]...), append(touchSpecs, valueSpecs...)...), false)
+	p, err := parse(in, append(append(append([]spec{{"force", "f", kBool}, {"store", "", kString}, {"from-rc", "", kString}, {"aws-profile", "", kString}, {"from", "", kString}, {"field", "", kString}, {"pair", "", kBool}}, metaSpecs...), scopeSpecs[:2]...), append(touchSpecs, valueSpecs...)...), false)
 	if err != nil {
 		return err
 	}
 	if len(p.pos) != 1 {
-		return usagef("usage: ocluso add NAME [--env VAR] [--provider P] [--for cmd,...] [--only DIR,... [--elsewhere touch-id]] [--expires DATE] [--rotate-every 90d] [--no-agents] [--from-env[=VAR] | --from-rc FILE:LINE | --from REFERENCE | --stdin]")
+		return usagef("usage: ocluso add NAME [--env VAR] [--provider P] [--for cmd,...] [--only DIR,... [--elsewhere touch-id]] [--expires DATE] [--rotate-every 90d] [--no-agents] [--from-env[=VAR] | --from-rc FILE:LINE | --from REFERENCE | --stdin]\n       ocluso add AWS_ACCESS_KEY_ID --pair   both halves of a key that has two")
+	}
+	if p.has("pair") {
+		if err := pairOptions(p); err != nil {
+			return err
+		}
 	}
 	if p.has("every") {
 		if !p.has("touch-id") {
@@ -353,6 +358,9 @@ func (a *App) cmdAdd(in []string) (err error) {
 		if err := a.loosen("overwriting a token"); err != nil {
 			return err
 		}
+	}
+	if p.has("pair") {
+		return a.addPair(p, name)
 	}
 	f, err := a.load()
 	if err != nil {

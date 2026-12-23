@@ -703,7 +703,7 @@ Some logins can't be moved without breaking the program, so `ocluso logins` only
 | Wrangler | wrangler renews it and writes the new one back | `wrangler logout`, then `ocluso add CLOUDFLARE_API_TOKEN --for wrangler`; or `wrangler login --use-keyring` |
 | gcloud | gcloud keeps and renews it itself | give other programs [a key for an hour](#keys-that-end-by-themselves). The gcloud login stays where it is |
 | az, sign-ins (`~/.azure/msal_token_cache.json`) | az renews them and writes them back. On a Mac and on Linux this file is plain text | a Mac with Company Portal: `az config set core.enable_broker_on_mac=true` (az 2.91 or later, a preview), `az account clear`, `az login`, and the broker keeps them. Otherwise `az logout` where you don't need it |
-| az, service principals (`~/.azure/service_principal_entries.json`) | az reads the secret from the file itself, and can't ask another program | `az logout --username APP_ID`. Azure's SDKs and terraform can get the secret from ocluso as `AZURE_CLIENT_SECRET` or `ARM_CLIENT_SECRET` with `ocluso run` |
+| az, service principals (`~/.azure/service_principal_entries.json`) | az reads the secret from the file itself, and can't ask another program | `az logout --username APP_ID`. Azure's SDKs and terraform can get the secret from ocluso, with its client ID and tenant ID: `ocluso add AZURE_CLIENT_ID --pair` (terraform: `ARM_CLIENT_ID`) |
 | az, `~/.azure/accessTokens.json` | left over from az before 2.30, which no newer az reads | delete it |
 | Claude Code | it renews it and writes the new one back | Mac: it uses the keychain, unless that was locked, as over SSH. Then `/logout`, and `/login` in a terminal on the Mac itself. Linux: it has no other place, so `/logout` where you don't need it |
 | Codex | it renews it and writes the new one back | `cli_auth_credentials_store = "keyring"` at the top of `~/.codex/config.toml`, then `codex login`. That deletes the file |
@@ -736,6 +736,8 @@ A stolen key that lasts an hour is worth little. Commands can get such a key whi
 
 ```bash
 ocluso edit AWS_SECRET_ACCESS_KEY --short-lived                       # a temporary AWS key for every command
+ocluso add AWS_ACCESS_KEY_ID --pair --short-lived --for aws          # a new AWS key: asks for both halves, stores both or neither
+ocluso add AZURE_CLIENT_ID --pair                                     # an Azure service principal: client ID, secret and tenant ID
 ocluso add GOOGLE_OAUTH_ACCESS_TOKEN --from gcloud://active --for tofu    # your gcloud sign-in
 ocluso keep ~/Downloads/my-app.private-key.pem --name MY_APP          # a GitHub App's key…
 ocluso add GITHUB_TOKEN --from github-app://APP-ID/MY_APP/OWNER/REPO --for gh   # …and tokens for one repository
@@ -1743,14 +1745,16 @@ a copy of it; `ocluso providers --json` has the same for scripts.
 | `anthropic` | yes | - | - | - | - | - |  |
 | `asana` | yes | yes | - | - | - | - |  |
 | `aws` | yes* | yes | - | - | - | yes* | check: needs both halves in ocluso; cancel: switches it off (undo in the console); needs iam:UpdateAccessKey |
+| `azure` | yes* | - | - | - | - | - | check: a service principal's secret, with its client ID and tenant ID in ocluso |
 | `buildkite` | yes | yes | - | - | - | yes |  |
 | `circleci` | yes | yes | - | - | - | - |  |
 | `cloudflare` | yes* | yes* | - | yes | - | - | check: user tokens only, not account tokens; identity: only the token's id |
 | `cohere` | yes | - | - | - | - | - |  |
 | `custom` | yes* | - | - | - | - | - | check: runs your --check-cmd or --check-url |
-| `datadog` | yes | - | - | - | - | - |  |
+| `datadog` | yes* | - | - | - | - | - | check: an application key needs its API key in ocluso |
 | `deepseek` | yes | - | - | - | - | - |  |
 | `digitalocean` | yes | yes | - | - | - | - |  |
+| `docker` | yes* | - | - | - | - | - | check: needs the username and the token in ocluso |
 | `elevenlabs` | yes | - | - | - | - | - |  |
 | `figma` | yes | yes | - | - | - | - |  |
 | `gemini` | yes | - | - | - | - | - |  |
@@ -1780,6 +1784,7 @@ a copy of it; `ocluso providers --json` has the same for scripts.
 | `snyk` | yes | yes | - | - | - | - |  |
 | `stripe` | yes | - | - | - | - | - |  |
 | `supabase` | yes | - | - | - | - | - |  |
+| `tailscale` | yes* | - | - | - | - | - | check: API keys, and OAuth clients with both halves in ocluso |
 | `terraform` | yes | yes | - | - | - | - |  |
 | `typesafe` | yes | - | - | - | - | - |  |
 | `vercel` | yes | yes* | - | yes | - | yes | identity: only the token's name |
