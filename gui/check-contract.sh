@@ -15,8 +15,10 @@ unset XDG_CONFIG_HOME CLAUDE_CONFIG_DIR CODEX_HOME KUBECONFIG ZDOTDIR HISTFILE
 echo '{"ref":"abcd","summary":"s","why":"w","who":"You","started_by":["zsh","newagent"],"unknown":"newagent","entries":[]}' | "$T/contract" agents
 "$T/contract" conversations </dev/null
 "$T/contract" alertkinds </dev/null
+"$T/contract" breakin </dev/null
 "$T/contract" home </dev/null
 "$T/contract" sealed </dev/null
+"$T/contract" who </dev/null
 "$T/contract" scope </dev/null
 "$T/contract" plainfix </dev/null
 # Saving Settings > Rules changes no rule the app doesn't know, wherever it is.
@@ -122,6 +124,9 @@ if "$TW" lockdown codex --dry-run --json >"$T/lockdown" 2>/dev/null; then "$T/co
 if "$TW" _asks >"$T/asks" 2>/dev/null; then "$T/contract" asks <"$T/asks"; else echo "skipped asks: it is not for AI agents"; fi
 printf '{"mcpServers":{"a":{"command":"npx"}}}\n' >"$T/home/mcp.json"
 if "$TW" view "$T/home/mcp.json" --server a --json >"$T/view" 2>/dev/null; then "$T/contract" view <"$T/view"; else echo "skipped view: it is not for AI agents"; fi
+if "$TW" review --json >"$T/review" 2>/dev/null; then "$T/contract" review <"$T/review"; else echo "skipped review: it is not for AI agents"; fi
+# Every field of an item, as review --json writes one (cmd_review.go reviewItem).
+echo '{"items":[{"id":"scratch-1a2b3c4d","kind":"scratch","what":"Gemini CLI","why":"Gets keys in scratch folders without asking.","last_used":"2026-12-20T10:00:00.5Z","keys":["AWS_ACCESS_KEY_ID"],"count":2,"command":"ocluso lock --scratch --agents","argv":["lock","--scratch","--agents"],"action":"Ask each time"},{"id":"grant-0a0b0c0d","kind":"grant","what":"GITHUB_TOKEN","why":"Open for Codex.","who":"Codex","until":"2026-12-22T12:00:00Z"}],"kept":1,"last_done":"2026-11-18T09:00:00Z","next_review":"2026-12-18T09:00:00Z","due":true,"log_since":"2026-06-01T00:00:00Z"}' | "$T/contract" review
 if "$TW" lock --list --json >"$T/lock" 2>/dev/null; then "$T/contract" ask-each <"$T/lock"; else echo "skipped lock --list: it is not for AI agents"; fi
 for r in logins protect hacked alerts; do if "$TW" $r --json >"$T/$r" 2>/dev/null; then "$T/contract" $r <"$T/$r"; else echo "skipped $r: it is not for AI agents"; fi; done
 if "$TW" decoy list --json >"$T/decoys" 2>/dev/null; then "$T/contract" decoys <"$T/decoys"; else echo "skipped decoys: it is not for AI agents"; fi

@@ -12,7 +12,7 @@ import (
 // A Terraform provider reads its key from a variable that the code never names.
 // Some take one of several: all are named, and the user picks.
 var providerVar = map[string][]string{
-	"border0": {"BORDER0_TOKEN"}, "cloudflare": {"CLOUDFLARE_API_TOKEN"}, "datadog": {"DD_API_KEY"}, "digitalocean": {"DIGITALOCEAN_TOKEN"},
+	"border0": {"BORDER0_TOKEN"}, "cloudflare": {"CLOUDFLARE_API_TOKEN"}, "datadog": {"DD_API_KEY", "DD_APP_KEY"}, "digitalocean": {"DIGITALOCEAN_TOKEN"},
 	"doppler": {"DOPPLER_TOKEN"}, "fastly": {"FASTLY_API_KEY"}, "github": {"GITHUB_TOKEN"}, "gitlab": {"GITLAB_TOKEN"}, "grafana": {"GRAFANA_AUTH"},
 	"hcloud": {"HCLOUD_TOKEN"}, "heroku": {"HEROKU_API_KEY"}, "linode": {"LINODE_TOKEN"}, "neon": {"NEON_API_KEY"}, "okta": {"OKTA_API_TOKEN"},
 	"pagerduty": {"PAGERDUTY_TOKEN"}, "scalr": {"SCALR_TOKEN"}, "sentry": {"SENTRY_AUTH_TOKEN"}, "supabase": {"SUPABASE_ACCESS_TOKEN"},

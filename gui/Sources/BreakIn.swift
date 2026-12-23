@@ -151,6 +151,7 @@ struct CancelResponse: Codable {
 struct BreakInPage: View {
     @EnvironmentObject var store: TokenStore
     @ObservedObject private var board = BreakIn.shared
+    @ObservedObject private var alerts = AlertWatch.shared
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
@@ -199,10 +200,7 @@ struct BreakInPage: View {
                         StepTitle(n: 2, title: "Revoke and replace each key", note: nil, text: "There are no keys in Ocluso yet, so there is nothing to revoke here.")
                         SignOutList(step: 3, tools: board.aiTools)
                     }
-                    VStack(alignment: .leading, spacing: 10) {
-                        StepTitle(n: 4, title: "See what used your keys", note: nil, text: "History shows each command that got a key, who ran it and where it went.")
-                        Button("Open History") { Nav.shared.go(.activity) }.buttonStyle(MainButton(strong: false))
-                    }
+                    BreakInLookBack(alerts: alerts.items, now: Date(), history: { Nav.shared.showHistory(range: "7d") }, alertsPage: { Nav.shared.go(.alerts) })
                     Text("Ocluso can't tell you a break-in happened or didn't; it shows what went through it.")
                         .font(.ui(size: 12)).foregroundStyle(Palette.faint).fixedSize(horizontal: false, vertical: true)
                 }
@@ -435,6 +433,47 @@ private struct SignOutList: View {
             }
             .card()
         }
+    }
+}
+
+/// Step 4: what the alerts of the last 7 days say used your keys, and History at the same 7 days.
+struct BreakInLookBack: View {
+    let alerts: [AlertsResponse.Item]
+    let now: Date
+    let history: () -> Void
+    let alertsPage: () -> Void
+
+    /// "3 new programs", "2 new places", "1 use over SSH": the worst first. Empty: nothing of the kind.
+    static func parts(_ all: [AlertsResponse.Item], now: Date) -> [String] {
+        let week = all.filter { $0.last >= now.addingTimeInterval(-7 * 86400) }
+        func of(_ k: String) -> [AlertsResponse.Item] { week.filter { $0.kind == k } }
+        let decoys = of("decoy").filter { $0.decoy?.test != true }.count
+        let tamper = week.filter(\.isTamper).count
+        let programs = Set(of("new").map { $0.from ?? $0.who ?? $0.id }).count
+        let places = Set(of("host").map { $0.host ?? $0.id }).count
+        let ssh = of("remote").reduce(0) { $0 + $1.count }
+        let refused = of("refused").reduce(0) { $0 + $1.count }
+        return [
+            decoys > 0 ? (decoys == 1 ? "a decoy key was used" : "\(decoys) decoy keys were used") : "",
+            tamper > 0 ? (tamper == 1 ? "1 attempt" : "\(tamper) attempts") + " to get round ocluso" : "",
+            programs > 0 ? Fmt.count(programs, "new program") : "",
+            places > 0 ? Fmt.count(places, "new place") : "",
+            ssh > 0 ? Fmt.count(ssh, "use") + " over SSH" : "",
+            refused > 0 ? "\(refused) refused" : "",
+        ].filter { !$0.isEmpty }
+    }
+
+    var body: some View {
+        let parts = Self.parts(alerts, now: now)
+        VStack(alignment: .leading, spacing: 10) {
+            StepTitle(n: 4, title: "See what used your keys", note: nil,
+                      text: parts.isEmpty ? "The last 7 days: no new program, place or SSH use." : "The last 7 days: " + parts.joined(separator: ", ") + ".")
+            HStack(spacing: 12) {
+                Button("Open History, Last 7 Days", action: history).buttonStyle(MainButton(strong: false))
+                if !parts.isEmpty { Button("Open Alerts", action: alertsPage).buttonStyle(LinkButton()) }
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 
