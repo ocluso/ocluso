@@ -26,6 +26,7 @@ func startJSON(w io.Writer, f *store.File, ks []*startKey, changes []setup.Chang
 		Ask      bool       `json:"ask,omitempty"`    // it can move once the user says what uses it
 		Plain    bool       `json:"plain,omitempty"`  // the file holds the key itself
 		Seal     *startSeal `json:"seal,omitempty"`   // can it be Sealed from the start; only for keys that can move, on a Mac
+		Danger   string     `json:"danger,omitempty"` // why it can do real damage ("called PROD", "a live Stripe key"); the app suggests a level from it
 	}
 	type mcp struct {
 		Server string   `json:"server"`
@@ -51,6 +52,9 @@ func startJSON(w io.Writer, f *store.File, ks []*startKey, changes []setup.Chang
 		v := key{Name: k.Name, File: k.File, Line: k.Line, Action: "move", Commands: k.commands, Reason: k.skip, Ask: k.skip == unlinked, Plain: k.Kind == "literal", Seal: seals[k]}
 		if v.Reason != "" {
 			v.Action = "keep"
+		}
+		if v.Reason == "" || v.Ask { // one that can move, now or once the user says what uses it
+			v.Danger = sensitive(&store.Token{Name: k.Name}, k.Value)
 		}
 		out.Keys = append(out.Keys, v)
 	}

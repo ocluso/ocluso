@@ -5,6 +5,8 @@ import SwiftUI
 /// and Keep (leave it out for 90 days); Tidy all runs every action; Done says you are through for the month.
 struct MonthlyReview: View {
     @EnvironmentObject var store: TokenStore
+    /// With nothing to tidy, say so in one line. Without it, nothing shows then.
+    var quiet = false
     /// Made-up items, for pictures: nothing is asked of the CLI.
     var preview: Review?
     @State private var review: Review?
@@ -23,17 +25,17 @@ struct MonthlyReview: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            if let r = review, !r.items.isEmpty || r.due == true {
+            if let r = review, !r.items.isEmpty || (r.due == true && !quiet) {
                 let left = r.items.filter { settled[$0.id] == nil }
                 VStack(alignment: .leading, spacing: 8) {
                     Button { open.toggle() } label: {
                         VStack(alignment: .leading, spacing: 2) {
                             HStack(spacing: 6) {
                                 Text("Monthly review · " + (left.isEmpty ? "all done" : "\(left.count) to look at")).font(.ui(size: 13, weight: .semibold)).foregroundStyle(Palette.ink)
-                                Image(systemName: open ? "chevron.down" : "chevron.right").font(.system(size: 10, weight: .semibold)).foregroundStyle(Palette.faint)
+                                Image(systemName: open ? "chevron.down" : "chevron.right").font(.ui(size: 10, weight: .semibold)).foregroundStyle(Palette.faint)
                             }
                             Text("What nothing used lately, and access still open." + (r.due == true ? "" : next(r).map { " " + $0 } ?? ""))
-                                .font(.ui(size: 12)).foregroundStyle(Palette.faint).fixedSize(horizontal: false, vertical: true)
+                                .font(.ui(size: 11.5)).foregroundStyle(Palette.faint).fixedSize(horizontal: false, vertical: true)
                         }
                         .contentShape(Rectangle())
                     }
@@ -46,7 +48,7 @@ struct MonthlyReview: View {
                             Palette.separator.frame(height: 1)
                             HStack(spacing: 10) {
                                 if let e = error { InlineError(text: e) }
-                                else { Text([next(r) ?? (left.isEmpty ? "Nothing to tidy." : ""), (r.kept ?? 0) > 0 ? "\(r.kept ?? 0) kept for later." : ""].filter { !$0.isEmpty }.joined(separator: " ")).font(.ui(size: 12)).foregroundStyle(Palette.faint) }
+                                else { Text([next(r) ?? (left.isEmpty ? "Nothing to tidy." : ""), (r.kept ?? 0) > 0 ? "\(r.kept ?? 0) kept for later." : ""].filter { !$0.isEmpty }.joined(separator: " ")).font(.ui(size: 13)).foregroundStyle(Palette.faint) }
                                 Spacer()
                                 if working { ProgressView().controlSize(.small) }
                                 if !left.isEmpty, left.contains(where: { $0.argv != nil }) {
@@ -60,6 +62,17 @@ struct MonthlyReview: View {
                         .overlay(Palette.card.strokeBorder(Palette.separator))
                     }
                 }
+            } else if quiet, let r = review {
+                HStack(spacing: 4) {
+                    Text("Monthly review: nothing to tidy." + (r.next_review.flatMap { $0 > Date() ? $0 : nil }.map { " Next on \($0.formatted(.dateTime.day().month(.wide)))." } ?? ""))
+                        .foregroundStyle(Palette.faint)
+                    if r.due == true {
+                        Button("Done for this month") { Task { await done() } }.buttonStyle(.plain).foregroundStyle(Palette.mint).disabled(working)
+                            .help("Ocluso looks again in a month")
+                    }
+                    if let e = error { InlineError(text: e) }
+                }
+                .font(.ui(size: 11.5))
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -86,12 +99,12 @@ struct MonthlyReview: View {
         HStack(alignment: .center, spacing: 12) {
             VStack(alignment: .leading, spacing: 3) {
                 Text(i.what).font(.ui(size: 13, weight: .semibold)).foregroundStyle(Palette.ink)
-                Text(i.why).font(.ui(size: 12)).foregroundStyle(Palette.soft).fixedSize(horizontal: false, vertical: true)
-                if let c = i.command, settled[i.id] == nil { Text(c).font(.system(size: 11.5, design: .monospaced)).foregroundStyle(Palette.faint).textSelection(.enabled) }
+                Text(i.why).font(.ui(size: 11.5)).foregroundStyle(Palette.soft).fixedSize(horizontal: false, vertical: true)
+                if let c = i.command, settled[i.id] == nil { Text(c).font(.ui(size: 11.5, design: .monospaced)).foregroundStyle(Palette.faint).textSelection(.enabled) }
             }
             Spacer(minLength: 10)
             if let s = settled[i.id] {
-                Text(s == "Done" ? Self.doneWords(i) : s).font(.ui(size: 12.5, weight: .medium)).foregroundStyle(s.hasPrefix("Kept") ? Palette.faint : Palette.green)
+                Text(s == "Done" ? Self.doneWords(i) : s).font(.ui(size: 13, weight: .medium)).foregroundStyle(s.hasPrefix("Kept") ? Palette.faint : Palette.green)
             } else {
                 Button("Keep") { Task { await keep(i) } }.buttonStyle(PillButton()).disabled(working).help("It's fine: leave it out of the review for 90 days")
                 if i.argv != nil { Button(i.action ?? "Tidy") { Task { await act(i) } }.buttonStyle(MintButton()).disabled(working) }

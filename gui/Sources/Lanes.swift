@@ -310,9 +310,9 @@ struct LaneLabel: View {
                 .background(Palette.field, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
                 .overlay(RoundedRectangle(cornerRadius: 9, style: .continuous).strokeBorder(Palette.separator))
             VStack(alignment: .leading, spacing: 1) {
-                Text(lane.title).font(.ui(size: 12.5, weight: .semibold)).foregroundStyle(Palette.ink).truncationMode(.tail)
-                if !lane.folder.isEmpty { Text(lane.folder).font(.mono(size: 10.5)).foregroundStyle(Palette.faint).truncationMode(.middle) }
-                Text(note ?? Self.uses(lane)).font(.ui(size: 10.5, weight: .semibold)).foregroundStyle(note == nil ? Palette.faint : noteTone)
+                Text(lane.title).font(.ui(size: 13, weight: .semibold)).foregroundStyle(Palette.ink).truncationMode(.tail)
+                if !lane.folder.isEmpty { Text(lane.folder).font(.mono(size: 10)).foregroundStyle(Palette.faint).truncationMode(.middle) }
+                Text(note ?? Self.uses(lane)).font(.ui(size: 10, weight: .semibold)).foregroundStyle(note == nil ? Palette.faint : noteTone)
             }
             .lineLimit(1)
         }
@@ -423,7 +423,7 @@ struct FlowLines: View {
             for (pt, text, colour, opacity) in labels {
                 var c = ctx
                 c.opacity = opacity
-                let t = c.resolve(Text(text).font(.mono(size: 10, weight: .medium)).foregroundColor(colour))
+                let t = c.resolve(Text(text).font(.ui(size: 10, weight: .medium)).monospacedDigit().foregroundColor(colour))
                 let s = t.measure(in: size)
                 let box = CGRect(x: pt.x - s.width / 2 - 3, y: pt.y - s.height / 2 - 1, width: s.width + 6, height: s.height + 2)
                 c.fill(Path(roundedRect: box, cornerRadius: 4), with: .color(Palette.window))
@@ -472,9 +472,9 @@ struct Node: View {
             HStack(spacing: 10) {
                 dot
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(name).font(mono ? .mono(size: 11, weight: .medium) : .ui(size: 11.5, weight: .semibold)).foregroundStyle(Palette.ink)
+                    Text(name).font(mono ? .mono(size: 11.5, weight: .medium) : .ui(size: 11.5, weight: .semibold)).foregroundStyle(Palette.ink)
                         .lineLimit(1).truncationMode(.middle)
-                    Text(state).font(.ui(size: 10.5)).foregroundStyle(stateColour).lineLimit(1)
+                    Text(state).font(.ui(size: 10)).foregroundStyle(stateColour).lineLimit(1)
                 }
                 Spacer(minLength: 0)
             }
