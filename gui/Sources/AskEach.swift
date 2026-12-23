@@ -124,7 +124,7 @@ struct AskEachRows: View {
                     StateChip(text: "Asks each time")
                     Button("Stop") { set(p, false) }.buttonStyle(LinkButton(quiet: true)).help("AI agents get keys here as before. Asks for Touch ID")
                 } else {
-                    Button("Ask each time") { set(p, true) }.buttonStyle(PillButton())
+                    Button("Ask each time") { set(p, true) }.buttonStyle(HomeButton())
                         .help("Every AI agent here asks for Touch ID at each use of a key")
                 }
             }
@@ -157,7 +157,7 @@ struct AskEachProject: View {
                 Button("Stop") { Task { await set(full, false) } }.buttonStyle(LinkButton(quiet: true)).disabled(working)
                     .help("AI agents get keys here as before. Asks for Touch ID")
             } else if list != nil {
-                Button("Agents: Ask Each Time") { Task { await set(full, true) } }.buttonStyle(PillButton()).disabled(working)
+                Button("Make agents ask each time") { Task { await set(full, true) } }.buttonStyle(HomeButton()).disabled(working)
                     .help("Every AI agent in this project asks for Touch ID at each use of a key. You in a terminal aren't asked")
             }
         }
