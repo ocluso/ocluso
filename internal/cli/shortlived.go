@@ -54,12 +54,12 @@ func checkShort(f *store.File, t *store.Token) error {
 		if t.SignIn != "" {
 			return nil
 		}
-	case "vault":
-		if vaultAddr(t) != "" {
+	case "vault", "jfrog":
+		if strings.TrimRight(t.APIURL, "/") != "" {
 			return nil
 		}
 	}
-	return fmt.Errorf("--short-lived is for AWS access keys, Tailscale OAuth clients, Cloudflare tokens that may create tokens, Vault tokens, and GitHub and GitLab tokens once ocluso knows an app to sign in through (ocluso sign-in-app). For Google, and GitHub Apps of your own, see the last lines of: ocluso sources")
+	return fmt.Errorf("--short-lived is for AWS access keys, Tailscale OAuth clients, Cloudflare tokens that may create tokens, Vault and JFrog tokens, and GitHub and GitLab tokens once ocluso knows an app to sign in through (ocluso sign-in-app). For Google, and GitHub Apps of your own, see the last lines of: ocluso sources")
 }
 
 // awsOther returns the other half of an AWS key, or nil.
@@ -166,7 +166,7 @@ func (a *App) shorten(f *store.File, r *resolved) error {
 			}
 			continue
 		}
-		if k := shortKind(f, t); k == "tailscale" || k == "cloudflare" {
+		if k := shortKind(f, t); k == "tailscale" || k == "cloudflare" || k == "jfrog" {
 			if err := a.shortenOther(f, r, t, values, made); err != nil {
 				return fmt.Errorf("no key for the hour for %s: %w", n, err)
 			}

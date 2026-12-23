@@ -175,6 +175,8 @@ func TestCapabilitiesMatchChecks(t *testing.T) {
 			set("ok", true) // these two answer 200 to a bad token too
 		case "cloudflare":
 			set("result.status", "active")
+		case "jfrog":
+			value = jwtPart(map[string]string{"alg": "RS256"}) + "." + jwtPart(map[string]any{"sub": "jfac@01h/users/me", "scp": "applied-permissions/user", "exp": 1798848000}) + ".x"
 		case "vault":
 			value = "hvs." + value
 			doc = map[string]any{"data": map[string]any{"display_name": "token-me", "policies": []string{"default", "dev"}, "expire_time": expires, "type": "service"}}

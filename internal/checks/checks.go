@@ -80,6 +80,11 @@ func Detect(value string, envs ...string) string {
 	case hasAny(value, "AKIA", "ASIA") && len(value) == 20:
 		return "aws"
 	case LooksLikeJWT(value):
+		for _, have := range envs { // JFrog's access tokens are JWTs
+			if byEnv(have) == "jfrog" {
+				return "jfrog"
+			}
+		}
 		return "jwt"
 	case PairFor("azure").Is(1, value): // no prefix, but a mark in the middle
 		return "azure"
@@ -140,6 +145,8 @@ func Run(ctx context.Context, t *store.Token, value string, e Env) Result {
 		r = jwtCheck(value, e.Now())
 	case "vault":
 		r = vault(ctx, t, value, e)
+	case "jfrog":
+		r = jfrog(ctx, t, value, e)
 	case "custom", "":
 		if t.Check == nil {
 			return Result{Status: "skipped", Message: "no check configured (set --provider or --check-cmd/--check-url)"}
