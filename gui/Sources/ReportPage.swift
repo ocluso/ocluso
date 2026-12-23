@@ -363,12 +363,22 @@ struct ReportPage: View {
         panel.nameFieldStringValue = "ocluso-report-\(Date().formatted(.iso8601.year().month().day())).pdf"
         panel.allowedContentTypes = [.pdf]
         guard panel.runModal() == .OK, let url = panel.url else { return }
-        Self.writePDF(total: f.total, sum: sum, weeks: Self.weeks(), text: sumText, to: url)
+        let p = store.plainKeys
+        Self.writePDF(movable: p.shell + p.env + p.mcp + p.files, total: f.total, sum: sum, weeks: Self.weeks(), text: sumText, to: url)
+    }
+
+    /// The PDF's line of counts. It states both numbers: the keys Ocluso can move, which is the page's headline and
+    /// what Clean up and Home count, and everything the report found, which the numbers below it hold.
+    static func pdfCounts(movable: Int, total: Int, sum: Summary?) -> String {
+        let plain = total > movable
+            ? "\(Fmt.count(movable, "key")) in plain text that Ocluso can move (\(total) found in all, counting sign-ins that tools keep for themselves, copies and history)"
+            : "\(total) in plain text"
+        return "\(plain) \u{00B7} \(sum?.stored_keys ?? 0) in Ocluso \u{00B7} \(sum?.removed_keys ?? 0) taken out of files \u{00B7} \(sum?.ai_agents_guarded ?? 0) of \(sum?.ai_agents ?? 0) AI agents guarded"
     }
 
     /// The page Save as PDF writes, to a file. Apart from the panel that asks where, this is all of it.
-    @MainActor static func writePDF(total: Int, sum: Summary?, weeks: [Week], text: String, to url: URL) {
-        let renderer = ImageRenderer(content: PDFSheet(total: total, sum: sum, weeks: weeks, text: text))
+    @MainActor static func writePDF(movable: Int, total: Int, sum: Summary?, weeks: [Week], text: String, to url: URL) {
+        let renderer = ImageRenderer(content: PDFSheet(counts: pdfCounts(movable: movable, total: total, sum: sum), weeks: weeks, text: text))
         renderer.render { size, draw in
             var box = CGRect(origin: .zero, size: size)
             guard let pdf = CGContext(url as CFURL, mediaBox: &box, nil) else { return }
@@ -379,15 +389,14 @@ struct ReportPage: View {
 
 /// What Save as PDF writes: the counts and the shareable JSON, on white.
 private struct PDFSheet: View {
-    let total: Int
-    let sum: ReportPage.Summary?
+    let counts: String
     let weeks: [ReportPage.Week]
     let text: String
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             Text("ocluso report").font(.ui(size: 24, weight: .bold))
             Text(Date().formatted(date: .long, time: .shortened)).font(.ui(size: 11.5)).foregroundStyle(.secondary)
-            Text("\(total) in plain text · \(sum?.stored_keys ?? 0) in ocluso · \(sum?.removed_keys ?? 0) taken out of files · \(sum?.ai_agents_guarded ?? 0) of \(sum?.ai_agents ?? 0) AI agents guarded").font(.ui(size: 13))
+            Text(counts).font(.ui(size: 13)).fixedSize(horizontal: false, vertical: true)
             if weeks.count > 1 { Text("By week: " + weeks.map { "\($0.at.formatted(.dateTime.day().month())): \($0.plain) plain, \($0.stored) stored" }.joined(separator: " · ")).font(.ui(size: 11.5)) }
             Text(text).font(.ui(size: 11.5, design: .monospaced))
             Text("Numbers only: no key, name, file, folder or computer. The same as ocluso report --summary.").font(.ui(size: 10)).foregroundStyle(.secondary)
