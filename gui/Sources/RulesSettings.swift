@@ -380,7 +380,7 @@ struct RulesFile: Equatable {
 
     /// A key's decisions by class: for everyone, stricter for AI agents, stricter over SSH.
     struct KeyTable: Equatable {
-        var all: [String: String] = [:]    // read | write | admin -> decision
+        var all: [String: String] = [:]    // read | write | admin | unknown -> decision
         var agents: [String: String] = [:]
         var ssh: [String: String] = [:]
         /// Tables that are off ("", "agents", "ssh"): as good as deleted, but kept.
@@ -393,7 +393,7 @@ struct RulesFile: Equatable {
                 let isOff = off.contains(String(part.dropFirst())) // written even when empty: it turns off what is under it
                 guard !m.isEmpty || isOff else { continue }
                 s += "[key.\(q)\(part)]\n" + (isOff ? "enabled = false\n" : "")
-                for c in ["read", "write", "admin"] { if let d = m[c] { s += "\(c) = \"\(d)\"\n" } }
+                for c in ["read", "write", "admin", "unknown"] { if let d = m[c] { s += "\(c) = \"\(d)\"\n" } }
             }
             return s
         }

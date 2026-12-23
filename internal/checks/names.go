@@ -15,14 +15,15 @@ var (
 	endingRe = regexp.MustCompile(`(?i)_(?:V?[0-9]+|PROD|PRODUCTION|LIVE|DEV|DEVELOPMENT|STAGING|STAGE|TEST|TESTING|QA|SANDBOX|OLD|NEW|BACKUP|BAK|PERSONAL|WORK|LOCAL|CI|MAIN|ALT|TMP|TEMP)$`)
 	// otherRe is in names of things that belong to a provider and are not a
 	// key its check takes: STRIPE_WEBHOOK_SECRET, GITHUB_CLIENT_SECRET,
-	// DATADOG_APP_KEY.
+	// SLACK_APP_TOKEN.
 	otherRe = regexp.MustCompile(`(?i)(?:^|_)(?:WEBHOOK|SIGNING|CLIENT|OAUTH|APP|APPLICATION|PUBLIC|PUBLISHABLE|DSN|PRIVATE|SSH|PASSWORD|USER|USERNAME|EMAIL)(?:_|$)`)
 )
 
 // noWord lists providers whose name in a variable says too little: an AWS
-// variable can hold a region, and a Terraform token belongs to one host,
-// often not app.terraform.io.
-var noWord = map[string]bool{"aws": true, "jwt": true, "custom": true, "terraform": true}
+// variable can hold a region, a Terraform token belongs to one host, often
+// not app.terraform.io, DOCKER_HOST is a setting, and an AZURE_ key can be a
+// storage account's or Azure OpenAI's, which the check doesn't take.
+var noWord = map[string]bool{"aws": true, "jwt": true, "custom": true, "terraform": true, "docker": true, "azure": true}
 
 // byEnv returns the provider whose usual variable name is name, also with
 // endings like _2 or _PROD after it.

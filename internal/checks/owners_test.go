@@ -24,7 +24,8 @@ func TestHostOwner(t *testing.T) {
 		{"shop.blob.core.windows.net", "azure", true}, {"shop.vault.azure.net", "azure", true}, {"shop.azurewebsites.net", "azure", true},
 		// The providers Ocluso knows, and everything else by its domain.
 		{"api.github.com", "github", false}, {"api.stripe.com", "stripe", false},
-		{"api.tailscale.com", "site:tailscale.com", true}, {"login.tailscale.com:8443", "site:tailscale.com", true},
+		{"api.tailscale.com", "tailscale", false},
+		{"api.linode.com", "site:linode.com", true}, {"login.linode.com:8443", "site:linode.com", true},
 		{"api.example.co.uk", "site:example.co.uk", true}, {"localhost", "site:localhost", true}, {"140.82.121.6", "site:140.82.121.6", true},
 	} {
 		o := HostOwner(x.host)

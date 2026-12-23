@@ -46,7 +46,7 @@
 <main id="main" class="wrap article"><article class="doc">
 <p class="meta"><a href="integrations.html">Integrations</a></p>
 <h1 class="doc-title">AWS CLI, SDKs and ~/.aws with ocluso</h1>
-<p class="meta"><time datetime="2026-12-10">10 December 2026</time> · 7 min read</p>
+<p class="meta"><time datetime="2026-12-10">10 December 2026</time> · 8 min read</p>
 <p class="doc-lede">AWS keys are the ones attackers look for first, and <code>~/.aws/credentials</code> is the first place they look. Ocluso takes the key out of that file and gives every AWS tool a key that ends within an hour.</p>
 <figure class="diagram"><img src="diagram-aws.svg?v=dev" alt="An AWS tool needs credentials, finds credential_process in ~/.aws/credentials and runs ocluso, which reads the long-lived key from the keychain, asks AWS STS for a key that ends within an hour, and hands only that back." width="460" height="658" loading="lazy"></figure>
 <h2 id="at-a-glance">At a glance</h2>
@@ -101,6 +101,10 @@ ocluso add AWS_SECRET_ACCESS_KEY --from-env --for aws,tofu
 ocluso edit AWS_SECRET_ACCESS_KEY --short-lived    # covers both halves
 ocluso cleanup                                     # remove the export lines and history entries</code></pre></figure>
 <p>With <code>--short-lived</code>, a command gets a key for one hour and never the stored one. If no temporary key can be made, the command doesn't get the real key instead.</p>
+<h2 id="a-new-key-from-the-aws-console">A new key from the AWS console</h2>
+<p>A key you have just made is two values, and only both are of any use. Store them in one step:</p>
+<figure class="code"><pre><code>ocluso add AWS_ACCESS_KEY_ID --pair --short-lived --for aws,tofu</code></pre></figure>
+<p>It asks for the access key ID, then for the secret, and stores both or neither. The secret gets the name that goes with the ID's: <code>AWS_ACCESS_KEY_ID_WORK</code> goes with <code>AWS_SECRET_ACCESS_KEY_WORK</code>. In the app, paste the ID into <strong>Add Key</strong> and it asks for the secret too. If the console's "Download .csv file" is still in Downloads, <code>ocluso keep</code> takes both halves from it.</p>
 <h2 id="several-aws-accounts">Several AWS accounts</h2>
 <p>Store each account as its own profile key:</p>
 <figure class="code"><pre><code>ocluso add aws-dev    --aws-profile dev    --for aws,tofu

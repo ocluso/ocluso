@@ -109,7 +109,7 @@ then = "pause"
 
 	// One rule from standard input, alone.
 	r, raw = x.replay("[[rule]]\nwho = \"agents\"\naction = \"read-secret\"\ndecision = \"deny\"\n", "--file", "-")
-	must(t, r.Refused == 1 && r.times("refuse", "aws") == 1 && len(r.Groups) == 1 && r.Groups[0].Who[0] == "claude-code", "read-secret: %s", raw)
+	must(t, r.Refused == 1 && r.times("refuse", "aws secretsmanager get-secret-value") == 1 && len(r.Groups) == 1 && r.Groups[0].Who[0] == "claude-code", "read-secret: %s", raw)
 
 	// A draft file; -t keeps to one key.
 	draft := filepath.Join(x.home, "draft.toml")

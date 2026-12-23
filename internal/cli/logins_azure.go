@@ -109,7 +109,7 @@ const (
 
 func azureSecretWhy(id string) string {
 	return "az reads the secret from this file itself, and can't ask another program for it. Better: az logout --username " + id +
-		". Azure's SDKs and terraform can have it from ocluso: ocluso add AZURE_CLIENT_SECRET (terraform: ARM_CLIENT_SECRET), then ocluso run -t NAME -- ..."
+		". Azure's SDKs and terraform can have it from ocluso, with its client ID and tenant ID: ocluso add AZURE_CLIENT_ID --pair (terraform: ARM_CLIENT_ID)"
 }
 
 func azureLogins() (out []*login) {
