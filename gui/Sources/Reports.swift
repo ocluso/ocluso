@@ -65,6 +65,8 @@ struct TrustRow: Codable, Hashable {
     var config_file: Bool?
     var not_stored: [String]? // approved, but no key has the name
     var not_set_up: [String]? // approved, but `ocluso trust` has to finish it
+    var now_tokens: [String]? // changed since approved: what it asks for now
+    var now_commands: [String]?
 }
 
 /// A folder that asks for keys, whether or not you approved it.
@@ -78,6 +80,9 @@ struct ProjectInfo: Identifiable, Hashable {
     var commands: [String] = []
     var notStored: [String] = []
     var notSetUp: [String] = []
+    var file: String? // the .ocluso.toml itself, short; nil when only `where` named the folder
+    var nowTokens: [String]? // changed since approved: what it asks for now
+    var nowCommands: [String]?
     var waits: Bool { state == "untrusted" || state == "changed" }
 }
 

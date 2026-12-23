@@ -9,7 +9,7 @@ func TestFromName(t *testing.T) {
 	for name, want := range map[string]string{
 		// A provider's usual name, with an ending or more around it.
 		"CLOUDFLARE_API_TOKEN": "cloudflare", "CLOUDFLARE_API_TOKEN_2": "cloudflare", "CF_API_TOKEN_PROD": "cloudflare",
-		"NPM_TOKEN_V2_OLD": "npm", "ACME_NPM_TOKEN": "npm", "DD_API_KEY_BOOZ_ALLEN": "datadog",
+		"NPM_TOKEN_V2_OLD": "npm", "ACME_NPM_TOKEN": "npm", "DD_API_KEY_BOOZ_ALLEN": "datadog", "DATADOG_APP_KEY": "datadog", "DD_APP_KEY_2": "datadog",
 		// A provider's own name as one part.
 		"BOOZ_ALLEN_CLOUDFLARE_TOKEN": "cloudflare", "DATADOG_BOOZ_ALLEN": "datadog", "GITHUB_TOKEN_TEST": "github",
 		"MY_OPENAI_KEY": "openai", "SLACK_BOT_TOKEN_WORK": "slack",
@@ -17,7 +17,7 @@ func TestFromName(t *testing.T) {
 		"GITHUB_TOKEN_FOR_GITLAB_MIRROR": "", "NPM_TOKEN_FOR_GITHUB": "",
 		// Settings, and keys that a provider's check doesn't take.
 		"CLOUDFLARE_ACCOUNT_ID": "", "CLOUDFLARE_API_TOKEN_URL": "", "STRIPE_WEBHOOK_SECRET": "", "GITHUB_CLIENT_SECRET": "",
-		"DATADOG_APP_KEY": "", "STRIPE_PUBLISHABLE_KEY": "", "SENTRY_DSN": "",
+		"STRIPE_PUBLISHABLE_KEY": "", "SENTRY_DSN": "", "SLACK_APP_TOKEN": "",
 		// Names that only look alike, and those that say too little.
 		"ACME_CO_API_KEY": "", "GITHUBBER_TOKEN": "", "TERRAFORM_LOGIN_TRUEFOUNDRY_SCALR_IO": "", "AWS_REGION": "", "API_TOKEN": "",
 	} {
