@@ -125,7 +125,7 @@ struct MoveMCPView: View {
             }
             .controlSize(.large)
         }
-        .font(.ui(size: 13.5)).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
+        .font(.ui(size: 13)).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
         .padding(22).frame(width: files.isEmpty ? 520 : 660).background(Theme.paper)
         .interactiveDismissDisabled(moving)
         .task { await load() }
@@ -176,7 +176,7 @@ struct SetupChanges: View {
                 VStack(alignment: .leading, spacing: 14) {
                     ForEach(files) { f in
                         VStack(alignment: .leading, spacing: 6) {
-                            Text(f.title).font(.ui(size: 12, weight: .semibold, design: .monospaced)).foregroundStyle(Theme.ink).lineLimit(1).truncationMode(.middle).textSelection(.enabled)
+                            Text(f.title).font(.ui(size: 13, weight: .semibold, design: .monospaced)).foregroundStyle(Theme.ink).lineLimit(1).truncationMode(.middle).textSelection(.enabled)
                             if !f.rows.isEmpty { CodeLines(rows: f.rows, signs: true, maxHeight: 300).card() }
                         }
                     }

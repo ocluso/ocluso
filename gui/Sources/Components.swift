@@ -243,7 +243,7 @@ struct InlineError: View {
 struct Chip: View {
     let text: String
     var body: some View {
-        Text(text).font(.ui(size: 12, design: .monospaced)).lineLimit(1).truncationMode(.middle)
+        Text(text).font(.ui(size: 13, design: .monospaced)).lineLimit(1).truncationMode(.middle)
             .padding(.horizontal, 6).padding(.vertical, 2)
             .background(Theme.field, in: RoundedRectangle(cornerRadius: 4, style: .continuous))
             .foregroundStyle(Theme.ink)
@@ -304,7 +304,7 @@ struct CommandSnippet: View {
             }
             .buttonStyle(.plain).help("Copy this command").accessibilityLabel(copied ? "Copied" : "Copy command")
         }
-        .font(.ui(size: 12, design: .monospaced)).foregroundStyle(Theme.ink)
+        .font(.ui(size: 13, design: .monospaced)).foregroundStyle(Theme.ink)
         .padding(.horizontal, 10).padding(.vertical, 7)
         .background(Theme.field, in: Theme.shape)
         .overlay(Theme.shape.strokeBorder(Theme.line))

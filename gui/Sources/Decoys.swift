@@ -117,7 +117,7 @@ struct DecoysCard: View {
             HStack(alignment: .firstTextBaseline, spacing: 10) {
                 Image(systemName: "scope").foregroundStyle(touched ? Palette.red : Palette.faint).accessibilityHidden(true)
                 Text("Decoys").font(.ui(size: 13, weight: .semibold)).foregroundStyle(Palette.ink).accessibilityAddTraits(.isHeader)
-                Text(summary).font(.ui(size: 12)).foregroundStyle(touched ? Palette.red : Palette.soft)
+                Text(summary).font(.ui(size: 11.5)).foregroundStyle(touched ? Palette.red : Palette.soft)
                 Spacer(minLength: 8)
                 if let l = list, l.planted > 0 {
                     Button("Test") { Task { await watch.test() } }.buttonStyle(PillButton())
@@ -134,9 +134,9 @@ struct DecoysCard: View {
                 }
             } else if list != nil {
                 Text("Off. Fake keys that catch whatever uses them.")
-                    .font(.ui(size: 12)).foregroundStyle(Palette.soft).fixedSize(horizontal: false, vertical: true)
+                    .font(.ui(size: 11.5)).foregroundStyle(Palette.soft).fixedSize(horizontal: false, vertical: true)
             } else if let f = watch.failed {
-                Text(f).font(.ui(size: 12)).foregroundStyle(Palette.faint)
+                Text(f).font(.ui(size: 11.5)).foregroundStyle(Palette.faint)
             }
         }
         .padding(.horizontal, 16).padding(.vertical, 14)
@@ -161,9 +161,9 @@ struct DecoysCard: View {
 
     private func row(_ d: DecoyList.Row) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 12) {
-            Text(Decoys.placeName(d.place)).font(.ui(size: 12)).foregroundStyle(Palette.faint).frame(width: 96, alignment: .leading)
+            Text(Decoys.placeName(d.place)).font(.ui(size: 11.5)).foregroundStyle(Palette.faint).frame(width: 96, alignment: .leading)
             Text(Outside.name(d.file, max: 120)).font(.mono(size: 11.5)).foregroundStyle(Palette.ink).lineLimit(1).truncationMode(.middle)
-            Text(d.names.map { Outside.name($0, max: 40) }.joined(separator: ", ")).font(.mono(size: 11)).foregroundStyle(Palette.faint).lineLimit(1)
+            Text(d.names.map { Outside.name($0, max: 40) }.joined(separator: ", ")).font(.mono(size: 11.5)).foregroundStyle(Palette.faint).lineLimit(1)
             Spacer(minLength: 8)
             Group {
                 if d.touched > 0, let t = d.last_touched {
@@ -203,7 +203,7 @@ struct DecoySetupSheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Text("Plant decoy keys").font(.ui(size: 20, weight: .bold)).accessibilityAddTraits(.isHeader)
+            Text("Plant decoy keys").font(.ui(size: 24, weight: .bold)).accessibilityAddTraits(.isHeader)
             Text("Fake keys that look real, where malware and curious agents look first. Nothing real uses them, so anything that does is caught; an agent that does is paused. They work nowhere, and you can take them all out again.")
                 .font(.ui(size: 13)).foregroundStyle(Palette.soft).fixedSize(horizontal: false, vertical: true)
             Group {
@@ -214,7 +214,7 @@ struct DecoySetupSheet: View {
                     .padding(.horizontal, 14).padding(.vertical, 4)
                     .background(Palette.box, in: Palette.card).overlay(Palette.card.strokeBorder(Palette.separator))
                 } else if let failed {
-                    Text(failed).font(.ui(size: 12.5)).foregroundStyle(Palette.red)
+                    Text(failed).font(.ui(size: 13)).foregroundStyle(Palette.red)
                 } else {
                     HStack(spacing: 8) { ProgressView().controlSize(.small); Text("Looking for places\u{2026}").foregroundStyle(Palette.soft) }
                 }
@@ -249,12 +249,12 @@ struct DecoySetupSheet: View {
             Button { if on { off.insert(s.id) } else { off.remove(s.id) } } label: {
                 RoundedRectangle(cornerRadius: 5, style: .continuous).fill(on ? Palette.mintFill : .clear)
                     .overlay(RoundedRectangle(cornerRadius: 5, style: .continuous).strokeBorder(on ? Palette.mintFill : Palette.separator, lineWidth: 1.5))
-                    .overlay { if on { Image(systemName: "checkmark").font(.system(size: 10, weight: .bold)).foregroundStyle(Palette.onMint) } }
+                    .overlay { if on { Image(systemName: "checkmark").font(.ui(size: 10, weight: .bold)).foregroundStyle(Palette.onMint) } }
                     .frame(width: 18, height: 18)
             }
             .buttonStyle(.plain).disabled(!ok)
             .accessibilityLabel(Outside.name(s.file ?? s.place, max: 120)).accessibilityAddTraits(on ? [.isSelected] : []).accessibilityHint("Plant a decoy here")
-            Text(Outside.name(tilde(s.file ?? Decoys.placeName(s.place)), max: 120)).font(.mono(size: 12)).foregroundStyle(Palette.ink).frame(width: 260, alignment: .leading).lineLimit(1).truncationMode(.middle)
+            Text(Outside.name(tilde(s.file ?? Decoys.placeName(s.place)), max: 120)).font(.mono(size: 13)).foregroundStyle(Palette.ink).frame(width: 260, alignment: .leading).lineLimit(1).truncationMode(.middle)
             Text(line(s)).font(.mono(size: 11.5)).foregroundStyle(Palette.faint).lineLimit(1).truncationMode(.tail).frame(maxWidth: .infinity, alignment: .leading)
             Text(ok ? (s.place == "projects" ? "git ignores it \u{2713}" : "one line appended") : Outside.text((s.skip ?? "").components(separatedBy: ": ").first ?? "", max: 90))
                 .font(.ui(size: 11.5)).foregroundStyle(ok ? Palette.green : Palette.faint).lineLimit(1).fixedSize()
@@ -322,15 +322,15 @@ struct DecoyHitPage: View {
             VStack(alignment: .leading, spacing: 14) {
                 VStack(alignment: .leading, spacing: 6) {
                     Text((d?.test == true ? "TEST \u{00B7} " : "DECOY KEY USED \u{00B7} ") + alert.at.formatted(date: .omitted, time: .shortened))
-                        .font(.ui(size: 12, weight: .semibold)).foregroundStyle(Palette.red)
+                        .font(.ui(size: 11.5, weight: .semibold)).foregroundStyle(Palette.red)
                     (Text(d?.test == true ? "This is what a decoy alert looks like." : "\(who) \(d?.signal == 1 ? "went looking for keys" : "used a decoy key")." + (paused ? " " : ""))
                         + Text(paused ? "Its conversation is paused." : "").foregroundColor(Palette.faint))
-                        .font(.ui(size: 23, weight: .bold)).tracking(-0.2).foregroundStyle(Palette.ink).fixedSize(horizontal: false, vertical: true)
+                        .font(.ui(size: 24, weight: .bold)).tracking(-0.2).foregroundStyle(Palette.ink).fixedSize(horizontal: false, vertical: true)
                         .accessibilityAddTraits(.isHeader)
                     Text(d?.test == true
                          ? "Nothing was touched. A real alert names who touched which decoy, where, and what it tried."
                          : "Nothing real uses a decoy, so something here went looking for keys. Your real keys weren\u{2019}t handed out, and nothing was revoked.")
-                        .font(.ui(size: 13.5)).foregroundStyle(Palette.soft).frame(maxWidth: 820, alignment: .leading).fixedSize(horizontal: false, vertical: true)
+                        .font(.ui(size: 13)).foregroundStyle(Palette.soft).frame(maxWidth: 820, alignment: .leading).fixedSize(horizontal: false, vertical: true)
                 }
                 if d?.test != true { steps }
                 facts
@@ -362,9 +362,9 @@ struct DecoyHitPage: View {
 
     private func stepRow(at: Date, red: Bool, text: String) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 12) {
-            Text(at.formatted(.dateTime.hour().minute().second())).font(.mono(size: 12)).foregroundStyle(Palette.faint).frame(width: 70, alignment: .leading)
+            Text(at.formatted(.dateTime.hour().minute().second())).font(.ui(size: 11.5)).monospacedDigit().foregroundStyle(Palette.faint).frame(width: 70, alignment: .leading)
             EventMarks.Glyph(kind: red ? .decoy : .decoyQuiet).frame(width: 14)
-            Text(text).font(.ui(size: 13.5)).foregroundStyle(Palette.ink).fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
+            Text(text).font(.ui(size: 13)).foregroundStyle(Palette.ink).fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
             Spacer(minLength: 0)
         }
         .padding(.vertical, 7).frame(maxWidth: .infinity, alignment: .leading)
@@ -385,8 +385,8 @@ struct DecoyHitPage: View {
 
     private func row(_ k: String, _ v: String, mono: Bool = false) -> some View {
         GridRow(alignment: .firstTextBaseline) {
-            Text(k).font(.ui(size: 12)).foregroundStyle(Palette.faint)
-            Text(v).font(mono ? .mono(size: 12) : .ui(size: 12.5)).foregroundStyle(Palette.soft).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
+            Text(k).font(.ui(size: 11.5)).foregroundStyle(Palette.faint)
+            Text(v).font(mono ? .mono(size: 13) : .ui(size: 13)).foregroundStyle(Palette.soft).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
         }
     }
 
@@ -426,7 +426,7 @@ struct DecoyHitPage: View {
 /// The one red button: Break-in, from a decoy alert (canvas "Moment · decoy hit").
 struct RedButton: ButtonStyle {
     func makeBody(configuration c: Configuration) -> some View {
-        c.label.font(.ui(size: 12.5, weight: .semibold)).lineLimit(1).fixedSize()
+        c.label.font(.ui(size: 13, weight: .semibold)).lineLimit(1).fixedSize()
             .padding(.horizontal, 12).frame(minHeight: 28)
             .foregroundStyle(.white)
             .background(Palette.red, in: Theme.shape)

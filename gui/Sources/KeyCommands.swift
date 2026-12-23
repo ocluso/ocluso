@@ -37,9 +37,9 @@ struct CommandProgram: Codable, Hashable, Identifiable {
     /// The chip: a word, and how it looks.
     var chip: (String, Node.Tone) {
         switch state {
-        case "same": ("Pinned", .good)
-        case "fits": (how == "admin" ? "System" : "Updated", .good)
-        case "new": ("Pins at first use", .quiet)
+        case "same": ("Same program", .good)
+        case "fits": (how == "admin" ? "Part of macOS" : "Updated", .good)
+        case "new": ("Not seen yet", .quiet)
         case "asks": ("Changed", .warn)
         case "refused": ("Refused", .bad)
         default: ("Not found", .quiet)
@@ -50,14 +50,14 @@ struct CommandProgram: Codable, Hashable, Identifiable {
     var check: String {
         let day = sinceDate.map(Fmt.short)
         switch (state, how ?? "") {
-        case ("same", "you"): return "You approved it" + (day.map { " · \($0)" } ?? "")
-        case ("same", _): return (signer?.isEmpty == false ? "Checksum and signature" : "Checksum") + (day.map { " · since \($0)" } ?? "")
+        case ("same", "you"): return "You allowed it" + (day.map { " on \($0)" } ?? "")
+        case ("same", _): return (signer?.isEmpty == false ? "The same file and signature" : "The same file") + (day.map { " as on \($0)" } ?? "")
         case ("fits", "version"): return "New version, same install"
         case ("fits", "signature"): return "Same developer's signature"
         case ("fits", "script"): return "Script edited in place"
         case ("fits", "admin"): return "Only an administrator can change it"
         case ("fits", _): return "Passes without a question"
-        case ("new", _): return "Remembered without a question"
+        case ("new", _): return "Remembered the first time it gets a key"
         case ("asks", _): return (was.map { "Was \(Folder.short($0)) · " } ?? "") + "Touch ID once at its next use"
         case ("refused", _): return "Gets no key from there"
         default: return "Not on your PATH"
@@ -67,7 +67,7 @@ struct CommandProgram: Codable, Hashable, Identifiable {
     var needsYou: Bool { state == "asks" }
 }
 
-/// The key page's list of commands that get the key: each one's program, whether it is pinned, and since when.
+/// The key page's list of commands that get the key: each one's program, whether it is still the one remembered, and since when.
 /// Updates that ocluso can verify (checksum, signature, same install) pass silently; only another program asks.
 struct KeyCommands: View {
     let token: Token
@@ -76,6 +76,8 @@ struct KeyCommands: View {
     @State private var loaded: [CommandProgram]?
     @State private var working: String?
     @State private var error: String?
+    /// In a line of the key page the line is the box, so this draws its name small and no box of its own.
+    @Environment(\.inKeyRow) private var bare
 
     private var list: [CommandProgram] { fixed ?? loaded ?? (token.commands ?? []).map { CommandProgram(command: $0, state: "new") } }
 
@@ -83,14 +85,15 @@ struct KeyCommands: View {
         let l = list
         VStack(alignment: .leading, spacing: 8) {
             HStack(alignment: .firstTextBaseline) {
-                Text("Commands that get it").font(.ui(size: 13, weight: .semibold)).foregroundStyle(Palette.ink).accessibilityAddTraits(.isHeader)
+                Text("Commands that get it").font(.ui(size: bare ? 11.5 : 13, weight: .semibold)).foregroundStyle(bare ? Palette.faint : Palette.ink).accessibilityAddTraits(.isHeader)
                 Spacer()
                 Text(summary(l)).font(.ui(size: 11.5)).foregroundStyle(l.contains(where: \.needsYou) ? Palette.amber : Palette.faint)
-                InfoDot("ocluso remembers the program behind each name by its checksum and signature. Updates in the same install and new versions from the same developer pass without a question. Another program under the name asks for Touch ID once.")
+                InfoDot("Ocluso remembers the program behind each name: the file itself, and who signed it. Updates in the same install and new versions from the same developer pass without a question. Another program under the name asks for Touch ID once.")
             }
+            .padding(.horizontal, bare ? 14 : 0)
             VStack(alignment: .leading, spacing: 0) {
                 if l.isEmpty {
-                    Text("No command gets it by itself. Use it with ocluso run.").font(.ui(size: 12.5)).foregroundStyle(Palette.faint).padding(14)
+                    Text("No command gets it by itself. Use it with ocluso run.").font(.ui(size: 13)).foregroundStyle(Palette.faint).padding(14)
                 } else {
                     ForEach(Array(l.enumerated()), id: \.element.id) { i, c in
                         if i > 0 { Hairline() }
@@ -100,7 +103,7 @@ struct KeyCommands: View {
                 if fixed == nil, let shell = store.setupStatus["shell"], shell != "set up" {
                     Hairline()
                     HStack(spacing: 8) {
-                        Text("Your terminal isn't connected yet").font(.ui(size: 12)).foregroundStyle(Palette.amber)
+                        Text("Your terminal isn't connected yet").font(.ui(size: 13)).foregroundStyle(Palette.amber)
                         Button("Connect") { store.sheet = .agents }.buttonStyle(PillButton())
                     }
                     .padding(.horizontal, 14).padding(.vertical, 10)
@@ -108,7 +111,7 @@ struct KeyCommands: View {
                 if let e = error { Hairline(); InlineError(text: e).padding(.horizontal, 14).padding(.vertical, 10) }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Palette.card.fill(Palette.box)).overlay(Palette.card.strokeBorder(Palette.separator))
+            .background(Palette.card.fill(bare ? Color.clear : Palette.box)).overlay(Palette.card.strokeBorder(bare ? Color.clear : Palette.separator))
         }
         .task(id: "\(token.name) \(token.commands ?? []) \(store.activityRevision)") { if fixed == nil { await load() } }
     }
@@ -117,16 +120,16 @@ struct KeyCommands: View {
         let odd = l.filter(\.needsYou).map(\.command)
         if !odd.isEmpty { return "\(odd.formatted(.list(type: .and))) changed" }
         let checked = l.filter { $0.state == "same" || $0.state == "fits" }.count
-        return checked == 0 ? "" : checked == l.count ? (l.count == 1 ? "Checked silently" : "All \(l.count) checked silently") : "\(checked) of \(l.count) pinned"
+        return checked == 0 ? "" : checked == l.count ? (l.count == 1 ? "Checked silently" : "All \(l.count) checked silently") : "\(checked) of \(l.count) checked"
     }
 
 
     private func row(_ c: CommandProgram) -> some View {
         HStack(alignment: .center, spacing: 12) {
-            Text(c.command).font(.system(size: 13 * Theme.scale, weight: .semibold, design: .monospaced)).foregroundStyle(Palette.ink)
+            Text(c.command).font(.mono(size: 13, weight: .semibold)).foregroundStyle(Palette.ink)
                 .frame(minWidth: S(84), alignment: .leading).lineLimit(1)
             VStack(alignment: .leading, spacing: 2) {
-                Text(c.path.map(Folder.short) ?? "—").font(.system(size: 12 * Theme.scale, design: .monospaced)).foregroundStyle(Palette.soft)
+                Text(c.path.map(Folder.short) ?? "—").font(.mono(size: 13)).foregroundStyle(Palette.soft)
                     .lineLimit(1).truncationMode(.middle).help(c.real ?? c.path ?? "")
                 Text(c.state == "refused" ? (c.why ?? c.check) : c.check).font(.ui(size: 11.5))
                     .foregroundStyle(c.needsYou ? Palette.amber : Palette.faint).lineLimit(2).fixedSize(horizontal: false, vertical: true)
@@ -141,7 +144,7 @@ struct KeyCommands: View {
     @ViewBuilder private func actions(_ c: CommandProgram) -> some View {
         if working == c.command { ProgressView().controlSize(.small) }
         if c.needsYou {
-            Button("Re-pin") { Task { await repin(c) } }.buttonStyle(PillButton(strong: true)).disabled(working != nil)
+            Button("Allow it\u{2026}") { Task { await repin(c) } }.buttonStyle(PillButton(strong: true)).disabled(working != nil)
                 .help("Give the key to \(c.path.map(Folder.short) ?? c.command) from now on. Asks for Touch ID.")
         }
         Button { Task { await remove(c) } } label: {

@@ -72,9 +72,9 @@ struct LaneMapSample: View {
             HStack(spacing: 0) {
                 Color.clear.frame(width: Lane.labelWidth)
                 HStack { ForEach(["12:00", "12:15", "12:30", "12:45"], id: \.self) { Text($0); Spacer() }; Text("now").foregroundStyle(Palette.ink) }
-                    .font(.mono(size: 10)).foregroundStyle(Palette.dim).frame(width: track)
+                    .font(.ui(size: 10)).monospacedDigit().foregroundStyle(Palette.dim).frame(width: track)
                 Spacer().frame(width: lines)
-                Text("KEYS IT REACHED · THIS HOUR").font(.mono(size: 10, weight: .medium)).tracking(0.8).foregroundStyle(Palette.dim).fixedSize()
+                Text("KEYS IT REACHED · THIS HOUR").font(.ui(size: 10, weight: .medium)).tracking(0.8).foregroundStyle(Palette.dim).fixedSize()
             }
             ZStack(alignment: .topLeading) {
                 FlowLines(links: links, focus: focus)
@@ -129,13 +129,13 @@ private struct BarsSample: View {
     var body: some View {
         let busy = LanePreviews.hour.first { $0.total > 40 } ?? LanePreviews.hour[0]
         VStack(alignment: .leading, spacing: 14) {
-            Text("One hour, by minute").font(.ui(size: 11)).foregroundStyle(Palette.faint)
+            Text("One hour, by minute").font(.ui(size: 11.5)).foregroundStyle(Palette.faint)
             UseBars(slots: busy.slots, now: LaneFixture.now)
-            Text("Same, GITHUB_TOKEN lit, minute 53 picked").font(.ui(size: 11)).foregroundStyle(Palette.faint)
+            Text("Same, GITHUB_TOKEN lit, minute 53 picked").font(.ui(size: 11.5)).foregroundStyle(Palette.faint)
             UseBars(slots: LanePreviews.hour[0].slots, now: LaneFixture.now, focus: "GITHUB_TOKEN", picked: 53)
-            Text("A day, by hour").font(.ui(size: 11)).foregroundStyle(Palette.faint)
+            Text("A day, by hour").font(.ui(size: 11.5)).foregroundStyle(Palette.faint)
             UseBars(slots: (LanePreviews.day.first { $0.actor == "codex" } ?? LanePreviews.day[0]).slots, span: .day, now: LaneFixture.now)
-            Text("Height by count: 1, 2, 4, 9, 16, 21 (amber over 20), 60").font(.ui(size: 11)).foregroundStyle(Palette.faint)
+            Text("Height by count: 1, 2, 4, 9, 16, 21 (amber over 20), 60").font(.ui(size: 11.5)).foregroundStyle(Palette.faint)
             UseBars(slots: ([1, 2, 4, 9, 16, 21, 60] + Array(repeating: 0, count: 17)).map { UseSlot(uses: $0) }, span: .day)
         }
         .padding(20).background(Palette.window)
@@ -146,7 +146,7 @@ private struct MarksSample: View {
     var body: some View {
         HStack(spacing: 18) {
             ForEach([(MarkKind.stopped, "stopped or refused"), (.newPlace, "new place"), (.asking, "asking now")], id: \.0) { k, t in
-                HStack(spacing: 8) { EventMarks.Glyph(kind: k).frame(width: 16, height: 16); Text(t).font(.ui(size: 11)).foregroundStyle(Palette.faint) }
+                HStack(spacing: 8) { EventMarks.Glyph(kind: k).frame(width: 16, height: 16); Text(t).font(.ui(size: 11.5)).foregroundStyle(Palette.faint) }
             }
         }
         .padding(20).background(Palette.window)
@@ -160,7 +160,7 @@ private struct LinesSample: View {
             FlowLines(links: styles.enumerated().map { i, s in FlowLink(id: "\(i)", fromY: 14 + CGFloat(i) * 30, toY: 26 + CGFloat(i) * 30, key: "\(i)", count: s.1, style: s.0) })
                 .frame(width: 220, height: 190)
             VStack(alignment: .leading, spacing: 0) {
-                ForEach(styles, id: \.2) { s in Text(s.2).font(.ui(size: 11)).foregroundStyle(Palette.faint).frame(height: 30, alignment: .bottom) }
+                ForEach(styles, id: \.2) { s in Text(s.2).font(.ui(size: 11.5)).foregroundStyle(Palette.faint).frame(height: 30, alignment: .bottom) }
             }
             .padding(.leading, 10)
         }
@@ -253,7 +253,7 @@ private struct DecoyLaneSample: View {
         VStack(spacing: 0) {
             ForEach(lanes) { l in Lane(lane: l, note: "Touched a decoy · paused", noteTone: Palette.red, now: LaneFixture.now) }
             HStack(spacing: 14) { LegendItem(look: .decoy, text: "touched a decoy"); HStack(spacing: 6) { EventMarks.Glyph(kind: .decoyQuiet); Text("opened a decoy file") } }
-                .font(.ui(size: 11)).foregroundStyle(Palette.faint).padding(.top, 8)
+                .font(.ui(size: 11.5)).foregroundStyle(Palette.faint).padding(.top, 8)
         }
         .padding(20).background(Palette.window)
     }

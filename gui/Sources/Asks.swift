@@ -112,15 +112,15 @@ struct AskForm: View {
                     RoundedRectangle(cornerRadius: 1).fill(Theme.accent.opacity(0.6)).frame(width: 2)
                     VStack(alignment: .leading, spacing: 3) {
                         Eyebrow(text: "It says")
-                        Text(Outside.text(r, max: 240)).font(.ui(size: 13.5)).foregroundStyle(Theme.ink).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
+                        Text(Outside.text(r, max: 240)).font(.ui(size: 13)).foregroundStyle(Theme.ink).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
                     }
                 }
                 .fixedSize(horizontal: false, vertical: true)
             }
             if let c = ask.for, !c.isEmpty {
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
-                    Text("To run").font(.ui(size: 12)).foregroundStyle(Theme.soft)
-                    Text(Outside.text(c, max: 160)).font(.ui(size: 12, design: .monospaced)).foregroundStyle(Theme.ink).lineLimit(2).truncationMode(.middle).textSelection(.enabled)
+                    Text("To run").font(.ui(size: 11.5)).foregroundStyle(Theme.soft)
+                    Text(Outside.text(c, max: 160)).font(.ui(size: 13, design: .monospaced)).foregroundStyle(Theme.ink).lineLimit(2).truncationMode(.middle).textSelection(.enabled)
                 }
             }
             let layout = compact ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8)) : AnyLayout(HStackLayout(spacing: 8))
@@ -139,7 +139,7 @@ struct AskForm: View {
             if let e = error { InlineError(text: e) }
             HStack(spacing: 6) {
                 Image(systemName: "eye.slash.fill").font(.ui(size: 10)).foregroundStyle(Theme.good).accessibilityHidden(true)
-                Text("Goes into \(ask.where ?? "your keychain") as \(arrives). \(ask.who) is only told that it is there.").font(.ui(size: 12)).foregroundStyle(Theme.soft).fixedSize(horizontal: false, vertical: true)
+                Text("Goes into \(ask.where ?? "your keychain") as \(arrives). \(ask.who) is only told that it is there.").font(.ui(size: 11.5)).foregroundStyle(Theme.soft).fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 8)
                 if !compact, let u = ask.makeURL, let host = u.host() {
                     Button(ask.isRotation ? "Make a new one at \(host)" : "Make one at \(host)") { NSWorkspace.shared.open(u) }

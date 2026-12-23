@@ -142,9 +142,6 @@ do {
     } else if args.count > 1 {
         let d = Fmt.decoder()
         switch args[1] {
-        case "programs":
-            let r = try d.decode(ProgramsResponse.self, from: data)
-            print("decoded programs:", r.programs?.count ?? 0, "remembered,", r.commands?.count ?? 0, "commands")
         case "where": print("decoded where:", try d.decode(WhereResponse.self, from: data).tokens.count, "keys")
         case "integrations": print("decoded integrations:", try d.decode(IntegrationsResponse.self, from: data).tools.count, "tools")
         case "sources": print("decoded sources:", try d.decode(SourcesResponse.self, from: data).sources.count)
@@ -171,6 +168,7 @@ do {
         case "log-to": print("decoded log --to:", try d.decode(LogToResponse.self, from: data).on)
         case "policy": print("decoded policy:", try d.decode(PolicyResponse.self, from: data).status)
         case "detect": _ = try d.decode(DetectResponse.self, from: data); print("decoded detect")
+        case "programs": checkPrograms(data, want: args.count > 2 ? Int(args[2]) : nil)
         case "asks": print("decoded asks:", try d.decode(AsksResponse.self, from: data).asks.count)
         case "lockdown": print("decoded lockdown:", try d.decode(LockdownReport.self, from: data).agents.map { "\($0.agent)=\($0.state)" }.joined(separator: " "))
         case "lockdown-plan": print("decoded lockdown plan:", try d.decode(LockdownPlan.self, from: data).changes.count, "changes")

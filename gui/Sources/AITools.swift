@@ -19,12 +19,12 @@ struct StartedBy: View {
                 Text("Started by").foregroundStyle(Palette.faint)
                 Text(Self.line(programs)).font(.mono(size: 11.5)).foregroundStyle(Palette.ink).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
             }
-            .font(.ui(size: 12))
+            .font(.ui(size: 11.5))
             if let done {
-                Text(done).font(.ui(size: 12)).foregroundStyle(Palette.green)
+                Text(done).font(.ui(size: 11.5)).foregroundStyle(Palette.green)
             } else if let u = unknown {
                 HStack(spacing: 10) {
-                    Text("Wasn\u{2019}t you?").font(.ui(size: 12)).foregroundStyle(Palette.soft)
+                    Text("Wasn\u{2019}t you?").font(.ui(size: 11.5)).foregroundStyle(Palette.soft)
                     Button("\(Outside.name(u, max: 30)) Is an AI Tool\u{2026}") { asking = true }.buttonStyle(PillButton()).disabled(working)
                 }
                 .confirmationDialog("Is \(Outside.name(u, max: 30)) an AI tool?", isPresented: $asking) {
@@ -63,14 +63,14 @@ struct AddAITool: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 8) {
-                TextField("Program or app, such as mytool", text: $program).textFieldStyle(.plain).font(.mono(size: 12)).focused($typing)
+                TextField("Program or app, such as mytool", text: $program).textFieldStyle(.plain).font(.mono(size: 13)).focused($typing)
                     .padding(.horizontal, 10).frame(width: 280, height: 28).background(Palette.field, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
                     .onSubmit { Task { await add() } }.accessibilityLabel("Program or app of the AI tool")
                 Button("Add") { Task { await add() } }.buttonStyle(PillButton()).disabled(working || name.isEmpty)
                 Button("Close") { open = false }.buttonStyle(LinkButton(quiet: true))
             }
             Text(done ?? "One ocluso doesn\u{2019}t know counts as you. Once named, your rules for AI agents hold for it.")
-                .font(.ui(size: 12)).foregroundStyle(done == nil ? Palette.faint : Palette.green)
+                .font(.ui(size: 11.5)).foregroundStyle(done == nil ? Palette.faint : Palette.green)
             if let error { InlineError(text: error) }
         }
         .onAppear { typing = true }
