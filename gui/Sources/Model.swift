@@ -50,6 +50,7 @@ struct Token: Codable, Identifiable, Hashable {
     var agent_denied: Bool?
     var agents_allowed: [String]? // if set, only these agents (with agent_denied)
     var only: [String]? // the folders it is given in (`add --only`); nil: every folder
+    var packs: [String]? // its programs that ocluso's rules sort into read, write and admin; the rest is "unknown"
     var elsewhere: String? // outside `only`: "" refuses, "touch-id" asks each time
     var record_hosts: Bool? // note which hosts its commands connect to
     var locked_only: Bool? // AI agents get it only while locked down (ocluso lockdown)
