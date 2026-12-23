@@ -255,7 +255,7 @@ func (a *App) firstKey(check bool) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	d := detectKey(f, value)
+	d := detectKey(f, value, "")
 	name, cmds := d.Name, d.Commands
 	switch {
 	case d.Source != "":

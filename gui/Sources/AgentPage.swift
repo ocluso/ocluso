@@ -37,6 +37,7 @@ struct AgentPage: View {
                 if mode == .detailed, !talks.isEmpty { map(talks, now: now) }
                 if mode == .simple, !talks.isEmpty { Text(summary(talks)).font(.ui(size: 14)).foregroundStyle(Palette.soft).fixedSize(horizontal: false, vertical: true).frame(maxWidth: 760, alignment: .leading) }
                 protection
+                AskEachSection(actor: actor, talks: talks)
                 mayUse(keys)
             }
             .padding(.horizontal, 28).padding(.vertical, 20)

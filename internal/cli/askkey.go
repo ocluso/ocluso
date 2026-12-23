@@ -81,22 +81,30 @@ var (
 	ourRunRe   = regexp.MustCompile(`^\S*ocluso\s+run\s[^|;&]*?\s--\s+`)
 )
 
-// keyOf names the key a program reads by itself, if there is only one.
+// keyOf names the key a program reads by itself, if there is only one. A
+// program's own key lists it first in usualCommands (PULUMI_ACCESS_TOKEN for
+// pulumi), ahead of the keys of services it only manages.
 func keyOf(f *store.File, prog string) string {
-	var mine, usual []string
+	var mine, own, usual []string
 	for _, t := range f.Tokens {
 		if contains(t.Commands, prog) {
 			mine = append(mine, t.Name)
 		}
 	}
 	for n, cmds := range usualCommands {
-		if n != "GH_TOKEN" && contains(cmds, prog) {
-			usual = append(usual, n)
+		if n == "GH_TOKEN" || !contains(cmds, prog) {
+			continue
+		}
+		usual = append(usual, n)
+		if cmds[0] == prog {
+			own = append(own, n)
 		}
 	}
 	switch {
 	case len(mine) == 1:
 		return mine[0]
+	case len(mine) == 0 && len(own) == 1:
+		return own[0]
 	case len(mine) == 0 && len(usual) == 1:
 		return usual[0]
 	}
