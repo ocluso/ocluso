@@ -413,7 +413,7 @@ func (a *App) lockdownOff(name string, p *args) error {
 	if err != nil {
 		return err
 	}
-	if err := a.refuseAgent("unlocking an agent"); err != nil {
+	if err := a.loosen("unlocking an agent"); err != nil {
 		return err
 	}
 	e := lockdownEnv()

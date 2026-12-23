@@ -104,6 +104,7 @@ func (a *App) sweep(readLog bool) {
 	}
 	if readLog {
 		a.lockdownSweep("") // a locked agent whose settings loosened: within the app's minute
+		a.recordSweep()     // ocluso's record of its settings, checked with the Touch ID helper
 	}
 	var items []alerts.Item
 	_ = updateSweep(func(st *sweepState) {

@@ -50,6 +50,9 @@ func TestShapes(t *testing.T) {
 	r := rand.New(rand.NewSource(1))
 	f := NewFinder(nil)
 	for _, s := range shapes() {
+		if s.check != nil {
+			continue // random text is not what they encode: TestEncodedKeys
+		}
 		re, err := syntax.Parse(s.re.String(), syntax.Perl)
 		if err != nil {
 			t.Fatal(err)
@@ -219,6 +222,47 @@ func TestWideText(t *testing.T) {
 			if err != nil || len(s.Hits) != 1 || s.Hits[0].Line != strings.Count(text, "\n") {
 				t.Errorf("big=%v %q: %v %+v", big, text[:4], err, s.Hits)
 			}
+		}
+	}
+}
+
+// What gpg --export-secret-keys --armor writes, but not a public key or a
+// signature, which look the same.
+func TestPGPKeyBlock(t *testing.T) {
+	r := rand.New(rand.NewSource(4))
+	line := func() string {
+		b := make([]byte, 64)
+		for i := range b {
+			b[i] = alnum[r.Intn(len(alnum))]
+		}
+		return string(b)
+	}
+	block := func(kind string, between ...string) []string {
+		return append(append([]string{"-----BEGIN PGP " + kind + "-----"}, between...), line(), line(), "=Ab3x", "-----END PGP "+kind+"-----")
+	}
+	diff := func(file string, lines []string) string {
+		return fmt.Sprintf("diff --git a/x b/x\n--- /dev/null\n+++ b/%s\n@@ -0,0 +1,%d @@\n+%s\n", file, len(lines), strings.Join(lines, "\n+"))
+	}
+	k := line()
+	for _, c := range []struct {
+		name, diff string
+		want       int
+	}{
+		{"armored", diff("secret.asc", block("PRIVATE KEY BLOCK", "")), 1},
+		{"with a comment", diff("keys/me.asc", block("PRIVATE KEY BLOCK", "Comment: laptop", "")), 1},
+		{"in a YAML setting", diff("ci.yml", []string{"gpg_key: |", "  -----BEGIN PGP PRIVATE KEY BLOCK-----", "  ", "  " + line(), "  " + line()}), 1},
+		{"on one line", diff(".env", []string{`GPG_KEY="-----BEGIN PGP PRIVATE KEY BLOCK-----\n\n` + k + `\n` + k + `\n-----END PGP PRIVATE KEY BLOCK-----"`}), 1},
+		{"public", diff("key.asc", block("PUBLIC KEY BLOCK", "")), 0},
+		{"signature", diff("x.asc", block("SIGNATURE", "")), 0},
+		{"message", diff("x.asc", block("MESSAGE", "")), 0},
+		{"among tests", diff("internal/testdata/secret.asc", block("PRIVATE KEY BLOCK", "")), 0},
+		{"in code", diff("gpg.go", []string{`if strings.Contains(s, "-----BEGIN PGP PRIVATE KEY BLOCK-----") {`, "\treturn true", "}"}), 0},
+		{"code after it", diff("gpg.go", []string{`const h = "-----BEGIN PGP PRIVATE KEY BLOCK-----"`, "", "func f() {}"}), 0},
+		{"a placeholder", diff("README.md", []string{"-----BEGIN PGP PRIVATE KEY BLOCK-----", "", strings.Repeat("x", 64), "-----END PGP PRIVATE KEY BLOCK-----"}), 0},
+	} {
+		s, err := NewFinder(nil).ReadDiff(strings.NewReader(c.diff), nil)
+		if err != nil || len(s.Hits) != c.want || c.want == 1 && s.Hits[0].Kind != pgpKey {
+			t.Errorf("%s: %v %+v", c.name, err, s.Hits)
 		}
 	}
 }

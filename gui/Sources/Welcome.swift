@@ -13,6 +13,7 @@ struct StartPlan: Codable, Equatable {
         var ask: Bool?   // it can move once the user says what uses it
         var plain: Bool? // the file holds the key itself
         var seal: Seal?  // can it be Sealed from the start; nil: no
+        var danger: String? // why it can do real damage, in a few words; nil: nothing says so
     }
     /// Everything a key is for goes through the key holder, or why not. The hosts and header are what
     /// `holder move` takes.
@@ -45,7 +46,7 @@ struct StartPlan: Codable, Equatable {
 /// What Ocluso can't do, in the places where people decide to rely on it.
 struct Seatbelt: View {
     static let text = "A seatbelt, not a wall: a program running as you that really tries can still reach the keychain."
-    var body: some View { Text(Self.text).font(.ui(size: 12)).foregroundStyle(Theme.soft).fixedSize(horizontal: false, vertical: true) }
+    var body: some View { Text(Self.text).font(.ui(size: 11.5)).foregroundStyle(Theme.soft).fixedSize(horizontal: false, vertical: true) }
 }
 
 /// The command-line tool is missing: one command, and the app goes on by itself once it is there.
@@ -54,11 +55,11 @@ struct InstallCLI: View {
     var body: some View {
         VStack(spacing: 0) {
             SymbolMark(symbol: "terminal", tint: Palette.soft, size: 56)
-            Text("One thing to install").font(.ui(size: 20, weight: .bold)).foregroundStyle(Palette.ink).padding(.top, 18).accessibilityAddTraits(.isHeader)
+            Text("One thing to install").font(.ui(size: 24, weight: .bold)).foregroundStyle(Palette.ink).padding(.top, 18).accessibilityAddTraits(.isHeader)
             Text("Run this in a terminal:").font(.ui(size: 13)).foregroundStyle(Palette.soft).padding(.top, 6)
             CopyCommand(command: "brew install deeajayi/tap/ocluso").fixedSize().padding(.top, 14)
             HStack(spacing: 8) { ProgressView().controlSize(.small); Text("Waiting. This page moves on by itself.") }
-                .font(.ui(size: 12.5)).foregroundStyle(Palette.faint).padding(.top, 18)
+                .font(.ui(size: 13)).foregroundStyle(Palette.faint).padding(.top, 18)
         }
         .padding(24).frame(maxWidth: .infinity, maxHeight: .infinity)
         .task {

@@ -19,7 +19,7 @@ struct HomeOverview: View {
         let wide = width >= S(900)
         VStack(alignment: .leading, spacing: 14) {
             Text(Self.headline(needs: needs.count, checked: store.loadState == .loaded && store.reportsLoaded, day: store.dayState))
-                .font(.ui(size: 26, weight: .bold)).tracking(-0.26).foregroundStyle(Palette.ink)
+                .font(.ui(size: 24, weight: .bold)).tracking(-0.26).foregroundStyle(Palette.ink)
                 .accessibilityAddTraits(.isHeader)
             if needs.isEmpty {
                 HomeTiles(columns: wide ? 4 : 2)
@@ -60,7 +60,7 @@ struct HomeOverview: View {
     }
 }
 
-/// One line of what needs you: a red or amber dot, its name, a few words, one button. Putting it off shows on hover.
+/// One line of what needs you: a red or amber dot, its name, a few words, one button, and a quieter way to put it off.
 struct NeedRow: View {
     let need: Need
     @EnvironmentObject var store: TokenStore
@@ -86,9 +86,9 @@ struct NeedRow: View {
         HStack(spacing: 12) {
             Circle().fill(bad ? Palette.red : Palette.amberFill).frame(width: 9, height: 9).accessibilityHidden(true)
             (Text(name).fontWeight(.semibold).foregroundColor(Palette.ink) + Text(" " + says).foregroundColor(Palette.soft))
-                .font(.ui(size: 14)).lineLimit(2).fixedSize(horizontal: false, vertical: true)
+                .font(.ui(size: 13)).lineLimit(2).fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity, alignment: .leading).help("\(name) \(says)")
-            later.opacity(over ? 1 : 0.01) // not 0: VoiceOver has to find it
+            later.opacity(over ? 1 : 0.75) // always in sight: nobody finds a button that shows only under the pointer
             Button(button, action: act).buttonStyle(HomeButton()).disabled(!enabled).accessibilityLabel("\(button), \(name.hasSuffix(":") ? String(name.dropLast()) : name)")
         }
         .padding(.horizontal, 16).padding(.vertical, 6).frame(minHeight: S(48))
@@ -100,7 +100,7 @@ struct NeedRow: View {
         switch need {
         case .key(let t) where t.rank != 0: LaterMenu(token: t)
         case .tip(let t) where t.hideable:
-            Button { hide(t) } label: { Text("Hide").font(.ui(size: 12.5, weight: .medium)).foregroundStyle(Palette.soft) }
+            Button { hide(t) } label: { Text("Hide").font(.ui(size: 13, weight: .medium)).foregroundStyle(Palette.soft) }
                 .buttonStyle(.plain).accessibilityLabel("Hide \(t.title)").help("Don\u{2019}t suggest this again. Settings › General shows it again")
         default: EmptyView()
         }
@@ -139,7 +139,7 @@ struct HomeButton: ButtonStyle {
         @Environment(\.isEnabled) private var enabled
         @State private var over = false
         var body: some View {
-            c.label.font(.ui(size: 12.5, weight: strong ? .semibold : .regular)).lineLimit(1).fixedSize()
+            c.label.font(.ui(size: 13, weight: strong ? .semibold : .regular)).lineLimit(1).fixedSize()
                 .foregroundStyle(strong ? Palette.onMint : Palette.ink)
                 .padding(.horizontal, 12).frame(height: S(28))
                 .background(strong ? Palette.mintFill : Palette.field, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
@@ -190,7 +190,7 @@ struct HomeTiles: View {
     private var kept: some View {
         let n = sealed.levels.filter { ["never-handed-out", "sealed", "vault"].contains($0.enforced ?? $0.level) }.count
         let total = store.tokens.count, open = logins.unprotected.count
-        return OverviewTile(title: "Kept from agents", number: sealed.levelsKnown ? "\(n) of \(total)" : "", says: !logins.known ? "Never handed out, Sealed or in Vault" : open == 1 ? "1 sensitive key isn\u{2019}t protected" : open > 1 ? "\(open) sensitive keys aren\u{2019}t protected" : "Every sensitive key is protected", warn: open > 0) {
+        return OverviewTile(title: "Kept from agents", number: sealed.levelsKnown ? "\(n) of \(total)" : "", says: !logins.known ? "Never handed out, Sealed or in Vault" : open == 1 ? "1 sensitive key isn\u{2019}t protected" : open > 1 ? "\(open) sensitive keys aren\u{2019}t protected" : n == 0 ? "None is Sealed or in the Vault" : "Every sensitive key is protected", warn: open > 0) {
             ShareBar(parts: [(n, Palette.mintFill), (total - n, Palette.track)])
         } open: { nav.go(.sealed) }
     }
@@ -215,15 +215,15 @@ struct HomeTiles: View {
         let all = seen, bad = all.filter { $0.problem != nil }
         let says = bad.count > 1 ? "\(bad.count) need a look" : bad.first.map { "\($0.name) · \($0.problem!)" } ?? (all.isEmpty ? "None set up yet" : all.map(\.name).formatted(.list(type: .and)))
         let known = store.integrations != nil || store.reportsLoaded
-        return OverviewTile(title: "Agents", number: known ? "\(all.count)" : "", says: known ? says : "Checking\u{2026}", warn: known && !bad.isEmpty) {
-            HStack(spacing: 2) {
+        return OverviewTile(title: "Agents", number: known ? "\(all.count)" : "", says: known ? says : "Checking\u{2026}", warn: known && !bad.isEmpty,
+                            tip: all.map { a in a.problem.map { "\(a.name): \($0)" } ?? a.name }.joined(separator: "\n")) {
+            HStack(spacing: 4) {
                 ForEach(all.prefix(8), id: \.id) { a in
-                    Text(LaneData.badge(a.id)).font(.ui(size: 9.5, weight: .bold)).foregroundStyle(a.problem == nil ? Palette.soft : Palette.amber)
-                        .frame(width: S(22), height: S(18))
+                    ActorMark(actor: a.id, size: S(17)).frame(width: S(24), height: S(20))
                         .background(a.problem == nil ? Palette.field : Palette.amberBg, in: RoundedRectangle(cornerRadius: 5, style: .continuous))
                         .overlay { if a.problem != nil { RoundedRectangle(cornerRadius: 5, style: .continuous).strokeBorder(Palette.amberEdge) } }
                 }
-                if all.count > 8 { Text("+\(all.count - 8)").font(.ui(size: 11)).foregroundStyle(Palette.faint).padding(.leading, 4) }
+                if all.count > 8 { Text("+\(all.count - 8)").font(.ui(size: 11.5)).foregroundStyle(Palette.faint).padding(.leading, 4) }
             }
         } open: { nav.go(section: .agents) }
     }
@@ -272,6 +272,7 @@ struct HomeTiles: View {
 struct OverviewTile<Picture: View>: View {
     let title: String, number: String, says: String
     var warn = false
+    var tip = "" // on hover, instead of `says`
     @ViewBuilder let picture: Picture
     let open: () -> Void
     @State private var over = false
@@ -286,16 +287,16 @@ struct OverviewTile<Picture: View>: View {
                 }
                 .lineLimit(1)
                 Spacer(minLength: 2)
-                picture.frame(maxWidth: .infinity, minHeight: 16, maxHeight: S(18), alignment: .leading)
+                picture.frame(maxWidth: .infinity, minHeight: 16, maxHeight: S(20), alignment: .leading)
                 Spacer(minLength: 2)
-                Text(says).font(.ui(size: 12.5)).foregroundStyle(warn ? Palette.amber : Palette.faint).lineLimit(1).truncationMode(.tail)
+                Text(says).font(.ui(size: 13)).foregroundStyle(warn ? Palette.amber : Palette.faint).lineLimit(1).truncationMode(.tail)
             }
             .padding(.horizontal, 14).padding(.vertical, 11).frame(height: S(87))
             .background(Palette.box, in: HomeTiles.shape)
             .overlay(HomeTiles.shape.strokeBorder(over ? Palette.faint.opacity(0.6) : Palette.separator))
             .contentShape(HomeTiles.shape)
         }
-        .buttonStyle(.plain).onHover { over = $0 }.help(says)
+        .buttonStyle(.plain).onHover { over = $0 }.help(tip.isEmpty ? says : tip)
         .accessibilityElement(children: .ignore).accessibilityLabel("\(title), \(number). \(says)").accessibilityAddTraits(.isButton)
         .accessibilityAction(.default, open)
     }

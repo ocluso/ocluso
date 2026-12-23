@@ -257,3 +257,61 @@ func TestLoginsMoveOne(t *testing.T) {
 	_, errb, code = s.tw("", env, "logins", "restore", "aws:one", "--yes")
 	must(t, code == 0 && strings.Contains(s.read(".aws/credentials"), one) && !strings.Contains(s.read(".aws/credentials"), two), "restore: %s", errb)
 }
+
+// AWS is asked about each key only when you ask, and a key it refuses can go.
+func TestLoginsCheckAWS(t *testing.T) {
+	s := newSandbox(t)
+	good, gone := "AKIA"+strings.ToUpper(randomToken("", 16)), "AKIA"+strings.ToUpper(randomToken("", 16))
+	asked := 0
+	sts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		b, _ := io.ReadAll(r.Body)
+		asked++
+		if !strings.Contains(string(b), "Action=GetCallerIdentity") || !strings.Contains(r.Header.Get("Authorization"), "Credential="+good+"/") {
+			w.WriteHeader(403)
+			io.WriteString(w, `{"Error":{"Code":"InvalidClientTokenId"}}`)
+			return
+		}
+		io.WriteString(w, `{"GetCallerIdentityResponse":{"GetCallerIdentityResult":{"Arn":"arn:aws:iam::000000000000:user/me"}}}`)
+	}))
+	defer sts.Close()
+	a, b := randomToken("zz", 38), randomToken("zz", 38)
+	file := "# mine\n[default]\naws_access_key_id = " + good + "\naws_secret_access_key = " + a + "\nregion = eu-west-1\n\n[old]\naws_access_key_id = " + gone + "\naws_secret_access_key = " + b + "\n\n# work\n[work]\nregion = eu-west-2\n"
+	s.put(".aws/credentials", file)
+	s.put(".aws/config", "[profile old]\nregion = eu-west-1\n")
+	env := []string{"OCLUSO_TEST_AWS=" + sts.URL}
+
+	out, _, _ := s.tw("", env, "logins")
+	must(t, strings.Contains(out, "ocluso logins check aws") && asked == 0, "listing asks nobody: %d %s", asked, out)
+	out, _, _ = s.tw("", env, "logins", "move", "aws", "--dry-run")
+	must(t, strings.Contains(out, "ocluso logins check aws") && asked == 0, "a dry run asks nobody: %s", out)
+
+	out, errb, code := s.tw("", []string{"OCLUSO_TEST_AWS=http://127.0.0.1:1"}, "logins", "check", "aws")
+	must(t, code == 0 && strings.Count(out, "couldn't check") == 2 && !strings.Contains(out, "dead") && !strings.Contains(out, "--delete"), "no network is not dead: %s%s", out, errb)
+
+	out, errb, code = s.tw("", env, "logins", "check", "aws")
+	t.Log(out)
+	must(t, code == 0 && strings.Contains(out, "profile default") && strings.Contains(out, "works (arn:aws:iam::000000000000:user/me)") &&
+		strings.Contains(out, "profile old                  dead: AWS has no record of this key ID") && strings.Contains(out, "ocluso logins check aws --delete") && s.read(".aws/credentials") == file, "check: %s%s", out, errb)
+	js, _, _ := s.tw("", env, "logins", "check", "aws:old", "--json")
+	must(t, strings.Contains(js, `"profile":"old","state":"dead"`) && !strings.Contains(js, `"default"`), "json: %s", js)
+	_, _, code = s.tw("", append(env, "CLAUDECODE=1"), "logins", "check", "aws", "--delete")
+	must(t, code != 0 && s.read(".aws/credentials") == file, "not for agents")
+
+	out, errb, code = s.tw("", env, "logins", "check", "aws", "--delete")
+	now := s.read(".aws/credentials")
+	must(t, code == 0 && strings.Contains(out, "Deleted 1 profile") && strings.Contains(out, "~/.aws/config still has settings for old"), "delete: %s%s", out, errb)
+	must(t, now == "# mine\n[default]\naws_access_key_id = "+good+"\naws_secret_access_key = "+a+"\nregion = eu-west-1\n\n# work\n[work]\nregion = eu-west-2\n", "file: %s", now)
+	copies, _ := filepath.Glob(filepath.Join(s.home, ".config", "ocluso", "backups", "*", "*credentials*"))
+	must(t, len(copies) == 1, "a copy: %v", copies)
+	kept, _ := os.ReadFile(copies[0])
+	must(t, strings.Contains(string(kept), "[old]") && !strings.Contains(string(kept), a) && !strings.Contains(string(kept), b), "copy: %s", kept)
+	must(t, !strings.Contains(out+js, a), "printed a key")
+	s.assertNoLeak(b) // gone from every file, the record of changes included
+
+	// ocluso's own decoy is never sent to AWS, nor offered for deletion.
+	_, errb, code = s.tw("", nil, "decoy", "plant", "aws", "--yes")
+	must(t, code == 0 && strings.Contains(s.read(".aws/credentials"), "[prod-admin-old]"), "plant: %s", errb)
+	before := asked
+	out, _, code = s.tw("", env, "logins", "check", "aws", "--delete")
+	must(t, code == 0 && asked == before+1 && !strings.Contains(out, "prod-admin-old") && strings.Contains(s.read(".aws/credentials"), "[prod-admin-old]"), "decoy: %s", out)
+}

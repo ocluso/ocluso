@@ -30,7 +30,15 @@ const needs04 = "needs-ocluso-0.4:"
 func (t *Token) Incomplete() bool { return strings.HasPrefix(t.Store, needs04) }
 
 // RealStore is where t's value is, details or not.
-func (t *Token) RealStore() string { return strings.TrimPrefix(t.Store, needs04) }
+func (t *Token) RealStore() string {
+	return strings.TrimPrefix(strings.TrimPrefix(t.Store, needs04), needs016)
+}
+
+// needs016 follows needs04 for a key that only makes keys for the hour, other
+// than AWS's. Versions 0.10 to 0.15 know such keys only for AWS: they would
+// hand out the key itself. To them it is in a store they don't know, so they
+// can't read it.
+const needs016 = "needs-ocluso-0.16:"
 
 func extraPath(path string) string { return strings.TrimSuffix(path, ".json") + "-extra.json" }
 
@@ -54,6 +62,7 @@ type extraToken struct {
 	ID          string `json:"id,omitempty"`
 	Version     int    `json:"version,omitempty"`
 	RecordHosts bool   `json:"record_hosts,omitempty"`
+	AskToPush   bool   `json:"ask_to_push,omitempty"`
 }
 
 // vital: without this the entry would be used for something else. Headers and
@@ -63,7 +72,7 @@ func (x *extraToken) vital() bool {
 }
 
 func (x *extraToken) empty() bool {
-	return !x.vital() && x.KeptIn == "" && x.CAFile == "" && len(x.Headers) == 0 && x.ID == "" && x.Version == 0 && !x.RecordHosts
+	return !x.vital() && x.KeptIn == "" && x.CAFile == "" && len(x.Headers) == 0 && x.ID == "" && x.Version == 0 && !x.RecordHosts && !x.AskToPush
 }
 
 // kubeMark is an entry in tokens.json's "repos" that stands for no folder. 0.3
@@ -140,8 +149,25 @@ type kept struct {
 	lost                          map[string]json.RawMessage // details whose entry is gone or was replaced
 }
 
+// Watch lets the CLI see tokens.json as it is read and saved, and hold it to
+// ocluso's record of the settings that protect keys (internal/cli/record.go).
+// Loaded may make what was read stricter.
+var Watch struct {
+	Loaded func(path string, f *File)
+	Saved  func(path string, f *File)
+}
+
 // Load reads the metadata (a missing file is an empty store).
 func Load(path string) (*File, error) {
+	f, err := LoadAsIs(path)
+	if err == nil && Watch.Loaded != nil {
+		Watch.Loaded(path, f)
+	}
+	return f, err
+}
+
+// LoadAsIs is Load without Watch: what the files say.
+func LoadAsIs(path string) (*File, error) {
 	for try := 0; ; try++ {
 		f, whole, err := load(path)
 		if whole || err != nil || try == 4 {
@@ -226,6 +252,9 @@ func load(path string) (f *File, whole bool, err error) {
 		if same && e.RecordHosts {
 			t.RecordHosts = true // an older version may have dropped it from tokens.json
 		}
+		if same && e.AskToPush {
+			t.AskToPush = true // the same: dropping it would let the key push without a question
+		}
 		fits := same && (e.vital() || !t.Incomplete())
 		if !fits || t.From != "" || t.AWSProfile != "" {
 			whole = whole && !t.Incomplete()
@@ -295,7 +324,7 @@ func Save(path string, f *File) error {
 	main.Settings = markKube(f.Settings)
 	tokens := []json.RawMessage{}
 	for _, t := range f.Tokens {
-		e := extraToken{CreatedAt: t.CreatedAt, KeptIn: t.KeptIn, BaseURL: t.BaseURL, CAFile: t.CAFile, CASum: t.CASum, Headers: t.Headers, ID: t.ID, Version: t.Version, RecordHosts: t.RecordHosts}
+		e := extraToken{CreatedAt: t.CreatedAt, KeptIn: t.KeptIn, BaseURL: t.BaseURL, CAFile: t.CAFile, CASum: t.CASum, Headers: t.Headers, ID: t.ID, Version: t.Version, RecordHosts: t.RecordHosts, AskToPush: t.AskToPush}
 		if t.Kube != nil {
 			e.Kube = enc(t.Kube, t.Kube.rest)
 		}
@@ -308,10 +337,17 @@ func Save(path string, f *File) error {
 		if t.LockedOnly && e.Rules == "" { // an ocluso before 0.10 would give it to any agent
 			e.Rules = "0.16"
 		}
+		newShort := t.ShortLived && t.Provider != "aws" && t.From == ""
+		if newShort {
+			e.Rules = "0.16"
+		}
 		c := *t
 		c.KeptIn, c.BaseURL, c.CAFile, c.CASum, c.Headers, c.Kube, c.KeyFile, c.ID, c.Version = "", "", "", "", nil, nil, nil, "", 0
 		if e.vital() {
 			c.Store = needs04 + t.RealStore()
+		}
+		if newShort {
+			c.Store = needs04 + needs016 + t.RealStore()
 		}
 		if !e.empty() || len(t.restExtra) > 0 {
 			after.Tokens[t.Name] = enc(e, t.restExtra)
@@ -368,7 +404,12 @@ func Save(path string, f *File) error {
 		}
 	}
 	if dropped {
-		return writeJSON(extraPath(path), after.bytes())
+		if err := writeJSON(extraPath(path), after.bytes()); err != nil {
+			return err
+		}
+	}
+	if Watch.Saved != nil {
+		Watch.Saved(path, f)
 	}
 	return nil
 }

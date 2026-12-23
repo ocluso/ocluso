@@ -26,7 +26,7 @@ import SwiftUI
     @Published private(set) var levelsKnown = false
 
     func refresh() async {
-        if KeyHolder.inPreview, !held.isEmpty { return } // a render's made-up keys stay
+        if KeyHolder.inPreview, !held.isEmpty || status != nil { return } // a render's made-up keys stay
         if KeyHolder.on {
             status = await CLI.run(["holder", "status", "--json"], timeout: 10).json()
             struct List: Decodable { var keys: [Held]? }
@@ -41,8 +41,10 @@ import SwiftUI
         loaded = true
     }
 
-    /// For renders: what the holder would say.
-    func show(held: [Held], levels: [Level]) { (self.held, self.levels, loaded, levelsKnown) = (held, levels, true, true) }
+    /// For renders: what the holder would say. With a status, Sealed counts as on and answering.
+    func show(held: [Held], levels: [Level], status: Status? = nil, vault: Bool = false, broker: BrokerStatus? = nil) {
+        (self.held, self.levels, self.status, brokerInstalled, self.broker, loaded, levelsKnown) = (held, levels, status, vault, broker, true, true)
+    }
 
     /// The tools that get this key itself.
     func raw(_ name: String) -> [String] { held(name)?.raw ?? [] }
@@ -55,10 +57,10 @@ import SwiftUI
     }
 }
 
-// MARK: - Keys → out of your keychain
+// MARK: - Keys → Sealed and Vault
 
-/// "4 keys out of your keychain. Commands never hold them." A card for Sealed and one for Vault, a warning for a
-/// wildcard host, and the keys with their level, allowed hosts, uses today and refusals.
+/// Words first: "2 keys are sealed." Then the two levels, each one box with a sentence of what it is, its state and
+/// its one action; then the keys that are out of the keychain, a row each that opens the key's page.
 struct SealedVaultPage: View {
     @State private var confirmOff = false
     @State private var confirmDown = false
@@ -68,84 +70,108 @@ struct SealedVaultPage: View {
     @ObservedObject private var nav = Nav.shared
     @State private var error: String?
 
+    /// Sealed is on: the key holder runs. In a picture, when it was given something to say.
+    private var on: Bool { KeyHolder.on || (KeyHolder.inPreview && state.status != nil) }
+
     var body: some View {
         // Out: held, or enforced at Sealed or Vault. Chosen but falling back: still in the keychain, listed too.
         let isOut = { (l: SealedState.Level) in state.held(l.name) != nil || ["sealed", "vault"].contains(l.enforced ?? l.level) }
         let rows = state.levels.filter { isOut($0) || ["sealed", "vault"].contains($0.level) }
         let out = rows.filter(isOut)
         Scroll {
-            VStack(alignment: .leading, spacing: 18) {
+            VStack(alignment: .leading, spacing: 16) {
                 if state.loaded {
-                    VStack(alignment: .leading, spacing: 4) {
-                        (Text(out.isEmpty ? "No key is out of your keychain yet." : "\(Fmt.count(out.count, "key")) out of your keychain. ").foregroundColor(Palette.ink)
-                         + Text(out.isEmpty ? "" : out.contains { !state.raw($0.name).isEmpty } ? "Tools you named can hold one." : "Commands never hold them.").foregroundColor(Palette.soft))
-                            .font(.ui(size: 24, weight: .semibold)).accessibilityAddTraits(.isHeader)
-                        Text(rows.count > out.count ? (rows.count - out.count == 1 ? "1 key chosen for it can't move yet, so it asks with Touch ID." : "\(rows.count - out.count) keys chosen for it can't move yet, so they ask with Touch ID.") : out.isEmpty ? "Seal a key from its page: How careful ocluso is with it › Sealed." : "")
-                            .font(.ui(size: 13)).foregroundStyle(rows.count > out.count ? Palette.amber : Palette.faint)
+                    VStack(alignment: .leading, spacing: 6) {
+                        MapHeadline(text: Self.headline(sealed: out.filter { state.outLevel($0.name) != "vault" }.count, vault: out.filter { state.outLevel($0.name) == "vault" }.count,
+                                                        held: out.contains { !state.raw($0.name).isEmpty }),
+                                    warn: Self.warn(silent: on && state.status == nil, waiting: rows.count - out.count, sealedOnly: !rows.contains { !isOut($0) && $0.level == "vault" }, none: out.isEmpty))
+                        if rows.isEmpty, KeyHolder.available {
+                            Text("Seal a key from its page: How careful \u{203A} Raise\u{2026}").font(.ui(size: 13)).foregroundStyle(Palette.soft)
+                        }
                     }
                 }
-                HStack(alignment: .top, spacing: 14) { sealedCard; vaultCard }
-                ForEach(state.held.filter { ($0.policy?.hosts ?? []).contains { $0.hasPrefix("*.") } }) { h in
-                    let wild = (h.policy?.hosts ?? []).first { $0.hasPrefix("*.") } ?? ""
-                    HStack(spacing: 8) {
-                        Text("\(h.name) allows \(wild). Anyone can host there.").font(.ui(size: 12.5)).foregroundStyle(Palette.amber)
-                        MapLink(title: "Name the host") { nav.open(.key(h.name)) }
-                    }
-                }
-                // Taking it down has no sheet: what happens shows here.
-                if store.sheet == nil, !install.steps.isEmpty { VaultSteps(steps: install.steps).frame(maxWidth: 560) }
+                let wide = min(nav.width, S(1120)) - 56 >= S(560)
+                let side = wide ? AnyLayout(HStackLayout(alignment: .top, spacing: 12)) : AnyLayout(VStackLayout(spacing: 12))
+                side { sealedBox; vaultBox }.fixedSize(horizontal: false, vertical: true)
+                // Taking the Vault down has no sheet: what happens shows here.
+                if store.sheet == nil, !install.steps.isEmpty { VaultSteps(steps: install.steps).frame(maxWidth: S(560)) }
                 if store.sheet == nil, !install.done.isEmpty { Text(install.done).font(.ui(size: 13, weight: .semibold)).foregroundStyle(Palette.green) }
                 if store.sheet == nil, let e = install.error { InlineError(text: e) }
                 if store.sheet == nil, !install.gone.isEmpty {
-                    Button("Take It Down Without \(install.gone.count == 1 ? install.gone[0] : "Those \(install.gone.count)")") { let g = install.gone; Task { await install.takeDown(without: g, store: store) } }
-                        .buttonStyle(PillButton()).help("Its value is gone from the Vault. Its line stays in your list until you remove it.")
+                    Button("Take it down without \(install.gone.count == 1 ? install.gone[0] : "those \(install.gone.count)")") { let g = install.gone; Task { await install.takeDown(without: g, store: store) } }
+                        .buttonStyle(HomeButton()).help("Its value is gone from the Vault. Its line stays in your list until you remove it.")
                 }
-                if !rows.isEmpty { table(rows) }
+                if !rows.isEmpty { keys(rows) }
                 if let e = error { InlineError(text: e) }
+                if KeyHolder.available {
+                    PageHint("sealed", "Seal a key that only talks to its own service: Ocluso sends its requests, and no command holds the key.")
+                }
             }
-            .padding(.horizontal, 28).padding(.vertical, 20)
-            .frame(maxWidth: S(1120), alignment: .leading).frame(maxWidth: .infinity)
+            .page()
         }
         .task { await state.refresh() }
     }
 
-    private func card(_ name: String, state on: String, tone: Color, what: String, facts: [(String, Color, String)], @ViewBuilder action: () -> some View) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
+    /// "2 keys are sealed. No command holds them.", "1 key is sealed and 1 is in the Vault.", "No key is sealed yet."
+    static func headline(sealed: Int, vault: Int, held: Bool) -> String {
+        if sealed + vault == 0 { return "No key is sealed yet." }
+        let s = sealed == 1 ? "1 key is sealed" : "\(sealed) keys are sealed"
+        let v = vault == 1 ? "1 key is in the Vault" : "\(vault) keys are in the Vault"
+        let first = sealed == 0 ? v : vault == 0 ? s : s + " and " + (vault == 1 ? "1 is" : "\(vault) are") + " in the Vault"
+        return first + (held ? ". Tools you named can hold one." : sealed + vault == 1 ? ". No command holds it." : ". No command holds them.")
+    }
+
+    /// The amber part: Sealed is on but silent, else keys chosen for a level they can't have yet.
+    static func warn(silent: Bool, waiting: Int, sealedOnly: Bool = true, none: Bool = false) -> String? {
+        if silent { return "Sealed isn\u{2019}t answering." }
+        let what = sealedOnly ? "be sealed" : "move", more = none ? "you chose" : "more"
+        return waiting == 0 ? nil : waiting == 1 ? "1 \(more) can\u{2019}t \(what) yet." : "\(waiting) \(more) can\u{2019}t \(what) yet."
+    }
+
+    // MARK: The two levels
+
+    /// One level: its name and state, what it is in the words the level picker uses, a note, and its one action.
+    private func box(_ id: String, chip: (String, Node.Tone), note: String, warn: Bool = false, @ViewBuilder action: () -> some View) -> some View {
+        let level = LevelPicker.levels.first { $0.id == id }
+        return VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 8) {
-                Circle().fill(tone).frame(width: 8, height: 8)
-                Text(name).font(.ui(size: 15, weight: .semibold)).foregroundStyle(Palette.ink)
-                Text(on).font(.ui(size: 12.5)).foregroundStyle(tone)
+                Text(level?.title ?? id).font(.ui(size: 13, weight: .semibold)).foregroundStyle(Palette.ink).accessibilityAddTraits(.isHeader)
+                StateChip(text: chip.0, tone: chip.1)
+                Spacer(minLength: 8)
+                // How high the level is. Faint while the level is off, so the bar doesn't read as "on".
+                LevelMeter(level: id).opacity(chip.0 == "Off" ? 0.3 : 1)
             }
-            Text(what).font(.ui(size: 12.5)).foregroundStyle(Palette.soft)
-            ForEach(facts.indices, id: \.self) { i in
-                HStack(spacing: 6) {
-                    Text(facts[i].0).font(.ui(size: 12, weight: .bold)).foregroundStyle(facts[i].1).frame(width: 12)
-                    Text(facts[i].2).font(.ui(size: 12)).foregroundStyle(Palette.faint)
-                }
+            Text(level?.help ?? "").font(.ui(size: 13)).foregroundStyle(Palette.soft).fixedSize(horizontal: false, vertical: true)
+            if !note.isEmpty {
+                Text(note).font(.ui(size: 11.5)).foregroundStyle(warn ? Palette.amber : Palette.faint).fixedSize(horizontal: false, vertical: true)
             }
             Spacer(minLength: 0)
             action()
         }
-        .padding(16).frame(maxWidth: .infinity, minHeight: 150, alignment: .topLeading)
-        .background(Palette.card.fill(Palette.box))
-        .overlay(Palette.card.strokeBorder(Palette.separator))
+        .padding(16).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .background(Palette.box, in: HomeTiles.shape)
+        .overlay(HomeTiles.shape.strokeBorder(warn ? Palette.amberEdge : Palette.separator))
+        .accessibilityElement(children: .contain)
     }
 
-    private var sealedCard: some View {
-        let on = KeyHolder.on
-        let running = state.status != nil
+    private var sealedBox: some View {
+        let available = KeyHolder.available, running = state.status != nil
+        let waiting = KeyHolder.service.status == .requiresApproval
         let signed = state.status?.team?.isEmpty == false
-        return card("Sealed", state: on ? (running ? "On · \(Fmt.count(state.held.count, "key"))" : "On · not answering") : "Off",
-                    tone: on ? (running ? Palette.green : Palette.amber) : Palette.faint, what: "Kept by Ocluso.app. No admin password.",
-                    facts: on && running ? [(signed ? "✓" : "·", signed ? Palette.green : Palette.faint, signed ? "Signed by ocluso's team" : "Built from source: checks the user only")]
-                                         : [("·", Palette.faint, !KeyHolder.available ? "Not in this copy of the app" : "Turn it on, then seal a key from its page")]) {
-            HStack(spacing: 8) {
-                if KeyHolder.service.status == .requiresApproval {
-                    Button("Allow in Login Items") { SMAppService.openSystemSettingsLoginItems() }.buttonStyle(MintButton())
+        let chip: (String, Node.Tone) = !available ? ("Off", .quiet) : waiting ? ("Waiting for you", .warn) : on ? (running ? ("On", .good) : ("Not answering", .warn)) : ("Off", .quiet)
+        let note: String = !available ? "Not in this copy of the app. Ocluso.app from the website has it."
+            : waiting ? "macOS wants you to allow it in System Settings \u{203A} General \u{203A} Login Items."
+            : !on ? "Turning it on needs no admin password."
+            : !running ? "It is on, but it does not answer."
+            : Fmt.count(state.held.count, "key") + " in it. " + (signed ? "Signed by Ocluso\u{2019}s team." : "Built from source: it checks that a caller runs as you, not which program it is.")
+        return box("sealed", chip: chip, note: note, warn: available && (waiting || (on && !running))) {
+            if available { HStack(spacing: 8) {
+                if waiting {
+                    Button("Allow in Login Items") { SMAppService.openSystemSettingsLoginItems() }.buttonStyle(HomeButton(strong: true))
                 } else if on {
-                    Button("Turn Off") { if state.held.isEmpty { turn(false) } else { confirmOff = true } }.buttonStyle(PillButton())
+                    Button("Turn off") { if state.held.isEmpty { turn(false) } else { confirmOff = true } }.buttonStyle(HomeButton()).accessibilityLabel("Turn Sealed off")
                 } else {
-                    Button("Turn On") { turn(true) }.buttonStyle(MintButton()).disabled(!KeyHolder.available)
+                    Button("Turn on") { turn(true) }.buttonStyle(HomeButton(strong: true)).accessibilityLabel("Turn Sealed on")
                 }
                 InfoDot(KeyHolder.statusLine + " If macOS ever asks whether another program may use \u{201C}ocluso holder\u{201D} items, click Deny: it never needs you to allow anything.")
             }
@@ -153,7 +179,7 @@ struct SealedVaultPage: View {
                 Button("Turn Off") { turn(false) }
             } message: {
                 Text("Commands can\u{2019}t use \(state.held.count == 1 ? state.held[0].name : "its \(state.held.count) keys") until you turn it on again.")
-            }
+            } }
         }
     }
 
@@ -162,17 +188,25 @@ struct SealedVaultPage: View {
         Task { try? await Task.sleep(for: .seconds(2)); await state.refresh() }
     }
 
-    private var vaultCard: some View {
+    /// The Vault: set it up, repair or update it, add keys to it, or take it down. macOS asks for the admin password
+    /// in its own window; a small signed installer does the work.
+    private var vaultBox: some View {
         let on = state.brokerInstalled, st = state.broker, answers = st?.answering != false
-        let n = st?.held.count ?? 0, old = on && answers && st?.up_to_date == false
-        return card("Vault", state: !on ? "Off" : !answers ? "On · not answering" : "On" + (st == nil ? "" : " · \(Fmt.count(n, "key"))"), tone: !on ? Palette.faint : answers ? Palette.green : Palette.amber,
-             what: "Its own macOS user. The strongest.",
-             facts: !on ? [("·", Palette.faint, VaultInstall.available || VaultInstall.inPreview ? "Admin password once" : "Only the signed Ocluso.app can set it up")]
-                 : old ? [("!", Palette.amber, "It runs an older ocluso")] : answers ? [("✓", Palette.green, "Runs apart from you")] : [("!", Palette.amber, KeyWords.sentence(st?.error ?? "It didn\u{2019}t answer"))]) {
+        let n = st?.held.count ?? state.levels.filter { state.outLevel($0.name) == "vault" }.count
+        let old = on && answers && st?.up_to_date == false
+        let can = VaultInstall.available || VaultInstall.inPreview
+        let chip: (String, Node.Tone) = !on ? ("Off", .quiet) : answers ? ("On", .good) : ("Not answering", .warn)
+        let note = !on ? (can ? "Not set up on this Mac. macOS asks for your admin password once." : "Not set up on this Mac. Only the signed Ocluso app can set it up.")
+            : !answers ? KeyWords.sentence(st?.error ?? "It didn\u{2019}t answer")
+            : old ? "\(Fmt.count(n, "key")) in it. It runs an older Ocluso."
+            : "\(Fmt.count(n, "key")) in it. It runs apart from you."
+        return box("vault", chip: chip, note: note, warn: on && (!answers || old)) {
             HStack(spacing: 8) {
-                if !on || !answers { Button(on ? "Repair" : "Set Up\u{2026}") { store.show(sheet: .vault(nil)) }.buttonStyle(MintButton()).disabled(!(VaultInstall.available || VaultInstall.inPreview)) } else {
-                    Button(old ? "Update\u{2026}" : "Add Keys\u{2026}") { store.show(sheet: .vault(nil)) }.buttonStyle(old ? AnyButtonStyle(MintButton()) : AnyButtonStyle(PillButton()))
-                    Button("Take Down\u{2026}") { confirmDown = true }.buttonStyle(PillButton()).disabled(install.working)
+                if !on || !answers {
+                    Button(on ? "Repair" : "Set up\u{2026}") { store.show(sheet: .vault(nil)) }.buttonStyle(HomeButton(strong: true)).disabled(!can)
+                } else {
+                    Button(old ? "Update\u{2026}" : "Add keys\u{2026}") { store.show(sheet: .vault(nil)) }.buttonStyle(HomeButton(strong: old))
+                    Button("Take down\u{2026}") { confirmDown = true }.buttonStyle(HomeButton()).disabled(install.working)
                 }
                 if install.working { ProgressView().controlSize(.small) }
                 InfoDot("macOS asks for your admin password in its own window; Ocluso never sees it. A small signed installer does the work and removes itself. A program running as you can\u{2019}t read a key in the Vault.")
@@ -180,50 +214,94 @@ struct SealedVaultPage: View {
             .confirmationDialog("Take the Vault down?", isPresented: $confirmDown) {
                 Button("Take It Down") { Task { await install.takeDown(store: store) } }
             } message: {
-                // Every key by name: the Vault may have the only copy of one ocluso no longer lists.
+                // Every key by name: the Vault may have the only copy of one Ocluso no longer lists.
                 Text(st?.takesDown(here: Set(store.tokens.filter(\.inLoginKeychain).map(\.name))) ?? "Every key in it goes back to your login keychain first. macOS asks for your admin password.")
             }
         }
     }
 
-    private func table(_ out: [SealedState.Level]) -> some View {
+    // MARK: The keys
+
+    /// A row per key: its level, the hosts it may reach, which tools get the key itself. A warning is an amber line.
+    private func keys(_ rows: [SealedState.Level]) -> some View {
         let today = store.activity.filter { Calendar.current.isDateInToday($0.time) }
         return VStack(spacing: 0) {
-            HStack(spacing: 12) {
-                Text("KEY").frame(width: 190, alignment: .leading)
-                Text("LEVEL").frame(width: 172, alignment: .leading)
-                Text("ALLOWED").lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
-                Text("TODAY").frame(width: 80, alignment: .trailing)
-                Text("REFUSED").frame(width: 80, alignment: .trailing)
-            }
-            .font(.ui(size: 11, weight: .semibold)).tracking(0.5).foregroundStyle(Palette.faint).padding(.horizontal, 14).padding(.vertical, 8)
-            ForEach(out, id: \.name) { l in
-                let uses = today.filter { $0.event == "access" && ($0.tokens ?? []).contains(l.name) }.count
-                let refused = today.filter { $0.event == "denied" && ($0.tokens ?? []).contains(l.name) }.count
-                let hosts = state.held(l.name)?.policy?.hosts ?? state.broker?.keys.first { $0.name == l.name }?.hosts ?? []
-                Button { nav.open(.key(l.name)) } label: {
-                    HStack(spacing: 12) {
-                        Text(l.name).font(.system(size: 12.5, weight: .medium, design: .monospaced)).foregroundStyle(Palette.ink).lineLimit(1).truncationMode(.middle).frame(width: 190, alignment: .leading)
-                        VStack(alignment: .leading, spacing: 1) {
-                            let raw = state.raw(l.name), falls = l.enforced != nil && l.enforced != l.level
-                            Text(LevelPicker.title(l.level) + (falls ? " → \(LevelPicker.title(l.enforced!))" : raw.isEmpty ? "" : ", weaker"))
-                                .font(.ui(size: 12.5)).foregroundStyle(falls || !raw.isEmpty ? Palette.amber : Palette.soft)
-                            if !raw.isEmpty { Text("\(AgentPage.names(raw, max: 2)) can have the key").font(.ui(size: 11.5)).foregroundStyle(Palette.amber).lineLimit(1).help(raw.joined(separator: ", ")) }
-                        }
-                        .frame(width: 172, alignment: .leading)
-                        Text(hosts.isEmpty ? "—" : hosts.joined(separator: " · ")).font(.system(size: 12, design: .monospaced)).foregroundStyle(hosts.contains { $0.hasPrefix("*.") } ? Palette.amber : Palette.soft)
-                            .lineLimit(1).truncationMode(.tail).frame(maxWidth: .infinity, alignment: .leading)
-                        Text(Fmt.count(uses, "use")).font(.ui(size: 12.5)).foregroundStyle(Palette.soft).frame(width: 80, alignment: .trailing)
-                        Text(refused == 0 ? "none" : "\(refused)").font(.ui(size: 12.5)).foregroundStyle(refused == 0 ? Palette.faint : Palette.red).frame(width: 80, alignment: .trailing)
-                    }
-                    .padding(.horizontal, 14).padding(.vertical, 10).contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .overlay(alignment: .top) { Palette.separator.frame(height: 1) }
+            ForEach(Array(rows.enumerated()), id: \.element.name) { i, l in
+                if i > 0 { Hairline() }
+                key(l, today: today)
             }
         }
-        .background(Palette.card.fill(Palette.box))
-        .overlay(Palette.card.strokeBorder(Palette.separator))
+        .background(Palette.box, in: HomeTiles.shape)
+        .overlay(HomeTiles.shape.strokeBorder(Palette.separator))
+    }
+
+    private func key(_ l: SealedState.Level, today: [AuditEntry]) -> some View {
+        let held = state.held(l.name), raw = state.raw(l.name)
+        let falls = l.enforced != nil && l.enforced != l.level
+        let uses = today.filter { $0.event == "access" && ($0.tokens ?? []).contains(l.name) }.count
+        let refused = today.filter { $0.event == "denied" && ($0.tokens ?? []).contains(l.name) }.count
+        let vaultHosts = held == nil ? state.broker?.keys.first { $0.name == l.name }?.hosts ?? [] : []
+        let warnings = Self.warnings(l, held: held) + (vaultHosts.first { $0.hasPrefix("*.") }.map { ["It allows \(Outside.text($0, max: 60)). Anyone can host there: name the host."] } ?? [])
+        return Button { nav.open(.key(l.name)) } label: {
+            HStack(alignment: .center, spacing: 12) {
+                VStack(alignment: .leading, spacing: 4) {
+                    HStack(spacing: 8) {
+                        Text(l.name).font(.mono(size: 13, weight: .semibold)).foregroundStyle(Palette.ink).lineLimit(1).truncationMode(.middle)
+                        StateChip(text: falls ? (l.level == "vault" ? "Not in the Vault yet" : "Not sealed yet") : LevelPicker.title(l.level), tone: falls || !raw.isEmpty ? .warn : .good)
+                    }
+                    if !falls {
+                        Self.reach(l, held: held, vaultHosts: vaultHosts).font(.ui(size: 13)).foregroundStyle(Palette.soft).fixedSize(horizontal: false, vertical: true).multilineTextAlignment(.leading)
+                    }
+                    ForEach(warnings, id: \.self) { w in
+                        Text(w).font(.ui(size: 13)).foregroundStyle(Palette.amber).fixedSize(horizontal: false, vertical: true).multilineTextAlignment(.leading)
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                VStack(alignment: .trailing, spacing: 2) {
+                    Text(uses == 0 ? "Not used today" : Fmt.count(uses, "use") + " today").font(.ui(size: 11.5)).foregroundStyle(Palette.faint)
+                    if refused > 0 { Text("\(refused) refused").font(.ui(size: 11.5)).foregroundStyle(Palette.red) }
+                }
+                .fixedSize()
+                Image(systemName: "chevron.right").font(.ui(size: 10, weight: .semibold)).foregroundStyle(Palette.faint).accessibilityHidden(true)
+            }
+            .padding(.horizontal, 16).padding(.vertical, 10).frame(minHeight: S(48))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain).help("Open \(l.name)")
+        .accessibilityElement(children: .combine).accessibilityHint("Opens \(l.name)")
+    }
+
+    /// "May reach api.github.com and github.com, only reading. No tool gets the key itself."
+    static func reach(_ l: SealedState.Level, held: SealedState.Held?, vaultHosts: [String] = []) -> Text {
+        guard let h = held else {
+            guard (l.enforced ?? l.level) == "vault" else { return Text("Stays inside the Ocluso app.") }
+            if vaultHosts.isEmpty { return Text("Kept by another macOS user.") }
+            return vaultHosts.prefix(4).enumerated().reduce(Text("Kept by another macOS user. May reach ")) { acc, x in
+                acc + Text(x.offset == 0 ? "" : x.offset == vaultHosts.count - 1 ? " and " : ", ") + Text(Outside.text(x.element, max: 60)).font(.mono(size: 13))
+            } + Text(vaultHosts.count > 4 ? " and \(vaultHosts.count - 4) more." : ".")
+        }
+        if h.kind == "ssh" { return Text("An SSH key: Ocluso signs with it, and it is never handed out.") }
+        let hosts = h.policy?.hosts ?? [], methods = Set((h.policy?.methods ?? []).map { $0.uppercased() }), paths = h.policy?.paths ?? []
+        var out = Text("")
+        if !hosts.isEmpty {
+            out = hosts.prefix(4).enumerated().reduce(Text("May reach ")) { acc, x in
+                acc + Text(x.offset == 0 ? "" : x.offset == hosts.count - 1 ? " and " : ", ") + Text(Outside.text(x.element, max: 60)).font(.mono(size: 13))
+            } + Text(hosts.count > 4 ? " and \(hosts.count - 4) more" : "")
+            if !methods.isEmpty { out = out + Text(methods.isSubset(of: ["GET", "HEAD"]) ? ", only reading" : ", only " + methods.sorted().joined(separator: ", ")) }
+            if !paths.isEmpty { out = out + Text(", under ") + Text(Outside.text(paths.joined(separator: ", "), max: 80)).font(.mono(size: 13)) }
+            out = out + Text(". ")
+        }
+        return (h.raw ?? []).isEmpty ? out + Text("No tool gets the key itself.") : out
+    }
+
+    /// What is weaker than the level promises, in the words the key's page uses.
+    static func warnings(_ l: SealedState.Level, held: SealedState.Held?) -> [String] {
+        var out: [String] = []
+        if l.enforced != nil, l.enforced != l.level { out.append(KeySettings.careful(l)) }
+        let raw = held?.raw ?? []
+        if !raw.isEmpty { out.append("\(AgentPage.names(raw, max: 3)) \(raw.count == 1 ? "gets" : "get") the key itself, with Touch ID each time. Weaker than Sealed.") }
+        if let wild = (held?.policy?.hosts ?? []).first(where: { $0.hasPrefix("*.") }) { out.append("It allows \(Outside.text(wild, max: 60)). Anyone can host there: name the host.") }
+        return out
     }
 }
 
@@ -275,19 +353,19 @@ struct SealSheet: View {
                 }
             }
             VStack(alignment: .leading, spacing: 8) {
-                Text("Allowed").font(.ui(size: 12, weight: .semibold)).foregroundStyle(Palette.faint)
+                Text("Allowed").font(.ui(size: 11.5, weight: .semibold)).foregroundStyle(Palette.faint)
                 FlowLayout(spacing: 6) {
                     ForEach(hosts, id: \.self) { h in
                         let on = picked.contains(h)
                         Button { if on { picked.remove(h) } else { picked.insert(h) } } label: {
-                            Text(h).font(.system(size: 12, design: .monospaced)).foregroundStyle(on ? Palette.ink : Palette.faint)
+                            Text(h).font(.ui(size: 13, design: .monospaced)).foregroundStyle(on ? Palette.ink : Palette.faint)
                                 .padding(.horizontal, 10).frame(height: 26)
                                 .background(on ? Palette.mintBg : .clear, in: Capsule())
                                 .overlay(Capsule().strokeBorder(on ? Palette.mintFill : Palette.separator))
                         }
                         .buttonStyle(.plain)
                     }
-                    TextField("+ Host…", text: $newHost).textFieldStyle(.plain).font(.system(size: 12, design: .monospaced)).frame(width: 150)
+                    TextField("+ Host…", text: $newHost).textFieldStyle(.plain).font(.ui(size: 13, design: .monospaced)).frame(width: 150)
                         .padding(.horizontal, 10).frame(height: 26).overlay(Capsule().strokeBorder(Palette.separator, style: StrokeStyle(lineWidth: 1, dash: [3, 2])))
                         .onSubmit { addHost() }
                 }
@@ -303,7 +381,7 @@ struct SealSheet: View {
                             ForEach(others, id: \.self) { h in
                                 let on = picked.contains(h)
                                 Button { if on { picked.remove(h) } else { picked.insert(h) } } label: {
-                                    Text(h).font(.system(size: 11.5, design: .monospaced)).foregroundStyle(on ? Palette.ink : Palette.faint)
+                                    Text(h).font(.ui(size: 11.5, design: .monospaced)).foregroundStyle(on ? Palette.ink : Palette.faint)
                                         .padding(.horizontal, 9).frame(height: 24)
                                         .background(on ? Palette.amberBg : .clear, in: Capsule())
                                         .overlay(Capsule().strokeBorder(on ? Palette.amberEdge : Palette.separator))
@@ -315,14 +393,14 @@ struct SealSheet: View {
                     }
                 }
                 if picked.contains(where: { $0.hasPrefix("*.") }) {
-                    Text("A wildcard lets anyone who can host there get the key. Name the host if you can.").font(.ui(size: 12)).foregroundStyle(Palette.amber)
+                    Text("A wildcard lets anyone who can host there get the key. Name the host if you can.").font(.ui(size: 11.5)).foregroundStyle(Palette.amber)
                 }
             }
             HStack(spacing: 6) {
                 Text("Requests").font(.ui(size: 13)).foregroundStyle(Palette.ink)
                 InfoDot("Only reading lets GET and HEAD through. Paths are what the address must start with, such as /repos/me/*. Both hold at every host above.")
                 Spacer()
-                TextField("Any path", text: $paths).textFieldStyle(.plain).font(.system(size: 12, design: .monospaced)).padding(.horizontal, 10).frame(width: 190, height: 26)
+                TextField("Any path", text: $paths).textFieldStyle(.plain).font(.ui(size: 13, design: .monospaced)).padding(.horizontal, 10).frame(width: 190, height: 26)
                     .background(Palette.field, in: RoundedRectangle(cornerRadius: 6)).accessibilityLabel("Paths, separated by commas")
                 SettingsChoice(options: [(false, "Any"), (true, "Only reading")], value: $readOnly)
             }
@@ -330,18 +408,18 @@ struct SealSheet: View {
                 Text("Test request").font(.ui(size: 13)).foregroundStyle(Palette.ink)
                 InfoDot("Sent once with the key before it leaves your keychain. If the answer isn\u{2019}t a success, nothing moves. Use a page that needs the key. Empty: no test.")
                 Spacer()
-                TextField("No test", text: $test).textFieldStyle(.plain).font(.system(size: 12, design: .monospaced)).padding(.horizontal, 10).frame(width: 330, height: 26)
+                TextField("No test", text: $test).textFieldStyle(.plain).font(.ui(size: 13, design: .monospaced)).padding(.horizontal, 10).frame(width: 330, height: 26)
                     .background(Palette.field, in: RoundedRectangle(cornerRadius: 6)).accessibilityLabel("Address of the test request")
             }
             let cmds = token.commands ?? []
             if !cmds.isEmpty {
                 VStack(alignment: .leading, spacing: 6) {
-                    Text("Its commands").font(.ui(size: 12, weight: .semibold)).foregroundStyle(Palette.faint)
+                    Text("Its commands").font(.ui(size: 11.5, weight: .semibold)).foregroundStyle(Palette.faint)
                     ForEach(cmds, id: \.self) { c in
                         let ok = Self.throughApp.contains(c)
                         HStack(spacing: 10) {
-                            Text(c).font(.system(size: 12.5, design: .monospaced)).foregroundStyle(Palette.ink).frame(width: 110, alignment: .leading)
-                            Text(ok ? "Through the app" : "Refused if it needs the key itself").font(.ui(size: 12.5)).foregroundStyle(ok ? Palette.green : Palette.amber)
+                            Text(c).font(.ui(size: 13, design: .monospaced)).foregroundStyle(Palette.ink).frame(width: 110, alignment: .leading)
+                            Text(ok ? "Through the app" : "Refused if it needs the key itself").font(.ui(size: 13)).foregroundStyle(ok ? Palette.green : Palette.amber)
                         }
                     }
                 }
@@ -353,13 +431,15 @@ struct SealSheet: View {
             }
             if VaultSheet.can(token), VaultInstall.available || VaultInstall.inPreview {
                 HStack(spacing: 4) {
-                    Text("Production key?").font(.ui(size: 12)).foregroundStyle(Palette.faint)
+                    Text("Production key?").font(.ui(size: 11.5)).foregroundStyle(Palette.faint)
                     Button("Use Vault instead\u{2026}") { store.sheet = .vault(token) }.buttonStyle(LinkButton())
                 }
+            } else {
+                Text("Production key? Vault is stronger, once it\u{2019}s set up.").font(.ui(size: 11.5)).foregroundStyle(Palette.faint)
             }
             if let e = error { InlineError(text: e) }
             HStack(spacing: 10) {
-                if done { Text("Sealed." + (tested.map { " The test request worked (\($0))." } ?? "") + " It left your login keychain.").font(.ui(size: 12.5, weight: .medium)).foregroundStyle(Palette.green) }
+                if done { Text("Sealed." + (tested.map { " The test request worked (\($0))." } ?? "") + " It left your login keychain.").font(.ui(size: 13, weight: .medium)).foregroundStyle(Palette.green) }
                 Spacer()
                 if working { ProgressView().controlSize(.small) }
                 Button(done ? "Done" : "Cancel") { dismiss() }.buttonStyle(MainButton(strong: false)).keyboardShortcut(.cancelAction)
@@ -466,9 +546,9 @@ struct SealedOnKey: View {
                     }
                     if !ssh { foot(raw).overlay(alignment: .top) { Palette.separator.frame(height: 1) } }
                     HStack(spacing: 10) {
-                        Text("Allowed").font(.ui(size: 12)).foregroundStyle(Palette.faint).frame(width: 107, alignment: .leading)
+                        Text("Allowed").font(.ui(size: 11.5)).foregroundStyle(Palette.faint).frame(width: 107, alignment: .leading)
                         Text(((h.policy?.hosts ?? []) + [(h.policy?.methods ?? []).joined(separator: ", "), (h.policy?.paths ?? []).joined(separator: ", ")]).filter { !$0.isEmpty }.joined(separator: " · "))
-                            .font(.system(size: 12, design: .monospaced)).foregroundStyle(Palette.soft).lineLimit(3)
+                            .font(.ui(size: 13, design: .monospaced)).foregroundStyle(Palette.soft).lineLimit(3)
                         Spacer()
                     }
                     .padding(.horizontal, 14).padding(.vertical, 9).overlay(alignment: .top) { Palette.separator.frame(height: 1) }
@@ -481,7 +561,7 @@ struct SealedOnKey: View {
                 if let e = error { InlineError(text: e) }
                 HStack(spacing: 10) {
                     Text("Sealed" + (h.added.map { " since \($0.formatted(.dateTime.day().month()))" } ?? "") + ". Not in your keychain.")
-                        .font(.ui(size: 12.5)).foregroundStyle(Palette.soft)
+                        .font(.ui(size: 13)).foregroundStyle(Palette.soft)
                     Spacer()
                     if working { ProgressView().controlSize(.small) }
                     Button("Raise to Vault…") { Task { await run(["edit", token.name, "--level", "vault"]) } }.buttonStyle(PillButton()).disabled(working || !state.brokerInstalled)
@@ -502,9 +582,9 @@ struct SealedOnKey: View {
         }
         return HStack(spacing: 10) {
             Circle().fill(tone).frame(width: 7, height: 7)
-            Text(c).font(.mono(size: 12.5, weight: .semibold)).foregroundStyle(Palette.ink).lineLimit(1).truncationMode(.middle).frame(width: S(96), alignment: .leading).help(c)
-            Text(says).font(.ui(size: 12.5)).foregroundStyle(way == .app ? Palette.soft : tone).lineLimit(1).frame(width: S(162), alignment: .leading)
-            Text(detail).font(.ui(size: 12.5)).foregroundStyle(Palette.faint).lineLimit(1).help(detail)
+            Text(c).font(.mono(size: 13, weight: .semibold)).foregroundStyle(Palette.ink).lineLimit(1).truncationMode(.middle).frame(width: S(96), alignment: .leading).help(c)
+            Text(says).font(.ui(size: 13)).foregroundStyle(way == .app ? Palette.soft : tone).lineLimit(1).frame(width: S(162), alignment: .leading)
+            Text(detail).font(.ui(size: 13)).foregroundStyle(Palette.faint).lineLimit(1).help(detail)
             Spacer(minLength: 8)
             if !ssh {
                 switch way {
@@ -524,7 +604,7 @@ struct SealedOnKey: View {
     private func foot(_ raw: [String]) -> some View {
         HStack(spacing: 8) {
             if adding {
-                TextField("terraform", text: $tool).textFieldStyle(.plain).font(.mono(size: 12)).focused($typing)
+                TextField("terraform", text: $tool).textFieldStyle(.plain).font(.mono(size: 13)).focused($typing)
                     .padding(.horizontal, 10).frame(width: 200, height: S(26)).background(Palette.field, in: RoundedRectangle(cornerRadius: 6))
                     .onSubmit { add() }.accessibilityLabel("Tool that may have the key itself")
                 Button("Allow\u{2026}") { add() }.buttonStyle(PillButton()).disabled(working || name.isEmpty)

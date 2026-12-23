@@ -54,6 +54,7 @@ type App struct {
 	removedNow, removedAll int           // keys this command took out of plain-text files, and the total
 	askFor, askDir         string        // the command a key is for and its folder, shown in a Touch ID prompt
 	starts                 string        // the full path of the program askFor starts (programAt), "" if none is
+	program                string        // the program a key was allowed for by its name: it and no other is started
 	pin                    string        // the same, once the person allowed it a held key itself: it and no other is started
 	use                    keyUse        // what a key is for, if a person has to approve it
 	lendFiles              bool          // resolveTokens may lend key files; the caller takes them back
@@ -81,12 +82,24 @@ type App struct {
 	scopeTitle             map[string]string // Touch ID keys kept to other folders: what their prompt says
 	checking               bool              // reads are for checking keys with their providers, not for a command
 	decoySeen              map[string]bool   // decoy signals this process raised already (decoys.go)
+	children               childCache        // where keys made for the hour are kept, if not the key holder (a test's)
+	behind                 *agent.Behind     // who is behind this command (loosen.go), once looked at
+	personSeen             bool              // a person was seen behind it, or said yes (loosen.go)
+	personAsked            bool              // with Touch ID: the next question about the same command is skipped
+	recState, recWhy       string            // how ocluso's record of its settings stands (record.go), once looked at
+	recAt                  time.Time         // when
+	came                   *agent.Where      // how this command came in: at the Mac or over SSH (remote.go)
 }
 
 // NewApp builds an App from the real environment.
 func NewApp() *App {
 	a := &App{Stdin: os.Stdin, Stdout: os.Stdout, Stderr: os.Stderr, Now: time.Now,
 		HTTP: &http.Client{Timeout: 20 * time.Second, Transport: quietTransport()}}
+	if s, err := readAgents(); err != nil {
+		a.eprintf("ocluso: warning: %v\n", err)
+	} else {
+		agent.Added = s.Programs
+	}
 	marked, _ := agent.Detect()
 	a.Agent, a.AgentName, a.parent = agent.DetectAll()
 	a.byParent = a.Agent && !marked
@@ -126,11 +139,16 @@ func (a *App) audit(e audit.Entry, secrets ...redact.Secret) {
 	if e.Via == "mcp" {
 		e.Client = a.Client
 	}
-	if e.Session == "" && e.Actor != "human" {
+	if e.Session == "" && e.Actor != "human" && e.Via != "watch" { // the keychain watch writes about other processes
 		e.Session = a.session
 	}
 	if m := decoy.Known(); !m.Empty() { // a decoy in the log would tell which values are decoys
 		e.Command, e.Result = m.Mask(e.Command), m.Mask(e.Result)
+	}
+	if e.Remote == "" && (e.Event == "access" || e.Event == "denied" || e.Event == "failed" || e.Event == "end") {
+		if w := a.where(); w.SSH {
+			e.Remote = remoteText(w)
+		}
 	}
 	a.addKeys(&e)
 	a.addProject(&e)
@@ -231,6 +249,11 @@ func (a *App) refuseAgent(what string) error {
 func (a *App) barred(t *store.Token) string {
 	if pol, _ := policy.Current(); a.Agent && pol.NotForAgents(t.Name) {
 		return "off-limits to agents" + pol.Ask()
+	}
+	if a.Agent {
+		if why := a.recordBars(); why != "" {
+			return why
+		}
 	}
 	switch {
 	case !a.Agent || t.AllowsAgent(a.AgentName):
@@ -736,8 +759,8 @@ func (a *App) resolveTokens(f *store.File, names []string, aliases map[string]st
 		if explicit {
 			return nil, err
 		}
-		a.eprintf("ocluso: warning: AWS key not injected: %v\n", err)
-		r.drop(func(n string) bool { t := f.Get(n); return t != nil && t.Provider == "aws" })
+		a.eprintf("ocluso: warning: short-lived key not injected: %v\n", err)
+		r.drop(func(n string) bool { t := f.Get(n); return t != nil && (t.Provider == "aws" || shortLived(f, t)) })
 	}
 	if awsSet == "keys" && r.env["AWS_ACCESS_KEY_ID"] != "" && r.env["AWS_SECRET_ACCESS_KEY"] != "" && r.env["AWS_SESSION_TOKEN"] == "" {
 		r.env["AWS_SESSION_TOKEN"] = runner.Unset // it would belong to other credentials

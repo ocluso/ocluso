@@ -112,6 +112,8 @@ func (a *App) planKeep(path string, p *args) (*keepPlan, error) {
 		return nil, errors.New(printable(err.Error()))
 	}
 	switch {
+	case fd == nil && keyfile.PGP(abs):
+		return nil, pgpKey(path, abs)
 	case fd == nil:
 		return nil, fmt.Errorf("%s is not a key file ocluso knows. For a key that is one line of text: ocluso add NAME", printable(tilde(abs)))
 	case fd.Kind == keyfile.SSH && fd.Several:
@@ -756,6 +758,18 @@ func (a *App) keepFind(p *args) error {
 	a.table([]string{"FILE", "WHAT", "", "ENDS", "FROM"}, rows)
 	a.printf("\nTake one in: ocluso keep FILE\n")
 	return nil
+}
+
+// pgpKey says where a PGP private key is best kept. gpg guards its own keys
+// with a passphrase, and moves them to a card with keytocard (see "OpenPGP Key
+// Management" in the GnuPG manual), so ocluso would only add a second copy.
+func pgpKey(typed, abs string) error {
+	f := printable(shellQuoteIf(typed))
+	return fmt.Errorf("%s is a PGP private key. ocluso doesn't keep these: gpg keeps them better. Do one of these:\n"+
+		"  - Keep it in gpg's keyring, with a passphrase: gpg --import %s, then gpg --edit-key KEYID and type passwd, then delete the file. gpg --list-secret-keys shows KEYID\n"+
+		"  - Keep it offline: move the file to a drive you keep unplugged. gpg --export-secret-keys --armor KEYID writes such a copy again\n"+
+		"  - Put it on a hardware key, such as a YubiKey: import it, then gpg --edit-key KEYID and type keytocard. It can't be read back from the card, so keep an offline copy first",
+		printable(tilde(abs)), f)
 }
 
 func tildes(l []string) (out []string) {

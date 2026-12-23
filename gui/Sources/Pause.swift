@@ -44,7 +44,7 @@ struct PauseButton: View {
         let paused = pause.sessions.contains(session)
         Button { Task { await pause.toggle(session) } } label: {
             Label(paused ? "Resume" : "Pause", systemImage: paused ? "play.fill" : "pause.fill")
-                .labelStyle(.titleAndIcon).font(.ui(size: compact ? 11.5 : 12, weight: .medium))
+                .labelStyle(.titleAndIcon).font(.ui(size: 11.5, weight: .medium))
                 .foregroundStyle(paused ? Palette.ink : Palette.red)
         }
         .buttonStyle(PillButton()).disabled(pause.working || pause.all != nil)

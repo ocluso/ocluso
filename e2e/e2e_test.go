@@ -30,6 +30,10 @@ import (
 var twBin, fakeOpBin string
 
 func TestMain(m *testing.M) {
+	if os.Getenv("E2E_SLEEPER") != "" { // a program of the tests' own: macOS hides the variables of its own programs
+		time.Sleep(time.Minute)
+		return
+	}
 	dir, err := os.MkdirTemp("", "tw-e2e-bin")
 	if err != nil {
 		panic(err)
@@ -140,6 +144,7 @@ func (s *sandbox) env(extra ...string) []string {
 		"TMPDIR=" + os.TempDir(),
 		"OCLUSO_NO_SYSLOG=1",
 		"OCLUSO_TEST_IGNORE_PARENTS=1", // the tests may be run by an agent
+		"OCLUSO_TEST_TOOLS=" + s.root,  // a temporary folder, whose programs would get no key
 	}
 	return append(e, extra...)
 }

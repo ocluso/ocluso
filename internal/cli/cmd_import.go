@@ -188,10 +188,12 @@ func (a *App) cmdImport(in []string) error {
 				}
 				cl.report()
 				a.hintProtect()
+				a.hintShort()
 			}
 		} else if !p.has("json") {
 			a.printf("Imported %s. The files were not changed and still hold the values in plain text.\n", plural(todo, "token"))
 			a.hintProtect()
+			a.hintShort()
 		}
 	}
 	if p.has("json") {
@@ -207,7 +209,7 @@ func (a *App) cmdImport(in []string) error {
 var (
 	dotenvRe   = regexp.MustCompile(`^\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*)$`)
 	secretName = regexp.MustCompile(`(?i)(TOKEN|SECRET|API_?KEY|ACCESS_KEY|PRIVATE_KEY|PASSWORD|PASSWD|CREDENTIAL|_PAT$|_KEY$)`)
-	publicName = regexp.MustCompile(`(?i)^(NEXT_PUBLIC_|VITE_|REACT_APP_|EXPO_PUBLIC_|PUBLIC_)|PUBLISHABLE|_(FILE|PATH|URL|ID|NAME|TTL)$`)
+	publicName = regexp.MustCompile(`(?i)^(NEXT_PUBLIC_|VITE_|REACT_APP_|EXPO_PUBLIC_|PUBLIC_)|PUBLISHABLE`)
 	dummyValue = regexp.MustCompile(`(?i)^(x+|\*+|<.*>|\.\.\.|changeme.*|your[-_ ].*|.*example.*|.*placeholder.*|replace[-_ ].*|todo|test|secret|password|none|null)$`)
 	npmrcRe    = regexp.MustCompile(`^\s*//([^/:]+)[^=]*:_authToken\s*=\s*(.+?)\s*$`)
 	iniHead    = regexp.MustCompile(`^\s*\[\s*([^\]]+?)\s*\]`)
@@ -304,7 +306,7 @@ func parseCredentials(file, content string) []importItem {
 			name := m[1]
 			v, problem := dotenvValue(m[2])
 			known := problem == "" && checks.Detect(v, name) != "" && checks.Detect(v, name) != "jwt"
-			if v == "" && problem == "" || !known && (!secretName.MatchString(name) || publicName.MatchString(name)) {
+			if v == "" && problem == "" || !known && (!secretName.MatchString(name) || publicName.MatchString(name) || dotenv.SettingName(name)) {
 				continue
 			}
 			add(i+1, name, v, problem)

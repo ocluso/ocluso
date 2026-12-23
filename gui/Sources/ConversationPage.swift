@@ -1,8 +1,9 @@
 import SwiftUI
 
-/// One AI agent conversation (or one terminal's work in a folder), as the canvas's Conversation board
-/// draws it: what it is, its lane into the key it used most and where that key went, one sentence on
-/// what it did, the commands that used a key, and what happened, in order. Pause and close act on it.
+/// One AI agent conversation (or one terminal's work in a folder), words first: what it is and its facts as chips,
+/// the bar that says it is far above its usual rate, one sentence on what it did, one line from its hour or day
+/// to the keys it used, the commands that used a key, and what happened, in order. Pause and close act on it.
+/// The timeline view keeps its lane into the key it used most and where that key went.
 struct ConversationPage: View {
     let id: String // Lanes.conversationID
     @EnvironmentObject var store: TokenStore
@@ -10,15 +11,19 @@ struct ConversationPage: View {
     @ObservedObject private var watch = AlertWatch.shared
     @ObservedObject private var names = SessionNames.shared
     @AppStorage(ViewMode.key) private var mode = ViewMode.standard
-    @State private var paused = false
+    @ObservedObject private var pause = PauseState.shared
+    @ObservedObject private var usual = Usual.shared
     @State private var window: Date? // its window is open until then
     @State private var working = false
     @State private var error: String?
 
     var body: some View {
         TimelineView(.periodic(from: .now, by: 60)) { t in page(now: t.date) }
-            .task(id: id) { await load() }
+            .task(id: id) { await pause.refresh(force: true); await usual.refresh(); await load() }
     }
+
+    /// Its keys are paused: this conversation's, or every agent's.
+    private func isPaused(_ e: AuditEntry) -> Bool { e.isAgent && (pause.all != nil || (e.session.map(pause.sessions.contains) ?? false)) }
 
     @ViewBuilder private func page(now: Date) -> some View {
         let all = store.activity.filter { Lanes.conversationID($0) == id }.sorted { $0.time < $1.time }
@@ -29,9 +34,18 @@ struct ConversationPage: View {
             let uses = all.filter { $0.event == "access" }
             let topKey = Dictionary(grouping: uses.flatMap { $0.tokens ?? [] }, by: { $0 }).max { $0.value.count < $1.value.count }?.key
             let loops = Self.loops(all)
+            // Far above its usual rate this hour: the bar says so, and holds the button that pauses it.
+            let hot = HotTalk.now(store, now: now).first { $0.lane == id }
+            let stopped = all.filter { $0.event == "denied" }.count
             Scroll {
                 VStack(alignment: .leading, spacing: 16) {
-                    top(first: first, last: last, now: now)
+                    top(first: first, last: last, hot: hot, stopped: stopped, now: now)
+                    if let h = hot { TalkHotBar(hot: h, name: "This conversation", now: now) }
+                    if mode == .simple {
+                        // With the bar above, the sentence leaves the loop to it.
+                        Text(summary(all, uses: uses, top: topKey, loops: hot == nil ? loops : [:], newHosts: newHosts, now: now))
+                            .font(.ui(size: 13)).foregroundStyle(Palette.soft).fixedSize(horizontal: false, vertical: true).frame(maxWidth: 760, alignment: .leading)
+                    }
                     visited(all)
                     if mode == .detailed, var l = lane, let k = topKey {
                         // Only where this one went.
@@ -48,15 +62,15 @@ struct ConversationPage: View {
                         }
                         if nav.width < KeyFlow.wideFrom + 112 { HostChips(hosts: hosts) { if let a = $0.alert { nav.open(.alert(a)) } } }
                     }
-                    if mode == .simple {
-                        Text(summary(all, uses: uses, top: topKey, loops: loops, newHosts: newHosts, now: now))
-                            .font(.ui(size: 14)).foregroundStyle(Palette.soft).fixedSize(horizontal: false, vertical: true).frame(maxWidth: 760, alignment: .leading)
-                    }
+                    if mode == .simple, let l = lane, !l.reach.isEmpty { line(l, all: all, hot: hot, now: now) }
+                    if lane != nil, topKey != nil { BackToDetailed() }
                     commands(all, loops: loops, newHosts: newHosts)
                     story(all, loops: loops, newHosts: newHosts)
+                    if first.actor != "human" {
+                        PageHint("conversation", "Pause this conversation and it gets no key until you resume it. Your terminals keep working.")
+                    }
                 }
-                .padding(.horizontal, 28).padding(.vertical, 20)
-                .frame(maxWidth: S(1120), alignment: .leading).frame(maxWidth: .infinity)
+                .page()
             }
         } else {
             Blank(title: "No key used in the last 24 hours") {
@@ -75,38 +89,86 @@ struct ConversationPage: View {
         return f.isEmpty ? who : "\(who) · \(Folder.name(f))"
     }
 
-    private func top(first: AuditEntry, last: AuditEntry, now: Date) -> some View {
+    private func top(first: AuditEntry, last: AuditEntry, hot: HotTalk?, stopped: Int, now: Date) -> some View {
         let recent = now.timeIntervalSince(last.time) < 600
+        let paused = isPaused(first)
         let state = paused ? ("paused", Palette.red) : recent ? ("running", Palette.green) : ("quiet since \(Self.clock(last.time))", Palette.faint)
         return HStack(alignment: .top, spacing: 16) {
-            VStack(alignment: .leading, spacing: 8) {
+            VStack(alignment: .leading, spacing: 10) {
                 (Text(title(first)).foregroundColor(Palette.ink) + Text(" · " + state.0).foregroundColor(state.1))
-                    .font(.ui(size: 22, weight: .semibold)).lineLimit(2).accessibilityAddTraits(.isHeader)
-                HStack(spacing: 6) {
-                    FactChip(text: "Started \(Self.clock(first.time)) · \(Self.length(last.time.timeIntervalSince(first.time)))")
+                    .font(.ui(size: 24, weight: .semibold)).lineLimit(2).fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader)
+                FlowRow(spacing: 8) {
+                    FactChip(text: "Started \(Self.clock(first.time)) · \(Self.length((recent ? now : last.time).timeIntervalSince(first.time)))") // as the sentence below counts it
                     if let c = first.cwd { FactChip(text: Folder.short(c)) }
                     if let s = first.session { FactChip(text: "session \(s.prefix(8))…") }
+                    if stopped > 0 { FactChip(text: "\(stopped) stopped", tone: .bad) }
                     if let w = window { FactChip(text: "window open · \(Self.length(w.timeIntervalSince(now))) left", tone: .warn) }
                 }
-                if let e = error { InlineError(text: e) }
+                if let e = error ?? pause.error { InlineError(text: e) }
             }
             Spacer(minLength: 10)
             HStack(spacing: 8) {
-                if working { ProgressView().controlSize(.small) }
-                Button("History") { nav.showHistory(search: first.session ?? title(first)) }.buttonStyle(MainButton(strong: false))
+                if working || pause.working { ProgressView().controlSize(.small) }
+                Button("History") { nav.showHistory(search: first.session ?? title(first)) }.buttonStyle(HomeButton())
                 if let s = first.session, first.isAgent {
                     if window != nil {
-                        Button("Close window") { Task { await act(["lock", "--session", s]) } }.buttonStyle(MainButton(strong: false)).disabled(working)
+                        Button("Close window") { Task { await act(["lock", "--session", s]) } }.buttonStyle(HomeButton()).disabled(working)
                             .help("Its keys ask for Touch ID again")
                     }
-                    Button { Task { await act([paused ? "resume" : "pause", "--session", s]) } } label: {
-                        Text(paused ? "Resume" : "Pause").foregroundStyle(paused ? Palette.ink : Palette.red)
+                    // Far above its usual rate, the bar below has this button.
+                    if hot == nil {
+                        let on = pause.sessions.contains(s)
+                        Button { Task { await pause.toggle(s) } } label: {
+                            Text(on ? "Resume" : "Pause").foregroundStyle(on ? Palette.ink : Palette.red)
+                        }
+                        .buttonStyle(HomeButton()).disabled(working || pause.working || pause.all != nil)
+                        .help(pause.all != nil ? "All agents are paused" : on ? "It gets keys again" : "It gets no key until you resume it. Terminals keep working")
                     }
-                        .buttonStyle(MainButton(strong: false)).disabled(working)
-                        .help(paused ? "It gets keys again" : "It gets no key until you resume it. Terminals keep working")
                 }
             }
         }
+    }
+
+    // MARK: The one line
+
+    /// Its hour or day as bars, and a line to each key it used: how often, and what was stopped. Under it, where they went.
+    private func line(_ l: LaneData, all: [AuditEntry], hot: HotTalk?, now: Date) -> some View {
+        let reach = l.reach.filter { !$0.key.isEmpty }.sorted { ($0.value.uses, $1.key) > ($1.value.uses, $0.key) }
+        let keys = Array(reach.prefix(5)), most = max(keys.map(\.value.uses).max() ?? 1, 1)
+        let when = l.span == .hour ? "this hour" : "today"
+        let ends = keys.map { k, r -> LineEnd in
+            let none = r.uses == 0, asks = none && r.asking > 0, isHot = hot?.key == k
+            var says = asks ? "asking now" : none ? "refused \(Fmt.count(r.stopped, "time"))" : Fmt.count(r.uses, "use") + " " + when
+            if !none, isHot, let h = hot, l.span == .day { says += " \u{00B7} \(h.uses) this hour" }
+            if !none, r.stopped > 0 { says += " \u{00B7} \(r.stopped) stopped" }
+            return LineEnd(id: k, name: k, says: says, tone: asks || isHot ? Palette.amber : none ? Palette.red : Palette.faint,
+                           edge: asks || isHot ? Palette.amberFill : none ? Palette.red.opacity(0.5) : Palette.separator, dashed: none && !asks,
+                           help: "Open \(k)", open: store.tokens.contains { $0.name == k } ? { nav.open(.key(k)) } : nil)
+        }
+        let links = keys.enumerated().map { i, k in
+            LineLink(from: 0, to: i, share: CGFloat(k.value.uses) / CGFloat(most), hot: hot?.key == k.key || (k.value.uses == 0 && k.value.asking > 0), bad: k.value.uses == 0 && k.value.asking == 0)
+        }
+        let hosts = hosts(all, keys: Set(reach.map(\.key)), since: now.addingTimeInterval(-l.span.length))
+        return LineBoxed {
+            BarsLine(lane: l, keys: ends, links: links, more: reach.count - keys.count, now: now)
+            HostChips(hosts: hosts) { if let a = $0.alert { nav.open(.alert(a)) } }
+        }
+        .accessibilityElement(children: .contain)
+    }
+
+    /// Where its commands connected while they had a key, the most used first; a place no key went before is new.
+    private func hosts(_ all: [AuditEntry], keys: Set<String>, since: Date) -> [KeyHost] {
+        var out: [String: KeyHost] = [:]
+        for e in all where e.time >= since && e.event == "access" {
+            for h in e.hosts ?? [] { out[h, default: KeyHost(host: h, uses: 0)].uses += 1 }
+        }
+        for a in watch.items where a.kind == "host" && (a.tokens ?? []).contains(where: keys.contains) {
+            guard let h = a.host, var k = out[h] else { continue }
+            k.new = true
+            k.alert = a.id
+            out[h] = k
+        }
+        return out.values.sorted { ($0.new ? 0 : 1, -$0.uses, $0.host) < ($1.new ? 0 : 1, -$1.uses, $1.host) }
     }
 
     /// The projects its commands ran in, the one it started in first (#73: it keeps to that one).
@@ -122,10 +184,10 @@ struct ConversationPage: View {
         let refused = all.filter { ($0.result ?? "").contains("keeps to its project") }.count
         if seen.count > 1 || refused > 0 {
             HStack(alignment: .firstTextBaseline, spacing: 6) {
-                Text("Projects visited:").font(.ui(size: 12.5)).foregroundStyle(Palette.faint)
+                Text("Projects visited:").font(.ui(size: 13)).foregroundStyle(Palette.faint)
                 Text(seen.enumerated().map { i, p in Folder.name(p) + (i == 0 ? " (where it started)" : "") }.joined(separator: ", "))
-                    .font(.ui(size: 12.5)).foregroundStyle(Palette.soft)
-                if refused > 0 { Text("· \(refused == 1 ? "once" : "\(refused) times") kept to its own").font(.ui(size: 12.5)).foregroundStyle(Palette.amber) }
+                    .font(.ui(size: 13)).foregroundStyle(Palette.soft)
+                if refused > 0 { Text("· \(refused == 1 ? "once" : "\(refused) times") kept to its own").font(.ui(size: 13)).foregroundStyle(Palette.amber) }
             }
         }
     }
@@ -134,15 +196,20 @@ struct ConversationPage: View {
 
     struct Loop { let command: String; let since: Date; let every: Int; let count: Int }
 
-    /// A command run again and again at a steady pace: 6 or more times, at most two minutes apart.
+    /// A command run again and again at a steady pace: 6 or more times, at most two minutes apart. It counts the
+    /// latest such run, so a pause of hours in between is not called one loop.
     static func loops(_ all: [AuditEntry]) -> [String: Loop] {
         var out: [String: Loop] = [:]
         for (c, list) in Dictionary(grouping: all.filter { $0.event == "access" && $0.command != nil }, by: { $0.command! }) where list.count >= 6 {
-            let times = list.map(\.time).sorted()
+            let every = list.map(\.time).sorted()
+            var start = every.count - 1
+            while start > 0, every[start].timeIntervalSince(every[start - 1]) <= 300 { start -= 1 } // back from the last use, while no gap is over five minutes
+            let times = Array(every[start...])
+            guard times.count >= 6 else { continue }
             let gaps = zip(times.dropFirst(), times).map { $0.timeIntervalSince($1) }.sorted()
             let mid = gaps[gaps.count / 2]
             guard mid <= 120 else { continue }
-            out[c] = Loop(command: c, since: times[0], every: max(1, Int(mid.rounded())), count: list.count)
+            out[c] = Loop(command: c, since: times[0], every: max(1, Int(mid.rounded())), count: times.count)
         }
         return out
     }
@@ -167,7 +234,7 @@ struct ConversationPage: View {
         let stopped = all.filter { $0.event == "denied" }.count
         if stopped > 0 { s += " It was stopped \(stopped == 1 ? "once" : "\(stopped) times")." }
         if let w = window { s += " Its window is open for \(Self.length(w.timeIntervalSince(now))) more." }
-        if paused { s += " Its keys are paused." }
+        if isPaused(first) { s += " Its keys are paused." }
         return s
     }
 
@@ -182,10 +249,10 @@ struct ConversationPage: View {
                     : r.list.contains { Lanes.mark($0, newHosts) == .newPlace } ? ("new place", Palette.blue)
                     : loops[r.cmd].map { ("a loop since \(Self.clock($0.since))", Palette.amber) } ?? ("", Palette.faint)
                 HStack(spacing: 12) {
-                    Text("\(r.list.count)×").font(.system(size: 12.5, design: .monospaced)).foregroundStyle(Palette.faint).frame(width: 44, alignment: .trailing)
-                    Text(Self.short(r.cmd, max: 90)).font(.system(size: 12.5, design: .monospaced)).foregroundStyle(Palette.ink).lineLimit(1).truncationMode(.middle)
+                    Text("\(r.list.count)×").font(.ui(size: 13)).monospacedDigit().foregroundStyle(Palette.faint).frame(width: 44, alignment: .trailing)
+                    Text(Self.short(r.cmd, max: 90)).font(.ui(size: 13, design: .monospaced)).foregroundStyle(Palette.ink).lineLimit(1).truncationMode(.middle)
                     Spacer(minLength: 8)
-                    Text(note.0).font(.ui(size: 12)).foregroundStyle(note.1)
+                    Text(note.0).font(.ui(size: 11.5)).foregroundStyle(note.1)
                 }
                 .padding(.vertical, 8).padding(.horizontal, 12)
                 .overlay(alignment: .top) { if i > 0 { Palette.separator.frame(height: 1) } }
@@ -202,7 +269,7 @@ struct ConversationPage: View {
             Text("What happened").font(.ui(size: 13, weight: .semibold)).foregroundStyle(Palette.ink)
             ForEach(Array(lines.enumerated()), id: \.offset) { _, l in
                 HStack(alignment: .firstTextBaseline, spacing: 12) {
-                    Text(Self.clock(l.at)).font(.system(size: 12, design: .monospaced)).foregroundStyle(Palette.faint).frame(width: 44, alignment: .leading)
+                    Text(Self.clock(l.at)).font(.ui(size: 11.5)).monospacedDigit().foregroundStyle(Palette.faint).frame(width: 44, alignment: .leading)
                     HistoryMark(kind: l.kind).alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + 4 }
                     Text(l.text).font(.ui(size: 13)).foregroundStyle(Palette.soft).fixedSize(horizontal: false, vertical: true)
                 }
@@ -243,12 +310,10 @@ struct ConversationPage: View {
 
     // MARK: Acting
 
+    /// Whether its Touch ID window is open. Whether it is paused comes from `PauseState`, as everywhere else.
     private func load() async {
-        struct Paused: Decodable { struct S: Decodable { var session: String }; var sessions: [S]? }
         struct Locks: Decodable { struct W: Decodable { var session: String?; var until: Date }; var open: [W]? }
-        guard let s = store.activity.first(where: { Lanes.conversationID($0) == id })?.session else { paused = false; window = nil; return }
-        let p: Paused? = await CLI.run(["pause", "--list", "--json"], timeout: 10).json()
-        paused = p?.sessions?.contains { $0.session == s } ?? false
+        guard let s = store.activity.first(where: { Lanes.conversationID($0) == id })?.session else { window = nil; return }
         let l: Locks? = await CLI.run(["lock", "--list", "--json"], timeout: 10).json()
         window = l?.open?.filter { $0.session == s && $0.until > Date() }.map(\.until).max()
     }

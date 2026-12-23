@@ -39,9 +39,11 @@ func TestSavedCommands(t *testing.T) {
 
 	// The report finds them, also when a company asks, and shows no key.
 	out, errb, code := s.tw("", nil, "report")
-	must(t, code == 0 && strings.Contains(out, "don't ask again\": 4") && strings.Contains(out, "PGPASSWORD (line 9)") && strings.Contains(out, "PGPASSWORD") && strings.Contains(out, "Fix: ocluso cleanup"), "report: %s %s", out, errb)
+	// A password in a command is a possible key; an old value of a stored key a sure one.
+	must(t, code == 0 && strings.Contains(out, "don't ask again\": 3") && strings.Contains(out, "--token (line 6)") && strings.Contains(out, "Fix: ocluso cleanup") &&
+		strings.Contains(out, "Possible keys: 1 (not counted)") && strings.Contains(out, "PGPASSWORD (line 9) (password in a command)"), "report: %s %s", out, errb)
 	out, _, _ = s.tw("", nil, "report", "--summary", "--json")
-	must(t, strings.Contains(out, `"saved_commands":4`) && !strings.Contains(out, "PGPASSWORD"), "summary: %s", out)
+	must(t, strings.Contains(out, `"saved_commands":3`) && strings.Contains(out, `"possible_keys":1`) && !strings.Contains(out, "PGPASSWORD"), "summary: %s", out)
 
 	out, errb, code = s.tw("", nil, "cleanup", "--dry-run")
 	must(t, code == 0 && strings.Contains(out, "remove  ~/app/.claude/settings.local.json:5  curl to api.github.com  (stored as GITHUB_TOKEN)") &&

@@ -108,7 +108,7 @@ struct LockdownSection: View {
             if (watch.loaded || preview != nil) && !agents.isEmpty {
                 HStack(spacing: 6) {
                     Text(headline).foregroundStyle(Palette.ink)
-                        .font(.system(size: 15, weight: .semibold)).fixedSize(horizontal: false, vertical: true)
+                        .font(.ui(size: 17, weight: .semibold)).fixedSize(horizontal: false, vertical: true)
                         .accessibilityAddTraits(.isHeader)
                     InfoDot("A locked agent runs its commands in its own sandbox, which can reach ocluso and nothing else that holds a key. Ocluso tests that, instead of trusting the setting.")
                 }
@@ -142,13 +142,13 @@ struct LockdownRow: View {
         HStack(spacing: 12) {
             if !compact { ActorMark(actor: status.agent, size: 28) }
             VStack(alignment: .leading, spacing: 2) {
-                Text(status.label).font(.system(size: 13.5, weight: compact ? .regular : .semibold)).foregroundStyle(Palette.ink)
-                Text(status.sub).font(.system(size: 11.5)).foregroundStyle(Palette.faint).fixedSize(horizontal: false, vertical: true)
+                Text(status.label).font(.ui(size: 13, weight: compact ? .regular : .semibold)).foregroundStyle(Palette.ink)
+                Text(status.sub).font(.ui(size: 11.5)).foregroundStyle(Palette.faint).fixedSize(horizontal: false, vertical: true)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             HStack(spacing: 6) {
                 (status.round ? AnyShape(Circle()) : AnyShape(RoundedRectangle(cornerRadius: 2))).fill(status.tone).frame(width: 8, height: 8)
-                Text(status.title).font(.system(size: 12)).foregroundStyle(status.tone)
+                Text(status.title).font(.ui(size: 11.5)).foregroundStyle(status.tone)
             }
             .accessibilityElement(children: .combine)
             if let act = status.action {
@@ -233,16 +233,16 @@ struct LockdownSheet: View {
                     box("What may stop working") {
                         ForEach(p.costs ?? [], id: \.self) { line("!", Palette.amber, $0) }
                         Text("You can allow hosts and tools afterwards in \(label)\u{2019}s settings; ocluso then shows it as Not locked if they open a way to a key.")
-                            .font(.system(size: 12)).foregroundStyle(Palette.faint).fixedSize(horizontal: false, vertical: true).padding(.top, 4)
+                            .font(.ui(size: 11.5)).foregroundStyle(Palette.faint).fixedSize(horizontal: false, vertical: true).padding(.top, 4)
                     }
                 }
                 if !p.unchanged {
                     Button(showDiff ? "Hide the settings file change" : "Show the settings file change") { showDiff.toggle() }
-                        .buttonStyle(.plain).font(.system(size: 12.5)).foregroundStyle(Palette.mint)
+                        .buttonStyle(.plain).font(.ui(size: 13)).foregroundStyle(Palette.mint)
                         .accessibilityValue(showDiff ? "shown" : "hidden")
                     if showDiff {
                         ScrollView {
-                            Text(p.diff).font(.system(size: 11.5, design: .monospaced)).foregroundStyle(Palette.soft)
+                            Text(p.diff).font(.ui(size: 11.5, design: .monospaced)).foregroundStyle(Palette.soft)
                                 .textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading).padding(10)
                         }
                         .frame(maxHeight: S(220)).background(Palette.field, in: Palette.small)
@@ -255,7 +255,7 @@ struct LockdownSheet: View {
             if let e = error { InlineError(text: e) }
             HStack(spacing: 8) {
                 Text(agent == "claude-code" ? "Claude Code\u{2019}s docs say its sandbox isn\u{2019}t a full security boundary. A container is stronger." : "Codex runs MCP servers and hooks outside the sandbox; mcp-run covers their keys.")
-                    .font(.system(size: 12)).foregroundStyle(Palette.faint).fixedSize(horizontal: false, vertical: true)
+                    .font(.ui(size: 11.5)).foregroundStyle(Palette.faint).fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 8)
                 if phase != .done { Button("Cancel") { cancel() }.buttonStyle(MainButton(strong: false)).keyboardShortcut(.cancelAction) }
                 Button(applyLabel) { Task { await apply() } }.buttonStyle(MainButton()).keyboardShortcut(.defaultAction)
@@ -277,7 +277,7 @@ struct LockdownSheet: View {
 
     @ViewBuilder private func box<C: View>(_ title: String, @ViewBuilder _ c: () -> C) -> some View {
         VStack(alignment: .leading, spacing: 2) {
-            Text(title).font(.system(size: 12.5, weight: .semibold)).padding(.bottom, 2)
+            Text(title).font(.ui(size: 13, weight: .semibold)).padding(.bottom, 2)
             c()
         }
         .padding(.horizontal, 14).padding(.vertical, 10).frame(maxWidth: .infinity, alignment: .topLeading)
@@ -289,18 +289,18 @@ struct LockdownSheet: View {
             Text(mark).foregroundStyle(tone).accessibilityHidden(true)
             Text(text).fixedSize(horizontal: false, vertical: true)
         }
-        .font(.system(size: 12.5)).padding(.vertical, 3)
+        .font(.ui(size: 13)).padding(.vertical, 3)
     }
 
     /// Testing inside the sandbox: the ask, then each check green or red, then the verdict.
     private var probe: some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text("Testing inside \(label)\u{2019}s sandbox").font(.system(size: 12.5, weight: .semibold))
+            Text("Testing inside \(label)\u{2019}s sandbox").font(.ui(size: 13, weight: .semibold))
             if let cmd = ask, result == nil {
                 VStack(alignment: .leading, spacing: 6) {
-                    Text("Ask \(label) to run this once, in any conversation. The code works once.").font(.system(size: 12.5))
+                    Text("Ask \(label) to run this once, in any conversation. The code works once.").font(.ui(size: 13))
                     HStack(spacing: 8) {
-                        Text(cmd).font(.system(size: 11.5, design: .monospaced)).textSelection(.enabled).lineLimit(1).truncationMode(.middle)
+                        Text(cmd).font(.ui(size: 11.5, design: .monospaced)).textSelection(.enabled).lineLimit(1).truncationMode(.middle)
                         Spacer(minLength: 4)
                         Button("Copy") { NSPasteboard.general.clearContents(); NSPasteboard.general.setString(cmd, forType: .string) }.buttonStyle(PillButton())
                     }
@@ -312,15 +312,15 @@ struct LockdownSheet: View {
             }
             ForEach(result?.checks ?? []) { k in
                 HStack(spacing: 10) {
-                    Text(k.ok ? "\u{2713}" : "\u{2717}").font(.system(size: 12.5, weight: .bold)).foregroundStyle(k.ok ? Palette.green : Palette.red).frame(width: 16)
+                    Text(k.ok ? "\u{2713}" : "\u{2717}").font(.ui(size: 13, weight: .bold)).foregroundStyle(k.ok ? Palette.green : Palette.red).frame(width: 16)
                         .accessibilityLabel(k.ok ? "passed" : "failed")
-                    Text(k.ok ? k.text : (k.found ?? k.text)).font(.system(size: 12.5)).frame(maxWidth: .infinity, alignment: .leading)
-                    Text(k.how).font(.system(size: 11.5, design: .monospaced)).foregroundStyle(Palette.faint).lineLimit(1).truncationMode(.middle)
+                    Text(k.ok ? k.text : (k.found ?? k.text)).font(.ui(size: 13)).frame(maxWidth: .infinity, alignment: .leading)
+                    Text(k.how).font(.ui(size: 11.5, design: .monospaced)).foregroundStyle(Palette.faint).lineLimit(1).truncationMode(.middle)
                 }
                 .padding(.vertical, 3)
             }
             if let r = result {
-                Text(verdict(r)).font(.system(size: 12.5)).fixedSize(horizontal: false, vertical: true)
+                Text(verdict(r)).font(.ui(size: 13)).fixedSize(horizontal: false, vertical: true)
                     .padding(.horizontal, 10).padding(.vertical, 8).frame(maxWidth: .infinity, alignment: .leading)
                     .background(r.state == "locked" ? Palette.mintBg : Palette.amberBg, in: Palette.small)
                     .overlay(Palette.small.strokeBorder(r.state == "locked" ? Palette.mintEdge : Palette.amberEdge))

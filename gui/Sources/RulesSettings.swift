@@ -43,7 +43,7 @@ struct RulesSettings: View {
                     HStack(alignment: .top, spacing: 16) {
                         VStack(alignment: .leading, spacing: 2) {
                             HStack(spacing: 8) {
-                                Text("An agent tries to read a key or a secret").font(.system(size: 13.5)).foregroundStyle(Palette.ink).fixedSize(horizontal: false, vertical: true)
+                                Text("An agent tries to read a key or a secret").font(.ui(size: 13)).foregroundStyle(Palette.ink).fixedSize(horizontal: false, vertical: true)
                                 InfoDot("echo $KEY, printenv, gh auth token, secret reads. The guard refuses these anyway; this decides whether you hear about it.")
                             }
                         }
@@ -58,7 +58,7 @@ struct RulesSettings: View {
                     HStack(alignment: .top, spacing: 16) {
                         VStack(alignment: .leading, spacing: 2) {
                             HStack(spacing: 8) {
-                                Text("An agent reaches another project's keys").font(.system(size: 13.5)).foregroundStyle(Palette.ink).fixedSize(horizontal: false, vertical: true)
+                                Text("An agent reaches another project's keys").font(.ui(size: 13)).foregroundStyle(Palette.ink).fixedSize(horizontal: false, vertical: true)
                                 InfoDot("A conversation keeps to the project it started in; worktrees count as that project. Keys for every project aren't affected.")
                             }
                         }
@@ -123,14 +123,14 @@ struct RulesSettings: View {
             HStack(alignment: .top, spacing: 16) {
                 VStack(alignment: .leading, spacing: 2) {
                     HStack(spacing: 8) {
-                        Text(lead).font(.system(size: 13.5)).foregroundStyle(Palette.ink).fixedSize(horizontal: false, vertical: true)
+                        Text(lead).font(.ui(size: 13)).foregroundStyle(Palette.ink).fixedSize(horizontal: false, vertical: true)
                         InfoDot(help)
                         if count {
                             HStack(spacing: 0) {
                                 Button { file.cloneN = max(2, file.cloneN - 1) } label: { Text("−").frame(width: 22, height: 20) }.buttonStyle(.plain).accessibilityLabel("Fewer")
                                 Button { file.cloneN = min(50, file.cloneN + 1) } label: { Text("+").frame(width: 22, height: 20) }.buttonStyle(.plain).accessibilityLabel("More")
                             }
-                            .font(.system(size: 13, weight: .medium)).foregroundStyle(Palette.soft)
+                            .font(.ui(size: 13, weight: .medium)).foregroundStyle(Palette.soft)
                             .background(Palette.field, in: RoundedRectangle(cornerRadius: 6))
                         }
                     }
@@ -144,7 +144,7 @@ struct RulesSettings: View {
     }
 
     private func seenLine(_ s: (String, Bool)) -> some View {
-        Text(s.0).font(.system(size: 11.5)).foregroundStyle(s.1 ? Palette.amber : Palette.faint).fixedSize(horizontal: false, vertical: true)
+        Text(s.0).font(.ui(size: 11.5)).foregroundStyle(s.1 ? Palette.amber : Palette.faint).fixedSize(horizontal: false, vertical: true)
     }
 
     /// The most repos one conversation cloned or fetched in any 10 minutes.
@@ -187,11 +187,11 @@ struct RulesSettings: View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(alignment: .top, spacing: 12) {
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(p.sentence).font(.system(size: 13.5)).foregroundStyle(Palette.ink).fixedSize(horizontal: false, vertical: true)
+                    Text(p.sentence).font(.ui(size: 13)).foregroundStyle(Palette.ink).fixedSize(horizontal: false, vertical: true)
                     Text("\(Agents.label(p.agent ?? "An agent"))\(p.kind == "remove" ? " wants it removed" : p.less == true ? " · looser" : "")\(p.why.map { ": “\(Outside.text($0, max: 160))”" } ?? "")")
-                        .font(.system(size: 11.5)).foregroundStyle(Palette.faint).fixedSize(horizontal: false, vertical: true)
-                    ForEach(p.warnings ?? [], id: \.self) { w in Text(w).font(.system(size: 11.5)).foregroundStyle(Palette.amber).fixedSize(horizontal: false, vertical: true) }
-                    if let r = p.replay { Text(r).font(.system(size: 11.5)).foregroundStyle(Palette.faint).fixedSize(horizontal: false, vertical: true) }
+                        .font(.ui(size: 11.5)).foregroundStyle(Palette.faint).fixedSize(horizontal: false, vertical: true)
+                    ForEach(p.warnings ?? [], id: \.self) { w in Text(w).font(.ui(size: 11.5)).foregroundStyle(Palette.amber).fixedSize(horizontal: false, vertical: true) }
+                    if let r = p.replay { Text(r).font(.ui(size: 11.5)).foregroundStyle(Palette.faint).fixedSize(horizontal: false, vertical: true) }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 if acting == p.id { ProgressView().controlSize(.small) }
@@ -228,7 +228,7 @@ struct RulesSettings: View {
     private var builder: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack {
-                Text("Key").font(.system(size: 13)).foregroundStyle(Palette.ink)
+                Text("Key").font(.ui(size: 13)).foregroundStyle(Palette.ink)
                 Spacer()
                 Picker("Key", selection: $what) {
                     Text("Choose a key").tag("")
@@ -237,7 +237,7 @@ struct RulesSettings: View {
                 .labelsHidden().fixedSize()
             }
             HStack {
-                Text("Who").font(.system(size: 13)).foregroundStyle(Palette.ink)
+                Text("Who").font(.ui(size: 13)).foregroundStyle(Palette.ink)
                 InfoDot("Nobody at the Mac: launchd, cron, or a script cut loose from its terminal. One agent's rule comes on top of the rules for all agents, and the strictest holds.")
                 Spacer()
                 Picker("Who", selection: $who) {
@@ -254,7 +254,7 @@ struct RulesSettings: View {
             line("When", $when, [("", "Always"), ("19:00-08:00", "Nights"), ("weekends", "Weekends")])
             line("Then", $then, [("allow", "Allow"), ("touch-id each", "Touch ID each time"), ("deny", "Refuse")])
             HStack(alignment: .firstTextBaseline) {
-                Text(what.isEmpty ? "Choose a key to see the rule." : "Draft: " + draft.sentence).font(.system(size: 12)).foregroundStyle(Palette.soft).fixedSize(horizontal: false, vertical: true)
+                Text(what.isEmpty ? "Choose a key to see the rule." : "Draft: " + draft.sentence).font(.ui(size: 11.5)).foregroundStyle(Palette.soft).fixedSize(horizontal: false, vertical: true)
                 Spacer()
                 Button("Add Rule") { file.mine.append(draft); what = "" }.buttonStyle(PillButton()).disabled(what.isEmpty)
             }
@@ -264,7 +264,7 @@ struct RulesSettings: View {
 
     private func line(_ label: String, _ v: Binding<String>, _ opts: [(String, String)]) -> some View {
         HStack {
-            Text(label).font(.system(size: 13)).foregroundStyle(Palette.ink)
+            Text(label).font(.ui(size: 13)).foregroundStyle(Palette.ink)
             Spacer()
             SettingsChoice(options: opts, value: v)
         }
@@ -276,7 +276,7 @@ struct RulesSettings: View {
 
     private var footer: some View {
         HStack(spacing: 10) {
-            if let e = error { InlineError(text: e) } else if let d = done { Text(d).font(.system(size: 12.5, weight: .medium)).foregroundStyle(Palette.green) }
+            if let e = error { InlineError(text: e) } else if let d = done { Text(d).font(.ui(size: 13, weight: .medium)).foregroundStyle(Palette.green) }
             Spacer()
             if working { ProgressView().controlSize(.small) }
             if file != saved {
@@ -368,7 +368,7 @@ struct RulesFile: Equatable {
             return "\(act) \(key)\(by)\(at) \(dec)."
         }
         /// The agents a rule can name here; any other is written by hand.
-        static let agents = ["claude-code", "codex", "cursor", "gemini-cli", "copilot"]
+        static let agents = ["claude-code", "codex", "cursor", "gemini-cli", "copilot", "grok"]
         static let whos = ["", "agents", "ssh", "nobody"] + agents
         var toml: String {
             var s = "# rule: \(sentence)\n[[rule]]\n\(on ? "" : "enabled = false\n")keys = [\"\(key)\"]\nclass = \"\(cls)\"\n"
@@ -380,7 +380,7 @@ struct RulesFile: Equatable {
 
     /// A key's decisions by class: for everyone, stricter for AI agents, stricter over SSH.
     struct KeyTable: Equatable {
-        var all: [String: String] = [:]    // read | write | admin -> decision
+        var all: [String: String] = [:]    // read | write | admin | unknown -> decision
         var agents: [String: String] = [:]
         var ssh: [String: String] = [:]
         /// Tables that are off ("", "agents", "ssh"): as good as deleted, but kept.
@@ -393,7 +393,7 @@ struct RulesFile: Equatable {
                 let isOff = off.contains(String(part.dropFirst())) // written even when empty: it turns off what is under it
                 guard !m.isEmpty || isOff else { continue }
                 s += "[key.\(q)\(part)]\n" + (isOff ? "enabled = false\n" : "")
-                for c in ["read", "write", "admin"] { if let d = m[c] { s += "\(c) = \"\(d)\"\n" } }
+                for c in ["read", "write", "admin", "unknown"] { if let d = m[c] { s += "\(c) = \"\(d)\"\n" } }
             }
             return s
         }

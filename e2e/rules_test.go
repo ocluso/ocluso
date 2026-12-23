@@ -13,10 +13,11 @@ import (
 func TestRulesWatch(t *testing.T) {
 	s := newSandbox(t)
 	v := randomToken("ghp_", 36)
+	// A stand-in for gh that shows it got the key and its arguments. It
+	// comes first: a gh of the machine's own would be the one that is remembered.
+	os.WriteFile(filepath.Join(s.fakebin, "gh"), []byte("#!/bin/sh\n[ -n \"$GH_TOKEN$GITHUB_TOKEN\" ] && echo \"gh ran with a key: $*\"\n"), 0o755)
 	_, errb, code := s.tw(v+"\n", nil, "add", "GITHUB_TOKEN", "--for", "gh")
 	must(t, code == 0, "add: %s", errb)
-	// A stand-in for gh that shows it got the key and its arguments.
-	os.WriteFile(filepath.Join(s.fakebin, "gh"), []byte("#!/bin/sh\n[ -n \"$GH_TOKEN$GITHUB_TOKEN\" ] && echo \"gh ran with a key: $*\"\n"), 0o755)
 
 	// No rules: nothing is logged, as before.
 	out, errb, code := s.tw("", nil, "run", "-t", "GITHUB_TOKEN", "--", "gh", "secret", "set", "X")

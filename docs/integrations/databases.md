@@ -95,7 +95,7 @@ ocluso run -t PROD_DATABASE_URL -- npx prisma migrate deploy
 ## Check it works
 
 ```bash
-ocluso dotenv                 # which values in the env files are references, which are still plain
+ocluso convert --dry-run       # which values in the env files are references, which are still plain
 ocluso log PROD_DATABASE_URL  # every use, with the command and folder
 ```
 

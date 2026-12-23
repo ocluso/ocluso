@@ -61,6 +61,10 @@ ocluso logins move docker</code></pre></figure>
 <p><strong>What ocluso does.</strong> For each registry it takes the login out of the <code>auths</code> section and adds a line under <code>credHelpers</code> that names ocluso's helper for that registry only. Docker, podman, skopeo and the others then ask ocluso when they talk to that registry, and get that registry's login and no other. A <code>credsStore</code> you had stays in charge of everything else. A new <code>docker login -u NAME</code> for such a registry is kept in ocluso too.</p>
 <figure class="code"><pre><code>docker pull ghcr.io/acme/private-image
 docker push registry.acme.com/shop:1.4</code></pre></figure>
+<p><strong>A Docker Hub token that a script reads.</strong> Some scripts and Terraform providers take the login from <code>DOCKERHUB_USERNAME</code> and <code>DOCKERHUB_TOKEN</code> instead of Docker's file. Store the two together, and <code>ocluso check</code> asks Docker Hub whether they still work:</p>
+<figure class="code"><pre><code>ocluso add DOCKERHUB_USERNAME --pair       # asks for the username, then the access token
+ocluso run -t DOCKERHUB_USERNAME -t DOCKERHUB_TOKEN -- ./publish.sh</code></pre></figure>
+<p>For an organization access token, the username is the organization's name.</p>
 <p><strong>Left alone, with the reason:</strong> registries that already use <code>credsStore</code> or another helper, logins that end by themselves (Amazon ECR, Google Artifact Registry, Azure), and a Docker Hub login made in the browser.</p>
 <p><strong>What changes for you.</strong> Programs in Python, Node or Java that read Docker's file themselves, and apps that don't use your <code>PATH</code>, are signed out of the moved registries. <code>docker logout</code> doesn't delete a moved login; <code>ocluso logins drop docker:ghcr.io</code> does. <code>ocluso logins restore docker:ghcr.io</code> puts one back, and if nobody changed the file since, it is byte for byte what it was.</p>
 <h2 id="app-keys-in-a-compose-project">App keys in a Compose project</h2>

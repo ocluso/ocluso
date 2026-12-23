@@ -202,7 +202,9 @@ func (s *Server) Reap() []Ended {
 func keyNames(w *Window) []string {
 	var out []string
 	for n := range w.keys {
-		out = append(out, n)
+		if !strings.HasPrefix(n, "\x00") { // ocluso's own notes, such as keys made for the hour
+			out = append(out, n)
+		}
 	}
 	sort.Strings(out)
 	return out

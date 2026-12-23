@@ -287,7 +287,7 @@ func (a *App) cmdTrust(in []string) error {
 	if p.has("list") {
 		return a.trustList(p.has("json"))
 	}
-	if err := a.refuseAgent("approving a repository's token requests"); err != nil {
+	if err := a.loosen("approving a repository's token requests"); err != nil {
 		return err
 	}
 	if len(p.pos) > 1 {
@@ -558,6 +558,10 @@ func (a *App) trustList(asJSON bool) error {
 		// Approved, and still nothing arrives: no key has the name, or `ocluso trust` has to finish it.
 		NotStored []string `json:"not_stored,omitempty"`
 		NotSetUp  []string `json:"not_set_up,omitempty"`
+		// For a .ocluso.toml changed since it was approved: what it asks for
+		// now, so the request can be read before it is approved again.
+		NowTokens   []string `json:"now_tokens,omitempty"`
+		NowCommands []string `json:"now_commands,omitempty"`
 	}
 	f, err := a.load()
 	if err != nil {
@@ -576,6 +580,8 @@ func (a *App) trustList(asJSON bool) error {
 			if r.State == project.TrustOK {
 				ready, open := resolveProject(proj, g.Uses, f)
 				r.NotStored, r.NotSetUp = notStored(f, ready.TokenNames()), open
+			} else {
+				r.NowTokens, r.NowCommands = proj.TokenNames(), append([]string{}, proj.Commands...)
 			}
 		}
 		rows = append(rows, r)

@@ -39,7 +39,7 @@ final class Nav: ObservableObject {
     static let shared = Nav()
 
     /// `keys` is what needs you. `vault` is every key. The first five are the main places; the rest sit lower in the sidebar.
-    enum Page: String, CaseIterable { case keys = "Needs you", vault = "Keys", activity = "History", alerts = "Alerts", projects = "Projects", integrations = "Agents", mcp = "MCP servers", sealed = "Sealed and Vault", report = "Report", clean = "Clean up", breakIn = "Break-in" }
+    enum Page: String, CaseIterable { case keys = "Needs you", vault = "Keys", activity = "History", alerts = "Alerts", projects = "Projects", integrations = "Agents", mcp = "MCP servers", sealed = "Sealed and Vault", report = "Report", clean = "Clean up", programs = "Programs", breakIn = "Break-in" }
     enum Item: Hashable {
         case ask(String), key(String), tip(String), folder(String), task(String), command(String), tool(String), server(String), health, plain, alert(String), conversation(String), variable(String)
     }
@@ -67,6 +67,8 @@ final class Nav: ObservableObject {
     @Published var focusSearch = 0
     /// Rises to bring the open key's level into view (Key › Level…).
     @Published var showLevel = 0
+    /// The row of a key's page to open when the page appears: "who", "where" or "level". Taken once.
+    var keyRow: String?
     /// The page that is open on top of the one the rail shows: a key, a folder, an agent. nil is that page itself.
     /// It opens where you are, so Back leads to where you came from.
     @Published var opened: Item?
@@ -121,6 +123,10 @@ final class Nav: ObservableObject {
         out += t.filter(\.hideable).map(Need.tip)
         return out
     }
+
+    /// How many things need you: the number Home's headline, the menu bar and the Dock all say. An agent
+    /// that is waiting is said in words of its own ("1 waiting"), so it is not in this number.
+    var needCount: Int { needs.filter { if case .ask = $0 { return false }; return true }.count }
 
     /// Keys in shell files, .env files and MCP settings are one thing to the user: keys in plain text.
     /// One card says so, and its button shows every place with its own way out.
@@ -279,9 +285,9 @@ final class Nav: ObservableObject {
     }
 
     /// History, showing only what a link is about; `open` is the line whose trace is open.
-    func showHistory(actor: String? = nil, event: String = "All", search: String = "", open line: String? = nil) {
+    func showHistory(actor: String? = nil, event: String = "All", range: String = "24h", search: String = "", open line: String? = nil) {
         go(.activity)
-        history = HistoryFilter(who: actor.map(Self.historyName) ?? "All", event: event, search: search)
+        history = HistoryFilter(who: actor.map(Self.historyName) ?? "All", event: event, range: range, search: search)
         historyOpen = line.map { [$0] } ?? []
     }
     /// An actor as History's filter spells it.

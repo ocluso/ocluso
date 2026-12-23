@@ -87,7 +87,7 @@ func (a *App) cmdRun(in []string) (int, error) {
 		return exitUsage, usagef("usage: ocluso run [-t NAME]... -- COMMAND [ARGS...]")
 	}
 	if p.has("no-mask") {
-		if err := a.refuseAgent("--no-mask"); err != nil {
+		if err := a.loosen("--no-mask"); err != nil {
 			return exitErr, err
 		}
 		if !a.stdinTTY() {
@@ -109,6 +109,11 @@ func (a *App) cmdRun(in []string) (int, error) {
 		}
 		if _, _, err := checkFileArgs(p.multi("file"), argv); err != nil {
 			return exitUsage, err
+		}
+	}
+	if p.has("stand-in") && filepath.Base(argv[0]) == "claude" { // what guard-ai did
+		if err := otherClaudeRoute(argv); err != nil {
+			return exitErr, fmt.Errorf("not run: %w", err)
 		}
 	}
 	f, err := a.load()
@@ -200,11 +205,16 @@ func (a *App) cmdRun(in []string) (int, error) {
 			return exitErr, exitError{exitErr, "ocluso: nothing to inject, so the command was not run (pass -t NAME to choose tokens yourself)"}
 		}
 		if len(names)+len(env.refs)+len(env.open) == 0 && !p.has("file") {
-			return exitUsage, usagef("no tokens selected: pass -t NAME, bind tokens to %s (ocluso edit NAME --for %s), declare them in %s, or refer to them in .env (ocluso dotenv)",
+			return exitUsage, usagef("no tokens selected: pass -t NAME, bind tokens to %s (ocluso edit NAME --for %s), declare them in %s, or refer to them in .env (ocluso convert --dry-run)",
 				filepath.Base(argv[0]), filepath.Base(argv[0]), project.FileName)
 		}
 	}
 	a.lendFiles = true
+	if !explicit { // with -t, the person or agent named the key and the program themselves
+		if err := a.programGate(argv[0], keysFor(f, names, env.refs)); err != nil {
+			return exitErr, fmt.Errorf("not run: %w", err)
+		}
+	}
 	r, err := a.resolveTokens(f, names, aliases, true, filepath.Base(argv[0]))
 	if r != nil {
 		defer r.keys.close()
@@ -284,7 +294,7 @@ func (a *App) cmdRun(in []string) (int, error) {
 		r.env[k] = v
 	}
 	code, err := runner.Run(argv, runner.Options{Hidden: &hidden, Base: base, Env: r.env, Secrets: r.secrets, Mask: !p.has("no-mask"),
-		PTY: pty, ExcludePathDir: config.ShimDir(), Path: a.pin, Stdin: a.Stdin, Stdout: a.Stdout, Stderr: a.Stderr, Pipes: files.pipes, Tap: a.decoyTap("run", argv)})
+		PTY: pty, ExcludePathDir: config.ShimDir(), Path: firstNonEmpty(a.pin, a.program), Stdin: a.Stdin, Stdout: a.Stdout, Stderr: a.Stderr, Pipes: files.pipes, Tap: a.decoyTap("run", argv)})
 	if err == nil {
 		files.explain(a, code)
 	}
@@ -536,7 +546,13 @@ func (a *App) cmdShimExec(in []string) (int, error) {
 	res := ""
 	if len(names) > 0 || len(env.sets) > 0 {
 		a.lendFiles = true
-		r, err := a.resolveTokens(f, names, aliases, false, filepath.Base(cmd))
+		var r *resolved
+		err := a.programGate(cmd, keysFor(f, names, env.refs))
+		if err == nil {
+			r, err = a.resolveTokens(f, names, aliases, false, filepath.Base(cmd))
+		} else {
+			err = fmt.Errorf("no key was given to %s: %w", filepath.Base(cmd), err)
+		}
 		if r != nil {
 			defer r.keys.close()
 			r.unnamed(f, trusted, aliases, filepath.Base(cmd))
@@ -599,7 +615,7 @@ func (a *App) cmdShimExec(in []string) (int, error) {
 	res = a.notePinned(res)
 	a.audit(audit.Entry{ID: id, Event: "access", Via: "shim", Tokens: injected, Command: strings.Join(in, " "), Result: res}, opts.Secrets...)
 	var hidden atomic.Int64
-	opts.Hidden, opts.Path = &hidden, a.pin
+	opts.Hidden, opts.Path = &hidden, firstNonEmpty(a.pin, a.program)
 	penv, stopRec := a.recorder(f, injected, opts.Base)
 	for k, v := range penv {
 		opts.Env[k] = v
@@ -611,7 +627,7 @@ func (a *App) cmdShimExec(in []string) (int, error) {
 }
 
 func (a *App) cmdCopy(in []string) error {
-	if err := a.refuseAgent("copying a value to the clipboard"); err != nil {
+	if err := a.loosen("copying a value to the clipboard"); err != nil {
 		return err
 	}
 	p, err := parse(in, []spec{{"clear-after", "", kString}}, false)

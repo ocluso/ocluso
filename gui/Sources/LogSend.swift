@@ -76,11 +76,11 @@ private struct PlaceTile: View {
             HStack(alignment: .top, spacing: 14) {
                 VStack(alignment: .leading, spacing: 2) {
                     Label(place.by == "company" ? "Your company · \(place.product.long)" : "Yours · \(place.product.long)", systemImage: place.by == "company" ? "building.2" : "person")
-                        .font(.ui(size: 12)).foregroundStyle(Theme.soft).lineLimit(1)
+                        .font(.ui(size: 11.5)).foregroundStyle(Theme.soft).lineLimit(1)
                     Text(Outside.text(place.address, max: 80)).font(.ui(size: 13, weight: .medium)).foregroundStyle(Theme.ink).lineLimit(1).truncationMode(.middle).textSelection(.enabled)
                         .help(Outside.text(place.address, max: 200))
                     HStack(spacing: 8) {
-                        Text("Level \(place.level)" + (off == nil ? ", set by your company" : "")).font(.ui(size: 12)).foregroundStyle(Theme.faint).help(LevelWords.says(place.level)).lineLimit(1)
+                        Text("Level \(place.level)" + (off == nil ? ", set by your company" : "")).font(.ui(size: 11.5)).foregroundStyle(Theme.faint).help(LevelWords.says(place.level)).lineLimit(1)
                         if let off { Button("Switch off") { off() }.buttonStyle(LinkButton(quiet: true)) }
                     }
                 }
@@ -93,7 +93,7 @@ private struct PlaceTile: View {
                 }
                 .layoutPriority(1)
             }
-            if let t = trouble { Text(t).font(.ui(size: 12)).foregroundStyle(Theme.warn).fixedSize(horizontal: false, vertical: true) }
+            if let t = trouble { Text(t).font(.ui(size: 11.5)).foregroundStyle(Theme.warn).fixedSize(horizontal: false, vertical: true) }
         }
         .frame(minWidth: S(240), maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .padding(.horizontal, 14).padding(.vertical, 11)
@@ -104,7 +104,7 @@ private struct PlaceTile: View {
 
     private func number(_ v: String, _ what: String, _ tint: Color?) -> some View {
         VStack(alignment: .trailing, spacing: 1) {
-            Text(v).font(.ui(size: 15, weight: .semibold)).monospacedDigit().foregroundStyle(tint ?? Theme.ink).lineLimit(1)
+            Text(v).font(.ui(size: 17, weight: .semibold)).monospacedDigit().foregroundStyle(tint ?? Theme.ink).lineLimit(1)
             Text(what).font(.ui(size: 11.5)).foregroundStyle(Theme.soft)
         }
     }
@@ -164,7 +164,7 @@ struct SendLogView: View {
         VStack(alignment: .leading, spacing: 14) {
             VStack(alignment: .leading, spacing: 3) {
                 Text("Send your activity to").font(.ui(size: 17, weight: .semibold)).foregroundStyle(Theme.ink).accessibilityAddTraits(.isHeader)
-                Text("Every use of a key, never a key itself.").font(.ui(size: 12.5)).foregroundStyle(Theme.soft)
+                Text("Every use of a key, never a key itself.").font(.ui(size: 13)).foregroundStyle(Theme.soft)
             }
             Choices(title: "Kind of server", options: LogProduct.allCases.map { ($0, $0.name) }, selection: $product)
             VStack(alignment: .leading, spacing: 8) {
@@ -175,15 +175,15 @@ struct SendLogView: View {
                         .help("Kept in your keychain. Only sent to this address")
                 }
                 certificateRow
-                if let w = product.warning { Text(w).font(.ui(size: 12)).foregroundStyle(Theme.warn).fixedSize(horizontal: false, vertical: true) }
+                if let w = product.warning { Text(w).font(.ui(size: 11.5)).foregroundStyle(Theme.warn).fixedSize(horizontal: false, vertical: true) }
             }
             .disabled(working)
             VStack(alignment: .leading, spacing: 8) {
                 Choices(title: "How much", options: [("names", "Names"), ("full", "Full"), ("trace", "Trace")], selection: $level)
-                Text(LevelWords.says(level) + ".").font(.ui(size: 12)).foregroundStyle(Theme.soft).fixedSize(horizontal: false, vertical: true)
+                Text(LevelWords.says(level) + ".").font(.ui(size: 11.5)).foregroundStyle(Theme.soft).fixedSize(horizontal: false, vertical: true)
             }
             VStack(alignment: .leading, spacing: 6) {
-                Text(line == nil ? "Use a key once, and this shows what would be sent." : "Your last use, as it would arrive. Long ids are shortened here.").font(.ui(size: 12)).foregroundStyle(Theme.soft)
+                Text(line == nil ? "Use a key once, and this shows what would be sent." : "Your last use, as it would arrive. Long ids are shortened here.").font(.ui(size: 11.5)).foregroundStyle(Theme.soft)
                 if let line { Text(Self.pretty(line, new: LevelWords.added(by: level))).font(.ui(size: 11.5, design: .monospaced)).lineSpacing(3).textSelection(.enabled)
                     .frame(maxWidth: .infinity, alignment: .leading).padding(10).background(Theme.field, in: Theme.shape).overlay(Theme.shape.strokeBorder(Theme.line)) }
                 if level != "names", line != nil {
@@ -200,7 +200,7 @@ struct SendLogView: View {
                 }
             }
             HStack(spacing: 8) {
-                if working { ProgressView().controlSize(.small); Text("Sending a test line…").font(.ui(size: 12)).foregroundStyle(Theme.soft) }
+                if working { ProgressView().controlSize(.small); Text("Sending a test line…").font(.ui(size: 11.5)).foregroundStyle(Theme.soft) }
                 Spacer()
                 Button("Cancel") { dismiss() }.buttonStyle(MainButton(strong: false)).keyboardShortcut(.cancelAction).disabled(working)
                 Button(old == nil ? "Test and Switch On" : "Test and Save") { Task { await save() } }.buttonStyle(MainButton()).keyboardShortcut(.defaultAction).disabled(!ready)
@@ -220,7 +220,7 @@ struct SendLogView: View {
         if let n = certificateName {
             HStack(spacing: 8) {
                 Image(systemName: "checkmark.seal").foregroundStyle(Theme.soft).accessibilityHidden(true)
-                Text(Outside.text(n, max: 60)).font(.ui(size: 12.5)).foregroundStyle(Theme.ink).lineLimit(1).truncationMode(.middle).accessibilityLabel("Certificate \(Outside.text(n, max: 60))")
+                Text(Outside.text(n, max: 60)).font(.ui(size: 13)).foregroundStyle(Theme.ink).lineLimit(1).truncationMode(.middle).accessibilityLabel("Certificate \(Outside.text(n, max: 60))")
                 Spacer(minLength: 0)
                 Button("Change…") { choose() }.buttonStyle(LinkButton())
                 Button("Remove") { certificate = nil; noCertificate = true; clearError() }.buttonStyle(LinkButton(quiet: true))
@@ -319,7 +319,7 @@ struct Choices<T: Hashable>: View {
             ForEach(options, id: \.0) { o in
                 let on = selection == o.0
                 Button { selection = o.0 } label: {
-                    Text(o.1).font(.ui(size: 12.5, weight: on ? .semibold : .medium)).foregroundStyle(on ? Theme.ink : Theme.soft).lineLimit(1)
+                    Text(o.1).font(.ui(size: 13, weight: on ? .semibold : .medium)).foregroundStyle(on ? Theme.ink : Theme.soft).lineLimit(1)
                         .frame(maxWidth: .infinity).padding(.horizontal, 6).frame(minHeight: S(26))
                         .background { if on { RoundedRectangle(cornerRadius: 4, style: .continuous).fill(Theme.raised).strokeBorder(Theme.edge) } }
                         .contentShape(Rectangle())

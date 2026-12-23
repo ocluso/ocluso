@@ -4,6 +4,7 @@ package cli
 
 import (
 	"os"
+	"strconv"
 	"time"
 
 	"github.com/DeeAjayi/ocluso/internal/checks"
@@ -15,6 +16,7 @@ func init() {
 	managedClaude = func() string { return os.Getenv("OCLUSO_TEST_MANAGED_CLAUDE") } // not this machine's
 	// The stand-in clients live in a temporary folder, which is refused otherwise.
 	testClientDir = func() string { return os.Getenv("OCLUSO_TEST_KUBE_CLIENTS") }
+	testToolDir = func() string { return os.Getenv("OCLUSO_TEST_TOOLS") } // the same for the programs that get keys
 	if u := os.Getenv("OCLUSO_TEST_GITHUB"); u != "" {
 		githubAPI = func() string { return u }
 	}
@@ -23,6 +25,27 @@ func init() {
 		approveTimes = func() (time.Duration, time.Duration) { return d, 100 * time.Millisecond }
 	}
 	awsAPI = func() string { return os.Getenv("OCLUSO_TEST_AWS") }
+	if u := os.Getenv("OCLUSO_TEST_TAILSCALE"); u != "" {
+		tailscaleAPI = func() string { return u }
+	}
+	if u := os.Getenv("OCLUSO_TEST_CLOUDFLARE"); u != "" {
+		cloudflareAPI = func() string { return u }
+	}
+	if u := os.Getenv("OCLUSO_TEST_GITHUB_WEB"); u != "" {
+		githubWeb = func() string { return u }
+	}
+	if u := os.Getenv("OCLUSO_TEST_GITLAB"); u != "" {
+		gitlabWeb = func() string { return u }
+	}
+	signInPoll = 20 * time.Millisecond
+	// Only what the test started, never this machine's programs.
+	testProcRoot = func() int {
+		n, err := strconv.Atoi(os.Getenv("OCLUSO_TEST_PROCS_UNDER"))
+		if err != nil {
+			return 0
+		}
+		return n
+	}
 	testCommands = map[string]func(*App) error{
 		"_join": func(a *App) error {
 			did, err := a.joinRepo(".")

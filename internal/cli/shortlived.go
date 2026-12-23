@@ -26,9 +26,9 @@ import (
 )
 
 // Short-lived keys. A command gets one that is made for it and ends by itself
-// within the hour; the key it is made from stays in ocluso. Three kinds:
-// an AWS access key with --short-lived, and the sources gcloud:// and
-// github-app://.
+// within the hour; the key it is made from stays in ocluso. These kinds: an
+// AWS access key with --short-lived, Tailscale's and Cloudflare's with it
+// (shortauto.go), and the sources gcloud:// and github-app://.
 
 const awsSession = time.Hour
 
@@ -39,11 +39,27 @@ func fresh(t *store.Token) bool {
 }
 
 // checkShort refuses --short-lived where it could not work.
-func checkShort(t *store.Token) error {
-	if t.ShortLived && (t.Provider != "aws" || t.AWSProfile != "") {
-		return fmt.Errorf("--short-lived is for AWS access keys. For Google and GitHub, see the last lines of: ocluso sources")
+func checkShort(f *store.File, t *store.Token) error {
+	if !t.ShortLived {
+		return nil
 	}
-	return nil
+	switch shortKind(f, t) {
+	case "aws", "tailscale":
+		return nil
+	case "cloudflare":
+		if len(t.ShortPolicies) > 0 {
+			return nil
+		}
+	case "github", "gitlab":
+		if t.SignIn != "" {
+			return nil
+		}
+	case "vault", "jfrog":
+		if strings.TrimRight(t.APIURL, "/") != "" {
+			return nil
+		}
+	}
+	return fmt.Errorf("--short-lived is for AWS access keys, Tailscale OAuth clients, Cloudflare tokens that may create tokens, Vault and JFrog tokens, and GitHub and GitLab tokens once ocluso knows an app to sign in through (ocluso sign-in-app). For Google, and GitHub Apps of your own, see the last lines of: ocluso sources")
 }
 
 // awsOther returns the other half of an AWS key, or nil.
@@ -74,7 +90,7 @@ func shortLived(f *store.File, t *store.Token) bool {
 	if t == nil {
 		return false
 	}
-	if o := awsOther(f, t); o != nil && o.ShortLived {
+	if o := shortPartner(f, t); o != nil && o.ShortLived {
 		return true
 	}
 	return t.ShortLived
@@ -132,10 +148,28 @@ func (a *App) shorten(f *store.File, r *resolved) error {
 	for _, s := range r.secrets {
 		values[s.Name] = s.Value
 	}
-	done := map[string]bool{}
+	done, made := map[string]bool{}, map[string]bool{}
 	for _, n := range r.names {
 		t := f.Get(n)
 		if !shortLived(f, t) || done[values[n]] {
+			continue
+		}
+		if shortKind(f, t) == "vault" {
+			if err := a.shortenVault(f, r, t, values, made); err != nil {
+				return fmt.Errorf("no short-lived key for %s: %w", n, err)
+			}
+			continue
+		}
+		if k := shortKind(f, t); k == "github" || k == "gitlab" {
+			if err := a.shortenSignIn(f, r, t, values, made); err != nil {
+				return fmt.Errorf("no short-lived key for %s: %w", n, err)
+			}
+			continue
+		}
+		if k := shortKind(f, t); k == "tailscale" || k == "cloudflare" || k == "jfrog" {
+			if err := a.shortenOther(f, r, t, values, made); err != nil {
+				return fmt.Errorf("no key for the hour for %s: %w", n, err)
+			}
 			continue
 		}
 		c, err := a.shortAWS(f, t, values[n], values)

@@ -39,13 +39,17 @@ var secretStores = []struct{ name, pattern string }{
 	{"Amazon EKS", `aws\s(?:[^|;&\n]*\s)?eks\s+get-token\b`},
 	{"Heroku", `heroku\s+auth:token\b`},
 	{"Fly.io", `(?:fly|flyctl)\s+auth\s+token\b`},
+	{"opencode", `opencode\s(?:[^|;&\n]*\s)?auth\s+export\b`},
 }
 
 // loginFiles are where docker, terraform, AI tools and others keep a login in plain
 // text (see logins.go). Looking for them and deleting them is fine.
 const loginFiles = `(?:\.docker/config\.json|\.terraform\.d/credentials\.tfrc\.json|\.pypirc|huggingface/(?:token|stored_tokens)|uv/credentials/credentials\.toml|com\.vercel\.cli/auth\.json|\.wrangler/config/[^\s/"']*\.toml` +
 	`|gcloud/(?:credentials\.db|access_tokens\.db|application_default_credentials\.json|legacy_credentials/[^\s"']+)` +
-	`|\.claude/\.credentials\.json|\.codex/auth\.json|\.gemini/oauth_creds\.json)`
+	`|\.azure/(?:msal_token_cache|service_principal_entries|accessTokens)\.json` +
+	`|\.claude/\.credentials\.json|\.codex/auth\.json|\.gemini/oauth_creds\.json` +
+	`|\.local/share/opencode/(?:auth\.json|opencode[^\s/"']*\.db(?:-wal)?)|\.openclaw/(?:state/openclaw\.sqlite(?:-wal)?|credentials/oauth\.json|agents/[^\s/"']+/agent/(?:openclaw-agent\.sqlite(?:-wal)?|auth-profiles\.json))` +
+	`|\.hermes/(?:profiles/[^\s/"']+/)?(?:auth\.json|\.env))`
 
 const loginFileMsg = "This file holds a program's login, so agents can't read it. Run the program itself (docker info, terraform, gcloud auth list, ...), or ask the user."
 

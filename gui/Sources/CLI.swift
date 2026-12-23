@@ -10,8 +10,21 @@ enum CLI {
         let stderr: String
         var timedOut = false
         var ok: Bool { code == 0 }
+        /// What a person should read of what the CLI said. After it refuses an AI agent, the CLI goes on to tell
+        /// the agent how to use keys; that part is not for the app's window. And when the CLI takes the app
+        /// itself for an agent (the app was started from one), say what to do about that.
+        static func forPeople(_ said: String) -> String {
+            var s = said
+            if let r = s.range(of: "How to use tokens with ocluso") { s = String(s[..<r.lowerBound]) }
+            s = s.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard s.contains("not available to AI agents") else { return s }
+            var who = "an AI agent"
+            if let a = s.range(of: "(detected: "), let b = s.range(of: ")", range: a.upperBound..<s.endIndex) { who = Agents.label(String(s[a.upperBound..<b.lowerBound])) }
+            return "Ocluso was started from \(who), so it may look but not change anything. Quit Ocluso and open it from the Dock or Finder."
+        }
+
         var message: String {
-            var s = Outside.text(stderr.trimmingCharacters(in: .whitespacesAndNewlines), lines: true, max: 1500)
+            var s = Outside.text(Self.forPeople(stderr), lines: true, max: 1500)
             for prefix in ["ocluso: ", "error: "] where s.hasPrefix(prefix) { s.removeFirst(prefix.count) }
             // A sentence starts with a capital, but a key name stays as it is.
             if !s.isEmpty { return s.prefix(while: { !$0.isWhitespace }).allSatisfy(\.isLetter) ? s.prefix(1).uppercased() + s.dropFirst() : s }
@@ -95,11 +108,15 @@ enum CLI {
         (childEnv["PATH"] ?? "").split(separator: ":").contains { FileManager.default.isExecutableFile(atPath: "\($0)/\(command)") }
     }
 
+    /// What AI tools set to say that a command is theirs, as the CLI reads them (internal/agent/detect.go). The app is
+    /// a person's, also when an AI tool opened it, so none of these reach the CLI. A Go test keeps the two lists equal.
+    static let agentMarkers = ["OCLUSO_AGENT", "CLAUDECODE", "CLAUDE_CODE_ENTRYPOINT", "CODEX_SANDBOX", "CODEX_SANDBOX_NETWORK_DISABLED", "CODEX_CI",
+                               "CODEX_THREAD_ID", "CODEX_MANAGED_BY_NPM", "CURSOR_AGENT", "GEMINI_CLI", "AIDER_MODEL", "OPENCODE", "AMP_AGENT", "GOOSE_TERMINAL",
+                               "COPILOT_CLI", "COPILOT_AGENT_SESSION_ID", "ANTIGRAVITY_AGENT", "GROK_AGENT", "AI_AGENT", "AGENT"]
+
     static var childEnv: [String: String] {
         var env = ProcessInfo.processInfo.environment
-        for k in ["SHLVL", /* this is no shell, so `doctor` leaves out shell checks */ "OCLUSO_AGENT", "CLAUDECODE", "CLAUDE_CODE_ENTRYPOINT", "CODEX_SANDBOX",
-                  "CODEX_SANDBOX_NETWORK_DISABLED", "CODEX_CI", "CODEX_THREAD_ID", "CODEX_MANAGED_BY_NPM",
-                  "CURSOR_AGENT", "GEMINI_CLI", "AIDER_MODEL", "OPENCODE", "AMP_AGENT", "GOOSE_TERMINAL", "AGENT"] {
+        for k in ["SHLVL"] /* this is no shell, so `doctor` leaves out shell checks */ + agentMarkers {
             env.removeValue(forKey: k)
         }
         if env["SHELL"] == nil { env["SHELL"] = "/bin/zsh" }

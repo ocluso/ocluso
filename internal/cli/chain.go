@@ -23,7 +23,8 @@ import (
 
 // step is one program in that chain.
 type step struct {
-	name   string // as shown
+	name   string // what alerts know it by
+	tool   string // the installed program an interpreter runs, for people to read: newagent, not node
 	runs   bool   // runs other people's code from a package: npm install, npx…
 	odd    string // why its place is suspicious, or ""
 	shell  bool   // shells and the like, which only pass things on
@@ -93,8 +94,34 @@ func stepOf(exe string, argv []string) step {
 	if s.name == base {
 		s.name = versionRe.ReplaceAllString(base, "") // terragrunt-0.99.1
 	}
-	s.name = printable(s.name)
+	if s.name = printable(s.name); s.shell || s.script {
+		s.tool = installedTool(argv)
+	}
 	return s
+}
+
+// installedTool is the program that a shell or an interpreter was started for, if
+// it is one that was installed (node /opt/homebrew/bin/newagent), or "".
+func installedTool(argv []string) string {
+	for i, w := range argv {
+		if i == 0 {
+			continue
+		}
+		if strings.HasPrefix(w, "-") {
+			if w == "-c" || w == "-e" || w == "-m" {
+				return ""
+			}
+			continue
+		}
+		if d := filepath.Base(filepath.Dir(w)); !filepath.IsAbs(w) || d != "bin" && d != ".bin" && !strings.Contains(w, "/node_modules/") {
+			return ""
+		}
+		if n := strings.TrimSuffix(jsRe.ReplaceAllString(filepath.Base(w), ""), ".py"); toolName.MatchString(n) {
+			return n
+		}
+		return ""
+	}
+	return ""
 }
 
 // chainFrom lists the programs from pid upwards, to the app a person sits in.
@@ -123,8 +150,8 @@ func chainFrom(pid int) (out []step) {
 
 func chainNames(c []step) (out []string) {
 	for _, s := range c {
-		if len(out) == 0 || out[len(out)-1] != s.name {
-			out = append(out, s.name)
+		if n := firstNonEmpty(s.tool, s.name); len(out) == 0 || out[len(out)-1] != n {
+			out = append(out, n)
 		}
 	}
 	return out
@@ -240,6 +267,12 @@ func (a *App) watch(e *audit.Entry, secrets []redact.Secret) {
 	}
 	folder, path := whereUsed(e)
 	from, window, why := origin(c, folder)
+	if e.Remote != "" && (e.Event == "access" || strings.HasPrefix(e.Result, "remote: ")) {
+		a.watchRemote(e, from, audit.MaskCommand(e.Command, secrets))
+		if e.Event == "denied" { // its own alert says it
+			return
+		}
+	}
 	now := a.Now().UTC()
 	it := alerts.Item{ID: audit.NewID(), At: now, Who: e.Actor, Client: e.Client, From: from, Why: why, Chain: e.Chain, Command: audit.MaskCommand(e.Command, secrets), Folder: folder, Path: path, Session: firstNonEmpty(e.Session, agentSession(e)), Use: e.ID}
 	if e.Event == "denied" {

@@ -365,3 +365,94 @@ func TestLoginsAI(t *testing.T) {
 		}
 	}
 }
+
+// The logins of opencode, OpenClaw and Hermes are shown and counted, and the
+// files are left as they were.
+func TestLoginsAIMore(t *testing.T) {
+	s := newSandbox(t)
+	r := func() string { return randomToken("zz", 40) }
+	oc, ockey, claw, clawkey, hermes, henv := r(), r(), r(), r(), r(), r()
+	files := map[string]string{
+		".local/share/opencode/opencode.db":                 "SQLite format 3\x00" + strings.Repeat("x", 5000) + `{"type":"oauth","methodID":"oauth","refresh":"` + oc + `","access":"` + r() + `","expires":1}`,
+		".local/share/opencode/opencode.db-wal":             `{"type":"key","key":"` + ockey + `"}`,
+		".openclaw/state/openclaw.sqlite":                   "SQLite format 3\x00" + `{"version":1,"profiles":{"openai:default":{"type":"oauth","provider":"openai","access":"` + r() + `","refresh":"` + claw + `"}}}`,
+		".openclaw/agents/main/agent/openclaw-agent.sqlite": `{"profiles":{"anthropic:default":{"type":"api_key","provider":"anthropic","key":"` + clawkey + `"}}}`,
+		".hermes/auth.json":                                 `{"providers":{"nous":{"access_token":"` + r() + `","refresh_token":"` + hermes + `"}}}`,
+		".hermes/.env":                                      "OPENROUTER_API_KEY=" + henv + "\nWEB_TOOLS_DEBUG=false\n",
+	}
+	for p, text := range files {
+		s.writeMode(p, text, 0o600)
+	}
+	var got struct {
+		Logins []struct{ Tool, What, State, Why string }
+	}
+	out, errb, code := s.tw("", nil, "logins", "--json")
+	must(t, code == 0 && json.Unmarshal([]byte(out), &got) == nil, "logins: %s%s", out, errb)
+	var seen []string
+	for _, l := range got.Logins {
+		must(t, l.State == "left" && l.Why != "" && len(l.Why) <= 300, "%+v", l) // the app shows 300 characters
+		seen = append(seen, l.Tool+" "+l.What)
+	}
+	must(t, strings.Join(seen, ", ") == "opencode ~/.local/share/opencode/opencode.db, openclaw ~/.openclaw/state/openclaw.sqlite, openclaw ~/.openclaw/agents/main/agent/openclaw-agent.sqlite, hermes ~/.hermes/auth.json, hermes ~/.hermes/.env", "found: %s", seen)
+	out, errb, code = s.tw("", nil, "report")
+	must(t, code == 0 && strings.HasPrefix(out, "6 keys in plain text, in 1 place") && strings.Contains(out, "OpenClaw") && strings.Contains(out, "Hermes"), "report: %s%s", out, errb)
+	for p, text := range files {
+		must(t, s.read(p) == text, "%s was changed", p)
+	}
+	for _, o := range s.outputs {
+		for _, v := range []string{oc, ockey, claw, clawkey, hermes, henv} {
+			must(t, !strings.Contains(o, v), "a login was printed")
+		}
+	}
+}
+
+// az's logins are shown and counted, with who can read them, and nothing is
+// changed. The files have the shape az writes, with made-up values.
+func TestLoginsAzure(t *testing.T) {
+	s := newSandbox(t)
+	r := func() string { return randomToken("zz", 40) }
+	refresh, refresh2, access, secret, old := r(), r(), r(), r(), r()
+	const app = "11111111-2222-3333-4444-555555555555"
+	files := map[string]string{
+		".azure/msal_token_cache.json": `{"AccessToken": {"k": {"credential_type": "AccessToken", "secret": "` + access + `"}}, "RefreshToken": {` +
+			`"a": {"credential_type": "RefreshToken", "secret": "` + refresh + `", "client_id": "04b07795-8ddb-461a-bbee-02f9e1bf7b46"}, "b": {"credential_type": "RefreshToken", "secret": "` + refresh2 + `"}}, "Account": {}}`,
+		".azure/service_principal_entries.json": `[{"client_id": "` + app + `", "tenant": "t", "client_secret": "` + secret + `"}]`,
+		".azure/accessTokens.json":              `[{"tokenType": "Bearer", "accessToken": "` + access + `", "refreshToken": "` + old + `"}]`,
+	}
+	for p, text := range files {
+		s.writeMode(p, text, 0o600)
+	}
+	must(t, os.Chmod(filepath.Join(s.home, ".azure/service_principal_entries.json"), 0o644) == nil, "chmod")
+	var got struct {
+		Logins []struct{ Tool, What, State, Why string }
+	}
+	out, errb, code := s.tw("", nil, "logins", "--json")
+	must(t, code == 0 && json.Unmarshal([]byte(out), &got) == nil && len(got.Logins) == 3, "logins: %s%s", out, errb)
+	for i, want := range []string{"Azure sign-ins", "service principal " + app, "~/.azure/accessTokens.json"} {
+		l := got.Logins[i]
+		must(t, l.Tool == "az" && l.What == want && l.State == "left" && len(l.Why) <= 300, "%+v", l)
+	}
+	must(t, strings.Contains(got.Logins[1].Why, "az logout --username "+app), "%s", got.Logins[1].Why)
+	out, errb, code = s.tw("", nil, "logins")
+	must(t, code == 0 && strings.Contains(out, "enable_broker_on_mac") && strings.Contains(out, "rm ~/.azure/accessTokens.json"), "logins: %s%s", out, errb)
+	out, errb, code = s.tw("", nil, "logins", "move", "az", "--yes")
+	must(t, code == 0 && strings.Contains(out, "Nothing to move"), "move: %s%s", out, errb)
+	out, errb, code = s.tw("", nil, "report")
+	must(t, code == 0 && strings.HasPrefix(out, "4 keys in plain text, in 1 place") && strings.Contains(out, "Azure, 2 sign-ins\n") &&
+		strings.Contains(out, "Azure, 1 service principal with a secret\n    Other users of this computer can read it. Keep them out: chmod 600 ") &&
+		strings.Contains(out, "Azure, left over from az before 2.30"), "report: %s%s", out, errb)
+	js, _, _ := s.tw("", nil, "report", "--json")
+	must(t, strings.Contains(js, `"where":"~/.azure/msal_token_cache.json"`), "%s", js)
+
+	// Signed out: az deletes the files.
+	for p := range files {
+		os.Remove(filepath.Join(s.home, p))
+	}
+	out, _, _ = s.tw("", nil, "logins", "--json")
+	must(t, !strings.Contains(out, `"az"`), "signed out: %s", out)
+	for _, o := range s.outputs {
+		for _, v := range []string{refresh, refresh2, access, secret, old} {
+			must(t, !strings.Contains(o, v), "a login was printed")
+		}
+	}
+}

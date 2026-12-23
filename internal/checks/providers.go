@@ -31,20 +31,24 @@ type Provider struct {
 	Expiry   string   `json:"-"` // JSON path to its expiry
 	Bad      string   `json:"-"` // text in a non-401 answer that means the token is invalid
 	Limited  string   `json:"-"` // text in a 401 answer that means valid but restricted
+	Shortest int      `json:"-"` // the length of its shortest keys, from its own documentation
 }
 
 var table = []Provider{
-	{Name: "github", Label: "GitHub", Page: "https://github.com/settings/tokens", API: "https://api.github.com"},
-	{Name: "gitlab", Label: "GitLab", Page: "https://gitlab.com/-/user_settings/personal_access_tokens", API: "https://gitlab.com"},
-	{Name: "openai", Label: "OpenAI", Page: "https://platform.openai.com/api-keys", API: "https://api.openai.com"},
-	{Name: "anthropic", Label: "Anthropic", Page: "https://console.anthropic.com/settings/keys", API: "https://api.anthropic.com"},
+	{Name: "github", Label: "GitHub", Page: "https://github.com/settings/tokens", Prefixes: []string{"ghp_", "github_pat_", "gho_", "ghu_", "ghs_", "ghr_"}, API: "https://api.github.com"},
+	{Name: "gitlab", Label: "GitLab", Page: "https://gitlab.com/-/user_settings/personal_access_tokens", Prefixes: []string{"glpat-", "gloas-", "gldt-", "glrt-", "glptt-"}, API: "https://gitlab.com"},
+	{Name: "openai", Label: "OpenAI", Page: "https://platform.openai.com/api-keys", Prefixes: []string{"sk-proj-", "sk-svcacct-", "sk-admin-"}, API: "https://api.openai.com"},
+	{Name: "anthropic", Label: "Anthropic", Page: "https://console.anthropic.com/settings/keys", Prefixes: []string{"sk-ant-"}, API: "https://api.anthropic.com"},
 	{Name: "gemini", Label: "Gemini", Page: "https://aistudio.google.com/apikey", API: "https://generativelanguage.googleapis.com"},
 	{Name: "aws", Label: "AWS", Page: "https://console.aws.amazon.com/iam/home#/security_credentials", API: "https://sts.amazonaws.com"},
 	{Name: "jwt", Label: "JWT"},
+	// JFrog and Vault have no address of their own: a key's is --api-url (jfrog.go, vault.go).
+	{Name: "jfrog", Label: "JFrog", Envs: []string{"JFROG_ACCESS_TOKEN", "JF_ACCESS_TOKEN", "JFROG_CLI_ACCESS_TOKEN", "ARTIFACTORY_ACCESS_TOKEN"}},
+	{Name: "vault", Label: "HashiCorp Vault", Prefixes: []string{"hvs.", "hvb."}, Envs: []string{"VAULT_TOKEN", "BAO_TOKEN"}},
 	{Name: "custom", Label: "Custom check"},
 
 	// Cloud and hosting
-	{Name: "cloudflare", Label: "Cloudflare", Page: "https://dash.cloudflare.com/profile/api-tokens", Prefixes: []string{"cfut_"}, Envs: []string{"CLOUDFLARE_API_TOKEN", "CF_API_TOKEN"},
+	{Name: "cloudflare", Label: "Cloudflare", Page: "https://dash.cloudflare.com/profile/api-tokens", Prefixes: []string{"cfut_"}, Envs: []string{"CLOUDFLARE_API_TOKEN", "CF_API_TOKEN"}, Shortest: 37,
 		API: "https://api.cloudflare.com", Path: "/client/v4/user/tokens/verify", Identity: []string{"result.id"}, Expiry: "result.expires_on"},
 	{Name: "vercel", Label: "Vercel", Page: "https://vercel.com/account/settings/tokens", Prefixes: []string{"vcp_"}, Envs: []string{"VERCEL_TOKEN"},
 		API: "https://api.vercel.com", Path: "/v5/user/tokens/current", Identity: []string{"token.name"}, Expiry: "token.expiresAt", Bad: `"invalidToken":true`},
@@ -78,8 +82,16 @@ var table = []Provider{
 		API: "https://api.getpostman.com", Path: "/me", Header: "X-Api-Key: %s", Identity: []string{"user.username"}},
 	{Name: "sentry", Label: "Sentry", Page: "https://sentry.io/settings/account/api/auth-tokens/", Prefixes: []string{"sntryu_", "sntrys_"}, Envs: []string{"SENTRY_AUTH_TOKEN"},
 		API: "https://sentry.io", Path: "/api/0/", Identity: []string{"user.email"}},
-	{Name: "datadog", Label: "Datadog", Page: "https://app.datadoghq.com/organization-settings/api-keys", Envs: []string{"DD_API_KEY", "DATADOG_API_KEY"},
+	{Name: "datadog", Label: "Datadog", Page: "https://app.datadoghq.com/organization-settings/api-keys", Envs: []string{"DD_API_KEY", "DATADOG_API_KEY", "DD_APP_KEY", "DATADOG_APP_KEY"},
 		API: "https://api.datadoghq.com", Path: "/api/v1/validate", Header: "DD-API-KEY: %s"},
+	{Name: "tailscale", Label: "Tailscale", Page: "https://login.tailscale.com/admin/settings/keys", Prefixes: []string{"tskey-api-", "tskey-client-"},
+		Envs: []string{"TAILSCALE_API_KEY", "TAILSCALE_OAUTH_CLIENT_SECRET", "TAILSCALE_OAUTH_CLIENT_ID", "TS_API_CLIENT_SECRET", "TS_API_CLIENT_ID", "TS_OAUTH_CLIENT_SECRET", "TS_OAUTH_CLIENT_ID"},
+		API:  "https://api.tailscale.com", Path: "/api/v2/tailnet/-/devices"},
+	// Both are checked in pairs.go: a token with its username, a secret with its client and tenant.
+	{Name: "docker", Label: "Docker Hub", Page: "https://app.docker.com/settings/personal-access-tokens", Prefixes: []string{"dckr_pat_", "dckr_oat_"},
+		Envs: []string{"DOCKERHUB_TOKEN", "DOCKER_HUB_TOKEN", "DOCKERHUB_USERNAME", "DOCKER_HUB_USERNAME"}, API: "https://hub.docker.com"},
+	{Name: "azure", Label: "Azure", Page: "https://portal.azure.com/#view/Microsoft_AAD_RegisteredApps/ApplicationsListBlade",
+		Envs: []string{"AZURE_CLIENT_SECRET", "ARM_CLIENT_SECRET", "AZURE_CLIENT_ID", "ARM_CLIENT_ID", "AZURE_TENANT_ID", "ARM_TENANT_ID"}, API: "https://login.microsoftonline.com"},
 	{Name: "pagerduty", Label: "PagerDuty", Page: "https://support.pagerduty.com/main/docs/api-access-keys", Envs: []string{"PAGERDUTY_TOKEN", "PAGERDUTY_API_KEY"},
 		API: "https://api.pagerduty.com", Path: "/abilities", Header: "Authorization: Token token=%s"},
 
@@ -177,6 +189,16 @@ func Capabilities(name string) Can {
 		c.Notes["expiry"] = "from the token itself"
 	case "custom":
 		c.Notes["check"] = "runs your --check-cmd or --check-url"
+	case "jfrog":
+		c.Identity, c.Scopes, c.Expiry = true, true, true
+		c.Notes["check"] = "at the key's --api-url"
+		c.Notes["identity"] = "from the token itself"
+		c.Notes["scopes"] = "from the token itself"
+		c.Notes["expiry"] = "from the token itself"
+	case "vault":
+		c.Identity, c.Scopes, c.Expiry = true, true, true
+		c.Notes["check"] = "at the key's --api-url"
+		c.Notes["scopes"] = "its policies"
 	case "cloudflare":
 		c.Notes["check"] = "user tokens only, not account tokens"
 		c.Notes["identity"] = "only the token's id"
@@ -186,6 +208,14 @@ func Capabilities(name string) Can {
 		c.Notes["identity"] = "only the key's name"
 	case "npm":
 		c.Notes["cancel"] = "not if npm asks for a one-time code"
+	case "tailscale":
+		c.Notes["check"] = "API keys, and OAuth clients with both halves in ocluso"
+	case "datadog":
+		c.Notes["check"] = "an application key needs its API key in ocluso"
+	case "docker":
+		c.Notes["check"] = "needs the username and the token in ocluso"
+	case "azure":
+		c.Notes["check"] = "a service principal's secret, with its client ID and tenant ID in ocluso"
 	}
 	if len(c.Notes) == 0 {
 		c.Notes = nil

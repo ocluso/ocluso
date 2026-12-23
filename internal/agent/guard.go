@@ -171,7 +171,7 @@ func Evaluate(command string, gc GuardContext) Decision {
 		base := regexp.QuoteMeta(shortRC(f))
 		re := regexp.MustCompile(`\b(cat|less|more|head|tail|grep|rg|ag|bat|sed|awk|strings|cut|xxd|od|base64|cp|nl|tac|open|vim?|nano)\b[^|;&\n]*` + base + `\b`)
 		if re.MatchString(command) {
-			return deny("rc-file", fmt.Sprintf("%s contains exported token values; reading it is blocked for agents. (The user should move them into ocluso: `ocluso scan-rc`.)", f))
+			return deny("rc-file", fmt.Sprintf("%s contains exported token values; reading it is blocked for agents. (The user should move them into ocluso: `ocluso cleanup`.)", f))
 		}
 	}
 	if len(gc.RCExported) > 0 && envDump.MatchString(command) {

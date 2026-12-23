@@ -159,12 +159,27 @@ func TestCapabilitiesMatchChecks(t *testing.T) {
 			e.Lookup = func(string) (string, *store.Token, error) {
 				return "wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY", &store.Token{Name: "AWS_SECRET_ACCESS_KEY"}, nil
 			}
+		case "docker": // a token is checked with its username
+			tok.Name, value = "DOCKERHUB_TOKEN", "dckr_pat_"+value
+			set("access_token", "made")
+			e.Lookup = func(n string) (string, *store.Token, error) { return "me", &store.Token{Name: n}, nil }
+		case "azure": // a secret with its client ID and tenant
+			tok.Name = "AZURE_CLIENT_SECRET"
+			set("access_token", "made")
+			e.Lookup = func(n string) (string, *store.Token, error) {
+				return "00001111-aaaa-2222-bbbb-3333cccc4444", &store.Token{Name: n}, nil
+			}
 		case "jwt":
 			value = jwtPart(map[string]string{"alg": "none"}) + "." + jwtPart(map[string]any{"sub": "me", "iss": "x", "exp": 1798848000}) + ".x"
 		case "slack":
 			set("ok", true) // these two answer 200 to a bad token too
 		case "cloudflare":
 			set("result.status", "active")
+		case "jfrog":
+			value = jwtPart(map[string]string{"alg": "RS256"}) + "." + jwtPart(map[string]any{"sub": "jfac@01h/users/me", "scp": "applied-permissions/user", "exp": 1798848000}) + ".x"
+		case "vault":
+			value = "hvs." + value
+			doc = map[string]any{"data": map[string]any{"display_name": "token-me", "policies": []string{"default", "dev"}, "expire_time": expires, "type": "service"}}
 		}
 		for _, path := range p.Identity {
 			set(path, "me")

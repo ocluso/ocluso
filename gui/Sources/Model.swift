@@ -50,6 +50,7 @@ struct Token: Codable, Identifiable, Hashable {
     var agent_denied: Bool?
     var agents_allowed: [String]? // if set, only these agents (with agent_denied)
     var only: [String]? // the folders it is given in (`add --only`); nil: every folder
+    var packs: [String]? // its programs that ocluso's rules sort into read, write and admin; the rest is "unknown"
     var elsewhere: String? // outside `only`: "" refuses, "touch-id" asks each time
     var record_hosts: Bool? // note which hosts its commands connect to
     var locked_only: Bool? // AI agents get it only while locked down (ocluso lockdown)
@@ -380,7 +381,7 @@ struct LogDay {
     }
 }
 
-/// Mirrors `ocluso scan-rc --json --no-compare`: a token exported in a shell file.
+/// Mirrors `ocluso _scan-rc --json --no-compare`: a token exported in a shell file.
 struct RCFinding: Codable, Identifiable, Hashable {
     var id: String { location }
     var file: String
@@ -459,7 +460,7 @@ struct ImportResponse: Codable {
 struct BackendResponse: Codable { var `default`: String }
 
 enum SheetKind: Identifiable {
-    case add, addNamed(String), setUpProject(URL), edit(Token), rotate(Token), agents, connect(IntegrationsResponse.Tool), disconnect(IntegrationsResponse.Tool), importRC, awsProfile, importFile(URL), moveMCP(IntegrationsResponse.Server), convert(URL), addFor(name: String, file: URL), keep(path: String, replacing: Token?), cleanUp(trash: Bool), newSSH(old: String?, name: String?, resume: String?), sendKube(Token), file(path: String, server: String?), sendLog, seal(Token), vault(Token?), lockdown(String)
+    case add, addNamed(String), setUpProject(URL), edit(Token), rotate(Token), agents, connect(IntegrationsResponse.Tool), disconnect(IntegrationsResponse.Tool), importRC, awsProfile, importFile(URL), moveMCP(IntegrationsResponse.Server), convert(URL), addFor(name: String, file: URL), keep(path: String, replacing: Token?), cleanUp(trash: Bool), newSSH(old: String?, name: String?, resume: String?), sendKube(Token), file(path: String, server: String?), sendLog, seal(Token), vault(Token?), lockdown(String), approve(ProjectInfo)
     var id: String {
         switch self {
         case .add: return "add"
@@ -482,6 +483,7 @@ enum SheetKind: Identifiable {
         case .seal(let t): return "seal-\(t.name)"
         case .vault(let t): return "vault-\(t?.name ?? "")"
         case .lockdown(let a): return "lockdown-\(a)"
+        case .approve(let p): return "approve-\(p.file ?? p.path)"
         case .newSSH(let o, _, let r): return "ssh-\(o ?? r ?? "new")"
         case .cleanUp(let trash): return trash ? "clean-trash" : "clean-keep"
         case .file(let p, let s): return "file-\(p)-\(s ?? "")"
@@ -491,7 +493,8 @@ enum SheetKind: Identifiable {
 
 enum Agents {
     /// The agents `ocluso setup` connects.
-    static let known = ["claude-code", "codex", "cursor", "claude-desktop", "gemini-cli", "windsurf", "vscode", "opencode", "junie", "zed", "cline", "amp", "goose"]
+    static let known = ["claude-code", "codex", "cursor", "claude-desktop", "gemini-cli", "windsurf", "vscode", "opencode", "junie", "zed", "cline", "amp", "goose",
+                        "copilot", "grok", "antigravity", "kiro", "augment"]
     static func label(_ name: String) -> String {
         switch name {
         case "claude-code": return "Claude Code"
@@ -509,6 +512,14 @@ enum Agents {
         case "cline": return "Cline"
         case "amp": return "Amp"
         case "goose": return "goose"
+        case "grok": return "Grok"
+        case "antigravity": return "Antigravity"
+        case "kiro": return "Kiro"
+        case "augment": return "Augment"
+        case "qwen-code": return "Qwen Code"
+        case "crush": return "Crush"
+        case "aider": return "Aider"
+        case "ai-agent": return "An AI tool"
         case "mcp-client": return "Unknown MCP app"
         default: return name.hasPrefix("mcp:") ? "\(name.dropFirst(4)) (MCP)" : name
         }
@@ -747,6 +758,11 @@ final class TokenStore: ObservableObject {
         (places?.tokens.first { $0.name == name }?.places ?? []).sorted { ($0.last ?? .distantPast, $1.folder) > ($1.last ?? .distantPast, $0.folder) }
     }
     /// Every known folder with the keys used there, last used first.
+    /// Every use of a key in the last hour, by anyone: what "N× usual" is worked out from, on Home and on the key's page.
+    func usesThisHour(_ key: String, now: Date) -> Int {
+        activity.filter { $0.event == "access" && $0.time > now.addingTimeInterval(-3600) && ($0.tokens ?? []).contains(key) }.count
+    }
+
     var knownFolders: [(folder: String, keys: [(name: String, place: WhereResponse.Place)])] {
         var out: [String: [(String, WhereResponse.Place)]] = [:]
         for e in places?.tokens ?? [] { for p in e.places ?? [] where !p.isUnknown { out[Folder.short(p.folder), default: []].append((e.name, p)) } }
@@ -771,7 +787,6 @@ final class TokenStore: ObservableObject {
         DispatchQueue.main.async { NSApp.windows.first { $0.identifier?.rawValue.hasPrefix("main") == true }?.makeKeyAndOrderFront(nil) }
     }
 
-    var attentionCount: Int { tokens.filter { $0.needsAttention && !isSnoozed($0) }.count + asks.count }
 
     /// Keys put off with "Later" on Needs you: name -> until when. Kept across launches.
     @Published var snoozed: [String: Date] = (UserDefaults.standard.dictionary(forKey: "snoozed") as? [String: Date]) ?? [:] {
@@ -791,6 +806,9 @@ final class TokenStore: ObservableObject {
         get { UserDefaults.standard.dictionary(forKey: "notifiedStatus") as? [String: String] ?? [:] }
         set { UserDefaults.standard.set(newValue, forKey: "notifiedStatus") }
     }
+
+    /// For pictures of a view: asks the CLI nothing and starts no watcher, listener or timer.
+    init(still: Bool) {}
 
     init() {
         Notifier.requestAuthorization()
@@ -958,7 +976,7 @@ final class TokenStore: ObservableObject {
     /// False if this CLI can't do it.
     @discardableResult func lookForEnvFiles(in folder: String) async -> Bool {
         guard FileManager.default.fileExists(atPath: Folder.full(folder)) else { return true }
-        guard let r: DotenvResponse = await Self.report(["dotenv", "--json"], in: Folder.full(folder)) else { return false }
+        guard let r: DotenvResponse = await Self.report(["_dotenv", "--json"], in: Folder.full(folder)) else { return false }
         if envFiles[folder] != r.files { envFiles[folder] = r.files }
         return true
     }
@@ -993,7 +1011,7 @@ final class TokenStore: ObservableObject {
     func refreshSetup() async {
         let s = await CLI.run(["setup", "--status", "--json"])
         if let d = s.json([String: String].self) { setupStatus = d }
-        let rc = await CLI.run(["scan-rc", "--json", "--no-compare"])
+        let rc = await CLI.run(["_scan-rc", "--json", "--no-compare"])
         if let d = rc.json(RCResponse.self) { rcFindings = d.findings }
         if providers.isEmpty {
             let p = await CLI.run(["providers", "--json"])

@@ -46,7 +46,7 @@ struct AppCommands: Commands {
             Button("Clean Up") { store.show(); nav.go(.clean) }.keyboardShortcut("7").disabled(inSheet)
             Button("Break-In") { store.show(); nav.go(.breakIn) }.keyboardShortcut("8").disabled(inSheet)
             Divider()
-            Button(viewMode == .simple ? "Detailed View" : "Simple View") { viewMode = viewMode == .simple ? .detailed : .simple; simpleHintDone = true }
+            Button(viewMode == .simple ? "Show Timeline and Lines" : "Hide Timeline and Lines") { viewMode = viewMode == .simple ? .detailed : .simple; simpleHintDone = true }
                 .keyboardShortcut("s", modifiers: [.command, .shift]).disabled(inSheet)
             Divider()
             Button("Larger Text") { store.textSize = min(store.textSize + 1, Theme.textSizes.count - 1) }.keyboardShortcut("+").disabled(inSheet || store.textSize == Theme.textSizes.count - 1)

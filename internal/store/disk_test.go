@@ -309,3 +309,63 @@ func TestOldVersionKeepsLogTo(t *testing.T) {
 		t.Fatalf("off must stay off: %+v %v", f.Settings.LogTo, err)
 	}
 }
+
+// A Cloudflare or Tailscale key that only makes keys for the hour is in a store
+// that ocluso 0.10 to 0.15 don't know: they would hand it out itself. This
+// one reads it as it was, and an AWS key is as before.
+func TestNewShortLivedHidden(t *testing.T) {
+	p := filepath.Join(t.TempDir(), "tokens.json")
+	at := time.Date(2026, 12, 21, 0, 0, 0, 0, time.UTC)
+	f := &File{Tokens: []*Token{
+		{Name: "CF", Env: []string{"CF"}, Provider: "cloudflare", Store: "touch-id", ShortLived: true, ShortPolicies: json.RawMessage(`[{"effect":"allow"}]`), CreatedAt: at},
+		{Name: "AWS_SECRET_ACCESS_KEY", Env: []string{"AWS_SECRET_ACCESS_KEY"}, Provider: "aws", ShortLived: true, CreatedAt: at},
+	}}
+	if err := Save(p, f); err != nil {
+		t.Fatal(err)
+	}
+	raw, _ := os.ReadFile(p)
+	if !strings.Contains(string(raw), `"store": "needs-ocluso-0.4:needs-ocluso-0.16:touch-id"`) || !strings.Contains(string(raw), `"store": "needs-ocluso-0.4:"`) {
+		t.Fatalf("%s", raw)
+	}
+	// What 0.10 to 0.15 make of it: the first marker taken off, the second unknown.
+	old := (&Token{Store: "needs-ocluso-0.16:touch-id"}).Store
+	if old == "touch-id" {
+		t.Fatal("an old version could read it")
+	}
+	g, err := Load(p)
+	if err != nil || g.Get("CF").Store != "touch-id" || g.Get("CF").Incomplete() || !strings.Contains(text(g.Get("CF")), `"short_policies":[{"effect":"allow"}]`) || g.Get("AWS_SECRET_ACCESS_KEY").Store != "" {
+		t.Fatalf("%v %s", err, text(g))
+	}
+	if err := Save(p, g); err != nil {
+		t.Fatal(err)
+	}
+	raw2, _ := os.ReadFile(p)
+	if !strings.Contains(string(raw2), `"store": "needs-ocluso-0.4:needs-ocluso-0.16:touch-id"`) {
+		t.Fatalf("saved again: %s", raw2)
+	}
+}
+
+// An older ocluso that drops ask_to_push from tokens.json must not let a
+// GitHub key push without a question.
+func TestOldVersionKeepsAskToPush(t *testing.T) {
+	p := filepath.Join(t.TempDir(), "tokens.json")
+	f := &File{Tokens: []*Token{{Name: "GITHUB_TOKEN", Env: []string{"GITHUB_TOKEN"}, Provider: "github", AskToPush: true, CreatedAt: time.Now().UTC().Truncate(time.Second)}}}
+	if err := Save(p, f); err != nil {
+		t.Fatal(err)
+	}
+	oldSave(t, p, nil)
+	g, err := Load(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !g.Get("GITHUB_TOKEN").AskToPush {
+		t.Error("ask_to_push was lost")
+	}
+	g.Get("GITHUB_TOKEN").AskToPush = false // switched off by the user: stays off
+	if err := Save(p, g); err != nil {
+		t.Fatal(err)
+	}
+	if h, _ := Load(p); h.Get("GITHUB_TOKEN").AskToPush {
+		t.Error("switched off, and back on")
+	}
+}

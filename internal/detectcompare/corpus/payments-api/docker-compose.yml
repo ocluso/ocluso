@@ -1,0 +1,23 @@
+services:
+  api:
+    image: ghcr.io/acme-shop/payments-api@sha256:@@sha256-hex:image_digest=container image digest@@
+    ports:
+      - "8080:8080"
+    environment:
+      DATABASE_URL: postgres://payments:@@text:database_url=reference to a variable|${POSTGRES_PASSWORD}@@@db:5432/payments
+      STRIPE_SECRET_KEY: ${STRIPE_SECRET_KEY}
+      SLACK_WEBHOOK_URL: @@slack-webhook@@
+    depends_on:
+      - db
+  db:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: payments
+      POSTGRES_PASSWORD: @@password:postgres_password@@
+      POSTGRES_DB: payments
+  worker:
+    image: ghcr.io/acme-shop/payments-worker:1.14.2
+    environment:
+      - AWS_ACCESS_KEY_ID=@@aws-access-key:worker_key_id@@
+      - AWS_SECRET_ACCESS_KEY=@@aws-secret-key:worker_secret@@
+      - QUEUE_URL=https://sqs.eu-west-2.amazonaws.com/@@text:account_id=AWS account number|381492027356@@/payments-jobs

@@ -3,6 +3,13 @@
 set -eu
 cd "$(dirname "$0")/.."
 T=$(mktemp -d)
+# Text has five sizes and follows the Text size setting (Theme.swift, Font.ui). Only the toolbar is fixed.
+if grep -nE 'Text\(("[^"]*"|[A-Za-z0-9_.]*)\)\.font\(\.(ui|mono)\(size: [0-9.]+' gui/Sources/*.swift | grep -vE 'size: (10|11\.5|13|17|24|40)[,)]'; then
+	echo "FAILED: a text size that is not 10, 11.5, 13, 17 or 24" >&2; exit 1
+fi
+if grep -nE '\.system\(size: [0-9]' gui/Sources/*.swift | grep -v '^gui/Sources/Frame.swift:'; then
+	echo "FAILED: a fixed font size outside the toolbar; use .ui(size:)" >&2; exit 1
+fi
 CLANG_MODULE_CACHE_PATH="$T/modules"; export CLANG_MODULE_CACHE_PATH
 # Everything but the app's own entry point.
 swiftc -target "$(uname -m)-apple-macos14.0" -o "$T/contract" $(ls gui/Sources/*.swift | grep -v /App.swift) gui/ContractCheck/*.swift
@@ -12,9 +19,15 @@ mkdir "$T/home"; HOME="$T/home" OCLUSO_HOME="$T/home/ocluso" OCLUSO_NO_SYSLOG=1 
 unset XDG_CONFIG_HOME CLAUDE_CONFIG_DIR CODEX_HOME KUBECONFIG ZDOTDIR HISTFILE
 "$TW" list --json | "$T/contract"
 "$TW" log --json -n 500 | "$T/contract" log
+echo '{"ref":"abcd","summary":"s","why":"w","who":"You","started_by":["zsh","newagent"],"unknown":"newagent","entries":[]}' | "$T/contract" agents
 "$T/contract" conversations </dev/null
+"$T/contract" alertkinds </dev/null
+"$T/contract" breakin </dev/null
 "$T/contract" home </dev/null
 "$T/contract" sealed </dev/null
+"$T/contract" who </dev/null
+"$T/contract" scope </dev/null
+"$T/contract" plainfix </dev/null
 # Saving Settings > Rules changes no rule the app doesn't know, wherever it is.
 mkdir -p "$OCLUSO_HOME"
 cat >"$OCLUSO_HOME/rules.toml" <<'RULES'
@@ -79,6 +92,7 @@ rm "$OCLUSO_HOME/rules.toml"
 mkdir -p "$T/home/above/p/.git" "$T/home/x/.git"
 T1=$(cd "$T/home/x" && pwd -P); T2=$(cd "$T/home/above" && pwd -P)
 uses() { # choices, the folder they are in, the folder asked about, what is planned
+  rm -f "$OCLUSO_HOME/record.json" # a tokens.json written by hand, as a new install: no record to hold it to
   printf '{"version":1,"settings":{"repos":{"%s":{%s}}},"tokens":[%s]}\n' "$2" "$1" \
     '{"name":"personal","env":["GITHUB_TOKEN"],"commands":["gh"]},{"name":"work","env":["GITHUB_TOKEN"]},{"name":"third","env":["GITHUB_TOKEN"]}' >"$OCLUSO_HOME/tokens.json"
   GOT=$(cd "$3" && "$OCLUSO_CLI" use --json | "$T/contract" uses)
@@ -102,10 +116,17 @@ case "$2" in setup | export) echo "stdin: $(cat)" ;; esac
 FAKE
 chmod +x "$T/fake-ocluso"
 "$T/contract" vault "$T/root" "$T/fake-ocluso" </dev/null
+# Which program a command name is. Two remembered by hand: with no record to hold the file to, the CLI lists them.
+"$TW" programs --json | "$T/contract" programs 0
+rm -f "$OCLUSO_HOME/record.json"
+printf '{"programs":[{"command":"gh","path":"/opt/homebrew/bin/gh","real":"/opt/homebrew/Cellar/gh/2.83.0/bin/gh","sum":"00","stamp":"1:1:1:1:1","at":"2026-12-01T00:00:00Z"},{"command":"terraform","path":"/usr/local/bin/terraform","real":"/usr/local/bin/terraform","sum":"00","signer":"ABCDE12345/terraform","stamp":"1:1:1:1:1","at":"2026-12-02T00:00:00Z","by_you":true}]}\n' >"$OCLUSO_HOME/programs.json"
+"$TW" programs --json | "$T/contract" programs 2
+rm -f "$OCLUSO_HOME/programs.json" "$OCLUSO_HOME/record.json"
 mkdir -p "$T/A.app/Contents/Library/LaunchAgents" "$T/A.app/Contents/Resources"
 "$T/contract" holder "$T/A.app" no </dev/null
 touch "$T/A.app/Contents/Library/LaunchAgents/dev.ocluso.holder.plist" "$T/A.app/Contents/Resources/ocluso-holder"
 "$T/contract" holder "$T/A.app" yes </dev/null
+"$TW" programs --json | "$T/contract" programs
 for r in where integrations sources policy providers; do "$TW" $r --json | "$T/contract" $r; done
 # A key for impact to talk about: names only, kept in another manager, so no keychain is touched
 # (and an AI agent running this script, which may not add keys, can still check the contract).
@@ -126,6 +147,10 @@ if "$TW" lockdown codex --dry-run --json >"$T/lockdown" 2>/dev/null; then "$T/co
 if "$TW" _asks >"$T/asks" 2>/dev/null; then "$T/contract" asks <"$T/asks"; else echo "skipped asks: it is not for AI agents"; fi
 printf '{"mcpServers":{"a":{"command":"npx"}}}\n' >"$T/home/mcp.json"
 if "$TW" view "$T/home/mcp.json" --server a --json >"$T/view" 2>/dev/null; then "$T/contract" view <"$T/view"; else echo "skipped view: it is not for AI agents"; fi
+if "$TW" review --json >"$T/review" 2>/dev/null; then "$T/contract" review <"$T/review"; else echo "skipped review: it is not for AI agents"; fi
+# Every field of an item, as review --json writes one (cmd_review.go reviewItem).
+echo '{"items":[{"id":"scratch-1a2b3c4d","kind":"scratch","what":"Gemini CLI","why":"Gets keys in scratch folders without asking.","last_used":"2026-12-20T10:00:00.5Z","keys":["AWS_ACCESS_KEY_ID"],"count":2,"command":"ocluso lock --scratch --agents","argv":["lock","--scratch","--agents"],"action":"Ask each time"},{"id":"grant-0a0b0c0d","kind":"grant","what":"GITHUB_TOKEN","why":"Open for Codex.","who":"Codex","until":"2026-12-22T12:00:00Z"}],"kept":1,"last_done":"2026-11-18T09:00:00Z","next_review":"2026-12-18T09:00:00Z","due":true,"log_since":"2026-06-01T00:00:00Z"}' | "$T/contract" review
+if "$TW" lock --list --json >"$T/lock" 2>/dev/null; then "$T/contract" ask-each <"$T/lock"; else echo "skipped lock --list: it is not for AI agents"; fi
 for r in logins protect hacked alerts; do if "$TW" $r --json >"$T/$r" 2>/dev/null; then "$T/contract" $r <"$T/$r"; else echo "skipped $r: it is not for AI agents"; fi; done
 if "$TW" decoy list --json >"$T/decoys" 2>/dev/null; then "$T/contract" decoys <"$T/decoys"; else echo "skipped decoys: it is not for AI agents"; fi
 if "$TW" decoy plant projects history --dry-run --json >"$T/decoy-plan" 2>/dev/null; then "$T/contract" decoy-plan <"$T/decoy-plan"; else echo "skipped decoy plan: it is not for AI agents"; fi
