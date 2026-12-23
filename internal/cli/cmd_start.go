@@ -28,6 +28,9 @@ var usualCommands = map[string][]string{
 	"SUPABASE_ACCESS_TOKEN": {"supabase"}, "PULUMI_ACCESS_TOKEN": {"pulumi"}, "STRIPE_API_KEY": {"stripe"},
 	"SENTRY_AUTH_TOKEN": {"sentry-cli"}, "SNYK_TOKEN": {"snyk"}, "NEON_API_KEY": {"neonctl"},
 	"HF_TOKEN": {"hf", "huggingface-cli"}, "FLY_API_TOKEN": {"fly", "flyctl"}, "VAULT_TOKEN": {"vault"},
+	"TAILSCALE_OAUTH_CLIENT_ID": {"tofu", "terraform", "terragrunt", "pulumi"}, "TAILSCALE_OAUTH_CLIENT_SECRET": {"tofu", "terraform", "terragrunt", "pulumi"}, "TAILSCALE_API_KEY": {"tofu", "terraform", "terragrunt", "pulumi"},
+	"DD_API_KEY": {"tofu", "terraform", "terragrunt", "pulumi"}, "DD_APP_KEY": {"tofu", "terraform", "terragrunt", "pulumi"},
+	"ARM_CLIENT_ID": {"tofu", "terraform", "terragrunt", "pulumi"}, "ARM_CLIENT_SECRET": {"tofu", "terraform", "terragrunt", "pulumi"}, "ARM_TENANT_ID": {"tofu", "terraform", "terragrunt", "pulumi"},
 }
 
 type startKey struct {

@@ -81,6 +81,8 @@ func Detect(value string, envs ...string) string {
 		return "aws"
 	case LooksLikeJWT(value):
 		return "jwt"
+	case PairFor("azure").Is(1, value): // no prefix, but a mark in the middle
+		return "azure"
 	}
 	// Only now the variable name: NPM_TOKEN often holds a GitHub token.
 	for _, have := range envs {
@@ -142,6 +144,14 @@ func Run(ctx context.Context, t *store.Token, value string, e Env) Result {
 		}
 	case "aws":
 		r = awsKey(ctx, t, value, e)
+	case "tailscale":
+		r = tailscaleKey(ctx, t, value, e)
+	case "datadog":
+		r = datadogKey(ctx, t, value, e)
+	case "docker":
+		r = dockerKey(ctx, t, value, e)
+	case "azure":
+		r = azureKey(ctx, t, value, e)
 	default:
 		p := find(t.Provider)
 		if p == nil || p.Path == "" {
