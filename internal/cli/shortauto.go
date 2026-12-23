@@ -124,6 +124,12 @@ func shortKind(f *store.File, t *store.Token) string {
 	if k := signInKind(f, t); k != "" {
 		return k
 	}
+	if t != nil && t.Kube != nil {
+		if t.Kube.Cert == "" { // a token; whether a service account's is seen when it is read
+			return "kube"
+		}
+		return ""
+	}
 	switch {
 	case t == nil || t.AWSProfile != "" || t.From != "" || t.KeyFile != nil || t.Login != "":
 		return ""
@@ -150,7 +156,7 @@ func shortParent(f *store.File, t *store.Token) *store.Token {
 	return t
 }
 
-var shortLabel = map[string]string{"aws": "AWS", "tailscale": "Tailscale", "cloudflare": "Cloudflare", "github": "GitHub", "gitlab": "GitLab", "vault": "Vault", "jfrog": "JFrog"}
+var shortLabel = map[string]string{"aws": "AWS", "tailscale": "Tailscale", "cloudflare": "Cloudflare", "github": "GitHub", "gitlab": "GitLab", "vault": "Vault", "jfrog": "JFrog", "kube": "Kubernetes"}
 
 // shortChild is a key made for the hour.
 type shortChild struct {
@@ -742,7 +748,7 @@ func (a *App) guardParent(name string, p *args) error {
 	if t != nil && t.SignIn != "" {
 		return a.guardSignIn(t, p)
 	}
-	if t == nil || !t.ShortLived || kind != "tailscale" && kind != "cloudflare" && kind != "vault" && kind != "jfrog" {
+	if t == nil || !t.ShortLived || kind != "tailscale" && kind != "cloudflare" && kind != "vault" && kind != "jfrog" && kind != "kube" {
 		return nil
 	}
 	s := shortParent(f, t)
@@ -754,6 +760,8 @@ func (a *App) guardParent(name string, p *args) error {
 		as = " and is revoked when the command ends, with what it read (at " + vaultAddr(t) + " only)"
 	case "jfrog":
 		as = ", with its user's permissions (made at " + strings.TrimRight(t.APIURL, "/") + " only)"
+	case "kube":
+		as = ", for the service account " + t.Kube.SA + " (kubectl and the other clients get it)"
 	}
 	a.printf("  Commands get a key made from %s that ends within the hour%s, never %s itself.\n", s.Name, as, s.Name)
 	if isTouch(s) || p.has("no-touch-id") || p.has("touch-id") {
@@ -786,7 +794,7 @@ func shortCandidates(f *store.File) (out []shortOffer) {
 		if t.ShortLived || kind == "tailscale" && shortParent(f, t).Name != t.Name {
 			continue // a client is listed by its secret
 		}
-		if kind == "tailscale" || kind == "cloudflare" && t.MakesKeys || kind == "github" || kind == "gitlab" || kind == "vault" || kind == "jfrog" {
+		if kind == "tailscale" || kind == "cloudflare" && t.MakesKeys || kind == "github" || kind == "gitlab" || kind == "vault" || kind == "jfrog" || kind == "kube" && t.Kube.SA != "" {
 			out = append(out, shortOffer{t.Name, kind, "ocluso edit " + t.Name + " --short-lived"})
 		}
 	}
