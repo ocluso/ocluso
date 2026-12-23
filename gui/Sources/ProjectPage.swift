@@ -86,7 +86,10 @@ struct ProjectTop: View {
 
     /// The name with its state, what happened here today in the words its card uses, and facts as chips.
     private func header(own: Int, shared: Int, says: ProjectCard) -> some View {
-        HStack(alignment: .top, spacing: 16) {
+        // Three buttons beside the name leave it no room on a narrow window: there they go under it.
+        let narrow = nav.width < 900
+        let sides = narrow ? AnyLayout(VStackLayout(alignment: .leading, spacing: 12)) : AnyLayout(HStackLayout(alignment: .top, spacing: 16))
+        return sides {
             VStack(alignment: .leading, spacing: 8) {
                 HStack(spacing: 10) {
                     Text(Folder.name(folder)).font(.ui(size: 24, weight: .semibold)).foregroundStyle(Palette.ink).lineLimit(1).truncationMode(.middle)
@@ -100,7 +103,7 @@ struct ProjectTop: View {
                 }
                 FlowRow(spacing: 8) { ForEach(facts(own: own, shared: shared), id: \.0) { FactChip(text: $0.0, tone: $0.1) } }
             }
-            Spacer(minLength: 8)
+            if !narrow { Spacer(minLength: 8) }
             HStack(spacing: 8) {
                 if !gone { AskEachProject(folder: folder) }
                 if !gone { Button("Show in Finder") { Nav.reveal(folder) }.buttonStyle(HomeButton()) }
