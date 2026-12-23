@@ -139,7 +139,7 @@ func ruleOf(result string) (decision, class, label string, ok bool) {
 }
 
 var rulesSpecs = []spec{{"key", "t", kString}, {"agent", "", kString}, {"ssh", "", kBool}, {"nobody", "", kBool}, {"days", "", kString}, {"json", "", kBool}, {"force", "", kBool}, {"off", "", kBool},
-	{"why", "", kString}, {"replaces", "", kString}, {"remove", "", kString}}
+	{"why", "", kString}, {"replaces", "", kString}, {"remove", "", kString}, {"replay", "", kString}, {"file", "", kString}, {"proposal", "", kString}}
 
 func (a *App) cmdRules(in []string) error {
 	sub := ""
@@ -243,7 +243,7 @@ func (a *App) rulesExplain(p *args) error {
 		}
 		lines := rules.Explain(sets, n.name, n.provider)
 		if f != nil && a.githubRules(f.Get(n.name)) != nil {
-			lines = append(lines, githubRulesLine(n.name))
+			lines = append(lines, githubRulesLine(f.Get(n.name)))
 		}
 		a.printf("%s\n", n.name)
 		for _, l := range lines {
@@ -283,9 +283,12 @@ func (a *App) ruledKeys(f *store.File, sets []*rules.Set) (out []ruledKey) {
 
 // rulesTest says what the rules would do with a command, and runs nothing.
 func (a *App) rulesTest(p *args) error {
+	if p.has("replay") {
+		return a.rulesReplay(p)
+	}
 	cmd := p.after
 	if len(cmd) == 0 {
-		return usagef("usage: ocluso rules test [-t NAME] [--agent NAME] [--ssh] [--nobody] -- COMMAND [ARGS...]")
+		return usagef("usage: ocluso rules test [-t NAME] [--agent NAME] [--ssh] [--nobody] -- COMMAND [ARGS...]\n   or: ocluso rules test --replay 7d [--file PATH|- | --proposal ID] [-t NAME] [--json]")
 	}
 	sets, err := a.ruleSets()
 	if err != nil {
@@ -365,7 +368,7 @@ func (a *App) rulesTest(p *args) error {
 		}
 	}
 	if len(sets) > 0 && watching(sets) {
-		a.printf("Watch mode: your rules ask and refuse nothing yet. %s still count.\n", upperFirst(githubRulesSource))
+		a.printf("Watch mode: your rules ask and refuse nothing yet. ocluso's own rules for keys marked --ask-to-push or --ask-to-change still count.\n")
 	}
 	return nil
 }

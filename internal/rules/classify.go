@@ -27,12 +27,16 @@ func Classify(program string, args []string) Action {
 		classifyGH(&a)
 	case "git":
 		classifyGit(&a)
+	case "aws":
+		classifyAWS(&a)
+	case "kubectl":
+		classifyKubectl(&a)
 	}
 	return a
 }
 
 // Packs are the programs ocluso can classify.
-func Packs() []string { return []string{"gh", "git"} }
+func Packs() []string { return []string{"gh", "git", "aws", "kubectl"} }
 
 // --- gh ----------------------------------------------------------------------
 //

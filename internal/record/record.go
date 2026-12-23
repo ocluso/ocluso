@@ -88,10 +88,11 @@ type Settings struct {
 	LogTo     string   `json:"log_to,omitempty"` // as JSON
 	Paused    []string `json:"paused,omitempty"` // "agents", "session:ID"
 	Kube      []string `json:"kube_protected,omitempty"`
-	MCP       []string `json:"mcp,omitempty"`        // approved launches, as JSON
-	Repos     []string `json:"repos,omitempty"`      // "FOLDER\x00NAME\x00KEY"
-	Remote    string   `json:"remote,omitempty"`     // keys over SSH without a mark: "" alerts, "refuse"
-	PlainKeys bool     `json:"plain_keys,omitempty"` // Standard keys kept unencrypted (migrate --to keychain --plain)
+	MCP       []string `json:"mcp,omitempty"`          // approved launches, as JSON
+	Repos     []string `json:"repos,omitempty"`        // "FOLDER\x00NAME\x00KEY"
+	Remote    string   `json:"remote,omitempty"`       // keys over SSH without a mark: "" alerts, "refuse"
+	SignIn    []string `json:"sign_in_apps,omitempty"` // apps that sign-ins go through: "WEB\x00KIND\x00CLIENT ID\x00NAME"
+	PlainKeys bool     `json:"plain_keys,omitempty"`   // Standard keys kept unencrypted (migrate --to keychain --plain)
 }
 
 // Sum is the hex SHA-256 of b.

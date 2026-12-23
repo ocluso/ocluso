@@ -182,9 +182,9 @@ func awsWords(args []string) []string {
 	for i := 0; i < len(args); i++ {
 		a := args[i]
 		switch {
-		case a == "--profile" || a == "--region" || a == "--output" || a == "--endpoint-url" || a == "--query" || a == "--color" || a == "--cli-read-timeout" || a == "--cli-connect-timeout" || a == "--ca-bundle":
+		case awsValueFlags[a]:
 			i++
-		case strings.HasPrefix(a, "-"):
+		case strings.HasPrefix(a, "-") && a != "-": // - is standard input or output
 		default:
 			out = append(out, a)
 		}
@@ -192,13 +192,33 @@ func awsWords(args []string) []string {
 	return out
 }
 
+// awsValueFlags take the next word as their value: aws's own, and those of
+// aws s3, whose words after the command are files.
+var awsValueFlags = set("--profile", "--region", "--output", "--endpoint-url", "--query", "--color", "--cli-read-timeout",
+	"--cli-connect-timeout", "--ca-bundle", "--cli-binary-format",
+	"--acl", "--grants", "--storage-class", "--sse", "--sse-kms-key-id", "--sse-c", "--sse-c-key", "--content-type",
+	"--cache-control", "--content-disposition", "--content-encoding", "--content-language", "--expires", "--expires-in",
+	"--exclude", "--include", "--metadata", "--metadata-directive", "--expected-size", "--source-region", "--page-size",
+	"--website-redirect", "--checksum-algorithm", "--copy-props", "--request-payer")
+
+// kubeValueFlags take the next word as their value.
+var kubeValueFlags = set("-n", "--namespace", "--context", "--kubeconfig", "-o", "--output", "-l", "--selector", "--cluster",
+	"--user", "-s", "--server", "--field-selector", "--template", "-f", "--filename", "-k", "--kustomize", "-c", "--container",
+	"-p", "--patch", "--patch-file", "--type", "--image", "--replicas", "--from-literal", "--from-file", "--from-env-file",
+	"--for", "--timeout", "--as", "--as-group", "--as-uid", "--token", "--request-timeout", "--grace-period", "--since",
+	"--since-time", "--tail", "--sort-by", "--field-manager", "--port", "--target-port", "--to-revision", "--overrides",
+	"--env", "--limits", "--requests", "--labels", "-L", "--label-columns", "--chunk-size", "--max-log-requests",
+	"--profile", "--image-pull-policy", "--target", "--copy-to", "--certificate-authority", "--client-certificate",
+	"--client-key", "--username", "--password", "--tls-server-name", "--cache-dir", "--subresource", "--prune-allowlist",
+	"--selector-label", "--address", "--min", "--max", "--cpu-percent", "--resource-version", "--current-replicas")
+
 // kubeWords are kubectl's words after options with values.
 func kubeWords(args []string) []string {
 	var out []string
 	for i := 0; i < len(args); i++ {
 		a := args[i]
 		switch {
-		case a == "-n" || a == "--namespace" || a == "--context" || a == "--kubeconfig" || a == "-o" || a == "--output" || a == "-l" || a == "--selector" || a == "--cluster" || a == "--user" || a == "-s" || a == "--server" || a == "--field-selector" || a == "--template":
+		case kubeValueFlags[a]:
 			i++
 		case strings.HasPrefix(a, "-"):
 		default:

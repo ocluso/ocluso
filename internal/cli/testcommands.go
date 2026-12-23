@@ -31,6 +31,13 @@ func init() {
 	if u := os.Getenv("OCLUSO_TEST_CLOUDFLARE"); u != "" {
 		cloudflareAPI = func() string { return u }
 	}
+	if u := os.Getenv("OCLUSO_TEST_GITHUB_WEB"); u != "" {
+		githubWeb = func() string { return u }
+	}
+	if u := os.Getenv("OCLUSO_TEST_GITLAB"); u != "" {
+		gitlabWeb = func() string { return u }
+	}
+	signInPoll = 20 * time.Millisecond
 	// Only what the test started, never this machine's programs.
 	testProcRoot = func() int {
 		n, err := strconv.Atoi(os.Getenv("OCLUSO_TEST_PROCS_UNDER"))

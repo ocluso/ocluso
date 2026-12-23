@@ -50,6 +50,9 @@ func TestShapes(t *testing.T) {
 	r := rand.New(rand.NewSource(1))
 	f := NewFinder(nil)
 	for _, s := range shapes() {
+		if s.check != nil {
+			continue // random text is not what they encode: TestEncodedKeys
+		}
 		re, err := syntax.Parse(s.re.String(), syntax.Perl)
 		if err != nil {
 			t.Fatal(err)

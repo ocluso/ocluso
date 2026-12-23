@@ -135,6 +135,16 @@ ocluso cleanup                                     # remove the export lines and
 
 With `--short-lived`, a command gets a key for one hour and never the stored one. If no temporary key can be made, the command doesn't get the real key instead.
 
+## A new key from the AWS console
+
+A key you have just made is two values, and only both are of any use. Store them in one step:
+
+```bash
+ocluso add AWS_ACCESS_KEY_ID --pair --short-lived --for aws,tofu
+```
+
+It asks for the access key ID, then for the secret, and stores both or neither. The secret gets the name that goes with the ID's: `AWS_ACCESS_KEY_ID_WORK` goes with `AWS_SECRET_ACCESS_KEY_WORK`. In the app, paste the ID into **Add Key** and it asks for the secret too. If the console's "Download .csv file" is still in Downloads, `ocluso keep` takes both halves from it.
+
 ## Several AWS accounts
 
 Store each account as its own profile key:

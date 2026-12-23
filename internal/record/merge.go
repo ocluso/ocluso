@@ -151,6 +151,10 @@ func StricterSettings(rec, file Settings) (Settings, []string) {
 		eff.PlainKeys = false
 		why = append(why, "encryption of Standard keys was switched off")
 	}
+	if more := missing(file.SignIn, rec.SignIn); len(more) > 0 {
+		eff.SignIn = common(file.SignIn, rec.SignIn)
+		why = append(why, "an app that sign-ins go through was named")
+	}
 	if rec.Remote == "refuse" && file.Remote != "refuse" {
 		eff.Remote = rec.Remote
 		why = append(why, "keys were allowed in SSH sessions")
@@ -236,7 +240,7 @@ func (s *Snapshot) normalize() {
 		k.Created = k.Created.UTC()
 		s.Keys[n] = k
 	}
-	for _, l := range []*[]string{&s.Programs, &s.Trusted, &s.Settings.Paused, &s.Settings.Kube, &s.Settings.MCP, &s.Settings.Repos} {
+	for _, l := range []*[]string{&s.Programs, &s.Trusted, &s.Settings.Paused, &s.Settings.Kube, &s.Settings.MCP, &s.Settings.Repos, &s.Settings.SignIn} {
 		*l = sorted(*l)
 	}
 }
