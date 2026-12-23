@@ -611,8 +611,8 @@ What it doesn't cover, a seatbelt, not a wall:
 
 - The rules hold for use through ocluso: shims, `ocluso run`, the MCP server. Until the keys that don't ask are sealed, a
   program that reads your keychain itself gets a GitHub key that only has rules. gh's login, sealed, isn't readable that way.
-- ocluso sorts gh and git commands. Other programs linked to the key (`--for tofu`) are "unknown": they ask once an hour like
-  a push, whatever they do with the key, reads too.
+- ocluso sorts gh, git, aws and kubectl commands. Other programs linked to the key (`--for tofu`) are "unknown": they ask once
+  an hour like a push, whatever they do with the key, reads too.
 - While a window is open, a program running as you that passes for that terminal or agent can use the key for writes too.
 - ocluso doesn't look the rights of a fine-grained key up anywhere, so one that is read-only asks for pushes it can't make
   until you mark it.
@@ -1479,6 +1479,19 @@ do      = "deny"
   project's keys. People at the keyboard are never held to a project. Honest limit: the conversation's id is what
   the agent says. The log records, for every use by an agent, the project its conversation started in and, when it
   differs, the project of the folder (`project`, `in_project` in `ocluso log --json`).
+- **aws and kubectl.** Their commands are sorted too, so a rule can say "agents may read but not change":
+  `who = "agents"`, `class = ["write", "admin"]`, `decision = "deny"`. For aws: `describe-`, `list-`, `get-` and
+  `aws s3 ls` or a copy from S3 read; `create-`, `put-`, `update-`, `start-`, `invoke` and a copy to S3 write; admin is
+  what reads or makes a credential (`get-secret-value`, a parameter `--with-decryption`, `sts assume-role`,
+  `ecr get-login-password`), changes who may do what (`iam`, `kms`, `organizations`, policies, ACLs, opening a security
+  group), runs commands on machines (`ssm send-command`, `start-session`, `ecs execute-command`) or deletes. For
+  kubectl: `get`, `describe`, `logs`, `top`, `diff`, `auth can-i` read; `apply`, `create`, `patch`, `scale`,
+  `rollout`, `label` write; `delete`, `drain`, `exec`, `cp`, `port-forward`, `proxy`, `attach`, `debug`, `get secret`,
+  changes to secrets and RBAC, `create token` and certificate approvals are admin. `--dry-run` reads. An operation or
+  plugin ocluso doesn't know is unknown. What a file given to `kubectl apply -f` holds isn't read: it is a write, even
+  when it changes RBAC. ocluso's own rules for GitHub keys have the same for an AWS key or a Kubernetes login, off
+  until you ask for them key by key: `ocluso edit NAME --ask-to-change` (reads pass, a change asks once an hour, admin
+  every time; off: `--no-ask-to-change`).
 - **Reading a key or a secret.** `action = "read-secret"` covers `gh auth token`, `aws secretsmanager
   get-secret-value`, `aws ssm get-parameter --with-decryption`, `kubectl get secret`, `op read`, `vault read`,
   `security … -w`. With `who = "agents"`: `decision = "deny"` blocks and tells you, `"notify"` only tells you. The

@@ -35,7 +35,7 @@ var metaSpecs = []spec{
 	{"base-url", "", kString}, {"ca-file", "", kString}, {"header", "", kString},
 	{"short-lived", "", kBool}, {"no-short-lived", "", kBool},
 	{"locked-agents", "", kBool}, {"no-locked-agents", "", kBool},
-	{"read-only", "", kBool}, {"no-read-only", "", kBool}, {"ask-to-push", "", kBool}, {"no-ask-to-push", "", kBool},
+	{"read-only", "", kBool}, {"no-read-only", "", kBool}, {"ask-to-push", "", kBool}, {"no-ask-to-push", "", kBool}, {"ask-to-change", "", kBool}, {"no-ask-to-change", "", kBool},
 }
 
 // parseCommandEnv parses "gh=GH_TOKEN,glab=GITLAB_TOKEN" items.
@@ -200,18 +200,20 @@ func (a *App) applyMeta(t *store.Token, p *args) error {
 		}
 		t.ReadOnly = p.has("read-only")
 	}
-	if p.has("ask-to-push") || p.has("no-ask-to-push") {
+	if on, off := p.has("ask-to-push") || p.has("ask-to-change"), p.has("no-ask-to-push") || p.has("no-ask-to-change"); on || off {
 		switch {
-		case p.has("ask-to-push") && p.has("no-ask-to-push"):
-			return usagef("choose --ask-to-push or --no-ask-to-push")
-		case p.has("ask-to-push") && t.Provider != "" && t.Provider != "github":
-			return usagef("--ask-to-push is for GitHub keys: it knows what gh and git do with them")
-		case p.has("no-ask-to-push") && t.AskToPush:
-			if err := a.refuseAgent("letting a GitHub key push without asking"); err != nil {
+		case on && off:
+			return usagef("choose --ask-to-change or --no-ask-to-change")
+		case on && ownRulesKind(t) == "":
+			return usagef("--ask-to-change is for GitHub and AWS keys and Kubernetes logins: ocluso knows what gh, git, aws and kubectl do with them")
+		case p.has("ask-to-push") && ownRulesKind(t) != "github":
+			return usagef("--ask-to-push is for GitHub keys; for this one: --ask-to-change")
+		case off && t.AskToPush:
+			if err := a.refuseAgent("letting a key change things without asking"); err != nil {
 				return err
 			}
 		}
-		t.AskToPush = p.has("ask-to-push")
+		t.AskToPush = on
 	}
 	if p.has("record-hosts") || p.has("no-record-hosts") {
 		if p.has("record-hosts") && p.has("no-record-hosts") {
@@ -441,7 +443,7 @@ func (a *App) cmdAdd(in []string) (err error) {
 	}
 	// A person typed a dangerous key and said nothing about who may use it.
 	note, chosen := "", false
-	for _, o := range []string{"touch-id", "no-touch-id", "agents", "no-agents", "stand-in", "no-stand-in", "base-url", "store", "ask-to-push", "no-ask-to-push", "read-only"} {
+	for _, o := range []string{"touch-id", "no-touch-id", "agents", "no-agents", "stand-in", "no-stand-in", "base-url", "store", "ask-to-push", "no-ask-to-push", "ask-to-change", "no-ask-to-change", "read-only"} {
 		chosen = chosen || p.has(o)
 	}
 	why := ""
