@@ -7,8 +7,10 @@ struct MonthlyReview: View {
     @EnvironmentObject var store: TokenStore
     /// With nothing to tidy, say so in one line. Without it, nothing shows then.
     var quiet = false
+    /// Made-up items, for pictures: nothing is asked of the CLI.
+    var preview: Review?
     @State private var review: Review?
-    @State private var open = true
+    @State private var open = false // opens by itself when the review is due
     @State private var settled: [String: String] = [:] // id -> what was done
     @State private var working = false
     @State private var error: String?
@@ -27,12 +29,17 @@ struct MonthlyReview: View {
                 let left = r.items.filter { settled[$0.id] == nil }
                 VStack(alignment: .leading, spacing: 8) {
                     Button { open.toggle() } label: {
-                        HStack(spacing: 6) {
-                            Text("Monthly review · " + (left.isEmpty ? "all done" : "\(left.count) to look at")).font(.ui(size: 13, weight: .semibold)).foregroundStyle(Palette.ink)
-                            Image(systemName: open ? "chevron.down" : "chevron.right").font(.ui(size: 10, weight: .semibold)).foregroundStyle(Palette.faint)
+                        VStack(alignment: .leading, spacing: 2) {
+                            HStack(spacing: 6) {
+                                Text("Monthly review · " + (left.isEmpty ? "all done" : "\(left.count) to look at")).font(.ui(size: 13, weight: .semibold)).foregroundStyle(Palette.ink)
+                                Image(systemName: open ? "chevron.down" : "chevron.right").font(.ui(size: 10, weight: .semibold)).foregroundStyle(Palette.faint)
+                            }
+                            Text("What nothing used lately, and access still open." + (r.due == true ? "" : next(r).map { " " + $0 } ?? ""))
+                                .font(.ui(size: 11.5)).foregroundStyle(Palette.faint).fixedSize(horizontal: false, vertical: true)
                         }
+                        .contentShape(Rectangle())
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(.plain).accessibilityLabel(open ? "Fold the monthly review" : "Open the monthly review")
                     if open {
                         VStack(spacing: 0) {
                             ForEach(Array(r.items.enumerated()), id: \.element.id) { i, item in
@@ -41,7 +48,7 @@ struct MonthlyReview: View {
                             Palette.separator.frame(height: 1)
                             HStack(spacing: 10) {
                                 if let e = error { InlineError(text: e) }
-                                else { Text(r.next_review.flatMap { $0 > Date() ? $0 : nil }.map { "Next review on \($0.formatted(.dateTime.day().month(.wide)))." } ?? (left.isEmpty ? "Nothing to tidy." : "")).font(.ui(size: 11.5)).foregroundStyle(Palette.faint) }
+                                else { Text([next(r) ?? (left.isEmpty ? "Nothing to tidy." : ""), (r.kept ?? 0) > 0 ? "\(r.kept ?? 0) kept for later." : ""].filter { !$0.isEmpty }.joined(separator: " ")).font(.ui(size: 13)).foregroundStyle(Palette.faint) }
                                 Spacer()
                                 if working { ProgressView().controlSize(.small) }
                                 if !left.isEmpty, left.contains(where: { $0.argv != nil }) {
@@ -68,7 +75,24 @@ struct MonthlyReview: View {
                 .font(.ui(size: 11.5))
             }
         }
-        .task { await load() }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .task { if let p = preview { review = p; open = p.due == true } else { await load(); open = review?.due == true } }
+    }
+
+    /// "Next review on 18 January." while that is still to come.
+    private func next(_ r: Review) -> String? {
+        r.next_review.flatMap { $0 > Date() ? $0 : nil }.map { "Next review on \($0.formatted(.dateTime.day().month(.wide)))." }
+    }
+
+    /// What a row says once its button worked: "Taken back", "Closed".
+    static func doneWords(_ i: Review.Item) -> String {
+        switch i.action {
+        case "Take back": "Taken back"
+        case "Delete": "Deleted from ocluso"
+        case "Close": "Closed"
+        case "Disconnect": "Disconnected"
+        default: "Done"
+        }
     }
 
     private func row(_ i: Review.Item) -> some View {
@@ -80,7 +104,7 @@ struct MonthlyReview: View {
             }
             Spacer(minLength: 10)
             if let s = settled[i.id] {
-                Text(s).font(.ui(size: 13, weight: .medium)).foregroundStyle(s.hasPrefix("Kept") ? Palette.faint : Palette.green)
+                Text(s == "Done" ? Self.doneWords(i) : s).font(.ui(size: 13, weight: .medium)).foregroundStyle(s.hasPrefix("Kept") ? Palette.faint : Palette.green)
             } else {
                 Button("Keep") { Task { await keep(i) } }.buttonStyle(PillButton()).disabled(working).help("It's fine: leave it out of the review for 90 days")
                 if i.argv != nil { Button(i.action ?? "Tidy") { Task { await act(i) } }.buttonStyle(MintButton()).disabled(working) }

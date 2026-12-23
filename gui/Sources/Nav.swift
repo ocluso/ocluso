@@ -285,9 +285,9 @@ final class Nav: ObservableObject {
     }
 
     /// History, showing only what a link is about; `open` is the line whose trace is open.
-    func showHistory(actor: String? = nil, event: String = "All", search: String = "", open line: String? = nil) {
+    func showHistory(actor: String? = nil, event: String = "All", range: String = "24h", search: String = "", open line: String? = nil) {
         go(.activity)
-        history = HistoryFilter(who: actor.map(Self.historyName) ?? "All", event: event, search: search)
+        history = HistoryFilter(who: actor.map(Self.historyName) ?? "All", event: event, range: range, search: search)
         historyOpen = line.map { [$0] } ?? []
     }
     /// An actor as History's filter spells it.

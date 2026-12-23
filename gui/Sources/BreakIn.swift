@@ -173,6 +173,7 @@ struct BreakInPage: View {
     @EnvironmentObject var store: TokenStore
     @ObservedObject private var board = BreakIn.shared
     @ObservedObject private var nav = Nav.shared
+    @ObservedObject private var alerts = AlertWatch.shared
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     /// The row of the last box that is open in place.
     @State private var open: String? = BreakInPage.previewOpen
@@ -318,7 +319,14 @@ struct BreakInPage: View {
                 SignOutList(tools: board.aiTools, done: $signedOut)
             }
             Hairline()
-            line("history", "See what used your keys", "History shows each command that got a key, who ran it and where it went.", button: "Open History", wide: wide, act: { Nav.shared.go(.activity) }) { EmptyView() }
+            // What the last 7 days' alerts held, the worst first, and History at the same 7 days.
+            let seen = BreakInLookBack.parts(alerts.items, now: Date())
+            line("history", "See what used your keys", seen.isEmpty ? "The last 7 days: no new program, place or SSH use." : "The last 7 days:",
+                 warn: seen.isEmpty ? "" : seen.joined(separator: ", ") + ".", button: "Open History", wide: wide, act: { Nav.shared.showHistory(range: "7d") }) { EmptyView() }
+            if !seen.isEmpty {
+                Hairline()
+                line("alerts", "Answer them", "Each of these is an alert you can open and answer.", button: "Open Alerts", wide: wide, act: { Nav.shared.go(.alerts) }) { EmptyView() }
+            }
         }
         .background(Palette.box, in: HomeTiles.shape)
         .overlay(HomeTiles.shape.strokeBorder(Palette.separator))
@@ -498,6 +506,29 @@ private struct SignOutList: View {
     private func link(_ u: URL, _ name: String) -> some View {
         Button { NSWorkspace.shared.open(u) } label: { Label("Open", systemImage: "arrow.up.right").labelStyle(TrailingIcon()) }
             .buttonStyle(HomeButton()).help(u.absoluteString).accessibilityLabel("Open \(name)\u{2019}s page")
+    }
+}
+
+/// What the alerts of the last 7 days say used your keys, for the row that opens History at the same 7 days.
+enum BreakInLookBack {
+    /// "3 new programs", "2 new places", "1 use over SSH": the worst first. Empty: nothing of the kind.
+    static func parts(_ all: [AlertsResponse.Item], now: Date) -> [String] {
+        let week = all.filter { $0.last >= now.addingTimeInterval(-7 * 86400) }
+        func of(_ k: String) -> [AlertsResponse.Item] { week.filter { $0.kind == k } }
+        let decoys = of("decoy").filter { $0.decoy?.test != true }.count
+        let tamper = week.filter(\.isTamper).count
+        let programs = Set(of("new").map { $0.from ?? $0.who ?? $0.id }).count
+        let places = Set(of("host").map { $0.host ?? $0.id }).count
+        let ssh = of("remote").reduce(0) { $0 + $1.count }
+        let refused = of("refused").reduce(0) { $0 + $1.count }
+        return [
+            decoys > 0 ? (decoys == 1 ? "a decoy key was used" : "\(decoys) decoy keys were used") : "",
+            tamper > 0 ? (tamper == 1 ? "1 attempt" : "\(tamper) attempts") + " to get round ocluso" : "",
+            programs > 0 ? Fmt.count(programs, "new program") : "",
+            places > 0 ? Fmt.count(places, "new place") : "",
+            ssh > 0 ? Fmt.count(ssh, "use") + " over SSH" : "",
+            refused > 0 ? "\(refused) refused" : "",
+        ].filter { !$0.isEmpty }
     }
 }
 

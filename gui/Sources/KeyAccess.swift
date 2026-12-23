@@ -52,7 +52,18 @@ struct KeyWho: View {
     @State private var rules: [RulesSettings.Listing.Rule]? // those about this key, as the CLI reads them
     @Environment(\.inKeyRow) private var bare
 
-    private static let classes = [("read", "Read", "gh pr list, git fetch"), ("write", "Push", "git push, tags, releases"), ("admin", "Admin", "secrets, workflows, settings")]
+    /// The columns: the classes ocluso's rules can tell apart for this key's programs, from `list --json`'s packs.
+    /// A key without a pack has one, Use: every action of it is "unknown" to the rules.
+    static func columns(_ packs: [String]) -> [(String, String, String)] {
+        let p = Set(packs)
+        if p.isEmpty { return [("unknown", "Use", "any command")] }
+        if p.isSubset(of: ["gh", "git"]) { return [("read", "Read", "gh pr list, git fetch"), ("write", "Push", "git push, tags, releases"), ("admin", "Admin", "secrets, workflows, settings")] }
+        if p == ["aws"] { return [("read", "Read", "describe, list, get"), ("write", "Change", "create, put, update"), ("admin", "Admin", "secrets, IAM, deletes")] }
+        if p == ["kubectl"] { return [("read", "Read", "get, describe, logs"), ("write", "Change", "apply, scale, rollout"), ("admin", "Admin", "secrets, exec, delete")] }
+        return [("read", "Read", "looks, lists"), ("write", "Change", "creates, updates"), ("admin", "Admin", "secrets, access, deletes")]
+    }
+    private var classes: [(String, String, String)] { Self.columns(token.packs ?? []) }
+    private var plain: Bool { classes.count == 1 }
     private static let rows = [("", "You · Terminal", "your own commands"), ("agents", "AI agents", "every agent conversation"), ("ssh", "Over SSH", "a remote session")]
     static let cycle = ["allow", "touch-id 1h", "touch-id each", "deny"]
 
@@ -71,7 +82,7 @@ struct KeyWho: View {
             Grid(alignment: .leading, horizontalSpacing: 10, verticalSpacing: 8) {
                 GridRow {
                     Text("Who").font(.ui(size: 11.5, weight: .semibold)).foregroundStyle(Palette.faint)
-                    ForEach(Self.classes, id: \.0) { c in
+                    ForEach(classes, id: \.0) { c in
                         VStack(alignment: .leading, spacing: 1) {
                             Text(c.1).font(.ui(size: 11.5, weight: .semibold)).foregroundStyle(Palette.faint)
                             Text(c.2).font(.ui(size: 10)).foregroundStyle(Palette.dim).lineLimit(1)
@@ -84,11 +95,16 @@ struct KeyWho: View {
                             Text(r.1).font(.ui(size: 13, weight: .semibold)).foregroundStyle(Palette.ink)
                             Text(r.2).font(.ui(size: 11.5)).foregroundStyle(Palette.faint)
                         }
-                        ForEach(Self.classes, id: \.0) { c in cell(row: r.0, cls: c.0, locked: hand) }
+                        ForEach(classes, id: \.0) { c in cell(row: r.0, cls: c.0, locked: hand) }
                     }
                 }
             }
             .padding(.horizontal, 14).padding(.vertical, 12)
+            }
+            if plain, let s = unused {
+                Palette.separator.frame(height: 1)
+                Text(s).font(.ui(size: 13)).foregroundStyle(Palette.amber).fixedSize(horizontal: false, vertical: true)
+                    .padding(.horizontal, 14).padding(.vertical, 10)
             }
             if file != saved || error != nil || done {
                 Palette.separator.frame(height: 1)
@@ -105,7 +121,7 @@ struct KeyWho: View {
             }
         }
         HStack(spacing: 6) {
-            Text("Agents name themselves, so this isn't a wall.").font(.ui(size: 11.5)).foregroundStyle(Palette.faint)
+            Text(plain ? "ocluso can't tell a read from a change for this key's commands." : "Agents name themselves, so this isn't a wall.").font(.ui(size: 11.5)).foregroundStyle(Palette.faint)
             InfoDot("The strictest setting wins: an agent is held to the You row too. Over SSH, Touch ID can't be asked, so it counts as Never.")
         }
         .padding(.horizontal, bare ? 14 : 0)
@@ -118,8 +134,22 @@ struct KeyWho: View {
         let t = file.keys[name] ?? RulesFile.KeyTable()
         if t.off.contains("") || t.off.contains(row) { return "allow" } // off: as if it weren't there
         let m = row == "agents" ? t.agents : row == "ssh" ? t.ssh : t.all
+        // Once a key has a table, what no pack recognises asks every time unless its own "unknown" says otherwise.
+        if cls == "unknown", row == "", m[cls] == nil, !t.isEmpty { return "touch-id each" }
         return m[cls] ?? "allow"
     }
+
+    /// Read, write or admin set in rules.toml for a key whose commands the rules never sort that way: shown, not changed.
+    private var unused: String? {
+        let t = file.keys[token.name] ?? RulesFile.KeyTable()
+        let names = ["read": "Read", "write": "Change", "admin": "Admin"], rows = ["": "You", "agents": "AI agents", "ssh": "Over SSH"]
+        let set = [("", t.all), ("agents", t.agents), ("ssh", t.ssh)].flatMap { r, m in
+            ["read", "write", "admin"].compactMap { c in m[c].map { "\(rows[r]!) · \(names[c]!): \(Self.word($0))" } }
+        }
+        return set.isEmpty ? nil : "rules.toml also sets " + set.joined(separator: "; ") + ". This key's commands are never sorted that way, so those don't apply."
+    }
+
+    static func word(_ v: String) -> String { ["allow": "Allow", "deny": "Never", "touch-id each": "Touch ID each"][v] ?? "Touch ID · 1 h" }
 
     private func cell(row: String, cls: String, locked: Bool) -> some View {
         let v = value(row, cls)
@@ -132,11 +162,14 @@ struct KeyWho: View {
         return Button {
             let next = Self.cycle[((Self.cycle.firstIndex(of: v) ?? 0) + 1) % Self.cycle.count]
             var t = file.keys[token.name] ?? RulesFile.KeyTable()
-            let set: String? = next == "allow" ? nil : next
+            // "unknown" for everyone is written even as allow: without it, a key with a table asks every time.
+            let set: String? = next == "allow" && !(cls == "unknown" && row == "") ? nil : next
+            if cls == "unknown", t.all["unknown"] == nil, row != "" { t.all["unknown"] = value("", "unknown") } // You's cell stays as it shows
             // Changing a table that is off starts it afresh, so nothing old comes back with it.
             if t.off.contains("") { t = RulesFile.KeyTable() }
             if t.off.remove(row) != nil { switch row { case "agents": t.agents = [:]; case "ssh": t.ssh = [:]; default: t.all = [:] } }
             switch row { case "agents": t.agents[cls] = set; case "ssh": t.ssh[cls] = set; default: t.all[cls] = set }
+            if t.all == ["unknown": "allow"], t.agents.isEmpty, t.ssh.isEmpty, t.off.isEmpty { t = RulesFile.KeyTable() } // nothing left to say
             file.keys[token.name] = t
             done = false
         } label: {
@@ -162,15 +195,16 @@ struct KeyWho: View {
         return ((sentence == "No limits." && !others.isEmpty ? [] : [sentence]) + others).joined(separator: " ")
     }
 
-    private var sentence: String { Self.sentence(token.name, file: file) }
+    private var sentence: String { Self.sentence(token.name, file: file, packs: token.packs ?? []) }
 
     /// What the cells of `name` say, in words. "No limits." when every cell allows.
-    static func sentence(_ name: String, file: RulesFile) -> String {
+    static func sentence(_ name: String, file: RulesFile, packs: [String]) -> String {
+        let classes = columns(packs)
         func value(_ row: String, _ cls: String) -> String { Self.value(file, name, row, cls) }
         func how(_ v: String) -> String { ["allow": "freely", "deny": "never", "touch-id each": "with Touch ID every time"][v] ?? "after Touch ID, an hour at a time" }
-        if Self.classes.allSatisfy({ value("", $0.0) == "allow" && value("agents", $0.0) == "allow" && value("ssh", $0.0) == "allow" }) { return "No limits." }
+        if classes.allSatisfy({ value("", $0.0) == "allow" && value("agents", $0.0) == "allow" && value("ssh", $0.0) == "allow" }) { return "No limits." }
         var parts: [String] = []
-        for (cls, name, _) in Self.classes {
+        for (cls, name, _) in classes {
             let you = value("", cls), ag = value("agents", cls)
             let agents = Self.stricter(you, ag)
             parts.append(you == agents ? "\(name): everyone \(how(you))." : "\(name): you \(how(you)); AI agents \(how(agents)).")

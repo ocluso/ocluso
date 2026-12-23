@@ -221,7 +221,7 @@ struct KeySettings: View {
     static func who(_ t: Token, file: RulesFile) -> String {
         let allowed = (t.agents_allowed ?? []).map(Agents.label)
         let people = t.agent_denied != true ? "You, and every agent you connected." : allowed.isEmpty ? "Only you. No agent gets it." : "You, and only \(allowed.formatted(.list(type: .and)))."
-        let limits = file.handWritten(t.name) ? "Its rules are set by hand in rules.toml." : KeyWho.sentence(t.name, file: file)
+        let limits = file.handWritten(t.name) ? "Its rules are set by hand in rules.toml." : KeyWho.sentence(t.name, file: file, packs: t.packs ?? [])
         let times = file.mine.filter { $0.key == t.name && !$0.when.isEmpty }.count
         return people + " " + limits + (times == 0 ? "" : times == 1 ? " One time rule." : " \(times) time rules.")
     }
