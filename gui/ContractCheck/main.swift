@@ -66,6 +66,24 @@ do {
         print("scope: the command is quoted, and folders with a comma stay out")
     } else if args.count > 1 && args[1] == "sealed" {
         checkSealed()
+    } else if args.count > 1 && args[1] == "breakin" {
+        // Break-in step 4 says what the last 7 days of alerts held: each kind once, the worst first, nothing older.
+        let r = try Fmt.decoder().decode(AlertsResponse.self, from: Data(#"""
+        {"alerts":[
+         {"id":"n1","kind":"new","at":"2026-12-20T10:00:00Z","last":"2026-12-20T10:00:00Z","count":1,"tokens":["A"],"from":"terragrunt"},
+         {"id":"n2","kind":"new","at":"2026-12-20T11:00:00Z","last":"2026-12-20T11:00:00Z","count":1,"tokens":["B"],"from":"terragrunt"},
+         {"id":"n3","kind":"new","at":"2026-12-21T10:00:00Z","last":"2026-12-21T10:00:00Z","count":1,"tokens":["A"],"from":"curl"},
+         {"id":"h1","kind":"host","at":"2026-12-21T10:00:00Z","last":"2026-12-21T10:00:00Z","count":4,"tokens":["A"],"host":"example.net"},
+         {"id":"r1","kind":"remote","at":"2026-12-21T10:00:00Z","last":"2026-12-21T10:00:00Z","count":2,"tokens":["A"],"who":"human","remote":"ssh"},
+         {"id":"p1","kind":"protection","at":"2026-12-21T10:00:00Z","last":"2026-12-21T10:00:00Z","count":1,"file":"~/.zshrc"},
+         {"id":"old","kind":"host","at":"2026-12-01T10:00:00Z","last":"2026-12-01T10:00:00Z","count":1,"tokens":["A"],"host":"old.example"}]}
+        """#.utf8))
+        let now = ISO8601DateFormatter().date(from: "2026-12-22T12:00:00Z")!
+        let got = BreakInLookBack.parts(r.alerts, now: now)
+        let want = ["1 attempt to get round ocluso", "2 new programs", "1 new place", "2 uses over SSH"]
+        guard got == want else { print("BREAK-IN FAILED: \(got)"); exit(1) }
+        guard BreakInLookBack.parts([], now: now).isEmpty else { print("BREAK-IN FAILED: empty"); exit(1) }
+        print("break-in step 4:", got.joined(separator: ", "))
     } else if args.count > 1 && args[1] == "alertkinds" {
         // Kinds remote (#157) and keychain (#152): their own words, not "used KEY for the first time".
         let d = Fmt.decoder()
