@@ -17,6 +17,7 @@ echo '{"ref":"abcd","summary":"s","why":"w","who":"You","started_by":["zsh","new
 "$T/contract" alertkinds </dev/null
 "$T/contract" home </dev/null
 "$T/contract" sealed </dev/null
+"$T/contract" scope </dev/null
 "$T/contract" plainfix </dev/null
 # Saving Settings > Rules changes no rule the app doesn't know, wherever it is.
 mkdir -p "$OCLUSO_HOME"
@@ -100,6 +101,7 @@ mkdir -p "$T/A.app/Contents/Library/LaunchAgents" "$T/A.app/Contents/Resources"
 "$T/contract" holder "$T/A.app" no </dev/null
 touch "$T/A.app/Contents/Library/LaunchAgents/dev.ocluso.holder.plist" "$T/A.app/Contents/Resources/ocluso-holder"
 "$T/contract" holder "$T/A.app" yes </dev/null
+"$TW" programs --json | "$T/contract" programs
 for r in where integrations sources policy providers; do "$TW" $r --json | "$T/contract" $r; done
 # A key for impact to talk about: names only, kept in another manager, so no keychain is touched
 # (and an AI agent running this script, which may not add keys, can still check the contract).
@@ -120,6 +122,7 @@ if "$TW" lockdown codex --dry-run --json >"$T/lockdown" 2>/dev/null; then "$T/co
 if "$TW" _asks >"$T/asks" 2>/dev/null; then "$T/contract" asks <"$T/asks"; else echo "skipped asks: it is not for AI agents"; fi
 printf '{"mcpServers":{"a":{"command":"npx"}}}\n' >"$T/home/mcp.json"
 if "$TW" view "$T/home/mcp.json" --server a --json >"$T/view" 2>/dev/null; then "$T/contract" view <"$T/view"; else echo "skipped view: it is not for AI agents"; fi
+if "$TW" lock --list --json >"$T/lock" 2>/dev/null; then "$T/contract" ask-each <"$T/lock"; else echo "skipped lock --list: it is not for AI agents"; fi
 for r in logins protect hacked alerts; do if "$TW" $r --json >"$T/$r" 2>/dev/null; then "$T/contract" $r <"$T/$r"; else echo "skipped $r: it is not for AI agents"; fi; done
 if "$TW" decoy list --json >"$T/decoys" 2>/dev/null; then "$T/contract" decoys <"$T/decoys"; else echo "skipped decoys: it is not for AI agents"; fi
 if "$TW" decoy plant projects history --dry-run --json >"$T/decoy-plan" 2>/dev/null; then "$T/contract" decoy-plan <"$T/decoy-plan"; else echo "skipped decoy plan: it is not for AI agents"; fi
