@@ -111,7 +111,14 @@ func settingsSnap(s *store.Settings) record.Settings {
 			r.Repos = append(r.Repos, dir+"\x00"+k+"\x00"+v)
 		}
 	}
+	for web, a := range s.SignInApps {
+		r.SignIn = append(r.SignIn, signInAppSnap(web, a))
+	}
 	return r
+}
+
+func signInAppSnap(web string, a store.SignInApp) string {
+	return web + "\x00" + a.Kind + "\x00" + a.ClientID + "\x00" + a.Name
 }
 
 func tokensSnap(f *store.File, s *record.Snapshot) {
@@ -215,6 +222,11 @@ func applySettings(s *store.Settings, eff record.Settings, since time.Time) {
 		}
 	}
 	s.MCP = keepMCP
+	for web, a := range s.SignInApps {
+		if !contains(eff.SignIn, signInAppSnap(web, a)) {
+			delete(s.SignInApps, web)
+		}
+	}
 	for dir, m := range s.Repos {
 		for k, v := range m {
 			if !contains(eff.Repos, dir+"\x00"+k+"\x00"+v) {
