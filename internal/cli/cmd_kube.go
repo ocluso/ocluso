@@ -720,6 +720,9 @@ func (a *App) kubeMove(p *args) error {
 			continue
 		}
 		a.printf("  %-28s stored as %s\n", printable(u.User), name)
+		if u.login.SA != "" {
+			a.printf("  %-28s a service account's token that doesn't end. kubectl could get one for the hour instead: ocluso edit %s --short-lived\n", "", name)
+		}
 		names = append(names, name)
 		if moved == nil {
 			moved = u
@@ -766,6 +769,9 @@ func tryKube(u *kubeUser) (works, why string) {
 
 // moveKube stores one login, checks the store, and only then changes the file.
 func (a *App) moveKube(u *kubeUser, noAgents bool) (string, error) {
+	if u.login.Cert == "" {
+		u.login.SA = kubeSA(u.secret.Token)
+	}
 	name, err := a.storeKube(u, noAgents)
 	if err != nil {
 		return "", err

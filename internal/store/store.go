@@ -208,6 +208,9 @@ type KubeLogin struct {
 	Box      string        `json:"box,omitempty"`      // set if the login is in a box, as key files are; the value is then the key to that
 	Clusters []KubeCluster `json:"clusters"`           // where it may be sent
 	Files    []string      `json:"files"`              // kubeconfig files it was taken out of
+	// SA: "NAMESPACE/NAME" if the login is a service account's token, from
+	// which kubectl can get one for the hour (cli/shortkube.go).
+	SA string `json:"service_account,omitempty"`
 
 	rest jsonkeep.Rest
 }
