@@ -73,6 +73,8 @@ var metaOpts = []option{
 	{"no-read-only", "", "", "undo --read-only", ""},
 	{"ask-to-push", "", "", "GitHub: reads go through; a push or other change asks for Touch ID once an hour for each terminal or AI agent, admin actions every time", ""},
 	{"no-ask-to-push", "", "", "undo --ask-to-push", ""},
+	{"ask-to-change", "", "", "GitHub, AWS keys and Kubernetes logins: reads go through; a change asks for Touch ID once an hour for each terminal or AI agent, admin actions (secrets, deletes, IAM, exec) every time. Off unless asked for", ""},
+	{"no-ask-to-change", "", "", "undo --ask-to-change", ""},
 	{"short-lived", "", "", "AWS keys, Tailscale OAuth clients, Cloudflare tokens that make tokens: commands get a key that ends within the hour, never this one", ""},
 	{"no-short-lived", "", "", "undo --short-lived", ""},
 	{"base-url", "", "URL", "a key for your company's AI gateway at this address (OpenAI or Anthropic style)", ""},
