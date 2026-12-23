@@ -84,13 +84,17 @@ func (p *Program) Read() error {
 
 // Same reports whether p is the very file that was remembered, not written to
 // since. It needs no reading.
-func (f *File) Same(p Program) bool {
-	for _, k := range f.Programs {
-		if k.Command == p.Command && k.Real == p.Real && k.Stamp == p.Stamp {
-			return true
+func (f *File) Same(p Program) bool { return f.Known(p) != nil }
+
+// Known is the remembered program that p is the very file of, not written to
+// since, or nil.
+func (f *File) Known(p Program) *Program {
+	for i := range f.Programs {
+		if k := &f.Programs[i]; k.Command == p.Command && k.Real == p.Real && k.Stamp == p.Stamp {
+			return k
 		}
 	}
-	return false
+	return nil
 }
 
 // Fits reports whether p, once read, needs no question: the same bytes in the
@@ -98,20 +102,35 @@ func (f *File) Same(p Program) bool {
 // install, or a remembered program from the same developer, by its signature.
 // The same bytes elsewhere are not enough: a script finds its other files next
 // to itself.
-func (f *File) Fits(p Program) bool {
+func (f *File) Fits(p Program) bool { k, _ := f.Match(p); return k != nil }
+
+// Match is the remembered program that p fits, as Fits tells, and how:
+// "checksum", "script", "signature" or "version". The closest match wins.
+func (f *File) Match(p Program) (*Program, string) {
 	in, versioned := install(p.Real)
-	for _, k := range f.Programs {
+	var best *Program
+	how, rank := "", 0
+	for i := range f.Programs {
+		k := &f.Programs[i]
 		if k.Command != p.Command {
 			continue
 		}
-		if k.Real == p.Real && (k.Sum == p.Sum || k.Script && p.Script) || k.Signer != "" && k.Signer == p.Signer {
-			return true
+		h, r := "", 0
+		switch was, _ := install(k.Real); {
+		case k.Real == p.Real && k.Sum == p.Sum:
+			h, r = "checksum", 4
+		case k.Real == p.Real && k.Script && p.Script:
+			h, r = "script", 3
+		case k.Signer != "" && k.Signer == p.Signer:
+			h, r = "signature", 2
+		case versioned && was == in:
+			h, r = "version", 1
 		}
-		if was, _ := install(k.Real); versioned && was == in {
-			return true
+		if r > rank || r == rank && r > 0 && k.At.After(best.At) {
+			best, how, rank = k, h, r
 		}
 	}
-	return false
+	return best, how
 }
 
 var versionDir = regexp.MustCompile(`^v?[0-9]+(?:\.[0-9]+)+(?:[-_+.][A-Za-z0-9._+-]*)?$`)

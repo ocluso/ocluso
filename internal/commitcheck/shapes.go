@@ -1,6 +1,9 @@
 package commitcheck
 
 import (
+	"bytes"
+	"encoding/base64"
+	"encoding/json"
 	"regexp"
 	"strings"
 	"sync"
@@ -14,11 +17,21 @@ type shape struct {
 	re     *regexp.Regexp // the whole key, from the prefix; group 1 (if any) is the key itself
 	mixed  bool           // real ones always hold both upper and lower case letters
 	near   *regexp.Regexp // the line must also match this
+	// word: the prefix starts a word, so client_secret_key is not secret_key.
+	word bool
+	// check, if set, must accept the whole match: what a key encodes.
+	check func([]byte) bool
 }
 
 const alnum = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789"
 
 const awsSecret = "AWS secret key"
+
+// The base64 of a private key block, as kubeconfig's client-key-data and a
+// Kubernetes Secret's tls.key hold it.
+const pemBase64 = "private key (base64)"
+
+const k8sToken = "Kubernetes service account token"
 
 // pgpKey is what gpg --export-secret-keys --armor writes. Its public key and
 // its signatures look alike, and are no secret.
@@ -57,7 +70,11 @@ var shapes = sync.OnceValue(func() []shape {
 	add("Hugging Face token", true, `[A-Za-z0-9]{34}`, "hf_")
 	// Cloud
 	add("AWS access key", false, `[A-Z2-7]{16}`, "AKIA")
-	add(awsSecret, true, `["']?\s{0,20}(?::|=>?)\s{0,20}["']?([A-Za-z0-9/+]{40})`, "aws_secret_access_key", "AWS_SECRET_ACCESS_KEY", "SecretAccessKey", "secretAccessKey")
+	// The quotes may be written out, as in a notebook's JSON: \"
+	const awsRest = `\\?["']?\s{0,20}(?::|=>?)\s{0,20}\\?["']?([A-Za-z0-9/+]{40})`
+	add(awsSecret, true, awsRest, "aws_secret_access_key", "AWS_SECRET_ACCESS_KEY", "SecretAccessKey", "secretAccessKey", "aws_secret_key", "AWS_SECRET_KEY")
+	// Terraform's AWS provider and S3 backend call it secret_key.
+	out = append(out, shape{kind: awsSecret, prefix: "secret_key", mixed: true, word: true, re: regexp.MustCompile(`^secret_key` + awsRest)})
 	add("Google OAuth secret", true, `[A-Za-z0-9_-]{28}`, "GOCSPX-")
 	add("Databricks token", false, `[0-9a-f]{32}(?:-[0-9])?`, "dapi")
 	add("Vault token", true, `[A-Za-z0-9_-]{90,200}`, "hvs.")
@@ -67,6 +84,8 @@ var shapes = sync.OnceValue(func() []shape {
 	add("Slack app token", false, `[0-9]-[A-Z0-9]{8,14}-[0-9]{10,14}-[0-9a-f]{64}`, "xapp-")
 	add("Slack webhook", true, `T[A-Z0-9]{8,12}/B[A-Z0-9]{8,12}/[A-Za-z0-9]{24}`, "hooks.slack.com/services/")
 	add("Stripe live key", true, `[A-Za-z0-9]{24,200}`, "sk_live_", "rk_live_")
+	// Test mode keys are no format of their own here: found by a name, they are
+	// possible keys (the user's choice on 22 Dec 2026).
 	add("Shopify token", false, `[0-9a-fA-F]{32}`, "shpat_", "shpca_", "shppa_", "shpss_")
 	add("SendGrid key", true, `[A-Za-z0-9_-]{22}\.[A-Za-z0-9_-]{43}`, "SG.")
 	add("Linear key", true, `[A-Za-z0-9]{40}`, "lin_api_")
@@ -81,6 +100,11 @@ var shapes = sync.OnceValue(func() []shape {
 	add("private key", true, pemGap+`([A-Za-z0-9+/=\\]{60,400})`, "-----BEGIN PRIVATE KEY-----", "-----BEGIN RSA PRIVATE KEY-----",
 		"-----BEGIN EC PRIVATE KEY-----", "-----BEGIN DSA PRIVATE KEY-----", "-----BEGIN OPENSSH PRIVATE KEY-----")
 	add(pgpKey, true, pemGap+`([A-Za-z0-9+/=\\]{60,400})`, "-----BEGIN PGP PRIVATE KEY BLOCK-----")
+	// "-----BEGIN" in base64. What follows says whether it is a private key.
+	out = append(out, shape{kind: pemBase64, prefix: "LS0tLS1CRUdJTi", mixed: true, re: regexp.MustCompile(`^LS0tLS1CRUdJTi[A-Za-z0-9+/]{100,1000}`), check: privateKeyBase64})
+	// A JWT that Kubernetes signed for a service account. Other JWTs are
+	// mostly short-lived, or examples.
+	out = append(out, shape{kind: k8sToken, prefix: "eyJ", re: regexp.MustCompile(`^eyJ[A-Za-z0-9_-]{10,300}\.eyJ[A-Za-z0-9_-]{40,1000}[A-Za-z0-9_-]{0,500}\.[A-Za-z0-9_-]{40,700}`), check: kubernetesToken})
 	// The same format is a public identifier in every Firebase web app.
 	out = append(out, shape{kind: "Gemini key", prefix: "AIza", mixed: true, re: regexp.MustCompile(`^AIza[A-Za-z0-9_-]{35}`),
 		near: regexp.MustCompile(`(?i)gemini|genai|generativelanguage|google_api_key`)})
@@ -116,12 +140,25 @@ func (s *shape) match(b []byte) (start, end int, ok bool) {
 		more = ""
 	case awsSecret:
 		more += "/+="
+	case pemBase64:
+		more = "" // the rest of it is taken below
+	case k8sToken:
+		more += "-."
 	}
 	if end < len(b) && strings.IndexByte(more, b[end]) >= 0 {
 		return 0, 0, false
 	}
-	if placeholder(string(b[start:end]), s.mixed) {
+	if s.check != nil && !s.check(b[:m[1]]) {
 		return 0, 0, false
+	}
+	// What a key encodes was checked instead: random text this long may hold a word.
+	if s.check == nil && placeholder(string(b[start:end]), s.mixed) {
+		return 0, 0, false
+	}
+	if s.kind == pemBase64 { // all of it: an RSA key is longer than a shape may look
+		for end < len(b) && strings.IndexByte(alnum+"+/=", b[end]) >= 0 {
+			end++
+		}
 	}
 	if len(m) <= 2 {
 		start = 0
@@ -180,3 +217,38 @@ var (
 	// Throwaway keys for tests are committed on purpose all the time.
 	testPath = regexp.MustCompile(`(?i)(?:^|[/_.-])(?:tests?|testdata|fixtures?|examples?|mocks?|specs?|e2e|samples?|docs?)(?:[/_.-]|$)`)
 )
+
+// privateKeyBase64 reports whether b, base64, is a private key block that is
+// not encrypted.
+func privateKeyBase64(b []byte) bool {
+	d, err := base64.StdEncoding.DecodeString(string(b[:min(len(b), 400)/4*4]))
+	lines := bytes.SplitN(d, []byte("\n"), 3)
+	if err != nil || len(lines) < 3 || !pemLine.Match(bytes.TrimSuffix(lines[0], []byte("\r"))) {
+		return false
+	}
+	body := bytes.TrimSuffix(lines[1], []byte("\r"))
+	return len(body) >= 40 && !placeholder(string(body), true)
+}
+
+var pemLine = regexp.MustCompile(`^-----BEGIN (?:RSA |EC |DSA |OPENSSH )?PRIVATE KEY-----$`)
+
+// kubernetesToken reports whether the JWT b was made by Kubernetes for a
+// service account.
+func kubernetesToken(b []byte) bool {
+	p := bytes.Split(b, []byte("."))
+	if len(p) != 3 {
+		return false
+	}
+	d, err := base64.RawURLEncoding.DecodeString(string(p[1]))
+	if err != nil {
+		return false
+	}
+	var c struct {
+		Iss string `json:"iss"`
+		Sub string `json:"sub"`
+	}
+	if json.Unmarshal(d, &c) != nil {
+		return false
+	}
+	return c.Iss == "kubernetes/serviceaccount" || strings.HasPrefix(c.Sub, "system:serviceaccount:") && bytes.Contains(d, []byte(`"kubernetes.io`))
+}
