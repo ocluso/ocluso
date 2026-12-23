@@ -76,6 +76,7 @@ type Key struct {
 	ReadOnly   bool      `json:"read_only,omitempty"`    // the user said it can't push
 	Remote     string    `json:"remote,omitempty"`       // over SSH: "allow", "" or "refuse"
 	ShortRight string    `json:"short_rights,omitempty"` // a Cloudflare parent: the rights of the keys it makes, as JSON
+	ShortAt    string    `json:"short_at,omitempty"`     // a parent that is sent to make keys (Vault, Cloudflare, Tailscale): its --api-url, "-" for none
 }
 
 // Settings is what protects all keys.

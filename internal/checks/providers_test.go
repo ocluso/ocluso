@@ -175,6 +175,9 @@ func TestCapabilitiesMatchChecks(t *testing.T) {
 			set("ok", true) // these two answer 200 to a bad token too
 		case "cloudflare":
 			set("result.status", "active")
+		case "vault":
+			value = "hvs." + value
+			doc = map[string]any{"data": map[string]any{"display_name": "token-me", "policies": []string{"default", "dev"}, "expire_time": expires, "type": "service"}}
 		}
 		for _, path := range p.Identity {
 			set(path, "me")

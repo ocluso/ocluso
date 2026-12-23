@@ -131,6 +131,8 @@ func shortKind(f *store.File, t *store.Token) string {
 		return "aws"
 	case t.Provider == "cloudflare":
 		return "cloudflare"
+	case t.Provider == "vault":
+		return "vault"
 	case tsOther(f, t) != nil:
 		return "tailscale"
 	}
@@ -146,7 +148,7 @@ func shortParent(f *store.File, t *store.Token) *store.Token {
 	return t
 }
 
-var shortLabel = map[string]string{"aws": "AWS", "tailscale": "Tailscale", "cloudflare": "Cloudflare", "github": "GitHub", "gitlab": "GitLab"}
+var shortLabel = map[string]string{"aws": "AWS", "tailscale": "Tailscale", "cloudflare": "Cloudflare", "github": "GitHub", "gitlab": "GitLab", "vault": "Vault"}
 
 // shortChild is a key made for the hour.
 type shortChild struct {
@@ -732,13 +734,16 @@ func (a *App) guardParent(name string, p *args) error {
 	if t != nil && t.SignIn != "" {
 		return a.guardSignIn(t, p)
 	}
-	if t == nil || !t.ShortLived || kind != "tailscale" && kind != "cloudflare" {
+	if t == nil || !t.ShortLived || kind != "tailscale" && kind != "cloudflare" && kind != "vault" {
 		return nil
 	}
 	s := shortParent(f, t)
 	as := ""
-	if kind == "tailscale" {
+	switch kind {
+	case "tailscale":
 		as = ", as $TAILSCALE_API_KEY"
+	case "vault":
+		as = " and is revoked when the command ends, with what it read (at " + vaultAddr(t) + " only)"
 	}
 	a.printf("  Commands get a key made from %s that ends within the hour%s, never %s itself.\n", s.Name, as, s.Name)
 	if isTouch(s) || p.has("no-touch-id") || p.has("touch-id") {
@@ -771,7 +776,7 @@ func shortCandidates(f *store.File) (out []shortOffer) {
 		if t.ShortLived || kind == "tailscale" && shortParent(f, t).Name != t.Name {
 			continue // a client is listed by its secret
 		}
-		if kind == "tailscale" || kind == "cloudflare" && t.MakesKeys || kind == "github" || kind == "gitlab" {
+		if kind == "tailscale" || kind == "cloudflare" && t.MakesKeys || kind == "github" || kind == "gitlab" || kind == "vault" {
 			out = append(out, shortOffer{t.Name, kind, "ocluso edit " + t.Name + " --short-lived"})
 		}
 	}
@@ -823,6 +828,11 @@ func (a *App) offerShort(name, value string, flag bool) error {
 			through = "ocluso's GitLab application"
 		}
 		a.printf("%s can give commands keys that end after %s in place of this token: you sign in once in the browser, through %s, and ocluso keeps the sign-in %s Then delete this token at %s.\n", signInLabel[kind], signInLife[kind], through, strings.TrimSuffix(guard, ","), signInLabel[kind])
+	case "vault":
+		if strings.HasPrefix(value, "hvb.") { // a batch token can't make tokens
+			return nil
+		}
+		a.printf("Vault can make a token from this one for each command, which ends within the hour and is revoked when the command ends, with the secrets it read. ocluso can keep this token %s and give commands those instead.\n", guard)
 	case "tailscale":
 		if s := shortParent(f, t); s.Name == name && !strings.HasPrefix(value, "tskey-client-") {
 			return nil

@@ -138,6 +138,8 @@ func Run(ctx context.Context, t *store.Token, value string, e Env) Result {
 		r = bearerModels(ctx, e, api(t), "/v1beta/models", map[string]string{"x-goog-api-key": value})
 	case "jwt":
 		r = jwtCheck(value, e.Now())
+	case "vault":
+		r = vault(ctx, t, value, e)
 	case "custom", "":
 		if t.Check == nil {
 			return Result{Status: "skipped", Message: "no check configured (set --provider or --check-cmd/--check-url)"}
