@@ -88,8 +88,9 @@ var usualName = map[string]string{
 
 // cmdDetect reads a key on stdin and says which service it is for, what to call
 // it and which programs use it, so that adding one in the app takes a paste.
+// A name the user gave may follow: some keys are only known by their name.
 // Nothing is stored, and the key is not repeated.
-func (a *App) cmdDetect([]string) error {
+func (a *App) cmdDetect(in []string) error {
 	b, err := io.ReadAll(io.LimitReader(a.Stdin, 1<<16))
 	if err != nil {
 		return err
@@ -98,17 +99,48 @@ func (a *App) cmdDetect([]string) error {
 	if err != nil {
 		return err
 	}
-	return json.NewEncoder(a.Stdout).Encode(detectKey(f, strings.TrimSpace(string(b))))
+	hint := ""
+	if len(in) == 1 && store.ValidEnvName(in[0]) && refuseKeyName(in[0]) == nil {
+		hint = in[0]
+	}
+	return json.NewEncoder(a.Stdout).Encode(detectKey(f, strings.TrimSpace(string(b)), hint))
 }
 
 type detected struct {
-	Provider string   `json:"provider,omitempty"`
-	Label    string   `json:"label,omitempty"`
-	Name     string   `json:"name,omitempty"` // free to use
-	Commands []string `json:"commands,omitempty"`
-	Taken    string   `json:"taken,omitempty"`  // the key that has the usual name already
-	Old      string   `json:"old,omitempty"`    // the key this is a replaced value of
-	Source   string   `json:"source,omitempty"` // not a key but a reference: the secret manager it points to
+	Provider string        `json:"provider,omitempty"`
+	Label    string        `json:"label,omitempty"`
+	Name     string        `json:"name,omitempty"` // free to use
+	Commands []string      `json:"commands,omitempty"`
+	Taken    string        `json:"taken,omitempty"`  // the key that has the usual name already
+	Old      string        `json:"old,omitempty"`    // the key this is a replaced value of
+	Source   string        `json:"source,omitempty"` // not a key but a reference: the secret manager it points to
+	Pair     *detectedPair `json:"pair,omitempty"`   // it is half of a key: what the other half is (add --pair)
+}
+
+// detectedPair tells the app what to ask for next to a pasted half.
+type detectedPair struct {
+	Title     string `json:"title"`             // "AWS access key"
+	This      string `json:"this"`              // what was pasted: "Access key ID"
+	Other     string `json:"other"`             // what is missing: "Secret access key"
+	Base      string `json:"base"`              // the usual name of what was pasted
+	OtherBase string `json:"other_base"`        // and of what is missing; what follows one goes on the other
+	Pattern   string `json:"pattern,omitempty"` // what the other half must look like
+	Wrong     string `json:"wrong,omitempty"`   // said when it doesn't
+	OneHour   bool   `json:"one_hour,omitempty"`
+	// One-hour keys put the key that makes them behind Touch ID, asked once an
+	// hour (Tailscale's): the app offers them and doesn't choose them.
+	OneHourTouch bool `json:"one_hour_touch,omitempty"`
+	Main         bool `json:"main,omitempty"`       // the pasted half is the one to show afterwards: the one Touch ID guards
+	OtherOpen    bool `json:"other_open,omitempty"` // what is missing is no secret, and can be shown as it is typed
+	// A third value that the two need and that is no secret, such as Azure's tenant ID.
+	Extra *detectedExtra `json:"extra,omitempty"`
+}
+
+type detectedExtra struct {
+	Label   string `json:"label"`   // "Tenant ID"
+	Base    string `json:"base"`    // its usual name; what follows the halves' names goes on it too
+	Pattern string `json:"pattern"` // what it must look like
+	Wrong   string `json:"wrong"`   // said when it doesn't
 }
 
 var variableRe = regexp.MustCompile(`^[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+$`)
@@ -125,7 +157,7 @@ func referenceTo(text string) string {
 	return ""
 }
 
-func detectKey(f *store.File, value string) detected {
+func detectKey(f *store.File, value, hint string) detected {
 	if from := referenceTo(value); from != "" {
 		out := detected{Source: from}
 		path, _, _ := strings.Cut(value, "?")
@@ -135,6 +167,12 @@ func detectKey(f *store.File, value string) detected {
 		return out
 	}
 	out := detected{Provider: checks.Detect(value)}
+	if out.Provider == "" && hint != "" { // a key without a mark of its own, such as Datadog's
+		out.Provider = checks.Detect(value, hint)
+		if p, _, _ := checks.PairOf(hint); p != nil && out.Provider == "" { // DD_APP_KEY_EU
+			out.Provider = p.Provider
+		}
+	}
 	if t, _ := f.Retired(value); t != nil {
 		out.Old = t.Name
 	}
@@ -147,16 +185,56 @@ func detectKey(f *store.File, value string) detected {
 			}
 		}
 	}
+	// Half of a key: by the name the user gave, or else by what it looks like.
+	pr, half, named := checks.PairFor(out.Provider), -1, false
+	if pr != nil {
+		if p, h, _ := checks.PairOf(hint); p == pr && !pr.Is(1-h, value) {
+			half, named = h, true
+			env, _ = pr.Bases(hint)
+		} else if half = pr.Half(value); half >= 0 {
+			env = pr.Names[0][half]
+		}
+	}
 	used := func(n string) *store.Token {
 		if t := f.Get(n); t != nil {
 			return t
 		}
 		return f.ByEnv(n)
 	}
+	other := func(n string) string {
+		if half < 0 {
+			return ""
+		}
+		_, _, o := checks.PairOf(n)
+		return o
+	}
+	// The names that go with n and are taken: the other half's, or the third value's.
+	taken := func(n string) bool {
+		if o := other(n); o != "" && used(o) != nil {
+			return true
+		}
+		_, _, extra := checks.Family(n)
+		return half >= 0 && extra != "" && used(extra) != nil
+	}
+	// A pair's names must all be free. With the other half stored already, this one completes it.
+	pair := func(n string) *detectedPair {
+		if other(n) == "" || taken(n) {
+			return nil
+		}
+		base, otherBase := pr.Bases(n)
+		d := &detectedPair{Title: pr.Title, This: pr.Labels[half], Other: pr.Labels[1-half], Base: base, OtherBase: otherBase, OneHour: pr.OneHour, OneHourTouch: pr.OneHour && pr.Provider != "aws", Main: pr.Guard == half, OtherOpen: pr.Open[1-half]}
+		if pr.Strict[1-half] {
+			d.Pattern, d.Wrong = pr.Shapes[1-half].String(), pr.Wrong[1-half]
+		}
+		if _, _, extraBase := checks.Family(base); pr.Extra != nil {
+			d.Extra = &detectedExtra{Label: pr.Extra.Label, Base: extraBase, Pattern: pr.Extra.Shape.String(), Wrong: pr.Extra.Wrong}
+		}
+		return d
+	}
 	switch t := used(env); {
 	case env == "":
 	case t == nil:
-		out.Name = env
+		out.Name, out.Pair = env, pair(env)
 		for _, c := range usualCommands[env] {
 			if _, err := exec.LookPath(c); err == nil {
 				out.Commands = append(out.Commands, c)
@@ -165,10 +243,15 @@ func detectKey(f *store.File, value string) detected {
 	default: // those programs already get the other one
 		out.Taken = t.Name
 		for _, suffix := range []string{"_2", "_3", "_4", "_5", "_6", "_7", "_8", "_9"} {
-			if used(env+suffix) == nil {
-				out.Name = env + suffix
+			if n := env + suffix; used(n) == nil && !taken(n) {
+				out.Name, out.Pair = n, pair(n)
 				break
 			}
+		}
+	}
+	if named { // the user's own name is the one that has to be free, with its other half
+		if out.Pair = nil; used(hint) == nil {
+			out.Pair = pair(hint)
 		}
 	}
 	return out

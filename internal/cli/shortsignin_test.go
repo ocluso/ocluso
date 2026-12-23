@@ -211,3 +211,35 @@ func TestSignInKeyRefreshes(t *testing.T) {
 		t.Fatalf("a token for a value: %v", err)
 	}
 }
+
+// A save that fails after a refresh is tried again, and the key still goes out.
+func TestSignInKeepsRefresh(t *testing.T) {
+	t.Setenv("OCLUSO_HOME", t.TempDir())
+	defer func(f func(string, string, signInState) error) { writeSignInFn = f }(writeSignInFn)
+	srv, _ := signInServer(t, "gitlab")
+	now := time.Now()
+	errs := &strings.Builder{}
+	a := &App{Now: func() time.Time { return now }, HTTP: srv.Client(), Stdout: &strings.Builder{}, Stderr: errs}
+	key := newSignInKey()
+	tok := &store.Token{Name: "GL", SignIn: "gitlab"}
+	writeSignIn("GL", key, signInState{Kind: "gitlab", Web: srv.URL, API: srv.URL, ClientID: "c", Refresh: "r1", Access: "a1", Until: now.Add(time.Minute)})
+	fails := 2
+	writeSignInFn = func(n, k string, s signInState) error {
+		if fails > 0 {
+			fails--
+			return errors.New("disk full")
+		}
+		return writeSignIn(n, k, s)
+	}
+	if v, _, err := a.signInKey(tok, key); err != nil || v != "a-r1x" {
+		t.Fatalf("%q %v", v, err)
+	}
+	if s, _ := readSignIn("GL", key); s.Refresh != "r1x" || errs.Len() != 0 {
+		t.Fatalf("not kept after two failures: %+v %s", s, errs)
+	}
+	now = now.Add(3 * time.Hour)
+	writeSignInFn = func(string, string, signInState) error { return errors.New("disk full") }
+	if v, _, err := a.signInKey(tok, key); err != nil || v != "a-r1xx" || !strings.Contains(errs.String(), "could not be saved") {
+		t.Fatalf("a save that never works: %q %v %s", v, err, errs)
+	}
+}

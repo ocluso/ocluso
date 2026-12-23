@@ -19,6 +19,7 @@ import (
 	"github.com/DeeAjayi/ocluso/internal/health"
 	"github.com/DeeAjayi/ocluso/internal/keyring"
 	"github.com/DeeAjayi/ocluso/internal/policy"
+	"github.com/DeeAjayi/ocluso/internal/rules"
 	"github.com/DeeAjayi/ocluso/internal/shims"
 	"github.com/DeeAjayi/ocluso/internal/standin"
 	"github.com/DeeAjayi/ocluso/internal/store"
@@ -35,7 +36,7 @@ var metaSpecs = []spec{
 	{"base-url", "", kString}, {"ca-file", "", kString}, {"header", "", kString},
 	{"short-lived", "", kBool}, {"no-short-lived", "", kBool},
 	{"locked-agents", "", kBool}, {"no-locked-agents", "", kBool},
-	{"read-only", "", kBool}, {"no-read-only", "", kBool}, {"ask-to-push", "", kBool}, {"no-ask-to-push", "", kBool},
+	{"read-only", "", kBool}, {"no-read-only", "", kBool}, {"ask-to-push", "", kBool}, {"no-ask-to-push", "", kBool}, {"ask-to-change", "", kBool}, {"no-ask-to-change", "", kBool},
 }
 
 // parseCommandEnv parses "gh=GH_TOKEN,glab=GITLAB_TOKEN" items.
@@ -200,18 +201,20 @@ func (a *App) applyMeta(t *store.Token, p *args) error {
 		}
 		t.ReadOnly = p.has("read-only")
 	}
-	if p.has("ask-to-push") || p.has("no-ask-to-push") {
+	if on, off := p.has("ask-to-push") || p.has("ask-to-change"), p.has("no-ask-to-push") || p.has("no-ask-to-change"); on || off {
 		switch {
-		case p.has("ask-to-push") && p.has("no-ask-to-push"):
-			return usagef("choose --ask-to-push or --no-ask-to-push")
-		case p.has("ask-to-push") && t.Provider != "" && t.Provider != "github":
-			return usagef("--ask-to-push is for GitHub keys: it knows what gh and git do with them")
-		case p.has("no-ask-to-push") && t.AskToPush:
-			if err := a.refuseAgent("letting a GitHub key push without asking"); err != nil {
+		case on && off:
+			return usagef("choose --ask-to-change or --no-ask-to-change")
+		case on && ownRulesKind(t) == "":
+			return usagef("--ask-to-change is for GitHub and AWS keys and Kubernetes logins: ocluso knows what gh, git, aws and kubectl do with them")
+		case p.has("ask-to-push") && ownRulesKind(t) != "github":
+			return usagef("--ask-to-push is for GitHub keys; for this one: --ask-to-change")
+		case off && t.AskToPush:
+			if err := a.refuseAgent("letting a key change things without asking"); err != nil {
 				return err
 			}
 		}
-		t.AskToPush = p.has("ask-to-push")
+		t.AskToPush = on
 	}
 	if p.has("record-hosts") || p.has("no-record-hosts") {
 		if p.has("record-hosts") && p.has("no-record-hosts") {
@@ -288,12 +291,17 @@ func (a *App) syncShims(f *store.File) {
 }
 
 func (a *App) cmdAdd(in []string) (err error) {
-	p, err := parse(in, append(append(append([]spec{{"force", "f", kBool}, {"store", "", kString}, {"from-rc", "", kString}, {"aws-profile", "", kString}, {"from", "", kString}, {"field", "", kString}}, metaSpecs...), scopeSpecs[:2]...), append(touchSpecs, valueSpecs...)...), false)
+	p, err := parse(in, append(append(append([]spec{{"force", "f", kBool}, {"store", "", kString}, {"from-rc", "", kString}, {"aws-profile", "", kString}, {"from", "", kString}, {"field", "", kString}, {"pair", "", kBool}}, metaSpecs...), scopeSpecs[:2]...), append(touchSpecs, valueSpecs...)...), false)
 	if err != nil {
 		return err
 	}
 	if len(p.pos) != 1 {
-		return usagef("usage: ocluso add NAME [--env VAR] [--provider P] [--for cmd,...] [--only DIR,... [--elsewhere touch-id]] [--expires DATE] [--rotate-every 90d] [--no-agents] [--from-env[=VAR] | --from-rc FILE:LINE | --from REFERENCE | --stdin]")
+		return usagef("usage: ocluso add NAME [--env VAR] [--provider P] [--for cmd,...] [--only DIR,... [--elsewhere touch-id]] [--expires DATE] [--rotate-every 90d] [--no-agents] [--from-env[=VAR] | --from-rc FILE:LINE | --from REFERENCE | --stdin]\n       ocluso add AWS_ACCESS_KEY_ID --pair   both halves of a key that has two")
+	}
+	if p.has("pair") {
+		if err := pairOptions(p); err != nil {
+			return err
+		}
 	}
 	if p.has("every") {
 		if !p.has("touch-id") {
@@ -351,6 +359,9 @@ func (a *App) cmdAdd(in []string) (err error) {
 		if err := a.loosen("overwriting a token"); err != nil {
 			return err
 		}
+	}
+	if p.has("pair") {
+		return a.addPair(p, name)
 	}
 	f, err := a.load()
 	if err != nil {
@@ -441,7 +452,7 @@ func (a *App) cmdAdd(in []string) (err error) {
 	}
 	// A person typed a dangerous key and said nothing about who may use it.
 	note, chosen := "", false
-	for _, o := range []string{"touch-id", "no-touch-id", "agents", "no-agents", "stand-in", "no-stand-in", "base-url", "store", "ask-to-push", "no-ask-to-push", "read-only"} {
+	for _, o := range []string{"touch-id", "no-touch-id", "agents", "no-agents", "stand-in", "no-stand-in", "base-url", "store", "ask-to-push", "no-ask-to-push", "ask-to-change", "no-ask-to-change", "read-only"} {
 		chosen = chosen || p.has(o)
 	}
 	why := ""
@@ -1181,6 +1192,30 @@ type tokenView struct {
 	*store.Token
 	StoreLabel string        `json:"store_label"` // where the value lives, for people
 	Health     health.Report `json:"health"`
+	// Packs: the programs that get the key whose commands ocluso's rules sort
+	// into read, write and admin. Anything else it gets is an "unknown" action.
+	Packs []string `json:"packs"`
+}
+
+// keyPacks are the programs of t that a rules pack classifies.
+func keyPacks(t *store.Token) []string {
+	progs := append([]string{}, t.Commands...)
+	if t.Login != "" {
+		progs = append(progs, strings.SplitN(t.Login, ":", 2)[0])
+	}
+	if t.AWSProfile != "" {
+		progs = append(progs, "aws")
+	}
+	if t.Kube != nil {
+		progs = append(progs, "kubectl")
+	}
+	out := []string{}
+	for _, p := range rules.Packs() {
+		if contains(progs, p) {
+			out = append(out, p)
+		}
+	}
+	return out
 }
 
 func (a *App) views(f *store.File) []tokenView {
@@ -1190,7 +1225,7 @@ func (a *App) views(f *store.File) []tokenView {
 		c := *t
 		c.Replaced, c.LastPrint, c.LoginUndo = nil, "", nil // only for ocluso itself, not for output
 		t = &c
-		out = append(out, tokenView{Token: t, StoreLabel: storeLabel(firstNonEmpty(t.Store, keyring.PlatformDefault())), Health: health.Evaluate(t, now, f.EffectiveWarnDays(t))})
+		out = append(out, tokenView{Token: t, StoreLabel: storeLabel(firstNonEmpty(t.Store, keyring.PlatformDefault())), Health: health.Evaluate(t, now, f.EffectiveWarnDays(t)), Packs: keyPacks(t)})
 	}
 	return out
 }

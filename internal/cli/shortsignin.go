@@ -243,6 +243,21 @@ func lockSignIn(name string) (func(), error) {
 	}
 }
 
+// writeSignInFn is writeSignIn; tests make it fail.
+var writeSignInFn = writeSignIn
+
+// keepSignIn saves s, trying again a few times: a refresh token that is lost
+// can't be had again without a new sign-in.
+func keepSignIn(name, key string, s signInState) (err error) {
+	for _, wait := range []time.Duration{0, 100 * time.Millisecond, 500 * time.Millisecond, 2 * time.Second} {
+		time.Sleep(wait)
+		if err = writeSignInFn(name, key, s); err == nil {
+			return nil
+		}
+	}
+	return err
+}
+
 func removeSignIn(name string) {
 	os.Remove(signInPath(name))
 	os.Remove(signInPath(name) + ".lock")
@@ -618,7 +633,13 @@ func (a *App) signInKey(t *store.Token, key string) (string, time.Time, error) {
 	defer cancel()
 	err = a.refreshSignIn(ctx, &s)
 	if err == nil {
-		err = writeSignIn(t.Name, key, s)
+		// The old refresh token works no more: the new one is all there is,
+		// so it is saved, again if it has to be, before the key is handed out.
+		if werr := keepSignIn(t.Name, key, s); werr != nil {
+			a.audit(audit.Entry{Event: "failed", Via: s.Kind, Tokens: []string{t.Name}, Command: a.asked(), Result: "the new refresh token was not saved: " + why(werr)})
+			a.eprintf("ocluso: %s's sign-in to %s could not be saved after a refresh (%v). This key works until %s; after that: ocluso edit %s --short-lived\n",
+				t.Name, signInLabel[s.Kind], werr, s.Until.Local().Format("15:04"), t.Name)
+		}
 	}
 	if err != nil {
 		a.audit(audit.Entry{Event: "failed", Via: s.Kind, Tokens: []string{t.Name}, Command: a.asked(), Result: "no temporary key: " + why(err)})
