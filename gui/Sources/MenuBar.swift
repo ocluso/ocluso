@@ -78,7 +78,7 @@ struct MenuBarPanel: View {
         }
         if let n = store.notice {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
-                Text(n.text).font(.ui(size: 12, weight: n.isError ? .regular : .medium)).foregroundStyle(n.isError ? Theme.bad : Theme.good).lineLimit(3).fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity, alignment: .leading)
+                Text(n.text).font(.ui(size: 11.5, weight: n.isError ? .regular : .medium)).foregroundStyle(n.isError ? Theme.bad : Theme.good).lineLimit(3).fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity, alignment: .leading)
                 if n.isError { Button { store.dismissNotice() } label: { Image(systemName: "xmark") }.buttonStyle(LinkButton(quiet: true)).accessibilityLabel("Dismiss") }
             }
             .padding(.horizontal, 14).padding(.bottom, 10)
@@ -152,7 +152,7 @@ struct MenuBarPanel: View {
                 }
                 if let hold = store.clipboard {
                     HStack(spacing: 8) {
-                        ClipboardCountdown(hold: hold).font(.ui(size: 12)).foregroundStyle(Palette.soft).lineLimit(1)
+                        ClipboardCountdown(hold: hold).font(.ui(size: 11.5)).foregroundStyle(Palette.soft).lineLimit(1)
                         Spacer(minLength: 6)
                         Button("Clear") { store.clearClipboard() }.buttonStyle(PillButton())
                     }
@@ -168,7 +168,7 @@ struct MenuBarPanel: View {
         HStack(alignment: .center, spacing: 9) {
             Mark(size: 20)
             VStack(alignment: .leading, spacing: 1) {
-                Text(allPaused ? "All agents paused" : summary).font(.ui(size: 14, weight: .semibold)).foregroundStyle(allPaused ? Palette.red : Palette.ink).lineLimit(2).fixedSize(horizontal: false, vertical: true)
+                Text(allPaused ? "All agents paused" : summary).font(.ui(size: 13, weight: .semibold)).foregroundStyle(allPaused ? Palette.red : Palette.ink).lineLimit(2).fixedSize(horizontal: false, vertical: true)
                 Text(allPaused ? "Your terminals still work" : store.busy ? "Checking…" : second).font(.ui(size: 11.5)).foregroundStyle(Palette.faint).lineLimit(1)
             }
             Spacer(minLength: 6)
@@ -202,7 +202,7 @@ struct MenuBarPanel: View {
                 Button { store.show(); nav.open(.conversation(l.id)) } label: {
                     HStack(spacing: 10) {
                         VStack(alignment: .leading, spacing: 1) {
-                            Text(l.session.flatMap { SessionNames.shared.name($0) }.map { "\(Agents.label(l.actor)) · \(Outside.name($0, max: 40))" } ?? l.title).font(.ui(size: 12.5, weight: .semibold)).foregroundStyle(Palette.ink)
+                            Text(l.session.flatMap { SessionNames.shared.name($0) }.map { "\(Agents.label(l.actor)) · \(Outside.name($0, max: 40))" } ?? l.title).font(.ui(size: 13, weight: .semibold)).foregroundStyle(Palette.ink)
                             Text(allPaused && l.actor != "human" ? "paused · keys refused" : waiting ? "waiting for you" : hot ? "busy · a loop?" : l.folder)
                                 .font(.ui(size: 11.5)).foregroundStyle(waiting || hot ? Palette.amber : Palette.faint)
                         }
@@ -215,7 +215,7 @@ struct MenuBarPanel: View {
                             }
                         }
                         .frame(height: 18, alignment: .bottom).accessibilityHidden(true)
-                        Text("\(n)").font(.ui(size: 12)).monospacedDigit().foregroundStyle(hot ? Palette.amber : Palette.soft).frame(minWidth: 22, alignment: .trailing)
+                        Text("\(n)").font(.ui(size: 11.5)).monospacedDigit().foregroundStyle(hot ? Palette.amber : Palette.soft).frame(minWidth: 22, alignment: .trailing)
                         if l.actor != "human", let s = l.session, !allPaused { PauseButton(session: s, compact: true) }
                     }
                     .opacity(allPaused && l.actor != "human" ? 0.45 : 1)
@@ -275,8 +275,8 @@ private struct PanelNeed: View {
         HStack(spacing: 8) {
             mark
             VStack(alignment: .leading, spacing: 1) {
-                Text(title).font(.ui(size: mono ? 12.5 : 13, weight: mono ? .medium : .semibold, design: mono ? .monospaced : .default)).foregroundStyle(Theme.ink).truncationMode(.middle)
-                Text(detail).font(.ui(size: 12)).foregroundStyle(tint)
+                Text(title).font(.ui(size: 13, weight: mono ? .medium : .semibold, design: mono ? .monospaced : .default)).foregroundStyle(Theme.ink).truncationMode(.middle)
+                Text(detail).font(.ui(size: 11.5)).foregroundStyle(tint)
             }
             .lineLimit(1)
             Spacer(minLength: 6)
@@ -294,9 +294,9 @@ private struct PanelRow: View {
         Button { store.show(.key(t.name)) } label: {
             HStack(spacing: 8) {
                 KeyMark(token: t)
-                Text(t.name).font(.ui(size: 12.5, weight: .medium, design: .monospaced)).foregroundStyle(Theme.ink).truncationMode(.middle)
+                Text(t.name).font(.ui(size: 13, weight: .medium, design: .monospaced)).foregroundStyle(Theme.ink).truncationMode(.middle)
                 Spacer(minLength: 6)
-                Text(detail(t)).font(.ui(size: 12)).monospacedDigit().foregroundStyle(t.needsAttention ? (t.rank == 0 ? Theme.bad : Theme.warn) : Theme.soft).layoutPriority(1)
+                Text(detail(t)).font(.ui(size: 11.5)).monospacedDigit().foregroundStyle(t.needsAttention ? (t.rank == 0 ? Theme.bad : Theme.warn) : Theme.soft).layoutPriority(1)
             }
             .lineLimit(1).padding(.horizontal, 14).frame(minHeight: S(34))
             .background(over ? Theme.hover : .clear)
@@ -329,7 +329,7 @@ private struct FooterLabel: View {
         HStack {
             Text(title).font(.ui(size: 13)).foregroundStyle(Palette.ink)
             Spacer()
-            if let shortcut { Text(shortcut).font(.ui(size: 12)).foregroundStyle(Palette.faint) }
+            if let shortcut { Text(shortcut).font(.ui(size: 11.5)).foregroundStyle(Palette.faint) }
         }
         .padding(.horizontal, 14).frame(minHeight: S(28))
         .background(over ? Theme.hover : .clear).contentShape(Rectangle()).onHover { over = $0 }
@@ -344,7 +344,7 @@ private struct NoteRow: View {
     var body: some View {
         HStack(spacing: 8) {
             Circle().strokeBorder(Palette.green, lineWidth: 2).frame(width: 10, height: 10)
-            Text(text).font(.ui(size: 12)).foregroundStyle(Palette.soft).lineLimit(1).truncationMode(.middle)
+            Text(text).font(.ui(size: 11.5)).foregroundStyle(Palette.soft).lineLimit(1).truncationMode(.middle)
             Spacer(minLength: 6)
             Button(button, action: run).buttonStyle(PillButton())
         }

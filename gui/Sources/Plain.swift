@@ -22,6 +22,8 @@ struct PlainPage: View {
         var open: (@MainActor () -> Void)? // more about it
         var files: [(path: String, server: String?)] = [] // to look into
         var said: [(text: String, warn: Bool, command: String?)] = [] // who else can read it, and its fix
+        var from = "" // the file, short: "web/.env"
+        var to = ""   // what the file holds once the key is moved: "ocluso://NAME"
         let run: @MainActor () -> Void
     }
 
@@ -31,7 +33,8 @@ struct PlainPage: View {
         if !rc.isEmpty {
             let files = Set(rc.map { Folder.short($0.file) }).sorted()
             out.append(Place(id: "rc", symbol: "terminal.fill", title: "Shell files", detail: files.joined(separator: ", "), keys: rc.map(\.name),
-                             note: "Every program you start gets these, agents included.", button: "Move into Ocluso", files: Set(rc.map(\.file)).sorted().map { ($0, nil) }) { [store] in store.sheet = .importRC })
+                             note: "Every program you start gets \(rc.count == 1 ? "it" : "these"), agents included.", button: "Move", files: Set(rc.map(\.file)).sorted().map { ($0, nil) },
+                             from: files.count == 1 ? files[0] : "") { [store] in store.sheet = .importRC })
         }
         for (folder, files) in store.envFiles.sorted(by: { $0.key < $1.key }) {
             for f in files {
@@ -40,27 +43,33 @@ struct PlainPage: View {
                 let movable = plain.contains { ($0.reason ?? "").isEmpty }
                 let name = (f.file as NSString).lastPathComponent
                 out.append(Place(id: "env-" + f.file, symbol: "doc.text.fill", title: "\(name) in \(Folder.name(folder))", detail: Folder.short(folder), keys: plain.map(\.var),
-                                 note: f.in_git == true ? "Git has this file, so its history keeps the old keys." : "", button: movable && store.canConvert ? "Move into Ocluso" : "Show",
-                                 open: { [nav] in nav.open(.folder(folder)) }, files: [(Folder.full(f.file), nil)]) { [store, nav] in
+                                 note: "Read by anything you run in \(Folder.name(folder))." + (f.in_git == true ? " Git has this file, so its history keeps the old keys." : ""),
+                                 button: movable && store.canConvert ? "Move" : "Show",
+                                 open: { [nav] in nav.open(.folder(folder)) }, files: [(Folder.full(f.file), nil)],
+                                 from: Folder.name(folder) + "/" + name, to: !movable ? "" : plain.count == 1 ? "ocluso://" + plain[0].var : "ocluso://\u{2026}") { [store, nav] in
                     if movable, store.canConvert { store.sheet = .convert(URL(fileURLWithPath: Folder.full(f.file))) } else { nav.open(.folder(folder)) }
                 })
             }
         }
         for s in store.integrations?.mcp_servers ?? [] where s.status == "exposed" {
             out.append(Place(id: "mcp-" + s.id, symbol: "server.rack", title: "\(s.title), an MCP server" + (s.appName.map { " in \($0)" } ?? ""), detail: s.file.map(Folder.short) ?? "", keys: s.keys ?? [],
-                             note: s.in_git == true ? "Git has this file, so its history keeps the old key." : "", button: s.move != nil ? "Move into Ocluso" : "Show",
-                             open: { [nav] in nav.open(.server(s.id)) }, files: s.file.map { [(Folder.full($0), s.isWholeFile ? nil : s.server)] } ?? []) { [store, nav] in
+                             note: (s.isWholeFile ? "" : "Read by \(s.appName ?? "its app") each time it starts this server.") + (s.in_git == true ? " Git has this file, so its history keeps the old key." : ""),
+                             button: s.move != nil ? "Move" : "Show",
+                             open: { [nav] in nav.open(.server(s.id)) }, files: s.file.map { [(Folder.full($0), s.isWholeFile ? nil : s.server)] } ?? [],
+                             from: s.file.map { Self.tail($0) } ?? "", to: s.move != nil ? "{{ocluso:\u{2026}}}" : "") { [store, nav] in
                 if s.move != nil { store.sheet = .moveMCP(s) } else { nav.open(.server(s.id)) }
             })
         }
         for f in store.looseFiles where !CleanUp.lists(f) {
             out.append(Place(id: "file-" + f.path, symbol: KeyFileInfo.symbol(f.kind), title: f.file, detail: Folder.short(f.path), keys: [], what: f.label,
                              note: f.stored.map { "Also in Ocluso as \($0), so this copy can go." } ?? (f.isSSH ? "Any program can copy it. Kept in Ocluso, ssh and git work as before." : (f.locked == true ? "It has a password of its own, but any program can copy it." : "Any program can read it.")),
-                             button: f.isSSH ? "Protect" : "Move into Ocluso") { [store] in store.sheet = .keep(path: f.path, replacing: nil) })
+                             button: f.isSSH ? "Protect" : "Move") { [store] in store.sheet = .keep(path: f.path, replacing: nil) })
         }
-        for s in plain.others { out.append(other(s)) }
         return out
     }
+
+    /// What Ocluso can't move for you: a line each, with what puts it right.
+    private var rest: [Place] { plain.others.map(other) }
 
     /// What only a command, or the user, can clean up.
     private func other(_ s: PlainResponse.Spot) -> Place {
@@ -95,46 +104,65 @@ struct PlainPage: View {
         }
     }
 
+    /// "shop-api/.mcp.json": a file with the folder it is in.
+    private static func tail(_ path: String) -> String {
+        let parts = Folder.short(path).split(separator: "/")
+        return Outside.text(parts.suffix(2).joined(separator: "/"), max: 50)
+    }
+
+    /// The row of the second box that is open in place.
+    @State private var open: String? = PlainPage.previewOpen
+    /// For pictures.
+    nonisolated(unsafe) static var previewOpen: String?
+
     var body: some View {
-        let all = places
+        let all = places, rest = rest
         let ssh = store.looseFiles.filter(CleanUp.lists)
-        let left = all.reduce(ssh.count) { $0 + $1.count }
-        let safe = store.tokens.count
-        let taken = logins.open.count
+        let p = store.plainKeys
+        let keys = p.shell + p.env + p.mcp + p.files // what the tab and Home count
         Scroll {
-            VStack(alignment: .leading, spacing: 18) {
-                HStack(alignment: .top, spacing: 16) {
-                    VStack(alignment: .leading, spacing: 6) {
-                        (Text("Clean up · ").foregroundColor(Palette.ink) + Text(left + taken == 0 ? "all clean" : "\(left + taken) to look at").foregroundColor(left + taken == 0 ? Palette.green : Palette.amber))
-                            .font(.ui(size: 26, weight: .semibold)).accessibilityAddTraits(.isHeader)
-                        Text(left + taken == 0 ? "No key is in plain text" + (store.removedKeys > 0 ? " · \(store.removedKeys) taken out of files so far." : ".") : "Found in places any program can read, agents included. \(safe) keys are safe in Ocluso.")
-                            .font(.ui(size: 13.5)).foregroundStyle(Palette.soft).fixedSize(horizontal: false, vertical: true)
-                    }
-                    Spacer(minLength: 10)
-                    if all.contains(where: { $0.id == "rc" || $0.id.hasPrefix("mcp-") }) {
-                        Button("Move All into Ocluso\u{2026}") { SetupRun.shared.reopen() }.buttonStyle(MintButton()).disabled(store.loadState == .cliMissing)
-                            .help("Each key, where it is and who will get it; untick what should stay. The same as ocluso start in a terminal")
+            VStack(alignment: .leading, spacing: 16) {
+                VStack(alignment: .leading, spacing: 6) {
+                    MapHeadline(text: keys == 1 ? "1 key any program can read." : keys > 1 ? "\(keys) keys any program can read."
+                        : all.isEmpty && rest.isEmpty ? "No key is in plain text." : all.count + rest.count == 1 ? "1 place to look at." : "\(all.count + rest.count) places to look at.")
+                    if all.isEmpty, rest.isEmpty, store.removedKeys > 0 {
+                        Text("\(Fmt.count(store.removedKeys, "key")) taken out of files so far.").font(.ui(size: 13)).foregroundStyle(Palette.soft)
                     }
                 }
                 if !all.isEmpty {
-                    GroupHead(title: "Keys in plain text", note: Fmt.count(all.reduce(0) { $0 + $1.count }, "key"))
-                    VStack(spacing: 0) { ForEach(Array(all.enumerated()), id: \.element.id) { i, p in if i > 0 { Hairline() }; row(i + 1, p) } }.card()
-                }
-                if !ssh.isEmpty {
-                    GroupHead(title: "SSH keys", note: "sorted by whether anything uses them")
-                    SSHKeyGroups(keys: ssh)
-                }
-                LoginsCard()
-                if !store.watchDownloads {
-                    HStack(spacing: 10) {
-                        Text("Keys also arrive as downloads. Ocluso can watch that folder and offer to store them. macOS asks you once.").font(.ui(size: 12.5)).foregroundStyle(Theme.soft).fixedSize(horizontal: false, vertical: true)
-                        Spacer(minLength: 0)
-                        Button("Watch Downloads") { store.watchDownloads = true }.buttonStyle(PillButton())
+                    VStack(spacing: 0) {
+                        HStack(spacing: 12) {
+                            Text("A moved key goes on working: its file keeps a name where the key was, or its command gets it from Ocluso.")
+                                .font(.ui(size: 13)).foregroundStyle(Palette.soft).fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity, alignment: .leading)
+                            if all.count > 1, all.contains(where: { $0.id == "rc" || $0.id.hasPrefix("mcp-") }) {
+                                Button(keys == 2 ? "Move both\u{2026}" : "Move all\u{2026}") { SetupRun.shared.reopen() }.buttonStyle(HomeButton(strong: true)).disabled(store.loadState == .cliMissing)
+                                    .help("Each key, where it is and who will get it; untick what should stay. The same as ocluso start in a terminal")
+                            }
+                        }
+                        .padding(.horizontal, 16).padding(.vertical, 12)
+                        ForEach(all) { p in Hairline(); row(p) }
                     }
-                    .padding(14).card()
+                    .background(Palette.box, in: HomeTiles.shape)
+                    .overlay(HomeTiles.shape.strokeBorder(Palette.separator))
                 }
-                if all.isEmpty, ssh.isEmpty {
-                    Button("Look again") { Task { await store.refreshSetup(); await store.refreshReports() } }.buttonStyle(MainButton(strong: false)).disabled(store.busy)
+                if !rest.isEmpty {
+                    VStack(spacing: 0) {
+                        Text("Ocluso can\u{2019}t move \(rest.count == 1 ? "this" : "these") for you. \(rest.count == 1 ? "It says" : "Each says") what puts it right.")
+                            .font(.ui(size: 13)).foregroundStyle(Palette.soft).fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(.horizontal, 16).padding(.vertical, 12)
+                        ForEach(rest) { p in Hairline(); row(p) }
+                    }
+                    .background(Palette.box, in: HomeTiles.shape)
+                    .overlay(HomeTiles.shape.strokeBorder(Palette.separator))
+                }
+                others(ssh)
+                HStack(spacing: 4) {
+                    Text("Not searched: Documents, Desktop and old git history.").foregroundStyle(Palette.faint)
+                    Button("Look again") { Task { await store.refreshSetup(); await store.refreshReports() } }.buttonStyle(.plain).foregroundStyle(Palette.mint).disabled(store.busy)
+                }
+                .font(.ui(size: 11.5))
+                if keys > 0 {
+                    PageHint("clean", "A key that was in plain text may have been read already. After moving it, replace it at its provider: its page walks you through it.")
                 }
             }
             .page()
@@ -143,46 +171,109 @@ struct PlainPage: View {
         .onDisappear { CleanUp.shared.leave() }
     }
 
-    private func row(_ n: Int, _ p: Place) -> some View {
-        HStack(alignment: .center, spacing: 12) {
-            VStack(alignment: .leading, spacing: 4) {
-                HStack(alignment: .firstTextBaseline, spacing: 8) {
-                    if p.keys.count == 1 && p.unnamed == 0 {
-                        Text(p.keys[0]).font(.system(size: 13, weight: .medium, design: .monospaced)).foregroundStyle(Palette.ink).lineLimit(1)
-                        Text(p.title).font(.ui(size: 12)).foregroundStyle(Palette.faint).lineLimit(1)
-                    } else {
-                        Text(p.title).font(.ui(size: 13, weight: .semibold)).foregroundStyle(Palette.ink).lineLimit(2)
-                        Text(p.what.isEmpty ? Fmt.count(p.count, "key") : p.what).font(.ui(size: 12)).foregroundStyle(Palette.amber).fixedSize()
+    // MARK: The rest, a line each
+
+    /// Logins other tools keep, SSH keys, and key files that arrive as downloads. Each opens in place.
+    @ViewBuilder private func others(_ ssh: [KeyFound]) -> some View {
+        let showLogins = !logins.all.isEmpty, showDownloads = !store.watchDownloads
+        if showLogins || !ssh.isEmpty || showDownloads {
+            VStack(spacing: 0) {
+                if showLogins {
+                    let tools = Set(logins.open.map(\.tool)).sorted().map { $0 == "gh" ? "gh" : $0 }
+                    let says = logins.open.isEmpty ? "\(Fmt.count(logins.all.count, "login")) found, none in the open. You can put one back."
+                        : "\(tools.prefix(3).formatted(.list(type: .and)))\(tools.count > 3 ? " and \(tools.count - 3) more" : "") \(tools.count == 1 ? "keeps its sign-in" : "keep their sign-ins") where any program can take \(tools.count == 1 ? "it" : "them"). Ocluso can take \(tools.count == 1 ? "it" : "them") over, and put \(tools.count == 1 ? "it" : "them") back."
+                    line("logins", "Logins kept by their tools", says, button: logins.open.isEmpty ? "Show" : "Take over\u{2026}") { LoginsCard(titled: false) }
+                }
+                if !ssh.isEmpty {
+                    if showLogins { Hairline() }
+                    let used = ssh.filter(SSHKeyGroups.used).count
+                    line("ssh", "SSH keys", "\(ssh.count) on this Mac. Your settings name \(used); nothing names \(ssh.count - used).", button: "Sort\u{2026}") {
+                        VStack(alignment: .leading, spacing: 12) { SSHKeyGroups(keys: ssh) }
                     }
                 }
-                if !p.detail.isEmpty { Text(p.detail).font(.ui(size: 12)).foregroundStyle(Palette.faint).lineLimit(1).truncationMode(.middle).help(p.detail) }
-                if p.keys.count > 1 { Text((p.keys.prefix(6) + (p.keys.count > 6 ? ["+\(p.keys.count - 6)"] : [])).joined(separator: "  ")).font(.system(size: 12, design: .monospaced)).foregroundStyle(Palette.soft).lineLimit(1).truncationMode(.tail) }
-                if !p.note.isEmpty { Text(p.note).font(.ui(size: 12)).foregroundStyle(Palette.soft).fixedSize(horizontal: false, vertical: true) }
+                if showDownloads {
+                    if showLogins || !ssh.isEmpty { Hairline() }
+                    line("downloads", "Key files in Downloads", "Off. Ocluso can watch that folder and offer to store a key file that lands there. macOS asks you once.", button: "Watch", act: { store.watchDownloads = true }) { EmptyView() }
+                }
+            }
+            .background(Palette.box, in: HomeTiles.shape)
+            .overlay(HomeTiles.shape.strokeBorder(Palette.separator))
+        }
+    }
+
+    private func line<Inside: View>(_ id: String, _ title: String, _ says: String, button: String, act: (@MainActor () -> Void)? = nil, @ViewBuilder inside: () -> Inside) -> some View {
+        let isOpen = open == id, wide = nav.width >= 900
+        return VStack(alignment: .leading, spacing: 0) {
+            HStack(alignment: wide ? .center : .top, spacing: 12) {
+                let name = Text(title).font(.ui(size: 13, weight: .semibold)).foregroundStyle(Palette.ink)
+                let words = Text(says).font(.ui(size: 13)).foregroundStyle(Palette.soft).fixedSize(horizontal: false, vertical: true)
+                if wide { name.frame(width: S(210), alignment: .leading); words.frame(maxWidth: .infinity, alignment: .leading) }
+                else { VStack(alignment: .leading, spacing: 2) { name; words }.frame(maxWidth: .infinity, alignment: .leading) }
+                Button(isOpen ? "Close" : button) { if let act { act() } else { withMotion { open = isOpen ? nil : id } } }
+                    .buttonStyle(HomeButton()).disabled(store.loadState == .cliMissing).accessibilityLabel("\(isOpen ? "Close" : button), \(title)")
+            }
+            .padding(.horizontal, 16).padding(.vertical, 8).frame(minHeight: S(48))
+            if isOpen { inside().padding(.horizontal, 16).padding(.bottom, 16).transition(.opacity) }
+        }
+        .accessibilityElement(children: .contain)
+    }
+
+    // MARK: A key in plain text
+
+    private func row(_ p: Place) -> some View {
+        let wide = nav.width >= 900
+        return HStack(alignment: .center, spacing: 12) {
+            VStack(alignment: .leading, spacing: 3) {
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    if p.keys.count == 1 && p.unnamed == 0 && !p.id.hasPrefix("other-") {
+                        Text(p.keys[0]).font(.mono(size: 13, weight: .semibold)).foregroundStyle(Palette.ink).lineLimit(1).truncationMode(.middle)
+                        if p.from.isEmpty || !wide { Text(p.title).font(.ui(size: 11.5)).foregroundStyle(Palette.faint).lineLimit(1) }
+                    } else {
+                        Text(p.title).font(.ui(size: 13, weight: .semibold)).foregroundStyle(Palette.ink).lineLimit(2)
+                        Text(p.what.isEmpty ? Fmt.count(p.count, "key") : p.what).font(.ui(size: 11.5)).foregroundStyle(Palette.amber).fixedSize()
+                    }
+                }
+                if p.keys.count > 1 || (p.keys.count == 1 && p.id.hasPrefix("other-")) { Text((p.keys.prefix(6) + (p.keys.count > 6 ? ["+\(p.keys.count - 6)"] : [])).joined(separator: "  ")).font(.mono(size: 13)).foregroundStyle(Palette.soft).lineLimit(1).truncationMode(.tail) }
+                if !p.note.isEmpty { Text(p.note).font(.ui(size: 13)).foregroundStyle(Palette.soft).fixedSize(horizontal: false, vertical: true) }
+                if p.from.isEmpty, !p.detail.isEmpty { Text(p.detail).font(.ui(size: 11.5)).foregroundStyle(Palette.faint).lineLimit(1).truncationMode(.middle).help(p.detail) }
                 ForEach(Array(p.said.enumerated()), id: \.offset) { _, x in SaidLine(text: x.text, warn: x.warn, command: x.command) }
             }
-            Spacer(minLength: 10)
-            HStack(spacing: 14) {
-                if p.files.count == 1, let f = p.files.first { Button("View file") { store.sheet = .file(path: f.path, server: f.server) }.buttonStyle(LinkButton()).help("The file, with its keys as dots") }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            if wide, !p.from.isEmpty {
+                HStack(spacing: 8) {
+                    PlaceChip(text: p.from, tone: Palette.red).help(p.detail)
+                    if !p.to.isEmpty {
+                        Image(systemName: "arrow.right").font(.ui(size: 10, weight: .semibold)).foregroundStyle(Palette.faint).accessibilityHidden(true)
+                        PlaceChip(text: p.to, tone: Palette.mint).help("What the file holds once the key is moved")
+                    }
+                }
+                .accessibilityElement(children: .combine).accessibilityLabel(p.to.isEmpty ? "In \(p.from)" : "In \(p.from), which will hold \(p.to)")
+            }
+            HStack(spacing: 12) {
+                if p.files.count == 1, let f = p.files.first { Button("View file") { store.sheet = .file(path: f.path, server: f.server) }.buttonStyle(LinkButton(quiet: true)).help("The file, with its keys as dots") }
                 else if p.files.count > 1 {
                     Menu("View file") { ForEach(p.files, id: \.path) { f in Button(Folder.short(f.path)) { store.sheet = .file(path: f.path, server: f.server) } } }
-                        .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().font(.ui(size: 12.5, weight: .medium)).foregroundStyle(Theme.accent)
+                        .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().font(.ui(size: 13, weight: .medium)).foregroundStyle(Palette.soft)
                 }
-                if let open = p.open, p.button != "Show" { Button("Details", action: open).buttonStyle(LinkButton()) }
-                Button(p.button, action: p.run).buttonStyle(MintButton()).disabled(store.loadState == .cliMissing)
+                Button(p.button, action: p.run).buttonStyle(HomeButton()).disabled(store.loadState == .cliMissing)
+                    .accessibilityLabel("\(p.button), \(p.keys.count == 1 ? p.keys[0] : p.title)")
+                    .contextMenu { if let open = p.open { Button("Details", action: open) } }
             }
         }
-        .padding(14)
+        .padding(.horizontal, 16).padding(.vertical, 12)
         .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityElement(children: .contain)
     }
 }
 
-/// A group's title over its rows, as the canvas draws them: "SSH keys · sorted by …".
-private struct GroupHead: View {
-    let title: String
-    let note: String
+/// Where a key is, or what takes its place: a small outlined label in the code font.
+private struct PlaceChip: View {
+    let text: String
+    let tone: Color
     var body: some View {
-        (Text(title).font(.ui(size: 13, weight: .semibold)).foregroundColor(Palette.ink) + Text(" · " + note).font(.ui(size: 12.5)).foregroundColor(Palette.faint))
-            .padding(.bottom, -10).accessibilityAddTraits(.isHeader)
+        Text(text).font(.mono(size: 11.5, weight: .medium)).foregroundStyle(tone).lineLimit(1).truncationMode(.middle)
+            .padding(.horizontal, 7).padding(.vertical, 3)
+            .overlay(RoundedRectangle(cornerRadius: 6, style: .continuous).strokeBorder(tone.opacity(0.6)))
+            .fixedSize()
     }
 }

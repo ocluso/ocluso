@@ -199,7 +199,7 @@ struct KeepView: View {
                     ForEach(d, id: \.self) { f in
                         HStack(alignment: .firstTextBaseline, spacing: 6) {
                             Text(p.stubs?.contains(f) == true ? "Leaves only the public half in" : "Deletes").foregroundStyle(Theme.soft).fixedSize()
-                            Text(Folder.short(f)).font(.ui(size: 12, design: .monospaced)).lineLimit(1).truncationMode(.middle)
+                            Text(Folder.short(f)).font(.ui(size: 13, design: .monospaced)).lineLimit(1).truncationMode(.middle)
                         }
                     }
                     note(p.isSSH ? "Time Machine may still have a copy." : "Time Machine or your browser may still have a copy.")
@@ -220,7 +220,7 @@ struct KeepView: View {
             .padding(.vertical, 10)
         }
     }
-    private func note(_ s: String) -> some View { Text(s).font(.ui(size: 12)).foregroundStyle(Theme.faint).fixedSize(horizontal: false, vertical: true) }
+    private func note(_ s: String) -> some View { Text(s).font(.ui(size: 11.5)).foregroundStyle(Theme.faint).fixedSize(horizontal: false, vertical: true) }
 
     private func load() async {
         let r = await CLI.run(["keep", path] + (replacing.map { ["--replace", $0.name] } ?? []) + ["--dry-run", "--json"])

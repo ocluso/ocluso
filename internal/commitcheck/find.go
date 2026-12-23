@@ -103,6 +103,9 @@ func (f *Finder) find(line []byte) []span {
 			if strings.HasPrefix(n.shape.prefix, "sk-") && insideWord(line, i) {
 				continue // "task-", "disk-"
 			}
+			if n.shape.word && (insideWord(line, i) || i > 0 && line[i-1] == '_') {
+				continue
+			}
 			if s, e, ok := n.shape.match(line[i:]); ok && (n.shape.near == nil || n.shape.near.Match(line)) {
 				shaped = append(shaped, span{start: i + s, end: i + e, kind: n.shape.kind})
 			}

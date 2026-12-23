@@ -92,7 +92,8 @@ enum ProviderStyle {
         "neon": ("Neon", "N", 0x0B8F5F), "terraform": ("HCP Terraform", "TF", 0x6D3FD1), "pulumi": ("Pulumi", "P", 0xB8459A),
         "npm": ("npm", "npm", 0xC22A2A), "circleci": ("CircleCI", "CI", 0x2B3440), "buildkite": ("Buildkite", "BK", 0x128A55),
         "snyk": ("Snyk", "SN", 0x43397D), "postman": ("Postman", "PM", 0xDE5425), "sentry": ("Sentry", "SE", 0x4B2E74),
-        "datadog": ("Datadog", "DD", 0x632CA6), "pagerduty": ("PagerDuty", "PD", 0x04803A), "slack": ("Slack", "SL", 0x4A154B),
+        "datadog": ("Datadog", "DD", 0x632CA6), "docker": ("Docker Hub", "DH", 0x1D63ED), "azure": ("Azure", "AZ", 0x0078D4), "tailscale": ("Tailscale", "TS", 0x3A3F45),
+        "pagerduty": ("PagerDuty", "PD", 0x04803A), "slack": ("Slack", "SL", 0x4A154B),
         "linear": ("Linear", "L", 0x4F5BD0), "notion": ("Notion", "N", 0x2F2B29), "figma": ("Figma", "F", 0xD8452B),
         "airtable": ("Airtable", "AT", 0x1A74C9), "asana": ("Asana", "AS", 0xD9484A), "stripe": ("Stripe", "S", 0x5B52E8),
         "sendgrid": ("SendGrid", "SG", 0x1578B8), "resend": ("Resend", "R", 0x1C1C1E), "typesafe": ("TypeSafe", "TS", 0x2A5FB0),
@@ -242,7 +243,7 @@ struct InlineError: View {
 struct Chip: View {
     let text: String
     var body: some View {
-        Text(text).font(.ui(size: 12, design: .monospaced)).lineLimit(1).truncationMode(.middle)
+        Text(text).font(.ui(size: 13, design: .monospaced)).lineLimit(1).truncationMode(.middle)
             .padding(.horizontal, 6).padding(.vertical, 2)
             .background(Theme.field, in: RoundedRectangle(cornerRadius: 4, style: .continuous))
             .foregroundStyle(Theme.ink)
@@ -303,7 +304,7 @@ struct CommandSnippet: View {
             }
             .buttonStyle(.plain).help("Copy this command").accessibilityLabel(copied ? "Copied" : "Copy command")
         }
-        .font(.ui(size: 12, design: .monospaced)).foregroundStyle(Theme.ink)
+        .font(.ui(size: 13, design: .monospaced)).foregroundStyle(Theme.ink)
         .padding(.horizontal, 10).padding(.vertical, 7)
         .background(Theme.field, in: Theme.shape)
         .overlay(Theme.shape.strokeBorder(Theme.line))

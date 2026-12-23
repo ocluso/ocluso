@@ -129,7 +129,7 @@ struct NewSSHView: View {
             .buttonStyle(MainButton(strong: false)).overlay(Theme.shape.strokeBorder(plan.use == u ? Theme.accent : .clear, lineWidth: 1.5).allowsHitTesting(false)).accessibilityAddTraits(plan.use == u ? .isSelected : [])
     }
     private func option(_ t: String, _ d: String, _ on: Binding<Bool>) -> some View {
-        Toggle(isOn: on) { VStack(alignment: .leading, spacing: 1) { Text(t); Text(d).font(.ui(size: 12)).foregroundStyle(Theme.soft).fixedSize(horizontal: false, vertical: true) }.frame(maxWidth: .infinity, alignment: .leading) }
+        Toggle(isOn: on) { VStack(alignment: .leading, spacing: 1) { Text(t); Text(d).font(.ui(size: 11.5)).foregroundStyle(Theme.soft).fixedSize(horizontal: false, vertical: true) }.frame(maxWidth: .infinity, alignment: .leading) }
             .toggleStyle(.switch).controlSize(.small).tint(Theme.good).padding(12)
     }
 
@@ -286,14 +286,14 @@ struct StepRow<Content: View>: View {
                 ZStack {
                     Circle().fill(state == .done ? Theme.good.opacity(0.16) : (state == .now ? Theme.fill : Theme.pane))
                     if state == .done { Image(systemName: "checkmark").font(.ui(size: 10, weight: .bold)).foregroundStyle(Theme.good) }
-                    else { Text("\(n)").font(.ui(size: 12, weight: .semibold)).foregroundStyle(state == .now ? Theme.onFill : Theme.soft) }
+                    else { Text("\(n)").font(.ui(size: 11.5, weight: .semibold)).foregroundStyle(state == .now ? Theme.onFill : Theme.soft) }
                 }
                 .frame(width: 24, height: 24)
                 if !last { Rectangle().fill(Theme.line).frame(width: 1.5).frame(minHeight: 10, maxHeight: .infinity) }
             }
             .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 8) {
-                Text(title).font(.ui(size: 13.5, weight: state == .now ? .semibold : .medium)).foregroundStyle(state == .waiting ? Theme.soft : Theme.ink).frame(minHeight: S(24)).accessibilityLabel("Step \(n): \(title)\(state == .done ? ", done" : "")")
+                Text(title).font(.ui(size: 13, weight: state == .now ? .semibold : .medium)).foregroundStyle(state == .waiting ? Theme.soft : Theme.ink).frame(minHeight: S(24)).accessibilityLabel("Step \(n): \(title)\(state == .done ? ", done" : "")")
                 content
             }
             .padding(.bottom, last ? 0 : 12).frame(maxWidth: .infinity, alignment: .leading)

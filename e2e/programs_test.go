@@ -191,3 +191,43 @@ func TestProgramOfTheRepository(t *testing.T) {
 	out, errb = use()
 	must(t, out == "pulled 0" && strings.Contains(errb, "in the current repository"), "changed by a pull: %s %s", out, errb)
 }
+
+// The app's key page: what each command of a key is today, and what its next
+// use would do, without a question and without remembering anything.
+func TestProgramsCommandsJSON(t *testing.T) {
+	b := newToolBox(t)
+	b.person("cancelled")
+	type view struct {
+		Command, Path, State, How, Since, Was, Why string
+		Keys                                       []string
+	}
+	look := func(dirs ...string) view {
+		t.Helper()
+		path := ""
+		for _, d := range dirs {
+			path += filepath.Join(b.root, d) + ":"
+		}
+		var v struct{ Commands []view }
+		out, errb, code := b.tw("", append([]string{"PATH=" + path + "/usr/bin:/bin"}, b.env...), "programs", "--json", "--key", "TOOLX_KEY")
+		must(t, code == 0 && json.Unmarshal([]byte(out), &v) == nil && len(v.Commands) == 1, "programs --json --key: %s %s", out, errb)
+		must(t, len(b.prompts()) == 0, "it asked")
+		return v.Commands[0]
+	}
+	v := look("opt/bin")
+	must(t, v.Command == "toolx" && v.State == "same" && v.How == "checksum" && v.Since != "" && strings.HasSuffix(v.Path, "/opt/bin/toolx") && len(v.Keys) == 1 && v.Keys[0] == "TOOLX_KEY", "pinned: %+v", v)
+
+	b.tool("mine", "posing")
+	v = look("mine", "opt/bin")
+	must(t, v.State == "asks" && strings.HasSuffix(v.Path, "/mine/toolx") && strings.HasSuffix(v.Was, "/opt/bin/toolx") && strings.Contains(v.Why, "is not the toolx"), "another one: %+v", v)
+	must(t, look("opt/bin").State == "same", "looking remembered the other one")
+
+	b.tool("opt/Cellar/toolx/1.10.0_2/bin", "newer")
+	os.Remove(b.root + "/opt/bin/toolx")
+	os.Symlink("../Cellar/toolx/1.10.0_2/bin/toolx", b.root+"/opt/bin/toolx")
+	v = look("opt/bin")
+	must(t, v.State == "fits" && v.How == "version", "an update: %+v", v)
+	must(t, look().State == "missing", "not on PATH")
+
+	_, _, code := b.tw("", nil, "programs", "--json", "--key", "NO_SUCH_KEY")
+	must(t, code != 0, "an unknown key")
+}

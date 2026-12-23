@@ -59,14 +59,14 @@ struct SaidLine: View {
     var command: String?
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 10) {
-            Text(text).font(.ui(size: 12)).foregroundStyle(warn ? Palette.amber : Palette.soft).fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
+            Text(text).font(.ui(size: 11.5)).foregroundStyle(warn ? Palette.amber : Palette.soft).fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
             if let c = command, !c.isEmpty {
                 Button("Copy") {
                     NSPasteboard.general.clearContents()
                     NSPasteboard.general.setString(c, forType: .string)
                     TokenStore.shared.succeeded("Copied. Paste it in a terminal: \(Outside.text(c, max: 200))")
                 }
-                .buttonStyle(.plain).font(.ui(size: 12)).foregroundStyle(Palette.mint).help("Copy the command: \(Outside.text(c, max: 400))").accessibilityLabel("Copy the command \(Outside.text(c, max: 200))")
+                .buttonStyle(.plain).font(.ui(size: 11.5)).foregroundStyle(Palette.mint).help("Copy the command: \(Outside.text(c, max: 400))").accessibilityLabel("Copy the command \(Outside.text(c, max: 200))")
             }
         }
     }

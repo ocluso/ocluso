@@ -20,7 +20,7 @@ func Random(v string) bool {
 	}
 	for _, s := range shapes() {
 		switch s.kind {
-		case "AWS access key", awsSecret, "Slack webhook", "private key", pgpKey, "Gemini key":
+		case "AWS access key", awsSecret, "Slack webhook", "private key", pemBase64, pgpKey, "Gemini key":
 			continue // an id, or not a key by itself
 		}
 		if strings.HasPrefix(v, s.prefix) {
