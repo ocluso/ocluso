@@ -11,8 +11,10 @@
 .gitlab-ci.yml#gitlab-pat	GitLab token
 .gitlab-ci.yml#gitlab-pat:private_token	GitLab token
 .gitlab-ci.yml#password:mysql_root	password
+.gitlab-ci.yml#password:postgres	password
 .npmrc#npm:npmjs	npm token
 Makefile#github-classic:release_token	GitHub token (classic)
+Makefile#password:docker_login	password
 Makefile#password:make_pgpassword	password
 Makefile#password:make_sshpass	password
 config/app.json#private-key-escaped	private key (one line, \n written out)
@@ -21,14 +23,19 @@ config/settings.yaml#openai-project	OpenAI key
 config/settings.yaml#rsa-private-key	private key (PEM)
 config/settings.yaml#slack-bot	Slack bot token
 deploy/k8s/deployment.yaml#huggingface	Hugging Face token
+deploy/k8s/secret.yaml#password-base64	password (base64, in a Kubernetes Secret)
 deploy/k8s/secret.yaml#slack-bot	Slack bot token
 deploy/keys/deploy_key#openssh-private-key	private key (OpenSSH)
+deploy/kubeconfig.yaml#ec-private-key-base64	private key (base64 in a kubeconfig)
+deploy/kubeconfig.yaml#k8s-sa-token	Kubernetes service account token
 infra/terraform/main.tf#aws-access-key:provider_key_id	AWS access key ID
+infra/terraform/main.tf#aws-secret-key:provider_secret	AWS secret access key
 infra/terraform/main.tf#github-classic:provider	GitHub token (classic)
 infra/terraform/terraform.tfvars#databricks	Databricks token
 infra/terraform/terraform.tfvars#github-classic:github_token	GitHub token (classic)
 notebooks/churn-model.ipynb#anthropic:notebook	Anthropic key
 notebooks/churn-model.ipynb#aws-access-key:notebook_key_id	AWS access key ID
+notebooks/churn-model.ipynb#aws-secret-key:notebook_secret	AWS secret access key
 notebooks/churn-model.ipynb#gemini	Gemini key
 notebooks/churn-model.ipynb#groq	Groq key
 notebooks/churn-model.ipynb#huggingface:notebook	Hugging Face token

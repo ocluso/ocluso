@@ -11,6 +11,7 @@ struct KeyAccess: View {
                 KeyWhere(token: token).frame(maxWidth: .infinity, alignment: .topLeading)
                 KeyWhen(token: token).frame(maxWidth: .infinity, alignment: .topLeading)
             }
+            if token.commands?.isEmpty == false { KeyCommands(token: token) }
             KeyLevelControl(token: token).id("level")
             SealedOnKey(token: token)
         }
@@ -179,57 +180,52 @@ struct KeyWho: View {
 
 // MARK: - Where
 
-/// The folders it is given in (`--only`), and what happens in any other (`--elsewhere`).
+/// The folders it is given in (`--only`), and what happens in any other (`--elsewhere`): the same choice as Add key.
 struct KeyWhere: View {
     let token: Token
     @EnvironmentObject var store: TokenStore
-    @State private var picked: Set<String> = []
-    @State private var other = "allow" // allow | touch-id | never
+    @State private var scope = "all"
+    @State private var folders: Set<String> = []
+    @State private var other = "never" // never | touch-id
     @State private var working = false
     @State private var error: String?
 
-    private var folders: [String] { Array(Set(store.projects.filter { $0.kind == "folder" }.map { Folder.full($0.path) } + (token.only ?? []).map(Folder.full))).sorted() }
-    private var current: (Set<String>, String) {
-        guard let o = token.only, !o.isEmpty else { return ([], "allow") }
-        return (Set(o.map(Folder.full)), token.elsewhere == "touch-id" ? "touch-id" : "never")
-    }
+    private var changes: [String] { KeyScopeChoice.args(scope: scope, dirs: folders.sorted(), elsewhere: other, was: token) }
 
     var body: some View {
         panel("Where") {
-            VStack(alignment: .leading, spacing: 8) {
-                ForEach(folders.prefix(8), id: \.self) { f in
-                    Toggle(isOn: Binding(get: { other == "allow" || picked.contains(f) }, set: { on in
-                        if other == "allow" { other = "touch-id"; picked = Set(folders) }
-                        if on { picked.insert(f) } else { picked.remove(f) }
-                    })) { Text(Folder.short(f)).font(.ui(size: 12.5)).lineLimit(1).truncationMode(.middle) }
-                    .toggleStyle(.checkbox)
-                }
-                HStack {
-                    Text(folders.isEmpty ? "Any folder" : "Any other folder").font(.ui(size: 12.5)).foregroundStyle(Palette.ink)
-                    Spacer()
-                    SettingsChoice(options: [("allow", "Allow"), ("touch-id", "Ask"), ("never", "Never")], value: $other)
-                }
+            VStack(alignment: .leading, spacing: 10) {
+                KeyScopeChoice(scope: $scope, folders: $folders, elsewhere: $other, keyName: token.name, variables: token.env ?? [token.name],
+                               adding: false, compact: true, showTitle: false)
                 if let e = error { InlineError(text: e) }
-                if (picked, other) != current, !(other == "allow" && current.1 == "allow") {
+                if !changes.isEmpty {
                     HStack {
                         Spacer()
                         if working { ProgressView().controlSize(.small) }
-                        Button("Undo") { (picked, other) = current }.buttonStyle(PillButton())
-                        Button("Save") { Task { await save() } }.buttonStyle(MintButton()).disabled(working || other != "allow" && picked.isEmpty)
+                        Button("Undo") { reset() }.buttonStyle(PillButton()).disabled(working)
+                        Button("Save") { Task { await save() } }.buttonStyle(MintButton()).disabled(working)
                     }
                 }
             }
             .padding(14)
         }
-        .onAppear { (picked, other) = current }
-        .onChange(of: token.only) { (picked, other) = current }
+        .onAppear(perform: reset)
+        .onChange(of: token.only) { reset() }
+        .onChange(of: token.elsewhere) { reset() }
+    }
+
+    private func reset() {
+        let o = (token.only ?? []).map(Folder.full)
+        scope = o.isEmpty ? "all" : "some"
+        folders = Set(o)
+        other = token.elsewhere == "touch-id" ? "touch-id" : "never"
+        error = nil
     }
 
     private func save() async {
         working = true
         defer { working = false }
-        let args = other == "allow" ? ["edit", token.name, "--everywhere"] : ["edit", token.name, "--only", picked.sorted().joined(separator: ","), "--elsewhere", other]
-        let r = await store.perform(args)
+        let r = await store.perform(["edit", token.name] + changes)
         error = r.ok ? nil : r.message
     }
 }

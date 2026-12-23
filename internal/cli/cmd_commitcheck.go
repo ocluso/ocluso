@@ -77,7 +77,14 @@ func (a *App) cmdCommitCheck(in []string) error {
 	for i := range scan.Hits {
 		scan.Hits[i].File = finder.Mask(scan.Hits[i].File) // a key can be in the name, too
 	}
-	return a.commitOutcome(scan, names, skipped, finder, p.has("json"), p.has("quiet"))
+	top, _ := git.Top()
+	convert := a.addFixes(scan.Hits, f, top)
+	err = a.commitOutcome(scan, names, skipped, finder, p.has("json"), p.has("quiet"))
+	// A git hook has no terminal; only a check run by hand asks.
+	if !p.has("json") && len(convert) > 0 && a.stdinTTY() && !a.Agent {
+		a.offerFixes(convert)
+	}
+	return err
 }
 
 // commitOutcome says what the check found. Only a sure key stops the commit: a
@@ -156,10 +163,11 @@ func (a *App) printHits(hits []commitcheck.Hit) {
 			break
 		}
 		a.eprintf("  %-*s  %s\n", wide, hitPlace(h), what(h))
+		a.printFix(h)
 	}
 	a.eprintf("\nTake it out of the file, run git add again, then commit. Programs can get the key with: ocluso run -t NAME -- COMMAND\n")
 	if a.Agent {
-		a.eprintf("Do not work around this check. If it is not a real key, ask the user.\n")
+		a.eprintf("Do not work around this check. If it is not a real key, ask the user. A fix that changes a file or keeps a key is the user's to run.\n")
 		return
 	}
 	a.eprintf("Not a real key? Put %s in a comment on that line. No room for a comment: git commit --no-verify\n", commitcheck.AllowMark)
@@ -185,6 +193,7 @@ func (a *App) printPossible(hits []commitcheck.Hit, after bool) {
 			break
 		}
 		a.eprintf("  %-*s  %s (%s)\n", wide, hitPlace(h), what(h), h.Possible)
+		a.printFix(h)
 	}
 	switch {
 	case after:
@@ -192,6 +201,13 @@ func (a *App) printPossible(hits []commitcheck.Hit, after bool) {
 		a.eprintf("\nIf it is a real key, ask the user before it is pushed.\n")
 	default:
 		a.eprintf("\nA real key? Take it out before you push, and keep it in ocluso: ocluso add NAME. Not a key? Put %s in a comment on that line.\n", commitcheck.AllowMark)
+	}
+}
+
+// printFix says, under a hit, how to take it out and keep it.
+func (a *App) printFix(h commitcheck.Hit) {
+	if h.Fix != "" {
+		a.eprintf("      fix: %s\n", printable(h.Fix))
 	}
 }
 
