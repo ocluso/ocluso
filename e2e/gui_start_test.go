@@ -39,13 +39,15 @@ func TestStartPlanJSON(t *testing.T) {
 }
 
 // The app suggests a level for each key it finds, so the plan says which can do
-// real damage and why: by its name, or by what the value starts with.
+// real damage and why: by its name, by what the value starts with, or because
+// it is a GitHub key that may push code.
 func TestStartPlanSaysWhichKeysAreDangerous(t *testing.T) {
 	s := newSandbox(t)
 	os.WriteFile(filepath.Join(s.fakebin, "gh"), []byte("#!/bin/sh\n"), 0o755)
 	os.WriteFile(filepath.Join(s.fakebin, "stripe"), []byte("#!/bin/sh\n"), 0o755)
+	os.WriteFile(filepath.Join(s.fakebin, "npm"), []byte("#!/bin/sh\n"), 0o755)
 	live := randomToken("sk_live_", 30)
-	src := "export GITHUB_TOKEN=" + randomToken("ghp_", 36) + "\nexport GH_PROD_TOKEN=" + randomToken("ghp_", 36) + "\nexport STRIPE_API_KEY=" + live + "\n"
+	src := "export GITHUB_TOKEN=" + randomToken("ghp_", 36) + "\nexport GH_PROD_TOKEN=" + randomToken("ghp_", 36) + "\nexport STRIPE_API_KEY=" + live + "\nexport NPM_TOKEN=" + randomToken("npm_", 36) + "\n"
 	os.WriteFile(filepath.Join(s.home, ".bashrc"), []byte(src), 0o644)
 
 	out, errb, code := s.tw("", nil, "start", "--dry-run", "--json")
@@ -58,7 +60,8 @@ func TestStartPlanSaysWhichKeysAreDangerous(t *testing.T) {
 	for _, k := range plan.Keys {
 		got[k.Name] = k.Danger
 	}
-	must(t, got["GITHUB_TOKEN"] == "", "an ordinary key is called dangerous: %q", got["GITHUB_TOKEN"])
+	must(t, got["NPM_TOKEN"] == "", "an ordinary key is called dangerous: %q in %s", got["NPM_TOKEN"], out)
+	must(t, strings.HasPrefix(got["GITHUB_TOKEN"], "it may push code"), "a GitHub key that may push: %q in %s", got["GITHUB_TOKEN"], out)
 	must(t, got["GH_PROD_TOKEN"] == "called PROD", "by name: %q in %s", got["GH_PROD_TOKEN"], out)
 	must(t, got["STRIPE_API_KEY"] == "a live Stripe key", "by value: %q in %s", got["STRIPE_API_KEY"], out)
 	must(t, !strings.Contains(out, live), "the plan holds a value")
