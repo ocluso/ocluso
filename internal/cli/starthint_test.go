@@ -30,6 +30,11 @@ func TestParseTyped(t *testing.T) {
 		{`node -e 'console.log("a b")' "x y"`, "node", `-e|console.log("a b")|x y`, "/w", `ocluso run -- node -e 'console.log("a b")' "x y"`},
 		{"timeout 30 node server.js", "node", "server.js", "/w", "timeout 30 ocluso run -- node server.js"},
 		{"env NODE_ENV=test node t.js", "node", "t.js", "/w", "env NODE_ENV=test ocluso run -- node t.js"},
+		// docker reads the file itself: it gets the filled-in one through a pipe
+		{"docker run --rm --env-file .env -p 8080:80 shop:latest", "docker", "run --rm --env-file .env -p 8080:80 shop:latest", "/w", "ocluso run --file .env -- docker run --rm --env-file {} -p 8080:80 shop:latest"},
+		{"docker run --env-file=conf/.env shop", "docker", "run --env-file=conf/.env shop", "/w", "ocluso run --file conf/.env -- docker run --env-file={} shop"},
+		{"docker run --env-file .env --env-file .env.local shop | cat", "docker", "run --env-file .env --env-file .env.local shop", "/w", "ocluso run --file .env -- docker run --env-file {} …"},
+		{"docker compose up", "docker", "compose up", "/w", "ocluso run -- docker compose up"},
 	} {
 		got := parseTyped(c.line, "/w")
 		if got == nil {
@@ -160,13 +165,15 @@ func (b hintBox) approve(t *testing.T) {
 // link makes cmd a linked command, with its shim.
 func (b hintBox) link(t *testing.T, cmd string) {
 	t.Helper()
+	var all []string
 	if err := b.a.update(func(f *store.File) error {
 		f.Settings.ExtraShims = append(f.Settings.ExtraShims, cmd)
+		all = f.Commands()
 		return nil
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := shims.Sync(config.ShimDir(), "/usr/local/bin/ocluso", []string{cmd}); err != nil {
+	if _, _, err := shims.Sync(config.ShimDir(), "/usr/local/bin/ocluso", all); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -227,6 +234,16 @@ func TestStartAdvice(t *testing.T) {
 	}
 	if got := b.a.startAdvice(b.shop, "npm install", false, false); got.code != hintSkip || got.text != "" {
 		t.Errorf("linked npm install: %+v", got)
+	}
+	// docker hands its --env-file to the container as it is, linked or not.
+	b.link(t, "docker")
+	if got := b.a.startAdvice(b.shop, "docker compose up", false, false); got.code != hintFine || got.text != "" {
+		t.Errorf("linked docker: %+v", got)
+	}
+	want := "ocluso: started this way, the container gets the text ocluso://… where .env has a key: docker reads that file itself. Type instead:\n" +
+		"  ocluso run --file .env -- docker run --env-file {} shop:latest"
+	if got := b.a.startAdvice(b.shop, "docker run --env-file .env shop:latest", false, false); got.code != hintSaid || got.text != want {
+		t.Errorf("linked docker with --env-file:\n got %q\nwant %q", got.text, want)
 	}
 	// The shell's PATH must find the link, or the command still gets nothing.
 	t.Setenv("PATH", "/usr/bin:/bin")

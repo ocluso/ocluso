@@ -6,6 +6,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/DeeAjayi/ocluso/internal/commitcheck"
@@ -242,6 +243,29 @@ func (t *typedLine) suggestion() string {
 	}
 	if secret {
 		return "ocluso run -- " + printable(filepath.Base(t.prog)) + " …"
+	}
+	// docker run --env-file reads the file itself, whatever its own environment
+	// holds: it needs the file with the keys filled in, through a pipe.
+	if base := filepath.Base(t.prog); base == "docker" || base == "podman" {
+		file, n, args := "", 0, append([]string{}, t.args...)
+		for i, a := range args {
+			if v, ok := strings.CutPrefix(a, "--env-file="); ok {
+				file, n, args[i] = v, n+1, "--env-file={}"
+			} else if a == "--env-file" && i+1 < len(args) {
+				file, n, args[i+1] = args[i+1], n+1, "{}"
+			}
+		}
+		if n == 1 && t.end == len(strings.TrimRight(t.line, " \t")) && !strings.ContainsAny(t.line[t.at:], "|&<>") {
+			for i, a := range args {
+				if a != "{}" && a != "--env-file={}" {
+					args[i] = shellQuoteIf(a)
+				}
+			}
+			return strings.TrimLeft(typed[:t.at], " \t") + "ocluso run --file " + shellQuoteIf(file) + " -- " + t.prog + " " + strings.Join(args, " ")
+		}
+		if n > 0 {
+			return "ocluso run --file .env -- " + printable(base) + " run --env-file {} …"
+		}
 	}
 	return out
 }
@@ -492,8 +516,16 @@ func (a *App) startAdvice(dir, line string, after, onPath bool) startAdvice {
 	root := envDir(t.dir)
 	switch {
 	case gerr != nil || len(approved) > 0 || len(waiting) > 0:
-		// A linked command gets them, or says itself why not.
+		// A linked command gets them, or says itself why not. But docker hands
+		// its --env-file to the container as it is, linked or not.
+		ownFile := (base == "docker" || base == "podman") && slices.ContainsFunc(t.args, func(a string) bool { return a == "--env-file" || strings.HasPrefix(a, "--env-file=") })
 		if contains(f.Settings.ExtraShims, base) && shimmed() {
+			if ownFile && len(approved) > 0 && (a.Agent || after) {
+				return startAdvice{root: root, text: "ocluso: the container got the text ocluso://NAME where " + envFileName(t.dir, approved) + " has a key: " + name + " reads that file itself. Run it as: " + say}
+			}
+			if ownFile && len(approved) > 0 {
+				return startAdvice{root: root, text: "ocluso: started this way, the container gets the text ocluso://… where " + envFileName(t.dir, approved) + " has a key: " + name + " reads that file itself. Type instead:\n  " + say}
+			}
 			return startAdvice{code: hintFine}
 		}
 		file := envFileName(t.dir, approved)
@@ -516,7 +548,7 @@ func (a *App) startAdvice(dir, line string, after, onPath bool) startAdvice {
 				" has references (ocluso://NAME) that only ocluso fills in. Run it as: " + say}
 		}
 		link := ""
-		if !isPath && linkable[base] && !contains(f.Settings.ExtraShims, base) {
+		if !isPath && linkable[base] && !contains(f.Settings.ExtraShims, base) && !ownFile {
 			link = "      To have plain `" + name + "` get them: ocluso shims add " + name
 		}
 		return startAdvice{root: root, text: "ocluso: started this way, " + name + " gets no keys: " + file + " has references (ocluso://…) that only ocluso fills in. Type instead:\n  " + say + link}
