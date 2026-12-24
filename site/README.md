@@ -27,7 +27,7 @@ site/
 ├── favicon.svg
 ├── favicon-32.png, apple-touch-icon.png, icon-192.png  # the same mark as PNG, for link previews, iOS and search results
 ├── og.png          # 1200×630 social image (og.svg is its source)
-├── app-*.webp      # pictures of the Mac app, with the windows' own round corners (made-up keys)
+├── app-*.webp      # pictures of the Mac app, with the windows' own round corners (made-up keys): gui/render-pages.sh --site draws them
 ├── 404.html
 ├── robots.txt
 ├── deploy.sh       # S3 sync + optional CloudFront invalidation (not uploaded)

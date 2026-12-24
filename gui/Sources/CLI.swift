@@ -39,12 +39,18 @@ enum CLI {
         return ["\(home)/.local/bin/ocluso", "/opt/homebrew/bin/ocluso", "/usr/local/bin/ocluso"]
     }
 
-    static var bundledPath: String? { Bundle.main.url(forResource: "ocluso", withExtension: nil)?.path }
+    /// For pictures of the app (gui/render-pages.sh): once this is set, no program is ever started. Every
+    /// question to the CLI is answered by it instead, from made-up data, and there is no CLI to find. The app
+    /// itself never sets it.
+    nonisolated(unsafe) static var canned: (@Sendable (_ args: [String], _ executable: String?) -> Result)?
+
+    static var bundledPath: String? { canned != nil ? nil : Bundle.main.url(forResource: "ocluso", withExtension: nil)?.path }
 
     /// Resolved on every use, so installing the CLI while the app is open works.
     /// An installed CLI always wins over the bundled copy, because shims and agent
     /// settings point at the CLI that wrote them. Of several, the newest.
     static var binaryPath: String? {
+        if canned != nil { return nil }
         let found = installPaths.filter { FileManager.default.isExecutableFile(atPath: $0) }
         let best = found.enumerated().max { a, b in
             let (x, y) = (version(a.element) ?? "", version(b.element) ?? "")
@@ -196,6 +202,7 @@ enum CLI {
 
     /// `timeout` (seconds) is for reports nobody asked for: they must never hang around.
     static func run(_ args: [String], stdin: String? = nil, executable: String? = nil, cwd: String? = nil, timeout: Double? = nil, shell: String? = nil) async -> Result {
+        if let canned { return canned(args, executable) }
         guard let exe = executable ?? binaryPath else {
             return Result(code: 127, stdout: "", stderr: "ocluso CLI not found. Install it (see README) to ~/.local/bin.")
         }
