@@ -82,7 +82,7 @@ func (b *hintBox) terminal(sh []string, env []string, lines ...string) string {
 
 var hintShells = [][]string{{"bash", "--norc", "--noprofile", "-i"}, {"zsh", "-f", "-i"}}
 
-const hintWhy = "gets no keys: .env has references (ocluso://…) that only ocluso fills in. Type instead:\n  "
+const hintWhy = "gets no keys: .env has only references (ocluso://…). Type instead:\n  "
 
 func TestStartedWithoutOcluso(t *testing.T) {
 	for _, sh := range hintShells {
@@ -94,11 +94,11 @@ func TestStartedWithoutOcluso(t *testing.T) {
 				"ocluso run -- node through.js",
 				"cd api", "python3 app.py", "cd ..",
 				"echo one two", `echo "last=$_"`, "false", `./show "$?"`, "true", `echo "status=$?"`)
-			hint := "ocluso: started this way, node " + hintWhy + "ocluso run -- node server.js      To have plain `node` get them: ocluso shims add node\n"
+			hint := "ocluso: this way node " + hintWhy + "ocluso run -- node server.js      To have plain `node` get them: ocluso shims add node\n"
 			at := strings.Index(screen, hint)
 			must(t, at >= 0, "no hint, or other words:\n%s", screen)
 			must(t, at < strings.Index(screen, "node server.js got the-reference"), "the hint must come before the program:\n%s", screen)
-			must(t, strings.Count(screen, "started this way") == 1, "said more than once for one project:\n%s", screen)
+			must(t, strings.Count(screen, "ocluso: this way ") == 1, "said more than once for one project:\n%s", screen)
 			// The programs ran as before, and only the one behind ocluso got the key.
 			for _, w := range []string{"node again.js got the-reference", "make dev got the-reference", "dev.sh  got the-reference", "node through.js got " + real, "python3 app.py got nothing"} { // api has no .env of its own to read
 				must(t, strings.Contains(screen, w), "missing %q:\n%s", w, screen)
@@ -113,7 +113,7 @@ func TestStartedWithoutOcluso(t *testing.T) {
 
 			// set -x would show the lines of .env as they are read: nothing is read then.
 			screen = b.terminal(sh, b.env(), "set -x", "node server.js", "set +x")
-			must(t, !strings.Contains(screen, "started this way") && !strings.Contains(screen, "PORT=3000"), "under set -x:\n%s", screen)
+			must(t, !strings.Contains(screen, "ocluso: this way ") && !strings.Contains(screen, "PORT=3000"), "under set -x:\n%s", screen)
 
 			// A folder without references, and one without a .env.
 			screen = b.terminal(sh, b.env(), "cd "+b.plain, "node server.js", "cd "+b.home, "node server.js", "make dev")
@@ -125,7 +125,7 @@ func TestStartedWithoutOcluso(t *testing.T) {
 
 			// References that nobody approved on this machine.
 			screen = b.terminal(sh, b.env(), "cd "+b.fresh, "node server.js", "node again.js")
-			want := "ocluso: started this way, node gets no keys: .env has references (ocluso://…), not keys, and it is not trusted on this machine.\n" +
+			want := "ocluso: this way node gets no keys: .env has references (ocluso://…), not keys, and it is not trusted on this machine.\n" +
 				"  Review and allow it: ocluso trust      Then: ocluso run -- node server.js\n"
 			must(t, strings.Count(screen, want) == 1 && strings.Count(screen, "ocluso: ") == 1, "not approved:\n%s", screen)
 
@@ -134,7 +134,7 @@ func TestStartedWithoutOcluso(t *testing.T) {
 			must(t, code == 0, "shims add: %s %s", out, errb)
 			screen = b.terminal(sh, b.env(), "npm run dev", "npm run dev", "PORT=4000 node server.js", "npm test")
 			must(t, strings.Count(screen, "npm run dev got "+real) == 2 && strings.Contains(screen, "npm test got "+real), "linked npm:\n%s", screen)
-			hint = "ocluso: started this way, node " + hintWhy + "PORT=4000 ocluso run -- node server.js      To have plain `node` get them: ocluso shims add node\n"
+			hint = "ocluso: this way node " + hintWhy + "PORT=4000 ocluso run -- node server.js      To have plain `node` get them: ocluso shims add node\n"
 			must(t, strings.Count(screen, hint) == 1 && strings.Count(screen, "ocluso: ") == 1, "after a linked command:\n%s", screen)
 			b.assertNoLeak(b.key)
 		})
@@ -239,12 +239,12 @@ func TestStartHintBashTraps(t *testing.T) {
 		return out + errb
 	}
 	screen := run("trap 'mine=1' DEBUG", "node server.js", "trap -p DEBUG")
-	must(t, !strings.Contains(screen, "started this way") && strings.Contains(screen, "trap -- 'mine=1' DEBUG") && !strings.Contains(screen, "_ocluso_debug"), "somebody else's trap:\n%s", screen)
+	must(t, !strings.Contains(screen, "ocluso: this way ") && strings.Contains(screen, "trap -- 'mine=1' DEBUG") && !strings.Contains(screen, "_ocluso_debug"), "somebody else's trap:\n%s", screen)
 	screen = run("true", "node server.js", "trap -p DEBUG")
-	must(t, strings.Contains(screen, "started this way") && strings.Contains(screen, "_ocluso_debug"), "our trap:\n%s", screen)
+	must(t, strings.Contains(screen, "ocluso: this way ") && strings.Contains(screen, "_ocluso_debug"), "our trap:\n%s", screen)
 	screen = run("bash_preexec_imported=defined; preexec_functions=(theirs)", `echo "hooks: ${preexec_functions[*]}"`, "trap -p DEBUG",
 		`for f in "${preexec_functions[@]}"; do [ "$f" = theirs ] || "$f" "node server.js"; done`)
-	must(t, strings.Contains(screen, "hooks: theirs _ocluso_preexec") && !strings.Contains(screen, "_ocluso_debug") && strings.Count(screen, "started this way") == 1, "bash-preexec:\n%s", screen)
+	must(t, strings.Contains(screen, "hooks: theirs _ocluso_preexec") && !strings.Contains(screen, "_ocluso_debug") && strings.Count(screen, "ocluso: this way ") == 1, "bash-preexec:\n%s", screen)
 }
 
 // An agent's command failed: its hook says what to run instead, once per

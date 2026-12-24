@@ -527,7 +527,7 @@ func (a *App) startAdvice(dir, line string, after, onPath bool) startAdvice {
 				return startAdvice{root: root, text: "ocluso: the container got the text ocluso://NAME where " + envFileName(t.dir, approved) + " has a key: " + name + " reads that file itself. Run it as: " + say}
 			}
 			if ownFile && len(approved) > 0 {
-				return startAdvice{root: root, text: "ocluso: started this way, the container gets the text ocluso://… where " + envFileName(t.dir, approved) + " has a key: " + name + " reads that file itself. Type instead:\n  " + say}
+				return startAdvice{root: root, text: "ocluso: this way the container gets the text ocluso://… where " + envFileName(t.dir, approved) + " has a key: " + name + " reads that file itself. Type instead:\n  " + say}
 			}
 			return startAdvice{code: hintFine}
 		}
@@ -543,7 +543,7 @@ func (a *App) startAdvice(dir, line string, after, onPath bool) startAdvice {
 				return startAdvice{root: root, text: "ocluso: this command got no keys: " + file + " has references (ocluso://NAME), not keys, and it " + trustWhy(state) +
 					". Ask the user to run `ocluso trust` in " + printable(shortPath(root)) + " (you cannot approve it), then run it as: " + say}
 			}
-			return startAdvice{root: root, text: "ocluso: started this way, " + name + " gets no keys: " + file + " has references (ocluso://…), not keys, and it " + trustWhy(state) +
+			return startAdvice{root: root, text: "ocluso: this way " + name + " gets no keys: " + file + " has references (ocluso://…), not keys, and it " + trustWhy(state) +
 				".\n  Review and allow it: ocluso trust      Then: " + say}
 		}
 		if a.Agent || after {
@@ -554,7 +554,7 @@ func (a *App) startAdvice(dir, line string, after, onPath bool) startAdvice {
 		if !isPath && linkable[base] && !contains(f.Settings.ExtraShims, base) && !ownFile {
 			link = "      To have plain `" + name + "` get them: ocluso shims add " + name
 		}
-		return startAdvice{root: root, text: "ocluso: started this way, " + name + " gets no keys: " + file + " has references (ocluso://…) that only ocluso fills in. Type instead:\n  " + say + link}
+		return startAdvice{root: root, text: "ocluso: this way " + name + " gets no keys: " + file + " has only references (ocluso://…). Type instead:\n  " + say + link}
 	}
 
 	// No references: a declaration the user approved may still ask for keys.
@@ -574,7 +574,7 @@ func (a *App) startAdvice(dir, line string, after, onPath bool) startAdvice {
 	if a.Agent || after {
 		return startAdvice{root: root, text: "ocluso: this command was started without ocluso, so it got none of the keys this project asks for in " + project.FileName + ". Run it as: " + say}
 	}
-	return startAdvice{root: root, text: "ocluso: started this way, " + name + " gets none of the keys this project asks for in " + project.FileName + ". Type instead:\n  " + say}
+	return startAdvice{root: root, text: "ocluso: this way " + name + " gets none of the keys this project asks for in " + project.FileName + ". Type instead:\n  " + say}
 }
 
 // cmdStartHint is called by the shell file before a command runs. It prints

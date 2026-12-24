@@ -242,7 +242,8 @@ $PWD" ;;
     _ocluso_preexec() { _ocluso_start "${3:-${1:-}}"; }
     # bash has no hook before a command but its DEBUG trap, which runs before
     # every simple command. So it is set at the first prompt, when your shell
-    # files have run, and only if nothing else uses it; with bash-preexec loaded,
+    # files have run, and only if nothing else uses it (the prompt command looks
+    # for another trap itself, once: inside a function a newer bash shows none); with bash-preexec loaded,
     # that calls _ocluso_preexec instead. It looks at the first few commands after
     # each prompt and costs a comparison for the others. $_ and $? stay as they were.
     _ocluso_debug() {
@@ -257,7 +258,7 @@ $PWD" ;;
         if [ -n "${OCLUSO_NO_START_HINT:-}" ]; then :
         elif [ -n "${bash_preexec_imported:-}${__bp_imported:-}" ]; then
           eval "preexec_functions+=(_ocluso_preexec)"
-        else case "$(trap -p DEBUG)" in ""|*_ocluso_debug*)
+        else case "${_ocluso_had:-}" in ""|*_ocluso_debug*)
           trap "case \${_ocluso_armed:-0} in 0) ;; *) _ocluso_debug \"\$_\" ;; esac" DEBUG
           _ocluso_trap=ours ;;
         esac fi
@@ -297,7 +298,7 @@ $PWD" ;;
       # Last, so your own prompt command still sees the real exit status.
       case "${PROMPT_COMMAND:-}" in *_ocluso_scrub*) ;; *)
         PROMPT_COMMAND="${PROMPT_COMMAND:+$PROMPT_COMMAND
-}if declare -F _ocluso_scrub >/dev/null; then _ocluso_scrub; fi" ;; esac
+}if declare -F _ocluso_scrub >/dev/null; then [ -n \"\${_ocluso_trap:-}\" ] || _ocluso_had=\$(trap -p DEBUG); _ocluso_scrub; fi" ;; esac
     fi
   '
 fi ;; esac

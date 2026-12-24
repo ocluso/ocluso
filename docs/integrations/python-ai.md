@@ -52,7 +52,7 @@ Typed without the prefix, `python app.py` gets the reference text, and the provi
 
 ```
 $ python app.py
-ocluso: started this way, python gets no keys: .env has references (ocluso://…) that only ocluso fills in. Type instead:
+ocluso: this way python gets no keys: .env has only references (ocluso://…). Type instead:
   ocluso run -- python app.py
 ```
 

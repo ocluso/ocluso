@@ -70,7 +70,7 @@ In zsh and bash your terminal says so before the program runs, once per project 
 
 ```
 $ node server.js
-ocluso: started this way, node gets no keys: .env has references (ocluso://…) that only ocluso fills in. Type instead:
+ocluso: this way node gets no keys: .env has only references (ocluso://…). Type instead:
   ocluso run -- node server.js      To have plain `node` get them: ocluso shims add node
 ```
 

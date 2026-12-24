@@ -180,19 +180,19 @@ func (b hintBox) link(t *testing.T, cmd string) {
 
 func TestStartAdvice(t *testing.T) {
 	b := newHintBox(t, true)
-	const why = ".env has references (ocluso://…) that only ocluso fills in. Type instead:\n  "
+	const why = ".env has only references (ocluso://…). Type instead:\n  "
 	for _, c := range []struct {
 		dir, line string
 		code      int
 		text      string
 	}{
-		{b.shop, "node server.js", hintSaid, "ocluso: started this way, node gets no keys: " + why + "ocluso run -- node server.js      To have plain `node` get them: ocluso shims add node"},
-		{b.shop, "PORT=1 python3 app.py | tee log", hintSaid, "ocluso: started this way, python3 gets no keys: " + why + "PORT=1 ocluso run -- python3 app.py | tee log"},
-		{b.shop, "./bin/dev", hintSaid, "ocluso: started this way, ./bin/dev gets no keys: " + why + "ocluso run -- ./bin/dev"},
-		{b.shop, "make dev", hintSaid, "ocluso: started this way, make gets no keys: " + why + "ocluso run -- make dev"},
-		{b.shop, "npx next dev", hintSaid, "ocluso: started this way, npx gets no keys: " + why + "ocluso run -- npx next dev"},
+		{b.shop, "node server.js", hintSaid, "ocluso: this way node gets no keys: " + why + "ocluso run -- node server.js      To have plain `node` get them: ocluso shims add node"},
+		{b.shop, "PORT=1 python3 app.py | tee log", hintSaid, "ocluso: this way python3 gets no keys: " + why + "PORT=1 ocluso run -- python3 app.py | tee log"},
+		{b.shop, "./bin/dev", hintSaid, "ocluso: this way ./bin/dev gets no keys: " + why + "ocluso run -- ./bin/dev"},
+		{b.shop, "make dev", hintSaid, "ocluso: this way make gets no keys: " + why + "ocluso run -- make dev"},
+		{b.shop, "npx next dev", hintSaid, "ocluso: this way npx gets no keys: " + why + "ocluso run -- npx next dev"},
 		// In a folder of the repository without a .env of its own, the one at the top counts.
-		{filepath.Join(b.shop, "api"), "npm run dev", hintSaid, "ocluso: started this way, npm gets no keys: ~/shop/.env has references (ocluso://…) that only ocluso fills in. Type instead:\n  ocluso run -- npm run dev      To have plain `npm` get them: ocluso shims add npm"},
+		{filepath.Join(b.shop, "api"), "npm run dev", hintSaid, "ocluso: this way npm gets no keys: ~/shop/.env has only references (ocluso://…). Type instead:\n  ocluso run -- npm run dev      To have plain `npm` get them: ocluso shims add npm"},
 		// Not ways to start the project's program.
 		{b.shop, "npm install", hintSkip, ""},
 		{b.shop, "go build ./...", hintSkip, ""},
@@ -200,7 +200,7 @@ func TestStartAdvice(t *testing.T) {
 		{b.shop, "./notes.txt", hintSkip, ""},
 		{b.shop, "./missing", hintSkip, ""},
 		{b.shop, "/bin/ls -la", hintSkip, ""},
-		{filepath.Join(b.shop, "api"), "../bin/dev", hintSaid, "ocluso: started this way, ../bin/dev gets no keys: ~/shop/.env has references (ocluso://…) that only ocluso fills in. Type instead:\n  ocluso run -- ../bin/dev"},
+		{filepath.Join(b.shop, "api"), "../bin/dev", hintSaid, "ocluso: this way ../bin/dev gets no keys: ~/shop/.env has only references (ocluso://…). Type instead:\n  ocluso run -- ../bin/dev"},
 		{b.shop, "../outside.sh", hintSkip, ""},
 		{b.shop, "ocluso run -- node server.js", hintSkip, ""},
 		{b.shop, "sudo node server.js", hintSkip, ""},
@@ -240,7 +240,7 @@ func TestStartAdvice(t *testing.T) {
 	if got := b.a.startAdvice(b.shop, "docker compose up", false, false); got.code != hintFine || got.text != "" {
 		t.Errorf("linked docker: %+v", got)
 	}
-	want := "ocluso: started this way, the container gets the text ocluso://… where .env has a key: docker reads that file itself. Type instead:\n" +
+	want := "ocluso: this way the container gets the text ocluso://… where .env has a key: docker reads that file itself. Type instead:\n" +
 		"  ocluso run --file .env -- docker run --env-file {} shop:latest"
 	if got := b.a.startAdvice(b.shop, "docker run --env-file .env shop:latest", false, false); got.code != hintSaid || got.text != want {
 		t.Errorf("linked docker with --env-file:\n got %q\nwant %q", got.text, want)
@@ -259,7 +259,7 @@ func TestStartAdvice(t *testing.T) {
 func TestStartAdviceNotApproved(t *testing.T) {
 	b := newHintBox(t, false)
 	got := b.a.startAdvice(b.shop, "node server.js", false, false)
-	want := "ocluso: started this way, node gets no keys: .env has references (ocluso://…), not keys, and it is not trusted on this machine.\n" +
+	want := "ocluso: this way node gets no keys: .env has references (ocluso://…), not keys, and it is not trusted on this machine.\n" +
 		"  Review and allow it: ocluso trust      Then: ocluso run -- node server.js"
 	if got.code != hintSaid || got.text != want {
 		t.Errorf("got %d %q\nwant %q", got.code, got.text, want)
@@ -330,7 +330,7 @@ func TestStartAdviceProject(t *testing.T) {
 	}
 	write("tokens = [\"STRIPE_KEY\"]\n")
 	got := a.startAdvice(shop, "node server.js", false, false)
-	want := "ocluso: started this way, node gets none of the keys this project asks for in .ocluso.toml. Type instead:\n  ocluso run -- node server.js"
+	want := "ocluso: this way node gets none of the keys this project asks for in .ocluso.toml. Type instead:\n  ocluso run -- node server.js"
 	if got.code != hintSaid || got.text != want {
 		t.Errorf("got %d %q\nwant %q", got.code, got.text, want)
 	}
@@ -350,7 +350,7 @@ func TestStartHintCommand(t *testing.T) {
 	b := newHintBox(t, true)
 	errb := b.a.Stderr.(interface{ String() string })
 	t.Chdir(b.shop)
-	if code := b.a.Run([]string{"_start-hint", "node server.js"}); code != hintSaid || !strings.HasPrefix(errb.String(), "ocluso: started this way, node gets no keys") || !strings.HasSuffix(errb.String(), "ocluso shims add node\n") {
+	if code := b.a.Run([]string{"_start-hint", "node server.js"}); code != hintSaid || !strings.HasPrefix(errb.String(), "ocluso: this way node gets no keys") || !strings.HasSuffix(errb.String(), "ocluso shims add node\n") {
 		t.Errorf("exit %d: %q", code, errb.String())
 	}
 	if n := strings.Count(errb.String(), "\n"); n != 2 {
