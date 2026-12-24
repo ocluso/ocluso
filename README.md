@@ -282,6 +282,39 @@ read only the file: `dotenv` with `override: true`, python's `dotenv_values()`, 
 `env_file:`. For Compose, list the keys under `environment:` as `- STRIPE_KEY`. The container then
 has them in its environment, which `docker inspect` shows even after it stops, until it is removed.
 
+**Your terminal says so before the program runs** (zsh and bash, releases after 0.15.0). The provider
+would only answer "invalid API key". Ocluso says what to type instead:
+
+```
+$ node server.js
+ocluso: this way node gets no keys: .env has only references (ocluso://…). Type instead:
+  ocluso run -- node server.js      To have plain `node` get them: ocluso shims add node
+```
+
+- **Once per project and terminal**, and only for the usual ways to start a program: node, python,
+  npm, make, `go run`, `docker compose up`, a script of the project such as `./bin/dev`, and the
+  like. Not for `ls` or `git`, an install or a build. A linked command gets the keys, so nothing is said.
+- If nobody approved the file on this machine, as in a project a teammate converted, the hint
+  starts with `ocluso trust`. A folder with an approved `.ocluso.toml` and no `.env` gets the hint too.
+- **It costs nothing you would notice.** For a command that starts no program, nothing is started and
+  no file is read: about 15 millionths of a second in zsh and 30 in bash, measured on a busy Mac.
+  For one that does, the folder's `.env` is read, which takes about a fifth of a thousandth of a
+  second. Ocluso itself, about a fiftieth of a second, is asked only if that file has a reference,
+  and then once per project and terminal.
+- The hint never shows a key, a line of the file or a name from it. It repeats your command only
+  if nothing in it looks like a key; else it says `ocluso run -- node …`.
+- `export OCLUSO_NO_START_HINT=1` in your shell file switches it off. Terminals opened before an
+  `ocluso setup` that includes this don't have it: `ocluso doctor` says when your shell file is older.
+- **An AI agent's command** gets the hint after it failed (Claude Code, Codex, Gemini CLI, Cursor),
+  once per conversation and project, so that it runs the command again the right way. It is told
+  to ask you for `ocluso trust`, never to approve a file itself, and the hint gives it no key.
+- **Where you still get only the provider's error:** fish; a program started by an IDE's run
+  button, a script, cron or CI; a command after `sudo`, in a loop or in a shell function of yours;
+  `cd DIR && COMMAND` in zsh; bash where something else already uses the DEBUG trap, unless that
+  is bash-preexec; a terminal with `set -x` on. `ocluso running` lists the programs that have a
+  reference in their environment where a key should be, whatever started them: an IDE's
+  `envFile`, direnv. A program that read `.env` itself doesn't show there.
+
 **The file is a request**, like `.ocluso.toml` below. `convert` approves the file it wrote.
 References that came with a repository do nothing until you run `ocluso trust`, which shows
 them, and a file that later points at another key must be approved again.
@@ -1152,6 +1185,12 @@ ocluso process above it handing out those keys before the program started. A pro
 the log doesn't back up is listed apart: "says it came from ocluso, but the log doesn't show it". Find out
 what started it. Variables named like a key that ocluso doesn't keep are listed too, but not counted: they
 are often an app's own login for its helpers.
+
+**Started without ocluso.** A program whose environment has the text `ocluso://…` where a key should be
+is listed apart, with the command that starts it again through ocluso. Something read a converted `.env` and
+started it: an IDE's `envFile`, direnv, or `source .env`. It holds no key, so it is not counted with the
+others; `--json` has the number as `started_without_ocluso`. A program that read `.env` by itself, as dotenv
+does, can't be seen this way.
 
 If `docker` is installed and answers within a few seconds, containers come too, running and stopped. A stopped
 one keeps the key in its settings until `docker rm`. Docker gives ocluso only the names of the variables. Whether
@@ -2128,6 +2167,9 @@ to your keychain. Over SSH or without a desktop, the agent gives you the `ocluso
 
 - A command fails because a key is missing or rejected ("GITHUB_TOKEN is not set", 401): Claude
   Code, Codex, Cursor and Gemini CLI get one hint on how to ask for it, once per key and session.
+- A command fails that the agent started without ocluso where `.env` has references: the same four
+  get the command to run instead, `ocluso run -- COMMAND`, once per conversation and project
+  (releases after 0.15.0). See [Keys in .env files](#keys-in-env-files).
 - You paste a key into the chat by mistake: in the same four tools, the message is stopped before
   it is sent if it holds a well-known key format or one of your stored keys. Nothing is stored.
   The tool may still keep the text in its history on your computer, so replace the key. If it

@@ -46,6 +46,8 @@ func TestClassify(t *testing.T) {
 		{PID: 81, PPID: 80, Name: "sh", Start: t0.Add(time.Second), Env: []string{"GH_TOKEN"}, Marked: true},
 		// a name ocluso wrote in OCLUSO_INJECTED, for a key that a project's file called otherwise
 		{PID: 90, PPID: 20, Name: "rails", Start: t0.Add(time.Second), Env: []string{"STRIPE_KEY"}, Marked: true, Injected: []string{"STRIPE_KEY"}},
+		// started without ocluso: the reference, where the key should be
+		{PID: 95, PPID: 10, Name: "node", Start: t0, Env: []string{"LANG"}, Refs: []string{"STRIPE_KEY", "OCLUSO_X"}},
 		// the same list, forged, with no log entry: not trusted
 		{PID: 91, PPID: 10, Name: "rails", Start: t0, Env: []string{"STRIPE_KEY"}, Marked: true, Injected: []string{"STRIPE_KEY"}},
 	}
@@ -56,7 +58,10 @@ func TestClassify(t *testing.T) {
 		{PID: 80, Time: t0.Add(time.Minute), Vars: map[string]bool{"GH_TOKEN": true}},
 	}
 	got := kinds(Classify(procs, uses, func(n string) bool { return want(n) || n == "GITHUB_PERSONAL_ACCESS_TOKEN" }))
-	for pid, k := range map[int]string{10: Shell, 21: Given, 22: Given, 23: NotGiven, 30: Claims, 40: NotGiven, 61: Claims, 70: Given, 81: Claims, 90: Given, 91: Claims} {
+	if h := got[95]; strings.Join(h.Refs, ",") != "STRIPE_KEY" || len(h.Vars) != 0 {
+		t.Errorf("started without ocluso: %+v", h)
+	}
+	for pid, k := range map[int]string{10: Shell, 21: Given, 22: Given, 23: NotGiven, 30: Claims, 40: NotGiven, 61: Claims, 70: Given, 81: Claims, 90: Given, 91: Claims, 95: Unfilled} {
 		if got[pid].Kind != k {
 			t.Errorf("pid %d: %q, want %q (%+v)", pid, got[pid].Kind, k, got[pid])
 		}

@@ -273,13 +273,27 @@ func TestSplitTrust(t *testing.T) {
 	dir := t.TempDir()
 	exe := filepath.Join(dir, "ocluso")
 	os.WriteFile(exe, nil, 0o755)
-	sure, unproven := splitTrust([]string{"/usr/bin/true", exe, "relative/ocluso", "/no/such/file"})
-	if len(sure) != 1 || sure[0] != "/usr/bin/true" || len(unproven) != 3 {
+	// A file of the system's that is no link. /usr/bin/true is one on a Mac,
+	// and a link to one program that plays many on newer Linux.
+	roots := ""
+	for _, p := range []string{"/usr/bin/true", "/usr/bin/bash", "/usr/lib/os-release"} {
+		if fi, err := os.Lstat(p); err == nil && fi.Mode().IsRegular() {
+			if real, err := filepath.EvalSymlinks(p); err == nil && real == p {
+				roots = p
+				break
+			}
+		}
+	}
+	if roots == "" {
+		t.Skip("no file here that is known to be root's alone and not a link")
+	}
+	sure, unproven := splitTrust([]string{roots, exe, "relative/ocluso", "/no/such/file"})
+	if len(sure) != 1 || sure[0] != roots || len(unproven) != 3 {
 		t.Errorf("sure %v, unproven %v", sure, unproven)
 	}
 	// A link: what it points to can change.
 	link := filepath.Join(dir, "link")
-	os.Symlink("/usr/bin/true", link)
+	os.Symlink(roots, link)
 	if rootsAlong(link) {
 		t.Error("a link is not root's alone")
 	}
