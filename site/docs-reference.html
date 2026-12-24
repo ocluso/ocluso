@@ -62,6 +62,7 @@
     <ul class="toc-parts">
       <li><a class="part" href="docs.html">Overview</a></li>
       <li><a class="part" href="docs-start.html">Get started</a></li>
+      <li><a class="part" href="integrations.html">Integrations</a></li>
       <li><a class="part" href="docs-bring.html">Bring your keys in</a></li>
       <li><a class="part" href="docs-manage.html">Manage a key</a></li>
       <li><a class="part" href="docs-careful.html">How careful</a></li>
@@ -158,6 +159,7 @@
           <tr><td class="nw"><code>import [FILE…] [--clean]</code></td><td>Copy credentials from <code>.env</code>, <code>.npmrc</code> or <code>~/.aws/credentials</code>. <code>--clean</code> also takes them out of the files.</td></tr>
           <tr><td class="nw"><code>edit NAME</code></td><td>Change metadata and policy.</td></tr>
           <tr><td class="nw"><code>rotate NAME [--check | --auto]</code></td><td>Replace the value and record the rotation date.</td></tr>
+          <tr><td class="nw"><code>replace [NAME…]</code> <span class="ver">0.16</span></td><td>Go through keys that were in plain text: a new key, and the old one checked to be refused. People only. <a href="docs-manage.html#replace">More</a></td></tr>
           <tr><td class="nw"><code>check [NAME…] [--quiet] [--json]</code></td><td>Test tokens against their providers.</td></tr>
           <tr><td class="nw"><code>rm NAME [--yes]</code></td><td>Delete the value and its metadata.</td></tr>
           <tr><td class="nw"><code>copy NAME</code></td><td>Copy to the clipboard, cleared after 30 seconds. People only.</td></tr>

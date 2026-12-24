@@ -62,7 +62,7 @@ func (a *App) cmdList(in []string) error {
 		sweepKeyDirs()
 		enc := json.NewEncoder(a.Stdout)
 		enc.SetIndent("", "  ")
-		if err := enc.Encode(map[string]any{"tokens": views, "worst": worst.String(), "agent_context": a.Agent, "removed_keys": removedKeys(f)}); err != nil {
+		if err := enc.Encode(map[string]any{"tokens": views, "worst": worst.String(), "agent_context": a.Agent, "removed_keys": removedKeys(f), "keys_to_replace": unrepKeys(f)}); err != nil {
 			return err
 		}
 	case p.has("quiet"):

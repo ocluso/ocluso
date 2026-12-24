@@ -35,6 +35,9 @@ const (
 	Claims   = "says_ocluso"   // marked as ocluso's, but the log doesn't show it
 	Given    = "from_ocluso"   // the log shows ocluso handing it every key it has
 	Shell    = "open_terminal" // may have exported keys after it started; not visible
+	// Unfilled: no key, but a reference (ocluso://NAME) where one should be. It
+	// was started without ocluso by something that read a converted .env itself.
+	Unfilled = "started_without_ocluso"
 )
 
 // Slack allows for clocks: Linux gives start times to the second.
@@ -47,13 +50,15 @@ type Holder struct {
 	Kind  string   `json:"kind"`
 	Vars  []string `json:"vars"`            // not given by ocluso
 	Given []string `json:"given,omitempty"` // given by ocluso, as the log shows
+	Refs  []string `json:"refs,omitempty"`  // hold a reference where a key should be
 	By    int      `json:"by,omitempty"`    // the ocluso process the log shows
 	Shell bool     `json:"shell,omitempty"`
 	Dir   string   `json:"dir,omitempty"`
 }
 
 // Classify sorts the processes that hold a variable want accepts. Processes
-// with no such variable are left out, except open terminals.
+// with no such variable are left out, except open terminals and programs that
+// hold a reference where a key should be.
 func Classify(procs []procscan.Process, uses []Use, want func(name string) bool) []Holder {
 	byPID := map[int]*procscan.Process{}
 	for i := range procs {
@@ -73,9 +78,19 @@ func Classify(procs []procscan.Process, uses []Use, want func(name string) bool)
 			}
 		}
 		h := Holder{PID: x.PID, Name: x.Name, Shell: x.Shell, Vars: []string{}}
+		for _, n := range x.Refs {
+			if !strings.HasPrefix(n, "OCLUSO_") {
+				h.Refs = append(h.Refs, n)
+			}
+		}
 		if len(held) == 0 {
+			// A terminal with references exported them itself (direnv, or
+			// `source .env`): what it starts is listed, not the terminal.
 			if x.Shell {
 				h.Kind = Shell
+				out = append(out, h)
+			} else if len(h.Refs) > 0 {
+				h.Kind = Unfilled
 				out = append(out, h)
 			}
 			continue

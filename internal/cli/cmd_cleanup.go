@@ -225,7 +225,7 @@ func (a *App) cmdCleanup(in []string) error {
 		}
 	}
 	if rcDone+histDone+savedDone > 0 {
-		a.printf("These keys were in plain text: replace each at its provider, then ocluso rotate NAME\n")
+		a.printf("These keys were in plain text: replace each at its provider: ocluso replace\n")
 	}
 	return errors.Join(errs...)
 }

@@ -22,7 +22,7 @@ Install: `brew install deeajayi/tap/ocluso` (the Mac app: `brew install --cask d
 
 ## Docs
 - [Download: the Mac app, Homebrew, other ways to install](https://ocluso.example.com/download.html)
-- [Developer docs](https://ocluso.example.com/docs.html), in ten parts:
+- [Developer docs](https://ocluso.example.com/docs.html), in parts:
   - [Get started](https://ocluso.example.com/docs-start.html): install, quick start, how a command gets a key
   - [Bring your keys in](https://ocluso.example.com/docs-bring.html): your tools, .env and shell files, config files, MCP settings, logins, SSH keys, Kubernetes, 1Password and other managers
   - [Manage a key](https://ocluso.example.com/docs-manage.html): add, replace, remove, which projects get it, where it is used, checks, short-lived and stand-in keys

@@ -4,7 +4,9 @@
     python3 site/guides.py
 
 docs/integrations/README.md becomes integrations.html, and NAME.md becomes
-guide-NAME.html. Only the small Markdown subset those files use is understood:
+guide-NAME.html. They are the docs' Integrations part: every page is in the docs' frame (docs.py), with its
+sidebar open to the groups of guides, the group you are in and the guide's own headings. integrations.html
+opens with docs-src/tools.html, each tool on one line. Only the small Markdown subset those files use is understood:
 headings, paragraphs, lists, tables, fenced code, images on a line of their
 own, `code`, **bold** and links. Run site/diagrams.py first: an image's size
 is read from its SVG.
@@ -13,6 +15,9 @@ No dependencies. Not uploaded (deploy.sh leaves out *.py).
 import html
 import pathlib
 import re
+import sys
+
+import docs  # the frame every docs page shares, and its sidebar
 
 SITE = pathlib.Path(__file__).resolve().parent
 SRC = SITE.parent / "docs" / "integrations"
@@ -180,70 +185,39 @@ def parse(path):
     return meta, " ".join(lede), lines
 
 
-HEAD = """<!doctype html>
-<html lang="en">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>{title} · Ocluso</title>
-  <meta name="description" content="{desc}">
-  <meta name="theme-color" content="#ffffff">
-  <meta name="color-scheme" content="light">
-  <link rel="canonical" href="{url}">
-  <link rel="icon" href="favicon.svg?v=dev" type="image/svg+xml">
-  <link rel="icon" href="favicon-32.png?v=dev" sizes="32x32" type="image/png">
-  <link rel="apple-touch-icon" href="apple-touch-icon.png?v=dev">
-  <meta property="og:type" content="{og}">
-  <meta property="og:site_name" content="Ocluso">
-  <meta property="og:title" content="{title}">
-  <meta property="og:description" content="{desc}">
-  <meta property="og:url" content="{url}">
-  <meta property="og:image" content="https://ocluso.example.com/og.png">
-  <meta name="twitter:card" content="summary_large_image">
-  <link rel="stylesheet" href="styles.css?v=dev">
-  <link rel="stylesheet" href="docs.css?v=dev">
-  <script type="application/ld+json">{ld}</script>
-  <script data-goatcounter="https://ocluso.goatcounter.com/count" async src="https://gc.zgo.at/count.js"></script>
-</head>
-<body>
-<a class="skip" href="#main">Skip to content</a>
-<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
-  <symbol id="i-logo" viewBox="3 3 26 26"><path d="M16 3A13 13 0 0 0 3.35 13H28.65A13 13 0 0 0 16 3zM3 16A13 13 0 0 0 4.22 21.5H27.78A13 13 0 0 0 29 16zM6.16 24.5A13 13 0 0 0 16 29 13 13 0 0 0 25.84 24.5z" fill="currentColor"/></symbol>
-</svg>
-
-<header class="nav">
-  <div class="wrap nav-inner">
-    <a class="brand" href="index.html"><svg aria-hidden="true"><use href="#i-logo"/></svg>Ocluso</a>
-    <nav aria-label="Primary"><ul class="nav-links">
-      <li class="wide"><a href="index.html#features">Features</a></li>
-      <li class="wide"><a href="index.html#agents">Agents</a></li>
-      <li><a href="docs.html">Docs</a></li>
-      <li class="wide"><a href="integrations.html" aria-current="page">Integrations</a></li>
-      <li class="wide"><a href="articles.html">Articles</a></li>
-      <li><a href="https://github.com/DeeAjayi/ocluso">GitHub</a></li>
-    </ul></nav>
-    <a class="btn main" href="index.html#install">Install</a>
-  </div>
-</header>
-"""
-
-FOOT = """<footer>
-  <div class="wrap foot">
-    <div><a class="brand" href="index.html"><svg aria-hidden="true"><use href="#i-logo"/></svg>Ocluso</a><p>Open source under Apache 2.0. This site counts visits with <a href="https://www.goatcounter.com">GoatCounter</a>: no cookies, nothing about you.</p></div>
-    <div><h3>Product</h3><ul><li><a href="index.html#features">Features</a></li><li><a href="index.html#install">Install</a></li><li><a href="https://github.com/DeeAjayi/ocluso/releases">Releases</a></li></ul></div>
-    <div><h3>Docs</h3><ul><li><a href="docs-start.html#quickstart">Quick start</a></li><li><a href="docs-reference.html#commands">Commands</a></li><li><a href="integrations.html">Integrations</a></li><li><a href="docs-reference.html#security">Security model</a></li></ul></div>
-    <div><h3>Project</h3><ul><li><a href="https://github.com/DeeAjayi/ocluso">GitHub</a></li><li><a href="https://github.com/DeeAjayi/ocluso/issues">Issues</a></li><li><a href="https://github.com/DeeAjayi/ocluso/blob/main/SECURITY.md">Report a vulnerability</a></li></ul></div>
-  </div>
-</footer>
-</body>
-</html>
-"""
-
 TRY = """<aside class="try-it"><h2>See what's lying around on your computer</h2><p>Free and open source. It changes nothing and sends nothing.</p><pre><code>brew install deeajayi/tap/ocluso
 ocluso report</code></pre></aside>"""
 
 
-def head(meta, page, og, ld_type):
+# What each guide leans on in the docs, by topic id: listed at its end as "In the docs".
+IN_DOCS = {
+    "aws": ["aws", "short-lived", "import"],
+    "google-cloud": ["short-lived", "managers", "key-files"],
+    "terraform": ["env", "version-managers", "logins"],
+    "pulumi": ["short-lived", "logins"],
+    "kubernetes": ["kubernetes", "kube-secrets", "send"],
+    "docker": ["logins", "config-files"],
+    "github": ["short-lived", "push-keys", "send", "logins"],
+    "gitlab": ["short-lived", "send"],
+    "node": ["env-files", "npm-credentials", "config-files"],
+    "python-ai": ["stand-in", "env-files"],
+    "databases": ["touch-id", "env-files", "config-files"],
+    "stripe": ["touch-id", "protect", "rules"],
+    "deploy-platforms": ["send", "where"],
+    "heroku-digitalocean-render": ["logins", "add"],
+    "ai-agents": ["agents", "guard", "agent-limits", "mcp", "mcp-keys", "seen"],
+    "ides": ["config-files", "env-files"],
+    "1password": ["managers", "backends"],
+    "secret-managers": ["managers", "team"],
+    "ssh-keys": ["key-files", "ssh-new"],
+    "version-managers": ["version-managers", "shims", "no-shims"],
+    "scripts-cron": ["run", "health", "scripting"],
+    "log-tools": ["log-to", "trace", "leaked"],
+}
+
+
+def extra_head(meta, page, og, ld_type):
+    """What a guide's head has beyond the docs pages': its kind, and the facts search engines read."""
     import json
     url = BASE + page
     ld = {"@context": "https://schema.org", "@type": ld_type, "headline": meta["title"],
@@ -252,8 +226,20 @@ def head(meta, page, og, ld_type):
         ld.update({"datePublished": DATE, "dateModified": DATE,
                    "author": {"@type": "Organization", "name": "Ocluso", "url": BASE},
                    "mainEntityOfPage": url, "image": BASE + "og.png"})
-    return HEAD.format(title=html.escape(meta["title"]), desc=html.escape(meta["description"]),
-                       url=url, og=og, ld=json.dumps(ld))
+    return f'  <meta name="twitter:card" content="summary_large_image">\n  <script type="application/ld+json">{json.dumps(ld)}</script>\n'
+
+
+def page(meta, name, og, ld_type, side, main, where, problems, own):
+    """A page of the Integrations part, in the docs' frame, with Integrations marked in the top navigation."""
+    text = docs.frame({
+        "title": f'{html.escape(meta["title"])} · Ocluso', "og_title": html.escape(meta["title"]),
+        "description": html.escape(meta["description"]), "file": name,
+        "head": extra_head(meta, name, og, ld_type), "sidebar": side, "main": main,
+    })
+    text = text.replace('<meta property="og:type" content="article">', f'<meta property="og:type" content="{og}">')
+    text = text.replace('<li><a href="docs.html" aria-current="page">Docs</a></li>', '<li><a href="docs.html">Docs</a></li>')
+    text = text.replace('<li class="wide"><a href="integrations.html">Integrations</a></li>', '<li class="wide"><a href="integrations.html" aria-current="page">Integrations</a></li>')
+    return docs.point(text, where, name, problems, name, own)
 
 
 def main():
@@ -261,26 +247,74 @@ def main():
     extra = sorted(p.stem for p in SRC.glob("*.md"))
     missing = set(extra) - set(ORDER) - {"README"}
     assert not missing, f"add these to ORDER: {missing}"
+    pages, texts, where, problems = docs.model()
+    part = next(i for i, p in enumerate(pages) if p[0] == "tools")
+    _, part_title, _, part_topics = pages[part]
+    names = {i: l for _, _, _, topics in pages for t in topics for i, l in [(t[0], t[1])] + t[2]}
+    groups = docs.tool_groups()
+    listed = [g for _, _, gs in groups for g, _ in gs]
+    assert sorted(listed) == sorted(ORDER), f"README.md and ORDER differ: {set(listed) ^ set(ORDER)}"
+    written = []
 
-    for name, (meta, lede, lines) in guides.items():
+    def side(current=None, heads=()):
+        """The open part's lines: the page's own topics, then each group; the group you are in shows its guides,
+        and the guide you are in its headings."""
+        at = "" if current else None  # on the index, links are to its own headings
+        out = []
+        for tid, tlabel, subs in part_topics:
+            group = next((gs for _, gid, gs in groups if gid == tid), [])
+            out.append(f'          <li><a href="{"integrations.html" if current else ""}#{tid}">{tlabel}</a></li>')
+            if not current:
+                out += [f'          <li class="sub"><a href="#{sid}">{slabel}</a></li>' for sid, slabel in subs]
+            if current and current not in [g for g, _ in group]:
+                continue
+            for g, gname in group:
+                here = ' aria-current="page"' if g == current else ""
+                out.append(f'          <li class="sub"><a href="{page_name(g)}"{here}>{inline(gname)}</a></li>')
+                if g == current:
+                    out += [f'          <li class="sub2"><a href="#{hid}">{htext}</a></li>' for hid, htext in heads]
+        return out
+
+    for k, name in enumerate(ORDER):
+        meta, lede, lines = guides[name]
         words = len(" ".join(lines).split())
-        others = [n for n in ORDER if n != name]
-        more = "".join(f'<li><a href="{page_name(n)}">{html.escape(guides[n][0]["title"])}</a></li>' for n in others)
-        body = (f'<main id="main" class="wrap article"><article class="doc">\n'
-                f'<p class="meta"><a href="integrations.html">Integrations</a></p>\n'
-                f'<h1 class="doc-title">{html.escape(meta["title"])}</h1>\n'
-                f'<p class="meta"><time datetime="{DATE}">{DATE_TEXT}</time> · {max(1, round(words / 220))} min read</p>\n'
-                f'<p class="doc-lede">{inline(lede)}</p>\n'
-                f'{render(lines)}\n{TRY}\n'
-                f'<h2>More integration guides</h2><ul>{more}</ul>\n'
-                f'</article></main>\n')
-        (SITE / page_name(name)).write_text(head(meta, page_name(name), "article", "TechArticle") + body + FOOT)
+        heads = [(slug(l[3:]), re.sub(r"<[^>]+>", "", inline(l[3:]))) for l in lines if l.startswith("## ")]
+        see = "".join(f'<li><a href="#{i}">{names[i]}</a></li>' for i in IN_DOCS.get(name, []) if i in names)
+        for i in IN_DOCS.get(name, []):
+            if i not in names:
+                problems.append(f"guides.py IN_DOCS[{name!r}]: no docs topic has the id {i}")
+        nav = []
+        for other, word in ((ORDER[k - 1] if k else None, "Before this"), (ORDER[k + 1] if k + 1 < len(ORDER) else None, "Next")):
+            if other:
+                nav.append(f'    <a href="{page_name(other)}">{html.escape(guides[other][0]["title"])}<span>{word}</span></a>')
+        body = (f'  <p class="meta"><a href="integrations.html">{html.escape(part_title)}</a> · <time datetime="{DATE}">{DATE_TEXT}</time> · {max(1, round(words / 220))} min read</p>\n'
+                f'  <h1 class="doc-title">{html.escape(meta["title"])}</h1>\n'
+                f'  <p class="doc-lede">{inline(lede)}</p>\n'
+                f'{render(lines)}\n'
+                + (f'<h2 id="in-the-docs">In the docs</h2>\n<ul>{see}</ul>\n' if see else "")
+                + f'{TRY}\n  <nav class="next" aria-label="More guides">\n' + "\n".join(nav) + "\n  </nav>\n")
+        own = {h for h, _ in heads} | set(re.findall(r'<h3 id="([^"]+)"', body))
+        # "In the docs" links are to docs topics, also where a guide has a heading of the same id.
+        own -= set(IN_DOCS.get(name, []))
+        side_html = docs.sidebar("tools", meta["title"], pages, side(name, heads + ([("in-the-docs", "In the docs")] if see else [])))
+        text = page(meta, page_name(name), "article", "TechArticle", side_html, body, where, problems, own | {"in-the-docs"})
+        written.append((SITE / page_name(name), text.replace('<main id="main" class="doc">', '<main id="main" class="doc guide">')))
 
     meta, lede, lines = parse(SRC / "README.md")
-    body = (f'<main id="main" class="wrap article"><div class="doc">'
-            f'<h1 class="doc-title">{html.escape(meta["title"])}</h1>'
-            f'<p class="doc-lede">{inline(lede)}</p>\n{render(lines, cards=True)}\n</div></main>\n')
-    (SITE / "integrations.html").write_text(head(meta, "integrations.html", "website", "CollectionPage") + body + FOOT)
+    body = (f'  <h1 class="doc-title">{html.escape(part_title)}</h1>\n'
+            f'  <p class="doc-lede">{inline(lede)}</p>\n\n'
+            + re.sub(r' data-nav="[^"]*"', "", texts["tools"].rstrip("\n")) + "\n"
+            f'{render(lines, cards=True)}\n\n' + "\n".join(docs.neighbours(pages, part)) + "\n")
+    side_html = docs.sidebar("tools", part_title, pages, side())
+    text = page(meta, "integrations.html", "website", "CollectionPage", side_html, body, where, problems, set())
+    written.append((SITE / "integrations.html", text.replace('<main id="main" class="doc">', '<main id="main" class="doc guide">')))
+    if problems:
+        sys.exit("No guide written:\n  " + "\n  ".join(dict.fromkeys(problems)))
+    for p, text in written:
+        if not p.exists() or p.read_text() != text:
+            p.write_text(text)
+            print("wrote", p.name)
+    print(f"{len(ORDER)} guides")
 
 
 if __name__ == "__main__":

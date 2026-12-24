@@ -33,6 +33,10 @@ type Process struct {
 	// Injected: the names ocluso wrote into OCLUSO_INJECTED, the one value read,
 	// because it is a list of names and not a key. Just as easy to set.
 	Injected []string
+	// Refs: the variables that hold a reference (ocluso://NAME) where a key
+	// should be. The program was started without ocluso, by something that
+	// read a converted .env itself.
+	Refs []string
 }
 
 // activeMarker is set in processes ocluso itself started; those hold a
@@ -71,7 +75,7 @@ func Holding(vars []string) []Proc {
 func All() []Process {
 	out := list()
 	for i := range out {
-		out[i].Env, out[i].Marked, out[i].Injected = names(environ(out[i].PID))
+		out[i].Env, out[i].Marked, out[i].Injected, out[i].Refs = names(environ(out[i].PID))
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].PID < out[j].PID })
 	return out
@@ -95,21 +99,25 @@ func match(env []byte, want map[string]bool) (names []string, active bool) {
 }
 
 // names returns the variables of a NUL-separated environment block that have
-// a value. A value that only refers to a key in ocluso is no key.
-func names(env []byte) (out []string, active bool, injected []string) {
+// a value. A value that only refers to a key in ocluso is no key: those
+// variables are in refs.
+func names(env []byte) (out []string, active bool, injected, refs []string) {
 	each(env, func(name string, value []byte) {
 		switch {
 		case name == activeMarker:
 			active = true
 		case name == injectedList:
 			injected = strings.FieldsFunc(string(value), func(r rune) bool { return r == ',' })
-		case len(value) == 0 || bytes.HasPrefix(value, []byte("ocluso://")):
+		case bytes.HasPrefix(value, []byte("ocluso://")):
+			refs = append(refs, name)
+		case len(value) == 0:
 		default:
 			out = append(out, name)
 		}
 	})
 	sort.Strings(out)
-	return out, active, injected
+	sort.Strings(refs)
+	return out, active, injected, refs
 }
 
 // each calls fn for each NAME=VALUE of env. value is only looked at, never

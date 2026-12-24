@@ -52,6 +52,8 @@ type App struct {
 	kr                     *keyring.Router
 	broker                 *socketSource // the installed broker, once asked (keysource.go)
 	removedNow, removedAll int           // keys this command took out of plain-text files, and the total
+	movedNow               []string      // their names, with those counted before: all are still to replace
+	convertAsked           bool          // convert asked a person at a terminal, who said yes
 	askFor, askDir         string        // the command a key is for and its folder, shown in a Touch ID prompt
 	starts                 string        // the full path of the program askFor starts (programAt), "" if none is
 	program                string        // the program a key was allowed for by its name: it and no other is started

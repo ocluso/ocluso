@@ -85,6 +85,19 @@ Agents are told never to ask for a key in the chat. They call `request_token` in
 
 If you paste a key into the chat by mistake, Claude Code, Codex, Cursor and Gemini CLI stop the message before it is sent when it holds a well-known key format or one of your stored keys.
 
+## When an agent starts your app without ocluso
+
+In a project whose `.env` holds references, `node server.js` gets the text `ocluso://…` and the provider answers that the key is invalid. An agent would then guess: change the code, or ask you for a new key. So after such a command failed, Claude Code, Codex, Cursor and Gemini CLI are told what happened and what to run (releases after 0.15.0):
+
+```
+ocluso: this command was started without ocluso, so it got no keys: .env has references (ocluso://NAME) that only ocluso fills in. Run it as: ocluso run -- node server.js
+```
+
+- Once per conversation and project, and only for the usual ways to start a program. A linked command, such as the `npm` that `convert` linked, gets the keys and no hint.
+- If nobody approved the file on this machine, the agent is told to ask you for `ocluso trust`. It can't approve a file itself.
+- The hint is words. It gives the agent no key, and names no key and no line of the file. Keys you keep from agents stay kept: `ocluso run` refuses those as before.
+- Agents without hooks get no such hint. At the start of a conversation in that folder, every agent that reads the instructions is told to use `ocluso run`.
+
 ## Keys an agent must not use
 
 ```bash

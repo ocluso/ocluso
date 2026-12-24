@@ -19,10 +19,10 @@ site/
 ├── download.html   # the download page: one button, then what happens after you open the app
 ├── docs.html, docs-*.html  # developer docs, a page per part, written by docs.py from docs-src/ (see "The docs" below)
 ├── docs-src/       # their source: one file per part, and _page.html, the page they share (not uploaded)
-├── integrations.html, guide-*.html  # integration guides, written by guides.py from docs/integrations/*.md
+├── integrations.html, guide-*.html  # the docs' Integrations part: written by guides.py from docs/integrations/*.md
 ├── diagram-*.svg   # their flow diagrams, drawn by diagrams.py
 ├── guides.py, diagrams.py  # run both after editing docs/integrations (not uploaded)
-├── docs.py         # run after editing docs-src (not uploaded)
+├── docs.py         # run after editing docs-src; it runs guides.py too (not uploaded)
 ├── styles.css
 ├── docs.css        # layout for the docs pages, the guides and the articles
 ├── script.js       # optional: copy buttons, motion, the tabs and the walkthrough (page works without it)
@@ -55,15 +55,23 @@ chrome --headless=new --window-size=1280,13250 --virtual-time-budget=2500 \
 
 ## The docs
 
-The docs are ten parts, a page each (`docs-start.html`, `docs-bring.html`, …), and `docs.html` is the start page:
-what Ocluso does, and a map of the parts. Every page has the same sidebar, which lists the parts and opens the
-one you are in. They mirror the repo's `README.md` and `docs/`; update both together.
+The docs are eleven parts, and `docs.html` is the start page: what Ocluso does, and a map of the parts. Ten parts
+are a page each (`docs-start.html`, `docs-bring.html`, …). The eleventh is Integrations: `integrations.html` and a
+page for each guide. Every page has the same sidebar, which lists the parts and opens the one you are in; in
+Integrations it opens further, to the group of guides you are in and the guide's own headings. They mirror the
+repo's `README.md` and `docs/`; update both together.
 
 Edit `docs-src/NAME.html`, then run `python3 site/docs.py`. A part is a run of `<section id="…">` blocks, each
 with an `<h2>`; the parts, their order and their one-line descriptions are the `PARTS` list in `docs.py`. Write a
 link to another topic as `href="#its-id"` wherever that topic lives: the script finds its page, and stops if an id
 is missing or used twice. It also points every `docs.html#id` link in the other pages, `llms.txt` and `guides.py`
 at the right page, and lists the parts in `sitemap.xml`.
+
+The guides are Markdown in `docs/integrations/` (they also read well on GitHub); `guides.py` writes their pages
+into the same frame, and `docs.py` runs it. `integrations.html` opens with `docs-src/tools.html`, each common tool
+on a line, then goes on with `docs/integrations/README.md`. A new guide needs its file there, a line in that
+README under its group, its name in `ORDER` in `guides.py`, and, for the "In the docs" list at its end, the ids
+of the docs topics it leans on in `IN_DOCS`.
 
 The docs were one page until 24 December 2026. `docs.html` forwards an old `docs.html#id` address to the page
 that has the topic now, so links from outside still land.

@@ -1,4 +1,9 @@
 <!doctype html>
+<!--
+  ocluso developer docs. Written by site/docs.py from site/docs-src: edit those files, not this one.
+  Facts here mirror README.md and docs/*.md in the repository; update both together.
+  "?v=dev" on asset URLs is replaced with a content hash by site/deploy.sh.
+-->
 <html lang="en">
 <head>
   <meta charset="utf-8">
@@ -12,21 +17,28 @@
   <link rel="icon" href="favicon-32.png?v=dev" sizes="32x32" type="image/png">
   <link rel="apple-touch-icon" href="apple-touch-icon.png?v=dev">
   <meta property="og:type" content="article">
-  <meta property="og:site_name" content="Ocluso">
+  <meta property="og:site_name" content="ocluso">
   <meta property="og:title" content="Vercel, Cloudflare, Netlify, Fly.io, Railway and Supabase with ocluso">
   <meta property="og:description" content="Put a key into a hosting platform&#x27;s environment variables from your keychain, keep every copy up to date when you rotate it, and use the platforms&#x27; CLIs without a login file.">
   <meta property="og:url" content="https://ocluso.example.com/guide-deploy-platforms.html">
   <meta property="og:image" content="https://ocluso.example.com/og.png">
-  <meta name="twitter:card" content="summary_large_image">
   <link rel="stylesheet" href="styles.css?v=dev">
   <link rel="stylesheet" href="docs.css?v=dev">
+  <script>document.documentElement.classList.add('js')</script>
+  <script src="script.js?v=dev" defer></script>
+  <script src="docs.js?v=dev" defer></script>
+  <meta name="twitter:card" content="summary_large_image">
   <script type="application/ld+json">{"@context": "https://schema.org", "@type": "TechArticle", "headline": "Vercel, Cloudflare, Netlify, Fly.io, Railway and Supabase with ocluso", "description": "Put a key into a hosting platform's environment variables from your keychain, keep every copy up to date when you rotate it, and use the platforms' CLIs without a login file.", "url": "https://ocluso.example.com/guide-deploy-platforms.html", "datePublished": "2026-12-10", "dateModified": "2026-12-10", "author": {"@type": "Organization", "name": "Ocluso", "url": "https://ocluso.example.com/"}, "mainEntityOfPage": "https://ocluso.example.com/guide-deploy-platforms.html", "image": "https://ocluso.example.com/og.png"}</script>
   <script data-goatcounter="https://ocluso.goatcounter.com/count" async src="https://gc.zgo.at/count.js"></script>
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
+
 <svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
   <symbol id="i-logo" viewBox="3 3 26 26"><path d="M16 3A13 13 0 0 0 3.35 13H28.65A13 13 0 0 0 16 3zM3 16A13 13 0 0 0 4.22 21.5H27.78A13 13 0 0 0 29 16zM6.16 24.5A13 13 0 0 0 16 29 13 13 0 0 0 25.84 24.5z" fill="currentColor"/></symbol>
+  <symbol id="i-copy" viewBox="0 0 24 24"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19.5 7"/></symbol>
+  <symbol id="i-branch" viewBox="0 0 24 24"><path d="M6 3v12"/><circle cx="18" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M18 9a9 9 0 0 1-9 9"/></symbol>
 </svg>
 
 <header class="nav">
@@ -43,11 +55,63 @@
     <a class="btn main" href="index.html#install">Install</a>
   </div>
 </header>
-<main id="main" class="wrap article"><article class="doc">
-<p class="meta"><a href="integrations.html">Integrations</a></p>
-<h1 class="doc-title">Vercel, Cloudflare, Netlify, Fly.io, Railway and Supabase with ocluso</h1>
-<p class="meta"><time datetime="2026-12-10">10 December 2026</time> · 5 min read</p>
-<p class="doc-lede">Your app runs on a platform, so the platform needs its own copy of your Stripe or OpenAI key. That copy is the one people forget when they rotate. <code>ocluso send</code> puts the key there, remembers it did, and replaces it the next time you run <code>ocluso rotate</code>.</p>
+
+<div class="wrap doc-wrap">
+
+<details class="toc" aria-label="Docs">
+  <summary>Docs: Vercel, Cloudflare, Netlify, Fly.io, Railway and Supabase with ocluso</summary>
+  <div class="toc-body">
+    <ul class="toc-parts">
+      <li><a class="part" href="docs.html">Overview</a></li>
+      <li><a class="part" href="docs-start.html">Get started</a></li>
+      <li class="here"><a class="part" href="integrations.html">Integrations</a>
+        <ul>
+          <li><a href="integrations.html#tools">Common tools</a></li>
+          <li><a href="integrations.html#how-ocluso-reaches-a-tool">How ocluso reaches a tool</a></li>
+          <li><a href="integrations.html#cloud-and-infrastructure">Cloud and infrastructure</a></li>
+          <li><a href="integrations.html#code-hosting">Code hosting</a></li>
+          <li><a href="integrations.html#building-apps">Building apps</a></li>
+          <li class="sub"><a href="guide-node.html">Node.js, npm and .env files</a></li>
+          <li class="sub"><a href="guide-python-ai.html">Python and AI SDKs</a></li>
+          <li class="sub"><a href="guide-databases.html">Postgres, MySQL, Redis and MongoDB</a></li>
+          <li class="sub"><a href="guide-stripe.html">Stripe</a></li>
+          <li class="sub"><a href="guide-deploy-platforms.html" aria-current="page">Vercel, Cloudflare, Netlify and others</a></li>
+          <li class="sub2"><a href="#at-a-glance">At a glance</a></li>
+          <li class="sub2"><a href="#if-you-keep-the-default">If you keep the default</a></li>
+          <li class="sub2"><a href="#1-store-a-token-for-the-platform">1. Store a token for the platform</a></li>
+          <li class="sub2"><a href="#2-send-the-key">2. Send the key</a></li>
+          <li class="sub2"><a href="#3-rotate-once-everywhere">3. Rotate once, everywhere</a></li>
+          <li class="sub2"><a href="#copies-ocluso-can-t-reach">Copies ocluso can't reach</a></li>
+          <li class="sub2"><a href="#the-platform-clis-own-logins">The platform CLIs' own logins</a></li>
+          <li class="sub2"><a href="#after-a-break-in">After a break-in</a></li>
+          <li class="sub2"><a href="#ocluso-s-defaults-and-when-to-tighten-them">Ocluso's defaults, and when to tighten them</a></li>
+          <li class="sub2"><a href="#what-ocluso-doesn-t-do">What ocluso doesn't do</a></li>
+          <li class="sub2"><a href="#in-the-docs">In the docs</a></li>
+          <li class="sub"><a href="guide-heroku-digitalocean-render.html">Heroku, DigitalOcean and Render</a></li>
+          <li><a href="integrations.html#ai-agents">AI agents</a></li>
+          <li><a href="integrations.html#secret-managers">Secret managers</a></li>
+          <li><a href="integrations.html#keys-that-are-files">Keys that are files</a></li>
+          <li><a href="integrations.html#your-shell-and-scripts">Your shell and scripts</a></li>
+          <li><a href="integrations.html#your-company-s-log-tools">Your company&#x27;s log tools</a></li>
+        </ul>
+      </li>
+      <li><a class="part" href="docs-bring.html">Bring your keys in</a></li>
+      <li><a class="part" href="docs-manage.html">Manage a key</a></li>
+      <li><a class="part" href="docs-careful.html">How careful</a></li>
+      <li><a class="part" href="docs-projects.html">Projects and teams</a></li>
+      <li><a class="part" href="docs-agents.html">AI agents</a></li>
+      <li><a class="part" href="docs-log.html">See what happened</a></li>
+      <li><a class="part" href="docs-trouble.html">When something goes wrong</a></li>
+      <li><a class="part" href="docs-app.html">The Mac app</a></li>
+      <li><a class="part" href="docs-reference.html">Reference</a></li>
+    </ul>
+  </div>
+</details>
+
+<main id="main" class="doc guide">
+  <p class="meta"><a href="integrations.html">Integrations</a> · <time datetime="2026-12-10">10 December 2026</time> · 5 min read</p>
+  <h1 class="doc-title">Vercel, Cloudflare, Netlify, Fly.io, Railway and Supabase with ocluso</h1>
+  <p class="doc-lede">Your app runs on a platform, so the platform needs its own copy of your Stripe or OpenAI key. That copy is the one people forget when they rotate. <code>ocluso send</code> puts the key there, remembers it did, and replaces it the next time you run <code>ocluso rotate</code>.</p>
 <figure class="diagram"><img src="diagram-deploy-platforms.svg?v=dev" alt="You rotate a key once on your computer. Ocluso knows every place it sent the key and replaces the copies at Vercel, Cloudflare and Fly.io through their APIs. Copies you noted by hand get a reminder instead." width="460" height="412" loading="lazy"></figure>
 <h2 id="at-a-glance">At a glance</h2>
 <div class="table-wrap"><table><tbody><tr><th scope="row">Works with</th><td>Vercel, Cloudflare Workers, Netlify, Fly.io, Railway, Supabase Edge Functions (and GitHub, GitLab and Kubernetes, in their own guides)</td></tr><tr><th scope="row">What ocluso keeps</th><td>the key, a platform token to sign in with, and a list of where each copy went</td></tr><tr><th scope="row">What the platform gets</th><td>the key as an encrypted or secret environment variable</td></tr><tr><th scope="row">Set up in</th><td>2 minutes per platform</td></tr></tbody></table></div>
@@ -95,17 +159,26 @@ wrangler logout &amp;&amp; ocluso add CLOUDFLARE_API_TOKEN --for wrangler</code>
 <div class="table-wrap"><table><thead><tr><th scope="col">By default</th><th scope="col">What that leaves open</th><th scope="col">Tighten it</th></tr></thead><tbody><tr><th scope="row"><code>--for vercel</code> gives the token to every vercel command</th><td>an AI agent can run <code>vercel env pull</code> and download the project's variables</td><td><code>--no-agents</code> on platform tokens; a token scoped to one team or project</td></tr><tr><th scope="row"><code>send</code> to Vercel, Netlify and Railway targets production unless you say <code>--env</code></th><td>a key meant for testing lands in the live app</td><td><code>--env preview</code> or <code>--env development</code></td></tr><tr><th scope="row">Cloudflare and Supabase use a sent key at once</th><td>a wrong key breaks the live app straight away</td><td>send to a staging Worker or project first</td></tr><tr><th scope="row">A rotation replaces the copies, but doesn't revoke the old key</th><td>the old key works until you revoke it at the provider</td><td>revoke it after the platforms that need a deployment have had one</td></tr><tr><th scope="row">At Railway, a sent variable is readable by the project's members</th><td>until it is sealed</td><td>choose <strong>Seal</strong> in Railway</td></tr></tbody></table></div>
 <h2 id="what-ocluso-doesn-t-do">What ocluso doesn't do</h2>
 <ul><li>A copy on a platform is out of ocluso's hands: your deployed code can read it, and ocluso's log doesn't see it being used. Give each platform its own key with as few rights as possible.</li><li>It doesn't deploy for you. For platforms where the value counts from the next deployment, that's your step.</li></ul>
+<h2 id="in-the-docs">In the docs</h2>
+<ul><li><a href="docs-manage.html#send">Copies in GitHub, Kubernetes…</a></li><li><a href="docs-manage.html#where">Where is a key used?</a></li></ul>
 <aside class="try-it"><h2>See what's lying around on your computer</h2><p>Free and open source. It changes nothing and sends nothing.</p><pre><code>brew install deeajayi/tap/ocluso
 ocluso report</code></pre></aside>
-<h2>More integration guides</h2><ul><li><a href="guide-aws.html">AWS CLI, SDKs and ~/.aws with ocluso</a></li><li><a href="guide-google-cloud.html">Google Cloud, gcloud and GKE with ocluso</a></li><li><a href="guide-terraform.html">Terraform and OpenTofu with ocluso</a></li><li><a href="guide-pulumi.html">Pulumi with ocluso</a></li><li><a href="guide-kubernetes.html">kubectl, Helm and kubeconfig with ocluso</a></li><li><a href="guide-docker.html">Docker, Compose and container registries with ocluso</a></li><li><a href="guide-github.html">GitHub CLI, git and GitHub Actions with ocluso</a></li><li><a href="guide-gitlab.html">GitLab, glab and self-hosted GitLab with ocluso</a></li><li><a href="guide-node.html">Node.js, npm and .env files with ocluso</a></li><li><a href="guide-python-ai.html">Python, OpenAI, Anthropic and Gemini SDKs with ocluso</a></li><li><a href="guide-databases.html">Postgres, MySQL, Redis and MongoDB passwords with ocluso</a></li><li><a href="guide-stripe.html">Stripe keys, the Stripe CLI and webhooks with ocluso</a></li><li><a href="guide-heroku-digitalocean-render.html">Heroku, DigitalOcean and Render CLIs with ocluso</a></li><li><a href="guide-ai-agents.html">Claude Code, Codex, Cursor and other AI agents with ocluso</a></li><li><a href="guide-ides.html">VS Code and JetBrains run configurations with ocluso</a></li><li><a href="guide-1password.html">1Password with ocluso</a></li><li><a href="guide-secret-managers.html">Vault, AWS, Google, Azure, Doppler and other secret managers with ocluso</a></li><li><a href="guide-ssh-keys.html">SSH keys, Apple .p8 keys and other key files with ocluso</a></li><li><a href="guide-version-managers.html">mise, asdf, nvm, pyenv, tfenv and direnv with ocluso</a></li><li><a href="guide-scripts-cron.html">Shell scripts, curl, Make and cron with ocluso</a></li><li><a href="guide-log-tools.html">Splunk, Datadog, Grafana Loki, Elasticsearch and OpenTelemetry with ocluso</a></li></ul>
-</article></main>
+  <nav class="next" aria-label="More guides">
+    <a href="guide-stripe.html">Stripe keys, the Stripe CLI and webhooks with ocluso<span>Before this</span></a>
+    <a href="guide-heroku-digitalocean-render.html">Heroku, DigitalOcean and Render CLIs with ocluso<span>Next</span></a>
+  </nav>
+</main>
+</div>
+
 <footer>
   <div class="wrap foot">
     <div><a class="brand" href="index.html"><svg aria-hidden="true"><use href="#i-logo"/></svg>Ocluso</a><p>Open source under Apache 2.0. This site counts visits with <a href="https://www.goatcounter.com">GoatCounter</a>: no cookies, nothing about you.</p></div>
     <div><h3>Product</h3><ul><li><a href="index.html#features">Features</a></li><li><a href="index.html#install">Install</a></li><li><a href="https://github.com/DeeAjayi/ocluso/releases">Releases</a></li></ul></div>
-    <div><h3>Docs</h3><ul><li><a href="docs-start.html#quickstart">Quick start</a></li><li><a href="docs-reference.html#commands">Commands</a></li><li><a href="integrations.html">Integrations</a></li><li><a href="docs-reference.html#security">Security model</a></li></ul></div>
+    <div><h3>Docs</h3><ul><li><a href="docs-start.html#quickstart">Quick start</a></li><li><a href="docs-reference.html#commands">Commands</a></li><li><a href="integrations.html">Integrations</a></li><li><a href="docs-reference.html#security">Security model</a></li><li><a href="articles.html">Articles</a></li></ul></div>
     <div><h3>Project</h3><ul><li><a href="https://github.com/DeeAjayi/ocluso">GitHub</a></li><li><a href="https://github.com/DeeAjayi/ocluso/issues">Issues</a></li><li><a href="https://github.com/DeeAjayi/ocluso/blob/main/SECURITY.md">Report a vulnerability</a></li></ul></div>
   </div>
 </footer>
+
+<div id="copy-status" class="sr-only" aria-live="polite"></div>
 </body>
 </html>
