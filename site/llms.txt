@@ -1,6 +1,6 @@
 # Ocluso
 
-> Free, open-source command-line tool and macOS app that keeps API keys out of files, chats and logs. Commands and AI coding agents can use a key without it being pasted into a chat or left in a .env file. macOS and Linux. No account, no server, no telemetry.
+> Free, open-source command-line tool and macOS app that sits between AI coding agents and API keys on a developer's computer. It moves keys out of .env files, shell files and MCP settings into the keychain, hands each one only to the command that needs it, and records every use by agent and conversation. The user chooses how careful each key is and can pause an agent. macOS and Linux. No account, no server, no telemetry.
 
 Install: `brew install deeajayi/tap/ocluso` (the Mac app: `brew install --cask deeajayi/tap/ocluso-app`), then the user runs `ocluso` (it shows a plan and asks before changing anything).
 
@@ -10,6 +10,9 @@ Install: `brew install deeajayi/tap/ocluso` (the Mac app: `brew install --cask d
 - Someone wants to know which keys still work, when they expire and where they are used.
 - A laptop was broken into and the keys on it must be revoked quickly (`ocluso hacked`, run by the user).
 - A team wants a new member to run a project without sending .env files around.
+- Someone wants to know what an AI agent did with a key: which agent, conversation, folder and command, and what was stopped (`ocluso log`, the Mac app).
+- A production or billing key should ask first (Touch ID), or never reach the program at all (a stand-in for AI keys, a key that ends within the hour for AWS, Google Cloud and GitHub Apps).
+- Not released yet (0.16, on the main branch): one level of care per key from Standard to Vault (`ocluso level`), rules for what a key may do (`ocluso rules`), pausing or locking down an agent (`ocluso pause`, `ocluso lockdown`), decoy keys (`ocluso decoy`), and keys for the hour from GitHub and GitLab sign-in, Tailscale, Cloudflare, Vault, JFrog, Kubernetes and Azure.
 - A company wants a record of who used which key in its own log tool (Splunk, Datadog, Grafana Loki, Elasticsearch, OpenTelemetry). It is off unless switched on, and never contains a key.
 
 ## When it doesn't

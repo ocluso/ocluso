@@ -1,7 +1,7 @@
 # ocluso landing page
 
 A static, dependency-free marketing page: `index.html`, `styles.css`, a small `script.js`
-(copy buttons and the walkthrough), `favicon.svg`, `og.png` / `og.svg` (social card),
+(copy buttons, motion, the tabs and the walkthrough), `favicon.svg`, `og.png` / `og.svg` (social card),
 `404.html` and `robots.txt`. No build step, no npm, no CDN; it works offline.
 
 ## Visit counts
@@ -22,7 +22,7 @@ site/
 ├── guides.py, diagrams.py  # run both after editing docs/integrations (not uploaded)
 ├── styles.css
 ├── docs.css        # layout for docs.html only
-├── script.js       # optional: copy buttons and the walkthrough (page works without it)
+├── script.js       # optional: copy buttons, motion, the tabs and the walkthrough (page works without it)
 ├── docs.js         # optional: docs sidebar highlighting (page works without it)
 ├── favicon.svg
 ├── favicon-32.png, apple-touch-icon.png, icon-192.png  # the same mark as PNG, for link previews, iOS and search results
@@ -34,6 +34,28 @@ site/
 ├── infra/main.tf   # optional OpenTofu/Terraform: private S3 + CloudFront OAC (not uploaded)
 └── README.md       # this file (not uploaded)
 ```
+
+## The look
+
+Ink and mint, as the Mac app: the colours are the variables at the top of `styles.css`, shared by
+every page. The home page's first picture, the rules board and the conversation are drawn in HTML
+(made-up keys), not screenshots.
+
+Motion is extra: all of it sits behind `prefers-reduced-motion: no-preference` at the end of
+`styles.css`, and without `script.js` or with Reduce Motion on each drawing shows its last frame.
+A browser tab in the background doesn't play it. To see real frames without a window:
+
+```sh
+chrome --headless=new --window-size=1280,13250 --virtual-time-budget=2500 \
+  --screenshot=page.png http://localhost:8080/index.html      # add --force-prefers-reduced-motion for the still page
+```
+
+## What is not released yet
+
+`<span class="ver">0.16</span>` marks a part that is on main and in no release. When 0.16 is out,
+take the marks out of `index.html` and `docs.html`, with the `.ver-note` line, the note under the
+home page's first picture, the "What is 0.16" question and the "Pictured: 0.15" note (and replace
+the `app-*.webp` pictures, which show 0.15).
 
 ## Before publishing
 
@@ -55,6 +77,8 @@ cd "$(mktemp -d)"
 sed 's/width="1200" height="630" viewBox="0 0 1200 630"/width="750" height="750" viewBox="0 -285 1200 1200"/' ~/Projects/ocluso/site/og.svg > og.svg
 qlmanage -t -s 1200 -o . og.svg && sips -c 630 1200 og.svg.png --out ~/Projects/ocluso/site/og.png
 ```
+
+sips writes an alpha channel the card doesn't need; without it the file is about 40% smaller.
 
 ## Preview locally
 

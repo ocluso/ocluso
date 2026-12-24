@@ -22,15 +22,15 @@ MONO = "ui-monospace, 'SF Mono', Menlo, Consolas, monospace"
 
 # fill, stroke, small label in the corner
 KINDS = {
-    "you":     ("#ffffff", "#1c1433", ""),
-    "tool":    ("#ffffff", "#1c1433", ""),
-    "ocluso":  ("#e7f4ef", "#0b7a57", "ocluso"),
+    "you":     ("#ffffff", "#0c1413", ""),
+    "tool":    ("#ffffff", "#0c1413", ""),
+    "ocluso":  ("#e8faf6", "#0a7566", "ocluso"),
     "store":   ("#fff6e3", "#a86f00", "local"),
-    "remote":  ("#f2f1f5", "#5e5671", "online"),
-    "file":    ("#ffffff", "#5e5671", "file"),
-    "blocked": ("#fdeeea", "#c2381b", "refused"),
-    "kept":    ("#e7f4ef", "#0b7a57", ""),
-    "leak":    ("#fdeeea", "#c2381b", "leaked"),
+    "remote":  ("#f1f4f3", "#4f5d5a", "online"),
+    "file":    ("#ffffff", "#4f5d5a", "file"),
+    "blocked": ("#fdeeea", "#c4321f", "refused"),
+    "kept":    ("#e8faf6", "#0a7566", ""),
+    "leak":    ("#fdeeea", "#c4321f", "leaked"),
 }
 
 
@@ -38,7 +38,7 @@ def esc(s):
     return html.escape(s, quote=True)
 
 
-def text(x, y, s, size=15, weight=400, color="#1c1433", anchor="start", mono=False):
+def text(x, y, s, size=15, weight=400, color="#0c1413", anchor="start", mono=False):
     fam = MONO if mono else SANS
     return (f'<text x="{x}" y="{y}" font-family="{fam}" font-size="{size}" font-weight="{weight}" '
             f'fill="{color}" text-anchor="{anchor}">{esc(s)}</text>')
@@ -60,7 +60,7 @@ def box(x, y, w, h, kind):
     return out
 
 
-def arrow(x1, y1, x2, y2, color="#1c1433", dashed=False):
+def arrow(x1, y1, x2, y2, color="#0c1413", dashed=False):
     dash = ' stroke-dasharray="4 4"' if dashed else ""
     return (f'<line x1="{x1}" y1="{y1}" x2="{x2}" y2="{y2 - 2}" stroke="{color}" stroke-width="1.6"{dash} '
             f'marker-end="url(#{MARKERS[color]})"/>')
@@ -78,7 +78,7 @@ def fits(s, room, size, bold=False):
 
 
 TOO_LONG = []
-MARKERS = {"#1c1433": "a", "#c2381b": "r", "#0b7a57": "g"}   # arrowheads, by line colour
+MARKERS = {"#0c1413": "a", "#c4321f": "r", "#0a7566": "g"}   # arrowheads, by line colour
 SIDE_X, SIDE_ARROW = 120, 140   # a refused branch: its box and its arrow
 
 
@@ -106,20 +106,20 @@ def draw(name, steps):
             n, gap = len(s["row"]), 10
             bw = (w - gap * (n - 1)) / n
             centres = [x + i * (bw + gap) + bw / 2 for i in range(n)]
-            out.append(f'<path d="M{ARROW_X} {prev}V{bus}M{ARROW_X} {bus}H{centres[-1]}" fill="none" stroke="#1c1433" stroke-width="1.6"/>')
+            out.append(f'<path d="M{ARROW_X} {prev}V{bus}M{ARROW_X} {bus}H{centres[-1]}" fill="none" stroke="#0c1413" stroke-width="1.6"/>')
             if centres[0] < ARROW_X:
-                out.append(f'<path d="M{ARROW_X} {bus}H{centres[0]}" fill="none" stroke="#1c1433" stroke-width="1.6"/>')
+                out.append(f'<path d="M{ARROW_X} {bus}H{centres[0]}" fill="none" stroke="#0c1413" stroke-width="1.6"/>')
             out += [arrow(cx, bus, cx, y + GAP) for cx in centres]
             if via:
                 fits(via, X1 - ARROW_X - 14, 12.5)
-                out.append(text(ARROW_X + 14, y + 22, via, size=12.5, color="#5e5671"))
+                out.append(text(ARROW_X + 14, y + 22, via, size=12.5, color="#4f5d5a"))
             y += GAP
         else:
             if prev is not None:
                 out.append(arrow(ARROW_X, prev, ARROW_X, y + GAP))
                 if via:
                     fits(via, X1 - ARROW_X - 14, 12.5)
-                    out.append(text(ARROW_X + 14, y + GAP / 2 + 5, via, size=12.5, color="#5e5671"))
+                    out.append(text(ARROW_X + 14, y + GAP / 2 + 5, via, size=12.5, color="#4f5d5a"))
                 y += GAP
             x, w = X0, X1 - X0
         if "row" in s:
@@ -138,7 +138,7 @@ def draw(name, steps):
         out.append(title_text(x + 14, y + 27, s["title"]))
         if s.get("sub"):
             fits(s["sub"], w - 28, 13)
-            out.append(text(x + 14, y + 49, s["sub"], size=13, color="#5e5671"))
+            out.append(text(x + 14, y + 49, s["sub"], size=13, color="#4f5d5a"))
         y += h
         if not s.get("side"):
             prev = y

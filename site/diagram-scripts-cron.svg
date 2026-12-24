@@ -1,28 +1,28 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 460 544" width="460" height="544">
-<defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#1c1433"/></marker><marker id="r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#c2381b"/></marker><marker id="g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#0b7a57"/></marker></defs>
-<rect x="16" y="12" width="428" height="64" rx="10" fill="#ffffff" stroke="#1c1433" stroke-width="1.5"/>
-<text x="30" y="39" font-family="ui-monospace, 'SF Mono', Menlo, Consolas, monospace" font-size="14" font-weight="600" fill="#1c1433" text-anchor="start">ocluso run -t API_KEY -- ./job.sh</text>
-<text x="30" y="61" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="13" font-weight="400" fill="#5e5671" text-anchor="start">by you, or a cron line</text>
-<line x1="52" y1="76" x2="52" y2="124" stroke="#1c1433" stroke-width="1.6" marker-end="url(#a)"/>
-<text x="66" y="106.0" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="12.5" font-weight="400" fill="#5e5671" text-anchor="start">reads</text>
-<rect x="16" y="126" width="428" height="64" rx="10" fill="#e7f4ef" stroke="#0b7a57" stroke-width="1.5"/>
-<text x="432" y="144" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="11" font-weight="600" fill="#0b7a57" text-anchor="end">ocluso</text>
-<text x="30" y="153" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="15" font-weight="650" fill="#1c1433" text-anchor="start">ocluso</text>
-<text x="30" y="175" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="13" font-weight="400" fill="#5e5671" text-anchor="start">adds only the keys you name to the job</text>
-<line x1="140" y1="190" x2="140" y2="238" stroke="#c2381b" stroke-width="1.6" stroke-dasharray="4 4" marker-end="url(#r)"/>
-<text x="154" y="220.0" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="12.5" font-weight="400" fill="#c2381b" text-anchor="start">nobody there</text>
-<rect x="120" y="240" width="324" height="64" rx="10" fill="#fdeeea" stroke="#c2381b" stroke-width="1.5" stroke-dasharray="5 4"/>
-<text x="432" y="258" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="11" font-weight="600" fill="#c2381b" text-anchor="end">refused</text>
-<text x="134" y="267" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="15" font-weight="650" fill="#1c1433" text-anchor="start">Mac locked? Touch ID key?</text>
-<text x="134" y="289" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="13" font-weight="400" fill="#5e5671" text-anchor="start">no key; a failed line is logged</text>
-<line x1="52" y1="190" x2="52" y2="352" stroke="#1c1433" stroke-width="1.6" marker-end="url(#a)"/>
-<text x="66" y="334.0" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="12.5" font-weight="400" fill="#5e5671" text-anchor="start">starts it</text>
-<rect x="16" y="354" width="428" height="64" rx="10" fill="#ffffff" stroke="#1c1433" stroke-width="1.5"/>
-<text x="30" y="381" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="15" font-weight="650" fill="#1c1433" text-anchor="start">job.sh</text>
-<text x="30" y="403" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="13" font-weight="400" fill="#5e5671" text-anchor="start">$API_KEY in its environment, for this run</text>
-<line x1="52" y1="418" x2="52" y2="466" stroke="#1c1433" stroke-width="1.6" marker-end="url(#a)"/>
-<text x="66" y="448.0" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="12.5" font-weight="400" fill="#5e5671" text-anchor="start">masked</text>
-<rect x="16" y="468" width="428" height="64" rx="10" fill="#ffffff" stroke="#1c1433" stroke-width="1.5"/>
-<text x="30" y="495" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="15" font-weight="650" fill="#1c1433" text-anchor="start">Its output or log file</text>
-<text x="30" y="517" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="13" font-weight="400" fill="#5e5671" text-anchor="start">[REDACTED:API_KEY] where the key would be</text>
+<defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#0c1413"/></marker><marker id="r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#c4321f"/></marker><marker id="g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#0a7566"/></marker></defs>
+<rect x="16" y="12" width="428" height="64" rx="10" fill="#ffffff" stroke="#0c1413" stroke-width="1.5"/>
+<text x="30" y="39" font-family="ui-monospace, 'SF Mono', Menlo, Consolas, monospace" font-size="14" font-weight="600" fill="#0c1413" text-anchor="start">ocluso run -t API_KEY -- ./job.sh</text>
+<text x="30" y="61" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="13" font-weight="400" fill="#4f5d5a" text-anchor="start">by you, or a cron line</text>
+<line x1="52" y1="76" x2="52" y2="124" stroke="#0c1413" stroke-width="1.6" marker-end="url(#a)"/>
+<text x="66" y="106.0" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="12.5" font-weight="400" fill="#4f5d5a" text-anchor="start">reads</text>
+<rect x="16" y="126" width="428" height="64" rx="10" fill="#e8faf6" stroke="#0a7566" stroke-width="1.5"/>
+<text x="432" y="144" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="11" font-weight="600" fill="#0a7566" text-anchor="end">ocluso</text>
+<text x="30" y="153" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="15" font-weight="650" fill="#0c1413" text-anchor="start">ocluso</text>
+<text x="30" y="175" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="13" font-weight="400" fill="#4f5d5a" text-anchor="start">adds only the keys you name to the job</text>
+<line x1="140" y1="190" x2="140" y2="238" stroke="#c4321f" stroke-width="1.6" stroke-dasharray="4 4" marker-end="url(#r)"/>
+<text x="154" y="220.0" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="12.5" font-weight="400" fill="#c4321f" text-anchor="start">nobody there</text>
+<rect x="120" y="240" width="324" height="64" rx="10" fill="#fdeeea" stroke="#c4321f" stroke-width="1.5" stroke-dasharray="5 4"/>
+<text x="432" y="258" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="11" font-weight="600" fill="#c4321f" text-anchor="end">refused</text>
+<text x="134" y="267" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="15" font-weight="650" fill="#0c1413" text-anchor="start">Mac locked? Touch ID key?</text>
+<text x="134" y="289" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="13" font-weight="400" fill="#4f5d5a" text-anchor="start">no key; a failed line is logged</text>
+<line x1="52" y1="190" x2="52" y2="352" stroke="#0c1413" stroke-width="1.6" marker-end="url(#a)"/>
+<text x="66" y="334.0" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="12.5" font-weight="400" fill="#4f5d5a" text-anchor="start">starts it</text>
+<rect x="16" y="354" width="428" height="64" rx="10" fill="#ffffff" stroke="#0c1413" stroke-width="1.5"/>
+<text x="30" y="381" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="15" font-weight="650" fill="#0c1413" text-anchor="start">job.sh</text>
+<text x="30" y="403" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="13" font-weight="400" fill="#4f5d5a" text-anchor="start">$API_KEY in its environment, for this run</text>
+<line x1="52" y1="418" x2="52" y2="466" stroke="#0c1413" stroke-width="1.6" marker-end="url(#a)"/>
+<text x="66" y="448.0" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="12.5" font-weight="400" fill="#4f5d5a" text-anchor="start">masked</text>
+<rect x="16" y="468" width="428" height="64" rx="10" fill="#ffffff" stroke="#0c1413" stroke-width="1.5"/>
+<text x="30" y="495" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="15" font-weight="650" fill="#0c1413" text-anchor="start">Its output or log file</text>
+<text x="30" y="517" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="13" font-weight="400" fill="#4f5d5a" text-anchor="start">[REDACTED:API_KEY] where the key would be</text>
 </svg>
