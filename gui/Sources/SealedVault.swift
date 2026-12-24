@@ -203,7 +203,7 @@ struct SealedVaultPage: View {
         return box("vault", chip: chip, note: note, warn: on && (!answers || old)) {
             HStack(spacing: 8) {
                 if !on || !answers {
-                    Button(on ? "Repair" : "Set up\u{2026}") { store.show(sheet: .vault(nil)) }.buttonStyle(HomeButton(strong: true)).disabled(!can)
+                    Button(on ? "Repair" : "Set Up\u{2026}") { store.show(sheet: .vault(nil)) }.buttonStyle(HomeButton(strong: true)).disabled(!can)
                 } else {
                     Button(old ? "Update\u{2026}" : "Add keys\u{2026}") { store.show(sheet: .vault(nil)) }.buttonStyle(HomeButton(strong: old))
                     Button("Take down\u{2026}") { confirmDown = true }.buttonStyle(HomeButton()).disabled(install.working)
