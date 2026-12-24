@@ -53,8 +53,8 @@ const (
 	npmMoved                    = "; npm's token for " + npmRegistry + " is kept by ocluso. To put it back: ocluso logins restore npm"
 )
 
-// Those after terraform are only shown; see logins_left.go and logins_ai.go.
-var loginTools = []string{loginGH, loginNPM, loginAWS, loginDocker, loginTerraform, "hf", "pypi", "vercel", "wrangler", "gcloud", loginClaude, loginCodex, loginGemini}
+// Those after terraform are only shown; see logins_left.go, logins_azure.go and logins_ai.go.
+var loginTools = []string{loginGH, loginNPM, loginAWS, loginDocker, loginTerraform, "hf", "pypi", "vercel", "wrangler", "gcloud", loginAzure, loginClaude, loginCodex, loginGemini, loginOpencode, loginOpenClaw, loginHermes}
 
 var loginMoves, leftTools = loginTools[:5], loginTools[5:]
 
@@ -98,7 +98,7 @@ func (a *App) cmdLogins(in []string) error {
 	if err := a.refuseAgent("other programs' logins"); err != nil {
 		return err
 	}
-	p, err := parse(in, []spec{{"dry-run", "n", kBool}, {"yes", "y", kBool}, {"json", "", kBool}}, false)
+	p, err := parse(in, []spec{{"dry-run", "n", kBool}, {"yes", "y", kBool}, {"json", "", kBool}, {"delete", "", kBool}}, false)
 	if err != nil {
 		return err
 	}
@@ -134,13 +134,15 @@ func (a *App) cmdLogins(in []string) error {
 			tools = loginTools
 		}
 		return a.moveLogins(f, tools, p)
+	case "check":
+		return a.cmdLoginsCheck(tools, p)
 	case "restore", "drop":
 		if len(tools) == 0 {
 			return usagef("say which: ocluso logins %s %s", verb, strings.Join(loginMoves, "|"))
 		}
 		return a.returnLogins(f, tools, verb == "drop", p)
 	}
-	return usagef("usage: ocluso logins [move | restore | drop] [%s]", strings.Join(loginMoves, "|"))
+	return usagef("usage: ocluso logins [move | restore | drop] [%s], or: ocluso logins check aws", strings.Join(loginMoves, "|"))
 }
 
 func (a *App) printLogins(all []*login) {
@@ -148,8 +150,9 @@ func (a *App) printLogins(all []*login) {
 		a.printf("No login of %s on this machine.\n", strings.Join(loginTools, ", "))
 		return
 	}
-	open := false
+	open, aws := false, false
 	for _, l := range all {
+		aws = aws || l.Tool == loginAWS && l.State != "moved"
 		what := "any program can take it"
 		switch l.State {
 		case "moved":
@@ -163,6 +166,9 @@ func (a *App) printLogins(all []*login) {
 	}
 	if open {
 		a.printf("Take them over (it shows what changes, then asks): ocluso logins move\n")
+	}
+	if aws {
+		a.printf("Which AWS keys still work (it asks AWS): ocluso logins check aws\n")
 	}
 }
 
@@ -191,7 +197,7 @@ func (a *App) findLogins(f *store.File, tools []string, read bool) (out []*login
 			out = append(out, a.dockerLogins(f)...)
 		case loginTerraform:
 			out = append(out, a.terraformLogins(f)...)
-		case loginClaude, loginCodex, loginGemini:
+		case loginClaude, loginCodex, loginGemini, loginOpencode, loginOpenClaw, loginHermes:
 			out = append(out, leftAILogins(tool)...)
 		default:
 			out = append(out, leftLogins(tool)...)
@@ -315,6 +321,9 @@ func (a *App) moveLogins(f *store.File, tools []string, p *args) error {
 	}
 	a.printf("Undo: ocluso logins restore %s\n", strings.Join(keys(undo), " "))
 	if p.has("dry-run") {
+		if said[loginAWS] { // a dry run sends nothing anywhere
+			a.printf("A key AWS refuses stays where it is. To ask AWS about each one now: ocluso logins check aws\n")
+		}
 		return nil
 	}
 	if !p.has("yes") {
@@ -348,9 +357,15 @@ func (a *App) moveLogins(f *store.File, tools []string, p *args) error {
 		a.audit(audit.Entry{Event: "edit", Via: "cli", Tokens: []string{l.Token}, Result: "took over the login of " + l.Tool})
 		moved++
 		a.printf("Moved the login of %s to %s.\n", l.Tool, l.Token)
+		if l.Tool == loginGH {
+			a.protectLogin(l.Token, l.value)
+		}
 	}
 	if moved > 0 {
 		a.printf("They could be read until now. To be sure, replace them once: ocluso rotate NAME\n")
+	}
+	if !p.has("json") {
+		a.hintShort()
 	}
 	if failed > 0 {
 		return exitError{exitErr, ""}

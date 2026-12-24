@@ -5,11 +5,15 @@ import SwiftUI
 struct PlainResponse: Codable {
     struct Spot: Codable, Hashable, Identifiable {
         var id: String { place + "|" + file }
-        var place: String // shell_files | history | env_files | config_files | saved_commands | mcp | kubernetes | programs | passwords
+        var place: String // shell_files | history | env_files | config_files | saved_commands | mcp | kubernetes | aws | aws_temporary | programs | passwords
         var file: String  // for programs: aws, docker…
         var names: [String]?
         var more: Int? // keys without a name
         var fix: String?
+        var fix_command: String?   // a command and nothing else, from a CLI that sends it; `fix` is then words
+        var others_can_read: Bool? // other users of this Mac can read the file
+        var keep_out: String?      // the command that stops that
+        var kubectl_reads: Bool?   // kubernetes: false for a copy kubectl doesn't use
 
         var count: Int { (names?.count ?? 0) + (more ?? 0) }
         var isLogin: Bool { place == "programs" || place == "kubernetes" }
@@ -24,6 +28,48 @@ struct PlainResponse: Codable {
     var new: [Spot]
     var others: [Spot]
     var watch: Watch?
+}
+
+/// What the CLI says puts a place right. It is a command to paste ("ocluso kube move"), advice that ends
+/// in one ("If it is an old copy, delete it: rm ~/.kube/old"), or advice alone ("if nothing uses this copy,
+/// delete it"). Only a command is ever offered to copy: a sentence pasted into a terminal helps nobody.
+enum Fix {
+    private static let starts = ["ocluso ", "chmod ", "rm "]
+    /// The command to offer: the CLI's own `fix_command` where it sends one, else what `fix` looks to hold.
+    static func command(_ fix: String?, given: String?) -> String? {
+        if let g = given?.trimmingCharacters(in: .whitespacesAndNewlines), !g.isEmpty { return g }
+        return command(fix)
+    }
+    /// For an ocluso that sends no `fix_command`.
+    static func command(_ fix: String?) -> String? {
+        guard let f = fix?.trimmingCharacters(in: .whitespacesAndNewlines), !f.isEmpty else { return nil }
+        if starts.contains(where: f.hasPrefix) { return f }
+        if let r = f.range(of: ": ", options: .backwards) {
+            let c = String(f[r.upperBound...])
+            if starts.contains(where: c.hasPrefix) { return c }
+        }
+        return nil
+    }
+}
+
+/// A line under a file: what else is known about it, and the command that puts it right.
+struct SaidLine: View {
+    let text: String
+    var warn = false
+    var command: String?
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 10) {
+            Text(text).font(.ui(size: 11.5)).foregroundStyle(warn ? Palette.amber : Palette.soft).fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
+            if let c = command, !c.isEmpty {
+                Button("Copy") {
+                    NSPasteboard.general.clearContents()
+                    NSPasteboard.general.setString(c, forType: .string)
+                    TokenStore.shared.succeeded("Copied. Paste it in a terminal: \(Outside.text(c, max: 200))")
+                }
+                .buttonStyle(.plain).font(.ui(size: 11.5)).foregroundStyle(Palette.mint).help("Copy the command: \(Outside.text(c, max: 400))").accessibilityLabel("Copy the command \(Outside.text(c, max: 200))")
+            }
+        }
+    }
 }
 
 /// Tells the user when a key appears in plain text. The CLI does the looking and remembers what it saw;

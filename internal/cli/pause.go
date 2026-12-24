@@ -113,7 +113,7 @@ func (a *App) cmdResume(in []string) error {
 	if len(p.pos) > 0 {
 		return usagef("usage: ocluso resume --session ID | --agents | --all")
 	}
-	if err := a.refuseAgent("resuming paused keys"); err != nil {
+	if err := a.loosen("resuming paused keys"); err != nil {
 		return err
 	}
 	var id string

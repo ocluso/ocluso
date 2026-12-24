@@ -58,18 +58,6 @@ struct LaneData: Identifiable, Hashable {
     var session: String?
     var total: Int { slots.reduce(0) { $0 + $1.uses } }
     var stopped: Int { marks.filter { $0.kind == .stopped }.count }
-    /// Two letters for the lane's badge.
-    var badge: String { Self.badge(actor) }
-    static func badge(_ actor: String) -> String {
-        switch actor {
-        case "human": return "›_"
-        case "claude-code": return "CC"
-        case "codex": return "CX"
-        case "gemini-cli": return "GE"
-        case "cursor": return "CU"
-        default: return String(Agents.label(actor).prefix(2)).uppercased()
-        }
-    }
 }
 
 enum Lanes {
@@ -299,6 +287,16 @@ struct LaneTrack: View {
     }
 }
 
+/// Who a lane belongs to: the agent's logo, or a prompt for you in a terminal.
+struct LaneBadge: View {
+    let actor: String
+    var size: CGFloat = 16
+    var tint: Color = Palette.soft
+    var body: some View {
+        if actor == "human" { Text("\u{203A}_").font(.ui(size: size * 0.55, weight: .bold)).foregroundStyle(tint).accessibilityHidden(true) } else { ActorMark(actor: actor, size: size) }
+    }
+}
+
 /// A conversation's label: a badge, its name, its folder, one note.
 struct LaneLabel: View {
     let lane: LaneData
@@ -307,14 +305,14 @@ struct LaneLabel: View {
     var tint: Color = Palette.soft
     var body: some View {
         HStack(spacing: 12) {
-            Text(lane.badge).font(.ui(size: 11, weight: .semibold)).foregroundStyle(tint)
+            LaneBadge(actor: lane.actor, size: 22, tint: tint)
                 .frame(width: 34, height: 34)
                 .background(Palette.field, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
                 .overlay(RoundedRectangle(cornerRadius: 9, style: .continuous).strokeBorder(Palette.separator))
             VStack(alignment: .leading, spacing: 1) {
-                Text(lane.title).font(.ui(size: 12.5, weight: .semibold)).foregroundStyle(Palette.ink).truncationMode(.tail)
-                if !lane.folder.isEmpty { Text(lane.folder).font(.mono(size: 10.5)).foregroundStyle(Palette.faint).truncationMode(.middle) }
-                Text(note ?? Self.uses(lane)).font(.ui(size: 10.5, weight: .semibold)).foregroundStyle(note == nil ? Palette.faint : noteTone)
+                Text(lane.title).font(.ui(size: 13, weight: .semibold)).foregroundStyle(Palette.ink).truncationMode(.tail)
+                if !lane.folder.isEmpty { Text(lane.folder).font(.mono(size: 10)).foregroundStyle(Palette.faint).truncationMode(.middle) }
+                Text(note ?? Self.uses(lane)).font(.ui(size: 10, weight: .semibold)).foregroundStyle(note == nil ? Palette.faint : noteTone)
             }
             .lineLimit(1)
         }
@@ -425,7 +423,7 @@ struct FlowLines: View {
             for (pt, text, colour, opacity) in labels {
                 var c = ctx
                 c.opacity = opacity
-                let t = c.resolve(Text(text).font(.mono(size: 10, weight: .medium)).foregroundColor(colour))
+                let t = c.resolve(Text(text).font(.ui(size: 10, weight: .medium)).monospacedDigit().foregroundColor(colour))
                 let s = t.measure(in: size)
                 let box = CGRect(x: pt.x - s.width / 2 - 3, y: pt.y - s.height / 2 - 1, width: s.width + 6, height: s.height + 2)
                 c.fill(Path(roundedRect: box, cornerRadius: 4), with: .color(Palette.window))
@@ -474,9 +472,9 @@ struct Node: View {
             HStack(spacing: 10) {
                 dot
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(name).font(mono ? .mono(size: 11, weight: .medium) : .ui(size: 11.5, weight: .semibold)).foregroundStyle(Palette.ink)
+                    Text(name).font(mono ? .mono(size: 11.5, weight: .medium) : .ui(size: 11.5, weight: .semibold)).foregroundStyle(Palette.ink)
                         .lineLimit(1).truncationMode(.middle)
-                    Text(state).font(.ui(size: 10.5)).foregroundStyle(stateColour).lineLimit(1)
+                    Text(state).font(.ui(size: 10)).foregroundStyle(stateColour).lineLimit(1)
                 }
                 Spacer(minLength: 0)
             }

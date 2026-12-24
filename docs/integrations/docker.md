@@ -43,6 +43,15 @@ docker pull ghcr.io/acme/private-image
 docker push registry.acme.com/shop:1.4
 ```
 
+**A Docker Hub token that a script reads.** Some scripts and Terraform providers take the login from `DOCKERHUB_USERNAME` and `DOCKERHUB_TOKEN` instead of Docker's file. Store the two together, and `ocluso check` asks Docker Hub whether they still work:
+
+```bash
+ocluso add DOCKERHUB_USERNAME --pair       # asks for the username, then the access token
+ocluso run -t DOCKERHUB_USERNAME -t DOCKERHUB_TOKEN -- ./publish.sh
+```
+
+For an organization access token, the username is the organization's name.
+
 **Left alone, with the reason:** registries that already use `credsStore` or another helper, logins that end by themselves (Amazon ECR, Google Artifact Registry, Azure), and a Docker Hub login made in the browser.
 
 **What changes for you.** Programs in Python, Node or Java that read Docker's file themselves, and apps that don't use your `PATH`, are signed out of the moved registries. `docker logout` doesn't delete a moved login; `ocluso logins drop docker:ghcr.io` does. `ocluso logins restore docker:ghcr.io` puts one back, and if nobody changed the file since, it is byte for byte what it was.

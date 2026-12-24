@@ -25,7 +25,7 @@ struct SettingsView: View {
                     Button { tab = t.id } label: {
                         VStack(spacing: 4) {
                             SVGIcon(d: t.icon, lineWidth: 1.7).frame(width: 20, height: 20)
-                            Text(t.title).font(.system(size: 11.5))
+                            Text(t.title).font(.ui(size: 11.5))
                         }
                         .foregroundStyle(on ? Palette.ink : Palette.faint)
                         .frame(width: 84).padding(.vertical, 6)
@@ -81,7 +81,7 @@ struct SettingsGroup<Content: View>: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 6) {
-                Text(title.uppercased()).font(.system(size: 11.5, weight: .semibold)).tracking(0.7).foregroundStyle(Palette.soft)
+                Text(title.uppercased()).font(.ui(size: 11.5, weight: .semibold)).tracking(0.7).foregroundStyle(Palette.soft)
                     .accessibilityAddTraits(.isHeader)
                 if let info { InfoDot(info) }
             }
@@ -116,10 +116,10 @@ struct SettingsRow<Control: View>: View {
         HStack(alignment: .center, spacing: 16) {
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 6) {
-                    Text(label).font(.system(size: 13.5)).foregroundStyle(Palette.ink).fixedSize(horizontal: false, vertical: true)
+                    Text(label).font(.ui(size: 13)).foregroundStyle(Palette.ink).fixedSize(horizontal: false, vertical: true)
                     if let info { InfoDot(info) }
                 }
-                if !help.isEmpty { Text(help).font(.system(size: 11.5)).foregroundStyle(Palette.faint).fixedSize(horizontal: false, vertical: true) }
+                if !help.isEmpty { Text(help).font(.ui(size: 11.5)).foregroundStyle(Palette.faint).fixedSize(horizontal: false, vertical: true) }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             control
@@ -152,7 +152,7 @@ struct SettingsChoice<Value: Hashable>: View {
                 let (v, t) = options[i]
                 let on = value == v
                 Button { value = v } label: {
-                    Text(t).font(.system(size: 12)).foregroundStyle(on ? Palette.ink : Palette.faint)
+                    Text(t).font(.ui(size: 11.5)).foregroundStyle(on ? Palette.ink : Palette.faint)
                         .padding(.horizontal, 10).frame(height: 26)
                         .background { if on { SettingsTabBox().clipShape(RoundedRectangle(cornerRadius: 6)) } }
                         .contentShape(Rectangle())
@@ -230,7 +230,7 @@ struct AccessSettings: View {
             SettingsGroup(title: "AI agents") {
                 SettingsRow(label: "Who may use each key", help: "On each key\u{2019}s page.")
             }
-            Text(Seatbelt.text).font(.system(size: 11.5)).foregroundStyle(Palette.faint).fixedSize(horizontal: false, vertical: true)
+            Text(Seatbelt.text).font(.ui(size: 11.5)).foregroundStyle(Palette.faint).fixedSize(horizontal: false, vertical: true)
         }
         .task {
             await store.refreshSetup()
@@ -265,8 +265,8 @@ struct ProjectsSettings: View {
                 ForEach(projects) { p in
                     HStack(spacing: 10) {
                         VStack(alignment: .leading, spacing: 2) {
-                            Text(Folder.name(p.path)).font(.mono(size: 12, weight: .semibold)).foregroundStyle(Palette.ink)
-                            Text(p.path).font(.system(size: 11.5)).foregroundStyle(Palette.faint).lineLimit(1).truncationMode(.middle)
+                            Text(Folder.name(p.path)).font(.ui(size: 13, weight: .semibold)).foregroundStyle(Palette.ink)
+                            Text(p.path).font(.ui(size: 11.5)).foregroundStyle(Palette.faint).lineLimit(1).truncationMode(.middle)
                         }
                         Spacer()
                         StateChip(text: state(p).0, tone: state(p).1)
@@ -317,7 +317,7 @@ struct AlertSettings: View {
             Text(switches.loaded
                  ? "Kept by ocluso, where AI agents can\u{2019}t change them. Turning one off \(switches.touchID ? "takes Touch ID and " : "")is logged, and ocluso shows it until it\u{2019}s on again."
                  : "Update the ocluso command to change these. Until then they stay on.")
-                .font(.system(size: 11.5)).foregroundStyle(Palette.faint).fixedSize(horizontal: false, vertical: true)
+                .font(.ui(size: 11.5)).foregroundStyle(Palette.faint).fixedSize(horizontal: false, vertical: true)
         }
         .task { await switches.load() }
     }
@@ -359,7 +359,7 @@ struct AppearanceSettings: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            Text("THEME").font(.system(size: 11.5, weight: .semibold)).tracking(0.7).foregroundStyle(Palette.soft).padding(.bottom, 10)
+            Text("THEME").font(.ui(size: 11.5, weight: .semibold)).tracking(0.7).foregroundStyle(Palette.soft).padding(.bottom, 10)
             HStack(spacing: 12) {
                 ForEach(AppTheme.allCases, id: \.self) { t in
                     Button { theme = t; AppTheme.apply() } label: { ThemePreview(theme: t, on: theme == t) }.buttonStyle(.plain)
@@ -368,8 +368,8 @@ struct AppearanceSettings: View {
             }
             .padding(.bottom, 24)
             VStack(spacing: 0) {
-                line("Start in", "Cards, or lanes and lines.") {
-                    SettingsChoice(options: [(ViewMode.simple, "Simple"), (ViewMode.detailed, "Detailed")], value: $viewMode)
+                line("Timeline and lines", "On Home, Projects, Keys and Agents. Also at the foot of each, and ⌘⇧S.") {
+                    SettingsChoice(options: [(ViewMode.simple, "Hidden"), (ViewMode.detailed, "Shown")], value: $viewMode)
                 }
                 line("Text size", "Also ⌘+ and ⌘−.") {
                     SettingsChoice(options: Theme.textSizes.map { ($0.id, $0.name) }, value: $store.textSize)
@@ -384,8 +384,8 @@ struct AppearanceSettings: View {
         VStack(spacing: 0) {
             HStack(spacing: 16) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(label).font(.system(size: 13.5)).foregroundStyle(Palette.ink)
-                    if !help.isEmpty { Text(help).font(.system(size: 11.5)).foregroundStyle(Palette.faint).fixedSize(horizontal: false, vertical: true) }
+                    Text(label).font(.ui(size: 13)).foregroundStyle(Palette.ink)
+                    if !help.isEmpty { Text(help).font(.ui(size: 11.5)).foregroundStyle(Palette.faint).fixedSize(horizontal: false, vertical: true) }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 control()
@@ -411,7 +411,7 @@ struct ThemePreview: View {
             }
             .frame(height: 74)
             .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
-            Text(theme.title).font(.system(size: 13, weight: .semibold)).foregroundStyle(Palette.ink)
+            Text(theme.title).font(.ui(size: 13, weight: .semibold)).foregroundStyle(Palette.ink)
         }
         .padding(10)
         .frame(maxWidth: .infinity)
@@ -468,6 +468,7 @@ struct GeneralSettings: View {
     @EnvironmentObject var store: TokenStore
     @ObservedObject private var hotKey = HotKey.shared
     @State private var launchAtLogin = SMAppService.mainApp.status == .enabled
+    @State private var hintsDone = PageHint.anyDone
     @State private var savedLaunchAtLogin = SMAppService.mainApp.status == .enabled
     @State private var loginError: String?
 
@@ -499,10 +500,15 @@ struct GeneralSettings: View {
                     SettingsSwitch(label: "Menu bar only", on: $store.menuBarOnly)
                 }
                 SettingsRow(label: "Command-line tool") {
-                    Text(CLI.binaryPath.map { p in Folder.short(p) + (CLI.version(p).map { " (\($0))" } ?? "") } ?? "not found").font(.mono(size: 12)).foregroundStyle(Palette.soft)
+                    Text(CLI.binaryPath.map { p in Folder.short(p) + (CLI.version(p).map { " (\($0))" } ?? "") } ?? "not found").font(.mono(size: 13)).foregroundStyle(Palette.soft)
                 }
                 if !store.hiddenTips.isEmpty {
                     SettingsRow(label: "Hidden suggestions") { Button("Show Again") { store.hiddenTips = [] }.buttonStyle(PillButton()) }
+                }
+                if hintsDone {
+                    SettingsRow(label: "Hints you put away", help: "The one line at the foot of a page that says what you can do there.") {
+                        Button("Show Again") { PageHint.showAll(); hintsDone = false }.buttonStyle(PillButton())
+                    }
                 }
             }
         }

@@ -4,6 +4,7 @@
 package store
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -72,7 +73,9 @@ type Token struct {
 	KeyFile       *KeyFile            `json:"key_file,omitempty"`       // the value opens a key file (see package keyfile)
 	StandIn       bool                `json:"stand_in,omitempty"`       // commands never get the value, only a stand-in (see package standin)
 	RecordHosts   bool                `json:"record_hosts,omitempty"`   // note which hosts commands connect to while they have it (see package hostlog)
-	ShortLived    bool                `json:"short_lived,omitempty"`    // an AWS key: commands get a temporary one made from it
+	ShortLived    bool                `json:"short_lived,omitempty"`    // commands get a key made from it that ends within the hour
+	ReadOnly      bool                `json:"read_only,omitempty"`      // the user says it can't push or change anything (GitHub keys ocluso can't see the rights of)
+	AskToPush     bool                `json:"ask_to_push,omitempty"`    // a GitHub key: ocluso's own rules ask before it pushes or changes anything (see cli/ghrules.go)
 	Login         string              `json:"login,omitempty"`          // the sign-in of another program: gh, npm, aws:PROFILE, docker:HOST or terraform:HOST (see logins.go)
 	LoginUser     string              `json:"login_user,omitempty"`     // with Login: the user name that goes with it
 	LoginUndo     *LoginUndo          `json:"login_undo,omitempty"`     // with Login: how it was taken out of its file
@@ -83,6 +86,18 @@ type Token struct {
 	// LockedOnly: AI agents get it only while they are locked down and tested
 	// (ocluso lockdown); people at a terminal are not affected.
 	LockedOnly bool `json:"locked_only,omitempty"`
+	// ShortPolicies: with ShortLived, a Cloudflare token's rights for the
+	// tokens made from it, as Cloudflare writes policies. Read when it was
+	// turned on. MakesKeys: Cloudflare said the token may create tokens.
+	ShortPolicies json.RawMessage `json:"short_policies,omitempty"`
+	MakesKeys     bool            `json:"makes_keys,omitempty"`
+	// SignIn: with ShortLived, the value only opens a sign-in kept by ocluso
+	// ("github": the Ocluso GitHub App, "gitlab": GitLab's OAuth), from which
+	// commands get keys that end by themselves (cli/shortsignin.go).
+	SignIn string `json:"sign_in,omitempty"`
+	// Remote: what the key gets in an SSH session. RemoteAllow hands it out
+	// without an alert, RemoteRefuse refuses it; "" follows Settings.Remote.
+	Remote string `json:"remote,omitempty"`
 	// Only: the folders (real paths) the key is given in, with what is under
 	// them and their git worktrees. None: every folder.
 	Only []string `json:"only,omitempty"`
@@ -193,6 +208,9 @@ type KubeLogin struct {
 	Box      string        `json:"box,omitempty"`      // set if the login is in a box, as key files are; the value is then the key to that
 	Clusters []KubeCluster `json:"clusters"`           // where it may be sent
 	Files    []string      `json:"files"`              // kubeconfig files it was taken out of
+	// SA: "NAMESPACE/NAME" if the login is a service account's token, from
+	// which kubectl can get one for the hour (cli/shortkube.go).
+	SA string `json:"service_account,omitempty"`
 
 	rest jsonkeep.Rest
 }
@@ -443,6 +461,9 @@ type Settings struct {
 	CommitHooks map[string]string `json:"commit_hooks,omitempty"`
 	// Floor is the level every key has at least ("" = standard). New keys start there.
 	Floor string `json:"floor,omitempty"`
+	// Remote: what keys without a mark of their own get in an SSH session:
+	// "" hands them out with an alert, RemoteRefuse refuses them.
+	Remote string `json:"remote,omitempty"`
 	// Notify holds the Mac app's safety switches: what it tells the user about.
 	// They live here, not in the app's preferences, because agents can't
 	// change this file and every change is logged (ocluso notify).
@@ -452,7 +473,27 @@ type Settings struct {
 	Paused *Paused `json:"paused,omitempty"`
 	// Review: the monthly review, when it was last finished and what was kept.
 	Review *Review `json:"review,omitempty"`
+	// SignInApps: the apps that sign-ins for short-lived keys go through, by
+	// the address people sign in at, where they are not ocluso's own.
+	SignInApps map[string]SignInApp `json:"sign_in_apps,omitempty"`
+	// Recorded: ocluso keeps a record of these settings (internal/record).
+	// Without one, a later ocluso knows that it went.
+	Recorded bool `json:"recorded,omitempty"`
 }
+
+// SignInApp is a GitHub App or GitLab OAuth application that ocluso signs in
+// through. Its client ID is no secret: the device flow needs none.
+type SignInApp struct {
+	Kind     string `json:"kind"`           // "github" or "gitlab"
+	ClientID string `json:"client_id"`      // the app's client ID (GitHub) or application ID (GitLab)
+	Name     string `json:"name,omitempty"` // a GitHub App's name in its address, github.com/apps/NAME
+}
+
+// What a key gets in an SSH session (Token.Remote, Settings.Remote).
+const (
+	RemoteAllow  = "allow"
+	RemoteRefuse = "refuse"
+)
 
 // Notify is the Mac app's safety switches. The zero value is the default, so
 // a file that never had them is safe: alerts on, plain-text alerts on, project

@@ -300,7 +300,7 @@ func planRC(f *store.File, stored map[string]string, refs []string) ([]rcLine, e
 	for _, r := range refs {
 		i := strings.LastIndexByte(r, ':')
 		if i < 0 {
-			return nil, usagef("usage: ocluso cleanup [FILE:LINE...] [--dry-run] [--yes] (FILE:LINE as shown by `ocluso scan-rc`)")
+			return nil, usagef("usage: ocluso cleanup [FILE:LINE...] [--dry-run] [--yes] (FILE:LINE as shown by `ocluso cleanup --dry-run`)")
 		}
 		n, err := strconv.Atoi(r[i+1:])
 		if err != nil {
@@ -360,7 +360,7 @@ func planRC(f *store.File, stored map[string]string, refs []string) ([]rcLine, e
 		out = append(out, l)
 	}
 	for k := range want {
-		return nil, fmt.Errorf("no exported token at %s; the file may have changed (run `ocluso scan-rc`)", k)
+		return nil, fmt.Errorf("no exported token at %s; the file may have changed (run `ocluso cleanup --dry-run`)", k)
 	}
 	return out, nil
 }

@@ -1,8 +1,8 @@
 import SwiftUI
 
-/// History (APP_DESIGN.md "More pages", canvas "History"): one line per command, day by day, filtered by who,
-/// event and time, searchable. A line's trace opens under it, not beside the list. Touch ID pop-up answers
-/// have lines of their own, and a filter.
+/// History, words first: one line per conversation, day by day, filtered by who, event and time, searchable.
+/// A conversation opens into its commands, and a command into why and what came of it. "Show every line" is
+/// the log as it is: one line per command, Touch ID pop-up answers included.
 struct HistoryPage: View {
     @EnvironmentObject var store: TokenStore
     @ObservedObject private var nav = Nav.shared
@@ -11,6 +11,10 @@ struct HistoryPage: View {
     @State private var older: [AuditEntry]?
     @State private var loading = false
     @State private var shown = 200
+    /// Every line of the log, not one per conversation.
+    @State private var flat = HistoryPage.previewFlat
+    /// For pictures.
+    nonisolated(unsafe) static var previewFlat = false
 
     private var who: String { nav.history.who }
     private var event: String { nav.history.event }
@@ -24,30 +28,44 @@ struct HistoryPage: View {
         let rows = filtered(all)
         Scroll {
             VStack(alignment: .leading, spacing: 0) {
-                (Text("History ") + Text("· \(Fmt.count(rows.count, "command")) \(rangeWords)").foregroundColor(Palette.faint).fontWeight(.regular))
-                    .font(.ui(size: 23, weight: .bold)).foregroundStyle(Palette.ink).accessibilityAddTraits(.isHeader)
+                MapHeadline(text: Self.headline(all, range: range)) // the time as a whole, whatever is filtered
                 controls(all)
                     .padding(.top, 14)
                 if loading { ProgressView().controlSize(.small).padding(.top, 20) }
-                ForEach(days(rows), id: \.0) { day, list in
-                    Text(day).font(.ui(size: 12.5, weight: .semibold)).foregroundStyle(Palette.soft).padding(.top, 18).padding(.bottom, 8).padding(.leading, 4)
-                    VStack(spacing: 0) {
-                        ForEach(Array(list.enumerated()), id: \.element.id) { i, e in
-                            if i > 0 { Rectangle().fill(Palette.separator).frame(height: 1) }
-                            row(e)
+                let hosts = HomeMap.newHosts(alerts.items)
+                // A day or less is one list: a conversation that ran past midnight stays one line.
+                let split = flat || range == "7d" || range == "30d"
+                ForEach(Array((split ? days(rows) : rows.isEmpty ? [] : [("", Array(rows.prefix(shown)))]).enumerated()), id: \.element.0) { n, d in
+                    let (day, list) = d
+                    if day.isEmpty { Color.clear.frame(height: 16) }
+                    else { Text(day).font(.ui(size: 13, weight: .semibold)).foregroundStyle(Palette.soft).padding(.top, 18).padding(.bottom, 8).padding(.leading, 4) }
+                    if flat {
+                        VStack(spacing: 0) {
+                            ForEach(Array(list.enumerated()), id: \.element.id) { i, e in
+                                if i > 0 { Rectangle().fill(Palette.separator).frame(height: 1) }
+                                row(e)
+                            }
                         }
+                        .background(Palette.box, in: Palette.card).overlay(Palette.card.strokeBorder(Palette.separator))
+                    } else {
+                        HistoryTalks(talks: HistoryTalk.list(list, day: day, hosts: hosts), lead: n == 0 ? "One line per conversation. Open one for its commands." : nil)
+                            .id(day + who + event + range + search) // what is open belongs to one set of lines
                     }
-                    .background(Palette.box, in: Palette.card).overlay(Palette.card.strokeBorder(Palette.separator))
                 }
                 if rows.count > shown { MapLink(title: "\(rows.count - shown) more") { shown += 200 }.padding(.top, 12) }
                 if rows.isEmpty, !loading {
-                    Text(search.isEmpty ? "Nothing happened with a key in this time." : "Nothing matches \u{201C}\(search)\u{201D}.").font(.ui(size: 12.5)).foregroundStyle(Palette.faint).padding(.top, 24)
+                    Text(search.isEmpty ? "Nothing happened with a key in this time." : "Nothing matches \u{201C}\(search)\u{201D}.").font(.ui(size: 13)).foregroundStyle(Palette.faint).padding(.top, 24)
                 }
-                HStack(spacing: 14) {
-                    Text("Each line is one command, never a key itself.").foregroundStyle(Palette.faint)
+                HStack(spacing: 4) {
+                    Text(flat ? "Every line is one command, never a key itself." : "Only what went through Ocluso is here, never a key itself.").foregroundStyle(Palette.faint)
+                    Button(flat ? "Group by conversation" : "Show every line") { flat.toggle() }.buttonStyle(.plain).foregroundStyle(Palette.mint)
+                        .help(flat ? "One line per conversation" : "The log as it is: one line per command")
                     Spacer()
                 }
-                .font(.ui(size: 12)).padding(.top, 14)
+                .font(.ui(size: 11.5)).padding(.top, 14)
+                if !rows.isEmpty, !flat {
+                    PageHint("history", "Open a stopped command to see why it was stopped, and whether the agent got the key another way later.").padding(.top, 14)
+                }
             }
             .page()
         }
@@ -71,7 +89,16 @@ struct HistoryPage: View {
         if want == range { older = log }
     }
 
-    private var rangeWords: String { ["1h": "in the last hour", "24h": "today", "7d": "this week", "30d": "this month"][range] ?? "" }
+    /// "Today: 108 commands used a key. 1 was stopped."
+    static func headline(_ rows: [AuditEntry], range: String) -> String {
+        let lead = ["1h": "In the last hour", "24h": "Today", "7d": "This week", "30d": "This month"][range] ?? "Today"
+        let uses = rows.filter { $0.event == "access" }.count
+        let (stopped, refused) = HomeTiles.refusals(rows.filter { $0.event == "denied" })
+        var s = lead + ": " + (uses == 0 ? "no command used a key." : uses == 1 ? "1 command used a key." : "\(uses) commands used a key.")
+        let n = stopped + refused
+        if n > 0 { s += " \(n) \(n == 1 ? "was" : "were") \(refused == 0 ? "stopped" : stopped == 0 ? "refused" : "stopped or refused")." }
+        return s
+    }
 
     static func kind(_ e: AuditEntry, newHosts: Set<String>) -> Kind {
         if e.via == "touch-id", e.event == "unlock" || e.event == "denied" { return .touch }
@@ -84,10 +111,10 @@ struct HistoryPage: View {
         }
     }
 
-    private func who(_ e: AuditEntry) -> String {
-        if e.actor == "human" { return "You · Terminal" }
+    @MainActor static func who(_ e: AuditEntry) -> String {
+        if e.actor == "human" { return e.parent?.hasPrefix("Ocluso[") == true ? "You · Ocluso app" : "You · Terminal" }
         let agent = Agents.label(e.client?.lowercased() ?? e.actor)
-        if let s = e.session, let n = names.name(s) { return "\(agent) · \(Outside.name(n, max: 40))" }
+        if let s = e.session, let n = SessionNames.shared.name(s) { return "\(agent) · \(Outside.name(n, max: 40))" }
         return e.cwd.map { "\(agent) · \(Folder.name(Folder.short($0)))" } ?? agent
     }
 
@@ -96,13 +123,15 @@ struct HistoryPage: View {
         let want: Kind? = ["Used": .use, "Touch ID": .touch, "Stopped": .stopped, "New place": .newPlace, "Asked": .asked][event]
         let q = search.trimmingCharacters(in: .whitespaces)
         return all.filter { e in
-            if who != "All" {
+            if who == "Agents" {
+                if e.actor == "human" { return false }
+            } else if who != "All" {
                 let w = e.actor == "human" ? "You" : Agents.label(e.client?.lowercased() ?? e.actor)
                 if w != who { return false }
             }
             if let want, Self.kind(e, newHosts: hosts) != want { return false }
             if !q.isEmpty {
-                let hay = [e.command, e.cwd, e.session, (e.tokens ?? []).joined(separator: " "), e.result, Agents.label(e.actor)].compactMap { $0 }.joined(separator: " ")
+                let hay = [e.command, e.cwd, e.session, (e.tokens ?? []).joined(separator: " "), e.result, Agents.label(e.client?.lowercased() ?? e.actor)].compactMap { $0 }.joined(separator: " ")
                 if !hay.localizedCaseInsensitiveContains(q) { return false }
             }
             return true
@@ -132,23 +161,30 @@ struct HistoryPage: View {
         return (shown, list.filter { !shown.contains($0.key) }.map { ($0.key, $0.value) })
     }
 
+    /// Search, who, what and when. Who is everyone, agents or you, and a menu names every AI tool in this time, so
+    /// none is hidden. The one that is chosen, there or on another page, shows as a choice of its own.
     private func controls(_ all: [AuditEntry]) -> some View {
-        let (agents, more) = Self.tools(all, chosen: who)
+        let whos = [("All", "Everyone"), ("Agents", "Agents"), ("You", "You")] + (["All", "Agents", "You"].contains(who) ? [] : [(who, who)])
+        let (top, rest) = Self.tools(all, chosen: "All")
+        var n: [String: Int] = [:]
+        for e in all where e.actor != "human" { n[Agents.label(e.client?.lowercased() ?? e.actor), default: 0] += 1 }
+        let agents: [(String, Int)] = top.map { ($0, n[$0] ?? 0) } + rest
+        let events = ["All", "Stopped", "Touch ID", "New place"] + (["All", "Stopped", "Touch ID", "New place"].contains(event) ? [] : [event])
         return FlowRow(spacing: 12) {
             HStack(spacing: 6) {
-                Image(systemName: "magnifyingglass").font(.system(size: 11, weight: .semibold)).foregroundStyle(Palette.faint)
-                TextField("Search commands, keys, folders", text: $nav.history.search).textFieldStyle(.plain).font(.ui(size: 12.5))
+                Image(systemName: "magnifyingglass").font(.ui(size: 11, weight: .semibold)).foregroundStyle(Palette.faint)
+                TextField("Search commands, keys, folders", text: $nav.history.search).textFieldStyle(.plain).font(.ui(size: 13))
             }
             .padding(.horizontal, 8).frame(width: 280, height: 28)
             .background(Palette.field, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
-            SettingsChoice(options: (["All"] + agents + ["You"]).map { ($0, $0) }, value: $nav.history.who)
-            if !more.isEmpty {
+            SettingsChoice(options: whos, value: $nav.history.who)
+            if agents.count > 1 {
                 Menu {
-                    ForEach(more, id: \.0) { t in Button("\(t.0) · \(Fmt.count(t.1, "command"))") { nav.history.who = t.0 } }
-                } label: { Text("\(more.count) more").font(.ui(size: 12)).foregroundColor(Palette.soft) }
-                    .menuStyle(.borderlessButton).fixedSize().frame(height: 28).help("Other AI tools in this time")
+                    ForEach(agents, id: \.0) { t in Button("\(t.0) \u{00B7} \(Fmt.count(t.1, "line"))") { nav.history.who = t.0 } }
+                } label: { Text("One agent").font(.ui(size: 11.5)).foregroundColor(Palette.soft) }
+                    .menuStyle(.borderlessButton).fixedSize().frame(height: 28).help("Only one AI tool\u{2019}s lines")
             }
-            SettingsChoice(options: ["All", "Used", "Touch ID", "Stopped", "New place", "Asked"].map { ($0, $0) }, value: $nav.history.event)
+            SettingsChoice(options: events.map { ($0, $0) }, value: $nav.history.event)
             SettingsChoice(options: ["1h", "24h", "7d", "30d"].map { ($0, $0) }, value: $nav.history.range)
             if let l = store.logTo, l.on {
                 HStack(spacing: 4) {
@@ -156,7 +192,7 @@ struct HistoryPage: View {
                     SettingsLink { Text("Logs settings").foregroundStyle(Palette.mint) }.buttonStyle(.plain)
                         .simultaneousGesture(TapGesture().onEnded { UserDefaults.standard.set("logs", forKey: "settingsTab") })
                 }
-                .font(.ui(size: 12)).frame(height: 28)
+                .font(.ui(size: 11.5)).frame(height: 28)
             }
         }
     }
@@ -170,16 +206,16 @@ struct HistoryPage: View {
         f.dateFormat = "HH:mm"
         return VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 12) {
-                Text(f.string(from: e.time)).font(.mono(size: 11.5)).foregroundStyle(Palette.faint).fixedSize().frame(width: S(38), alignment: .leading)
+                Text(f.string(from: e.time)).font(.ui(size: 11.5)).monospacedDigit().foregroundStyle(Palette.faint).fixedSize().frame(width: S(38), alignment: .leading)
                 HistoryMark(kind: k)
-                Text(who(e)).font(.ui(size: 12.5, weight: .semibold)).foregroundStyle(Palette.ink).lineLimit(1).frame(width: 190, alignment: .leading)
-                Text(command(e)).font(.mono(size: 12)).foregroundStyle(Palette.ink).lineLimit(1).truncationMode(.middle).frame(maxWidth: .infinity, alignment: .leading)
+                Text(Self.who(e)).font(.ui(size: 13, weight: .semibold)).foregroundStyle(Palette.ink).lineLimit(1).frame(width: 190, alignment: .leading)
+                Text(Self.command(e)).font(.mono(size: 13)).foregroundStyle(Palette.ink).lineLimit(1).truncationMode(.middle).frame(maxWidth: .infinity, alignment: .leading)
                 if let key = (e.tokens ?? []).first {
-                    Text(key).font(.mono(size: 11, weight: .medium)).foregroundStyle(Palette.soft).lineLimit(1)
+                    Text(key).font(.mono(size: 11.5, weight: .medium)).foregroundStyle(Palette.soft).lineLimit(1)
                         .padding(.horizontal, 7).padding(.vertical, 2).background(Palette.field, in: RoundedRectangle(cornerRadius: 6))
                         .frame(maxWidth: 200, alignment: .trailing)
                 }
-                Text(result).font(.ui(size: 12)).foregroundStyle(tone).lineLimit(1).frame(width: 170, alignment: .trailing)
+                Text(result).font(.ui(size: 11.5)).foregroundStyle(tone).lineLimit(1).frame(width: 170, alignment: .trailing)
                 if !ref.isEmpty {
                     Button(isOpen ? "Close" : "Trace") { if isOpen { nav.historyOpen.remove(e.id) } else { nav.historyOpen.insert(e.id) } }.buttonStyle(PillButton())
                 }
@@ -190,7 +226,7 @@ struct HistoryPage: View {
         .accessibilityElement(children: .combine)
     }
 
-    private func command(_ e: AuditEntry) -> String {
+    static func command(_ e: AuditEntry) -> String {
         if e.via == "holder", ["gateway", "sign"].contains(e.event) { return TraceLine.holder(e) } // its command is only what the holder was asked
         if let c = e.command, !c.isEmpty { return Outside.text(c, max: 160) }
         switch e.event {
@@ -263,21 +299,21 @@ struct InlineTrace: View {
             if let t = trace {
                 ForEach(Array(steps(t).enumerated()), id: \.offset) { _, e in
                     HStack(alignment: .firstTextBaseline, spacing: 12) {
-                        Text(e.time.formatted(.dateTime.hour().minute().second())).font(.mono(size: 11)).foregroundStyle(Palette.faint).frame(width: 64, alignment: .leading)
+                        Text(e.time.formatted(.dateTime.hour().minute().second())).font(.ui(size: 11.5)).monospacedDigit().foregroundStyle(Palette.faint).frame(width: 64, alignment: .leading)
                         HistoryMark(kind: HistoryPage.kind(e, newHosts: []))
-                        Text(TraceLine.say(e)).font(.ui(size: 12.5)).foregroundStyle(Palette.ink).fixedSize(horizontal: false, vertical: true)
+                        Text(TraceLine.say(e)).font(.ui(size: 13)).foregroundStyle(Palette.ink).fixedSize(horizontal: false, vertical: true)
                     }
                 }
-                Text(t.summary).font(.ui(size: 12.5)).foregroundStyle(Palette.ink).fixedSize(horizontal: false, vertical: true).padding(.top, 4)
+                Text(t.summary).font(.ui(size: 13)).foregroundStyle(Palette.ink).fixedSize(horizontal: false, vertical: true).padding(.top, 4)
                 HStack(alignment: .firstTextBaseline) {
-                    Text(t.why).font(.ui(size: 12)).foregroundStyle(Palette.blue).fixedSize(horizontal: false, vertical: true)
+                    Text(t.why).font(.ui(size: 11.5)).foregroundStyle(Palette.blue).fixedSize(horizontal: false, vertical: true)
                     Spacer(minLength: 12)
-                    Text("ocluso log --trace \(ref)").font(.mono(size: 11)).foregroundStyle(Palette.faint).textSelection(.enabled)
+                    Text("ocluso log --trace \(ref)").font(.mono(size: 11.5)).foregroundStyle(Palette.faint).textSelection(.enabled)
                 }
                 if let s = t.started_by, !s.isEmpty { StartedBy(programs: s, unknown: t.unknown) }
-                if let then = t.then { Text(then).font(.ui(size: 12)).foregroundStyle(Palette.soft).fixedSize(horizontal: false, vertical: true) }
+                if let then = t.then { Text(then).font(.ui(size: 11.5)).foregroundStyle(Palette.soft).fixedSize(horizontal: false, vertical: true) }
             } else if let failed {
-                Text(failed).font(.ui(size: 12)).foregroundStyle(Palette.red)
+                Text(failed).font(.ui(size: 11.5)).foregroundStyle(Palette.red)
             } else {
                 ProgressView().controlSize(.small)
             }

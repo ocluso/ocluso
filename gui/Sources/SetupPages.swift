@@ -25,7 +25,7 @@ struct SetupPage<Icon: View, Buttons: View, Cards: View>: View {
                     icon.frame(width: 40, height: 40)
                     VStack(alignment: .leading, spacing: 8) {
                         (Text(head).foregroundColor(Palette.ink) + Text(soft.isEmpty ? "" : " " + soft).foregroundColor(Palette.faint))
-                            .font(.ui(size: 23, weight: .bold)).fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader)
+                            .font(.ui(size: 24, weight: .bold)).fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader)
                         if let c = chip {
                             HStack(spacing: 6) {
                                 Circle().fill(c.tone).frame(width: 7, height: 7)
@@ -40,7 +40,7 @@ struct SetupPage<Icon: View, Buttons: View, Cards: View>: View {
                 if !done.isEmpty { Text(done).font(.ui(size: 13, weight: .semibold)).foregroundStyle(Palette.green) }
                 if let e = error { InlineError(text: e) }
                 if mode == .simple, let s = simple {
-                    Text(s).font(.ui(size: 14)).foregroundStyle(Palette.ink).lineSpacing(3).fixedSize(horizontal: false, vertical: true)
+                    Text(s).font(.ui(size: 13)).foregroundStyle(Palette.ink).lineSpacing(3).fixedSize(horizontal: false, vertical: true)
                         .padding(16).frame(maxWidth: .infinity, alignment: .leading)
                         .background(Palette.box, in: Palette.card).overlay(Palette.card.strokeBorder(Palette.separator))
                 } else { cards }
@@ -59,7 +59,7 @@ struct SetupCard<Rows: View>: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .firstTextBaseline) {
-                Text(title).font(.ui(size: 14, weight: .semibold)).foregroundStyle(Palette.ink).accessibilityAddTraits(.isHeader)
+                Text(title).font(.ui(size: 13, weight: .semibold)).foregroundStyle(Palette.ink).accessibilityAddTraits(.isHeader)
                 Spacer(minLength: 8)
                 if let l = link { MapLink(title: l.title, run: l.run) }
             }
@@ -105,10 +105,10 @@ struct SetupRow<Trailing: View>: View {
             .frame(width: 20)
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 6) {
-                    Text(title).font(mono ? .mono(size: 12.5, weight: .medium) : .ui(size: 13, weight: .medium)).foregroundStyle(Palette.ink)
+                    Text(title).font(mono ? .mono(size: 13, weight: .medium) : .ui(size: 13, weight: .medium)).foregroundStyle(Palette.ink)
                     if let info { InfoDot(info) }
                 }
-                if !sub.isEmpty { Text(sub).font(.ui(size: 12.5)).foregroundStyle(warn ? Palette.amber : Palette.faint).textSelection(.enabled) }
+                if !sub.isEmpty { Text(sub).font(.ui(size: 13)).foregroundStyle(warn ? Palette.amber : Palette.faint).textSelection(.enabled) }
             }
             .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 8)
@@ -380,7 +380,7 @@ struct MCPServerPage: View {
                 lastDay
                 if let f = s.file {
                     VStack(alignment: .leading, spacing: 8) {
-                        Text("The file").font(.ui(size: 14, weight: .semibold)).foregroundStyle(Palette.ink).accessibilityAddTraits(.isHeader)
+                        Text("The file").font(.ui(size: 13, weight: .semibold)).foregroundStyle(Palette.ink).accessibilityAddTraits(.isHeader)
                         FileCard(path: Folder.full(f), server: s.server, folder: s.folder).id(s.id)
                     }
                     .padding(.top, 4)
@@ -544,8 +544,8 @@ struct TerminalPage: View {
                 }
             }
             HStack(spacing: 6) {
-                Text("For scripts:").font(.ui(size: 12.5)).foregroundStyle(Palette.faint)
-                Text("ocluso run -- COMMAND").font(.mono(size: 12)).foregroundStyle(Palette.soft).textSelection(.enabled)
+                Text("For scripts:").font(.ui(size: 13)).foregroundStyle(Palette.faint)
+                Text("ocluso run -- COMMAND").font(.mono(size: 13)).foregroundStyle(Palette.soft).textSelection(.enabled)
             }
         }
         .onAppear(perform: look)

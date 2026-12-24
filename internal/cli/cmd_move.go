@@ -50,7 +50,7 @@ type moveFile struct {
 }
 
 func (a *App) cmdMove(in []string) error {
-	if err := a.refuseAgent("moving to another computer"); err != nil {
+	if err := a.loosen("moving to another computer"); err != nil {
 		return err
 	}
 	p, err := parse(in, []spec{{"save", "", kBool}, {"dry-run", "n", kBool}}, false)
@@ -73,7 +73,7 @@ func (a *App) cmdMove(in []string) error {
 // portable is what of t means the same on another computer.
 func portable(t *store.Token) *store.Token {
 	return &store.Token{Name: t.Name, Env: t.Env, CommandEnv: t.CommandEnv, Provider: t.Provider, APIURL: t.APIURL, Commands: t.Commands,
-		Store: t.Store, AWSProfile: t.AWSProfile, From: t.From, KeptIn: t.KeptIn, BaseURL: t.BaseURL, Headers: t.Headers, StandIn: t.StandIn, ShortLived: t.ShortLived,
+		Store: t.Store, AWSProfile: t.AWSProfile, From: t.From, KeptIn: t.KeptIn, BaseURL: t.BaseURL, Headers: t.Headers, StandIn: t.StandIn, ShortLived: t.ShortLived, ShortPolicies: t.ShortPolicies, MakesKeys: t.MakesKeys,
 		AgentDenied: t.AgentDenied, AgentsAllowed: t.AgentsAllowed, Only: t.Only, Elsewhere: t.Elsewhere, Note: t.Note, CreatedAt: t.CreatedAt, RotatedAt: t.RotatedAt,
 		ExpiresAt: t.ExpiresAt, ExpirySource: t.ExpirySource, RotateEveryDays: t.RotateEveryDays, WarnDays: t.WarnDays, Copies: portableCopies(t.Copies)}
 }

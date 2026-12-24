@@ -75,32 +75,27 @@ func Detect(value string, envs ...string) string {
 		}
 	}
 	switch {
-	case hasAny(value, "ghp_", "github_pat_", "gho_", "ghu_", "ghs_", "ghr_"):
-		return "github"
-	case hasAny(value, "glpat-", "gloas-", "gldt-", "glrt-", "glptt-"):
-		return "gitlab"
-	case strings.HasPrefix(value, "sk-ant-"):
-		return "anthropic"
-	case hasAny(value, "sk-proj-", "sk-svcacct-", "sk-admin-"):
-		return "openai"
 	case strings.HasPrefix(value, "AIza") && len(value) == 39:
 		return "gemini"
 	case hasAny(value, "AKIA", "ASIA") && len(value) == 20:
 		return "aws"
 	case LooksLikeJWT(value):
+		for _, have := range envs { // JFrog's access tokens are JWTs
+			if byEnv(have) == "jfrog" {
+				return "jfrog"
+			}
+		}
 		return "jwt"
+	case PairFor("azure").Is(1, value): // no prefix, but a mark in the middle
+		return "azure"
 	}
 	// Only now the variable name: NPM_TOKEN often holds a GitHub token.
 	for _, have := range envs {
 		if strings.HasPrefix(have, "AWS_SECRET_ACCESS_KEY") && len(value) == 40 {
 			return "aws"
 		}
-		for _, p := range table {
-			for _, e := range p.Envs {
-				if e == have {
-					return p.Name
-				}
-			}
+		if p := byEnv(have); p != "" { // also CLOUDFLARE_API_TOKEN_2
+			return p
 		}
 	}
 	if strings.HasPrefix(value, "sk-") && len(value) > 30 {
@@ -148,12 +143,24 @@ func Run(ctx context.Context, t *store.Token, value string, e Env) Result {
 		r = bearerModels(ctx, e, api(t), "/v1beta/models", map[string]string{"x-goog-api-key": value})
 	case "jwt":
 		r = jwtCheck(value, e.Now())
+	case "vault":
+		r = vault(ctx, t, value, e)
+	case "jfrog":
+		r = jfrog(ctx, t, value, e)
 	case "custom", "":
 		if t.Check == nil {
 			return Result{Status: "skipped", Message: "no check configured (set --provider or --check-cmd/--check-url)"}
 		}
 	case "aws":
 		r = awsKey(ctx, t, value, e)
+	case "tailscale":
+		r = tailscaleKey(ctx, t, value, e)
+	case "datadog":
+		r = datadogKey(ctx, t, value, e)
+	case "docker":
+		r = dockerKey(ctx, t, value, e)
+	case "azure":
+		r = azureKey(ctx, t, value, e)
 	default:
 		p := find(t.Provider)
 		if p == nil || p.Path == "" {
@@ -303,6 +310,10 @@ func github(ctx context.Context, t *store.Token, value string, e Env) Result {
 	return r
 }
 
+// GitHubAppAccepted is the message of a check that found a GitHub App's
+// installation token: one that ends by itself within the hour.
+const GitHubAppAccepted = "GitHub App token accepted (these expire within an hour)"
+
 // GitHub App installation tokens (and Actions' GITHUB_TOKEN) belong to no
 // user, so /user always refuses them.
 func githubApp(ctx context.Context, t *store.Token, value string, e Env) Result {
@@ -319,7 +330,7 @@ func githubApp(ctx context.Context, t *store.Token, value string, e Env) Result 
 		r = Result{Status: "valid"} // authenticated, just not allowed to list repositories
 	}
 	if r.Status == "valid" {
-		r.Message = "GitHub App token accepted (these expire within an hour)"
+		r.Message = GitHubAppAccepted
 	}
 	return r
 }

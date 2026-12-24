@@ -46,10 +46,65 @@ do {
         let n = HomeTiles.refusals(AuditEntry.joined(log.entries))
         guard n == (1, 2) else { print("REFUSALS FAILED: \(n)"); exit(1) }
         print("conversations: uses without a session id join the right row")
+    } else if args.count > 1 && args[1] == "who" {
+        // Who may use it: columns by what the rules can tell apart, and "unknown" kept in the app's own tables.
+        let cols = MainActor.assumeIsolated { [KeyWho.columns(["gh", "git"]), KeyWho.columns([]), KeyWho.columns(["aws"])].map { $0.map(\.1) } }
+        guard cols == [["Read", "Push", "Admin"], ["Use"], ["Read", "Change", "Admin"]] else { print("WHO FAILED: \(cols)"); exit(1) }
+        var f = RulesFile()
+        f.keys["K"] = RulesFile.KeyTable(all: ["unknown": "deny"], agents: ["unknown": "touch-id each"])
+        try f.write()
+        let back = RulesFile.read()
+        try? FileManager.default.removeItem(atPath: RulesFile.path)
+        guard back.keys["K"] == f.keys["K"], back.others == 0 else { print("WHO FAILED: \(String(describing: back.keys["K"])), \(back.others) by hand"); exit(1) }
+        print("who: columns follow the packs, and unknown stays the app's to edit")
+    } else if args.count > 1 && args[1] == "scope" {
+        // The command under Where can it be used pastes as one word, and a folder with a comma is never sent to --only.
+        let got = [KeyScopeChoice.shellWord("~/Projects/acme,~/Projects/web"), KeyScopeChoice.shellWord("~/Projects/Finance App"), KeyScopeChoice.shellWord("~/it's")]
+        guard got == ["~/Projects/acme,~/Projects/web", "'~/Projects/Finance App'", "'~/it'\\''s'"] else { print("SCOPE FAILED: \(got)"); exit(1) }
+        let a = KeyScopeChoice.args(scope: "some", dirs: ["/x/a,b", "/x/c"], elsewhere: "never")
+        guard a == ["--only", "/x/c", "--elsewhere", "never"], KeyScopeChoice.args(scope: "some", dirs: ["/x/a,b"], elsewhere: "never").isEmpty else { print("SCOPE FAILED: \(a)"); exit(1) }
+        print("scope: the command is quoted, and folders with a comma stay out")
     } else if args.count > 1 && args[1] == "sealed" {
         checkSealed()
+    } else if args.count > 1 && args[1] == "breakin" {
+        // Break-in step 4 says what the last 7 days of alerts held: each kind once, the worst first, nothing older.
+        let r = try Fmt.decoder().decode(AlertsResponse.self, from: Data(#"""
+        {"alerts":[
+         {"id":"n1","kind":"new","at":"2026-12-20T10:00:00Z","last":"2026-12-20T10:00:00Z","count":1,"tokens":["A"],"from":"terragrunt"},
+         {"id":"n2","kind":"new","at":"2026-12-20T11:00:00Z","last":"2026-12-20T11:00:00Z","count":1,"tokens":["B"],"from":"terragrunt"},
+         {"id":"n3","kind":"new","at":"2026-12-21T10:00:00Z","last":"2026-12-21T10:00:00Z","count":1,"tokens":["A"],"from":"curl"},
+         {"id":"h1","kind":"host","at":"2026-12-21T10:00:00Z","last":"2026-12-21T10:00:00Z","count":4,"tokens":["A"],"host":"example.net"},
+         {"id":"r1","kind":"remote","at":"2026-12-21T10:00:00Z","last":"2026-12-21T10:00:00Z","count":2,"tokens":["A"],"who":"human","remote":"ssh"},
+         {"id":"p1","kind":"protection","at":"2026-12-21T10:00:00Z","last":"2026-12-21T10:00:00Z","count":1,"file":"~/.zshrc"},
+         {"id":"old","kind":"host","at":"2026-12-01T10:00:00Z","last":"2026-12-01T10:00:00Z","count":1,"tokens":["A"],"host":"old.example"}]}
+        """#.utf8))
+        let now = ISO8601DateFormatter().date(from: "2026-12-22T12:00:00Z")!
+        let got = BreakInLookBack.parts(r.alerts, now: now)
+        let want = ["1 attempt to get round ocluso", "2 new programs", "1 new place", "2 uses over SSH"]
+        guard got == want else { print("BREAK-IN FAILED: \(got)"); exit(1) }
+        guard BreakInLookBack.parts([], now: now).isEmpty else { print("BREAK-IN FAILED: empty"); exit(1) }
+        print("break-in step 4:", got.joined(separator: ", "))
+    } else if args.count > 1 && args[1] == "alertkinds" {
+        // Kinds remote (#157) and keychain (#152): their own words, not "used KEY for the first time".
+        let d = Fmt.decoder()
+        let r = try d.decode(AlertsResponse.self, from: Data(#"""
+        {"alerts":[
+         {"id":"r1","kind":"remote","at":"2026-12-22T10:00:00Z","last":"2026-12-22T10:05:00Z","count":3,"tokens":["GITHUB_TOKEN"],"who":"human","remote":"ssh","addr":"192.0.2.7","command":"gh pr list"},
+         {"id":"r2","kind":"remote","at":"2026-12-22T10:00:00Z","last":"2026-12-22T10:00:00Z","count":1,"tokens":["DB_PROD"],"who":"human","remote":"tmux attached over ssh","refused":true,"why":"keys are refused in SSH sessions"},
+         {"id":"k1","kind":"keychain","at":"2026-12-22T10:00:00Z","last":"2026-12-22T10:00:00Z","count":1,"who":"","from":"python3 in ~/shop","why":"security find-generic-password -w read an item of ocluso's outside ocluso","command":"security find-generic-password -s ocluso -a X -w"},
+         {"id":"k2","kind":"keychain","at":"2026-12-22T10:00:00Z","last":"2026-12-22T10:00:00Z","count":1,"why":"The keychain watch may miss reads: eslogger dropped events"}]}
+        """#.utf8))
+        let a = Dictionary(uniqueKeysWithValues: r.alerts.map { ($0.id, $0) })
+        func check(_ ok: Bool, _ what: String) { guard ok else { print("ALERT KINDS FAILED: \(what)"); exit(1) } }
+        check(a["r1"]!.title == "GITHUB_TOKEN was used over SSH" && a["r1"]!.text == "Handed out in an SSH session from 192.0.2.7.", "remote: \(a["r1"]!.title) / \(a["r1"]!.text)")
+        check(a["r2"]!.title == "DB_PROD was refused over SSH" && a["r2"]!.text.hasPrefix("Refused in tmux attached over ssh."), "refused: \(a["r2"]!.text)")
+        check(a["k1"]!.isKeychainRead && a["k1"]!.isTamper && a["k1"]!.title == "\u{201C}python3 in ~/shop\u{201D} read your keychain without Ocluso", "keychain: \(a["k1"]!.title)")
+        check(a["k2"]!.watchWarning && !a["k2"]!.isTamper && a["k2"]!.title == "The keychain watch may miss reads" && a["k2"]!.text == "Eslogger dropped events.", "warning: \(a["k2"]!.title) / \(a["k2"]!.text)")
+        print("alert kinds: remote and keychain have their own words")
     } else if args.count > 1 && args[1] == "home" {
         MainActor.assumeIsolated { checkHome() }
+    } else if args.count > 1 && args[1] == "plainfix" {
+        checkPlain()
     } else if args.count > 1 && args[1] == "rules" {
         // Saving keeps every rule in the file: what the app doesn't know stays as written, and a switch stays off.
         // stdin: `ocluso rules --json` of the file the script wrote.
@@ -99,6 +154,13 @@ do {
             let r = try d.decode(PlainResponse.self, from: data)
             guard let w = r.watch, (try? NSRegularExpression(pattern: w.pattern)) != nil else { print("plain: nothing to watch"); exit(1) }
             print("decoded plain:", w.files.count, "files to watch")
+        case "review":
+            let r = try d.decode(MonthlyReview.Review.self, from: data)
+            print("decoded review:", r.items.count, "items,", r.due == true ? "due" : "not due")
+        case "ask-each":
+            let r = try d.decode(AskEachList.self, from: data)
+            guard r.agents_each != nil, r.agents_scratch != nil, r.scratch_folders?.isEmpty == false else { print("lock --list: no ask-each fields"); exit(1) }
+            print("decoded lock --list:", r.scratch_folders?.count ?? 0, "scratch folders")
         case "hacked": print("decoded hacked:", try d.decode(HackedResponse.self, from: data).keys.count)
         case "doctor": print("decoded doctor:", try d.decode(DoctorResponse.self, from: data).checks.count, "checks")
         case "keep": print("decoded keep:", try d.decode(FoundResponse.self, from: data).files.count, "files")
@@ -106,6 +168,7 @@ do {
         case "log-to": print("decoded log --to:", try d.decode(LogToResponse.self, from: data).on)
         case "policy": print("decoded policy:", try d.decode(PolicyResponse.self, from: data).status)
         case "detect": _ = try d.decode(DetectResponse.self, from: data); print("decoded detect")
+        case "programs": checkPrograms(data, want: args.count > 2 ? Int(args[2]) : nil)
         case "asks": print("decoded asks:", try d.decode(AsksResponse.self, from: data).asks.count)
         case "lockdown": print("decoded lockdown:", try d.decode(LockdownReport.self, from: data).agents.map { "\($0.agent)=\($0.state)" }.joined(separator: " "))
         case "lockdown-plan": print("decoded lockdown plan:", try d.decode(LockdownPlan.self, from: data).changes.count, "changes")

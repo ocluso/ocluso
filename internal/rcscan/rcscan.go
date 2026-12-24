@@ -13,9 +13,11 @@ import (
 	"strings"
 	"syscall"
 
+	"github.com/DeeAjayi/ocluso/internal/commitcheck"
 	"github.com/DeeAjayi/ocluso/internal/config"
 	"github.com/DeeAjayi/ocluso/internal/decoy"
 	"github.com/DeeAjayi/ocluso/internal/dotenv"
+	"github.com/DeeAjayi/ocluso/internal/keyformat"
 )
 
 // Finding is one suspicious assignment. It never includes the value.
@@ -25,6 +27,9 @@ type Finding struct {
 	Name   string `json:"name"`
 	Kind   string `json:"kind"`   // literal | command-substitution | reference
 	Reason string `json:"reason"` // why it was flagged
+	// Possible says why a literal is only a possible key: its name says
+	// secret, but its value has no known format. "" if it is sure.
+	Possible string `json:"possible,omitempty"`
 	// Value is used internally to compare with stored tokens; never serialised.
 	Value string `json:"-"`
 	// Trailing is true when more text follows the closing quote, as in
@@ -196,7 +201,7 @@ func classify(name, raw string) (Finding, bool) {
 	f := Finding{Name: name, Trailing: hasTrailing(raw)}
 	switch {
 	case strings.Contains(val, "$(") || strings.Contains(val, "`"):
-		if !nameRe.MatchString(name) && !strings.Contains(val, "security") && !strings.Contains(val, "secret-tool") && !strings.Contains(val, " op ") {
+		if (!nameRe.MatchString(name) || dotenv.SettingName(name)) && !strings.Contains(val, "security") && !strings.Contains(val, "secret-tool") && !strings.Contains(val, " op ") {
 			return Finding{}, false
 		}
 		f.Kind = "command-substitution"
@@ -206,22 +211,38 @@ func classify(name, raw string) (Finding, bool) {
 	case valueRe.MatchString(val):
 		f.Kind, f.Value = "literal", val
 		f.Reason = "value has a known token format"
+	case keyformat.In(val) != nil:
+		f.Kind, f.Value = "literal", val
+		f.Reason = "value has the format of " + keyformat.In(val).Label()
 	case name == "AWS_SECRET_ACCESS_KEY" && len(val) == 40 && !strings.ContainsAny(val, " $"): // may contain "/"
 		f.Kind, f.Value = "literal", val
 		f.Reason = "AWS secret key"
-	case nameRe.MatchString(name) && len(val) >= 8 && !strings.ContainsAny(val, " /$"):
+	case nameRe.MatchString(name) && !dotenv.SettingName(name) && len(val) >= 8 && !strings.ContainsAny(val, " /$"):
 		f.Kind, f.Value = "literal", val
 		f.Reason = "variable name suggests a secret"
 	default:
 		return Finding{}, false
+	}
+	if f.Kind == "literal" {
+		f.Possible = commitcheck.Possible(name, val, commitcheck.ByName)
 	}
 	return f, true
 }
 
 // LooksSecret reports whether a variable holds what Scan would call a key.
 func LooksSecret(name, value string) bool {
+	_, ok := Key(name, value)
+	return ok
+}
+
+// Key is LooksSecret, and says why the key is only a possible one ("" if it
+// is sure).
+func Key(name, value string) (possible string, ok bool) {
 	f, ok := classify(name, value)
-	return ok && f.Kind == "literal" && !strings.ContainsAny(value, "\n ")
+	if !ok || f.Kind != "literal" || strings.ContainsAny(value, "\n ") {
+		return "", false
+	}
+	return f.Possible, true
 }
 
 // FilesWithFindings returns the distinct files containing findings.

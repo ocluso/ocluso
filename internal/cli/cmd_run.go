@@ -87,7 +87,7 @@ func (a *App) cmdRun(in []string) (int, error) {
 		return exitUsage, usagef("usage: ocluso run [-t NAME]... -- COMMAND [ARGS...]")
 	}
 	if p.has("no-mask") {
-		if err := a.refuseAgent("--no-mask"); err != nil {
+		if err := a.loosen("--no-mask"); err != nil {
 			return exitErr, err
 		}
 		if !a.stdinTTY() {
@@ -109,6 +109,11 @@ func (a *App) cmdRun(in []string) (int, error) {
 		}
 		if _, _, err := checkFileArgs(p.multi("file"), argv); err != nil {
 			return exitUsage, err
+		}
+	}
+	if p.has("stand-in") && filepath.Base(argv[0]) == "claude" { // what guard-ai did
+		if err := otherClaudeRoute(argv); err != nil {
+			return exitErr, fmt.Errorf("not run: %w", err)
 		}
 	}
 	f, err := a.load()
@@ -200,7 +205,7 @@ func (a *App) cmdRun(in []string) (int, error) {
 			return exitErr, exitError{exitErr, "ocluso: nothing to inject, so the command was not run (pass -t NAME to choose tokens yourself)"}
 		}
 		if len(names)+len(env.refs)+len(env.open) == 0 && !p.has("file") {
-			return exitUsage, usagef("no tokens selected: pass -t NAME, bind tokens to %s (ocluso edit NAME --for %s), declare them in %s, or refer to them in .env (ocluso dotenv)",
+			return exitUsage, usagef("no tokens selected: pass -t NAME, bind tokens to %s (ocluso edit NAME --for %s), declare them in %s, or refer to them in .env (ocluso convert --dry-run)",
 				filepath.Base(argv[0]), filepath.Base(argv[0]), project.FileName)
 		}
 	}
@@ -622,7 +627,7 @@ func (a *App) cmdShimExec(in []string) (int, error) {
 }
 
 func (a *App) cmdCopy(in []string) error {
-	if err := a.refuseAgent("copying a value to the clipboard"); err != nil {
+	if err := a.loosen("copying a value to the clipboard"); err != nil {
 		return err
 	}
 	p, err := parse(in, []spec{{"clear-after", "", kString}}, false)

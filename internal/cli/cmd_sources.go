@@ -96,6 +96,7 @@ func (a *App) cmdSources(in []string) error {
 	}
 	a.printf("\nUse one: ocluso add NAME --from '%s'   (keep the quotes)\n", vs[0].Example)
 	a.printf("For 1Password you can also paste an item's private link, or give op://VAULT/ITEM.\n")
+	a.printf("gcloud://, azure:// and github-app:// make a new key that ends within the hour each time. Terraform's azurerm and az itself can't use azure://'s: it is for scripts and REST calls.\n")
 	return nil
 }
 

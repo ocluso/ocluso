@@ -24,7 +24,8 @@ func TestReportSummaryIsNumbersOnly(t *testing.T) {
 	out, errb, code := s.run("/", "", s.env("GITHUB_TOKEN="+gh), twBin, "report", "--summary", "--json")
 	var m map[string]any
 	must(t, code == 0 && json.Unmarshal([]byte(out), &m) == nil, "%s %s", out, errb)
-	must(t, m["plain_text_keys"] == 2.0 && m["overdue_keys"] == 1.0 && m["stored_keys"] == 1.0 && m["keys_off_limits_to_agents"] == 1.0 && m["folders_skipped"] == 1.0, "counts: %s", out)
+	// The Stripe test key has no format commit-check knows: only possible.
+	must(t, m["plain_text_keys"] == 1.0 && m["possible_keys"] == 1.0 && m["overdue_keys"] == 1.0 && m["stored_keys"] == 1.0 && m["keys_off_limits_to_agents"] == 1.0 && m["folders_skipped"] == 1.0, "counts: %s", out)
 	host, _ := os.Hostname()
 	for _, w := range []string{gh, st, "SECRET", "secret", "STRIPE", "bashrc", "/", filepath.Base(s.home) + "\"", host} {
 		must(t, w == "" || !strings.Contains(out, w), "%q is in the summary: %s", w, out)

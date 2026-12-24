@@ -104,11 +104,13 @@ func (a *App) cmdHacked(in []string) error {
 	if p.has("cancel") {
 		return a.cancelKeys(f, items, since, p)
 	}
+	ai := aiSessions()
 	if p.has("json") {
-		return json.NewEncoder(a.Stdout).Encode(map[string]any{"since": since.UTC(), "keys": items})
+		return json.NewEncoder(a.Stdout).Encode(map[string]any{"since": since.UTC(), "keys": items, "ai_tools": ai})
 	}
 	if len(items) == 0 {
 		a.printf("Ocluso has no keys, so it can't say what to replace. Keys lying around in files: ocluso report\n")
+		a.printAISessions(ai)
 		return nil
 	}
 	var open, done []hackedItem
@@ -169,6 +171,7 @@ func (a *App) cmdHacked(in []string) error {
 			"Keys that lie in plain text were the easiest to take: ocluso report\n" +
 			"What used your keys lately: ocluso log --since 7d\n")
 	}
+	a.printAISessions(ai)
 	for i, it := range done {
 		if i == 0 {
 			a.printf("\nReplaced (if the break-in was later than this, replace it again):\n")

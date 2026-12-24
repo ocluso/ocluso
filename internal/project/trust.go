@@ -148,10 +148,26 @@ func dirID(path string) string {
 	return strconv.FormatUint(uint64(st.Dev), 10) + ":" + strconv.FormatUint(uint64(st.Ino), 10)
 }
 
+// Watch lets the CLI hold the trust store to ocluso's record of its settings
+// (internal/cli/record.go). Loaded may leave out what the record doesn't have.
+var Watch struct {
+	Loaded func(path string, t *Trust)
+	Saved  func(path string, t *Trust)
+}
+
 // LoadTrust reads the trust store at path. A missing file is an empty store.
 // An unreadable or corrupt store is an error: callers must then treat every
 // project as untrusted.
 func LoadTrust(path string) (*Trust, error) {
+	t, err := LoadTrustAsIs(path)
+	if err == nil && Watch.Loaded != nil {
+		Watch.Loaded(path, t)
+	}
+	return t, err
+}
+
+// LoadTrustAsIs is LoadTrust without the record: what the file says.
+func LoadTrustAsIs(path string) (*Trust, error) {
 	t := &Trust{path: path, Projects: map[string]Grant{}}
 	b, err := os.ReadFile(path)
 	if errors.Is(err, fs.ErrNotExist) {
@@ -274,7 +290,13 @@ func (t *Trust) Save() error {
 	if err := tmp.Close(); err != nil {
 		return err
 	}
-	return os.Rename(tmp.Name(), t.path)
+	if err := os.Rename(tmp.Name(), t.path); err != nil {
+		return err
+	}
+	if Watch.Saved != nil {
+		Watch.Saved(t.path, t)
+	}
+	return nil
 }
 
 // Scope describes which commands the declaration applies to.

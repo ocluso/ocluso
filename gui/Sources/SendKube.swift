@@ -74,7 +74,7 @@ struct SendKubeView: View {
         VStack(alignment: .leading, spacing: 10) {
             VStack(alignment: .leading, spacing: 3) {
                 Text("\(clean(secret)) in \(clean(namespace))").font(.ui(size: 13, weight: .semibold))
-                Text(Outside.text(p.server, max: 120)).font(.ui(size: 12, design: .monospaced)).foregroundStyle(Theme.soft).textSelection(.enabled).lineLimit(2)
+                Text(Outside.text(p.server, max: 120)).font(.ui(size: 13, design: .monospaced)).foregroundStyle(Theme.soft).textSelection(.enabled).lineLimit(2)
             }
             .padding(12).frame(maxWidth: .infinity, alignment: .leading).background(Theme.field, in: Theme.shape)
             if p.replaces { warn("It already has a \(clean(key)). Kubernetes keeps no old value.") }

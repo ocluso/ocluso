@@ -106,14 +106,14 @@ struct ReplaceFlow: View {
                 ZStack {
                     Circle().fill(done ? Theme.good.opacity(0.16) : (now ? Theme.fill : Theme.pane))
                     if done { Image(systemName: "checkmark").font(.ui(size: 10, weight: .bold)).foregroundStyle(Theme.good) }
-                    else { Text("\(n)").font(.ui(size: 12, weight: .semibold)).foregroundStyle(now ? Theme.onFill : Theme.soft) }
+                    else { Text("\(n)").font(.ui(size: 11.5, weight: .semibold)).foregroundStyle(now ? Theme.onFill : Theme.soft) }
                 }
                 .frame(width: 24, height: 24)
                 if !last { Rectangle().fill(Theme.line).frame(width: 1.5).frame(minHeight: 12, maxHeight: .infinity) }
             }
             .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 8) {
-                Text(title).font(.ui(size: 13.5, weight: now ? .semibold : .medium)).foregroundStyle(now || done ? Theme.ink : Theme.soft).frame(minHeight: S(24))
+                Text(title).font(.ui(size: 13, weight: now ? .semibold : .medium)).foregroundStyle(now || done ? Theme.ink : Theme.soft).frame(minHeight: S(24))
                     .accessibilityLabel("Step \(n): \(title)\(done ? ", done" : "")")
                 content()
             }
@@ -169,7 +169,7 @@ struct ReplaceFlow: View {
         if case .rejected(let why) = outcome {
             VStack(alignment: .leading, spacing: 6) {
                 (Text("\(provider == "its provider" ? "The provider" : provider) didn't accept that key. ").foregroundStyle(Theme.bad).fontWeight(.semibold) + Text("Nothing was changed, so your current key is still in place. Copy the new one again and paste it here."))
-                if !why.isEmpty { Text(why).font(.ui(size: 12)).textSelection(.enabled) }
+                if !why.isEmpty { Text(why).font(.ui(size: 11.5)).textSelection(.enabled) }
                 if !trimmed.isEmpty { Button("Store it anyway") { Task { await save(check: false) } }.buttonStyle(PillButton()).disabled(saving) }
             }
         }

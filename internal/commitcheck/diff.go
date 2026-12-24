@@ -18,6 +18,13 @@ type Hit struct {
 	Token string `json:"token,omitempty"` // the stored token with this value
 	Kind  string `json:"kind,omitempty"`  // what the key looks like, if it is not a stored one
 	Old   bool   `json:"old,omitempty"`   // a value Token used to have
+	// Possible says why it is only a possible key, which warns and lets the
+	// commit through; "" for a sure one, which stops it.
+	Possible string `json:"possible,omitempty"`
+	// Fix says how to take the key out and keep it, and FixCommand is the
+	// command that starts it, if there is one. Neither holds a value.
+	Fix        string `json:"fix,omitempty"`
+	FixCommand string `json:"fix_command,omitempty"`
 	// Decoy: one of ocluso's decoys. Not in the JSON, which agents read: to
 	// them it is a key like any other.
 	Decoy     bool   `json:"-"`
@@ -29,6 +36,19 @@ type Hit struct {
 type Scan struct {
 	Hits    []Hit
 	Allowed int // lines with a key that are marked ocluso:allow
+}
+
+// Split parts the hits into sure keys, which stop a commit, and possible ones,
+// which only warn.
+func (s Scan) Split() (sure, possible []Hit) {
+	for _, h := range s.Hits {
+		if h.Possible != "" && !h.Decoy {
+			possible = append(possible, h)
+		} else {
+			sure = append(sure, h)
+		}
+	}
+	return sure, possible
 }
 
 // AllowMark on a line says that what looks like a key there is meant to be committed.
@@ -59,7 +79,12 @@ type scanner struct {
 	wide    bool // UTF-16
 	hits    []Hit
 	allowed map[int]bool
-	pem     int // the line of a private key header, if it was the last one read
+	pem     int  // the line of a private key header, if it was the last one read
+	cmds    bool // the file holds commands: see commandFile
+	pgp     int  // the line of a PGP private key header, if only armor lines came after it
+	pgpLast int  // the last of those lines
+	yaml    bool // the file is YAML
+	secret  k8sSecret
 }
 
 var errDiff = errors.New("git printed a diff ocluso does not understand")
@@ -80,6 +105,8 @@ func (s *scanner) run() error {
 			if s.file, err = fileName(line[4:]); err != nil {
 				return err
 			}
+			s.cmds = commandFile(s.file)
+			s.yaml = yamlFile(s.file)
 		case strings.HasPrefix(line, "@@ "):
 			del, start, add, ok := hunk(line)
 			if !ok || s.file == "" {
@@ -108,7 +135,7 @@ func (s *scanner) header() (string, error) {
 // hunk reads exactly the lines the hunk header announced, so a committed line
 // that looks like a diff header cannot confuse the reader.
 func (s *scanner) hunk(del, line, add int) error {
-	s.pem = 0
+	s.pem, s.pgp, s.secret = 0, 0, k8sSecret{}
 	for del > 0 || add > 0 {
 		c, err := s.r.ReadByte()
 		if err != nil {
@@ -177,9 +204,33 @@ func (s *scanner) look(b []byte, n int, whole bool) {
 		b = bytes.ReplaceAll(b, []byte{0}, nil)
 		found = append(found, s.f.find(b)...)
 	}
+	if whole && n == 1 && shebangRe.Match(b) {
+		s.cmds = true
+	}
+	// A test's password is committed on purpose.
+	if whole && s.cmds && !s.binary && len(b) <= commandLine && !testPath.MatchString(s.file) {
+		var known []Found
+		for _, x := range found {
+			known = append(known, Found{Start: x.start, End: x.end})
+		}
+		// A CI setting's own name says more than a header's.
+		var more []Found
+		if s.yaml {
+			more = yamlPasswords(string(b), known)
+		}
+		more = append(more, passwords(string(b), append(known, more...))...)
+		for _, x := range more {
+			found = append(found, span{start: x.Start, end: x.End, kind: commandKind(x.Kind), possible: x.Possible})
+		}
+	}
+	if whole && s.yaml && !s.binary && len(b) <= commandLine && !testPath.MatchString(s.file) {
+		if x, ok := s.secret.line(b); ok && !overlaps(found, x) {
+			found = append(found, x)
+		}
+	}
 	var hits []Hit
 	for _, x := range found {
-		h := Hit{File: s.file, Line: n, Token: x.token, Kind: x.kind}
+		h := Hit{File: s.file, Line: n, Token: x.token, Kind: x.kind, Possible: x.possible}
 		if x.kind != "" && !s.binary && s.old != nil {
 			if t := s.old(string(b[x.start:x.end])); t != "" {
 				h.Token, h.Old = t, true
@@ -193,6 +244,20 @@ func (s *scanner) look(b []byte, n int, whole bool) {
 		}
 		if pemHeader.Match(b) && !testPath.MatchString(s.file) {
 			s.pem = n
+		}
+		if s.pgp > 0 && s.pgpLast == n-1 {
+			switch {
+			case pemBody.Match(b) && !placeholder(string(pemBody.FindSubmatch(b)[1]), true):
+				hits = append(hits, Hit{File: s.file, Line: s.pgp, Kind: pgpKey})
+				s.pgp = 0
+			case pgpArmor.Match(b):
+				s.pgpLast = n
+			default:
+				s.pgp = 0
+			}
+		}
+		if pgpHeader.Match(b) && !testPath.MatchString(s.file) {
+			s.pgp, s.pgpLast = n, n
 		}
 	}
 	// A decoy is stopped even on a line marked to let keys through.
@@ -239,7 +304,7 @@ func (s *scanner) endFile() {
 		}
 	}
 	s.out.Allowed += len(s.allowed)
-	s.file, s.binary, s.wide, s.hits, s.allowed = "", false, false, nil, nil
+	s.file, s.binary, s.wide, s.hits, s.allowed, s.pgp, s.cmds, s.yaml, s.secret = "", false, false, nil, nil, 0, false, false, k8sSecret{}
 }
 
 // hunk parses "@@ -1,2 +3,4 @@".

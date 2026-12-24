@@ -72,7 +72,7 @@ struct ProjectSetupView: View {
         VStack(alignment: .leading, spacing: 6) {
             Text("Commands that get them by themselves").fontWeight(.medium)
             TextField("Commands", text: $commands, prompt: Text("tofu, npm")).modifier(FieldLook()).disabled(working)
-            Text("Only in this folder. Anything else gets them with: ocluso run -- COMMAND").font(.ui(size: 12)).foregroundStyle(Theme.soft).fixedSize(horizontal: false, vertical: true)
+            Text("Only in this folder. Anything else gets them with: ocluso run -- COMMAND").font(.ui(size: 11.5)).foregroundStyle(Theme.soft).fixedSize(horizontal: false, vertical: true)
         }
     }
 
@@ -80,11 +80,11 @@ struct ProjectSetupView: View {
         HStack(spacing: 10) {
             Toggle(k.name, isOn: Binding(get: { chosen.contains(k.name) }, set: { if $0 { chosen.insert(k.name) } else { chosen.remove(k.name) } })).labelsHidden().toggleStyle(.checkbox).disabled(working).frame(width: 16)
             VStack(alignment: .leading, spacing: 1) {
-                Text(k.name).font(.ui(size: 12.5, weight: .semibold, design: .monospaced)).lineLimit(1).truncationMode(.middle)
-                if let f = k.file { Text(Outside.text(f, max: 120) + (k.line.map { ":\($0)" } ?? "")).font(.ui(size: 12)).foregroundStyle(Theme.soft).lineLimit(1).truncationMode(.middle) }
+                Text(k.name).font(.ui(size: 13, weight: .semibold, design: .monospaced)).lineLimit(1).truncationMode(.middle)
+                if let f = k.file { Text(Outside.text(f, max: 120) + (k.line.map { ":\($0)" } ?? "")).font(.ui(size: 11.5)).foregroundStyle(Theme.soft).lineLimit(1).truncationMode(.middle) }
             }
             Spacer(minLength: 6)
-            Text(k.stored ? "In Ocluso" : "Not in Ocluso yet").font(.ui(size: 12)).foregroundStyle(k.stored ? Theme.soft : Theme.warn).fixedSize()
+            Text(k.stored ? "In Ocluso" : "Not in Ocluso yet").font(.ui(size: 11.5)).foregroundStyle(k.stored ? Theme.soft : Theme.warn).fixedSize()
         }
     }
 

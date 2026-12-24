@@ -225,6 +225,15 @@ var All = []*Source{
 		signedOut: []string{"gcloud auth login", "not currently have an active account", "reauthentication", "invalid_grant", "unauthenticated", "does not have any valid credentials"},
 	},
 	{
+		// https://learn.microsoft.com/en-us/cli/azure/account#az-account-get-access-token
+		// A token for scripts and REST calls, at most 60 minutes (az says). Terraform's
+		// azurerm provider and az itself can't take one: they sign in themselves.
+		ID: "azure", Name: "Azure sign-in", Example: "azure://arm", SignIn: "az login", Fresh: true,
+		bins: []string{"az"}, timeout: usual, env: []string{"AZURE_CONFIG_DIR", "AZURE_EXTENSION_DIR", "AZURE_CORE_*", "!AZURE_CORE_OUTPUT", "AZURE_CLI_*", "AZURE_CLOUD_NAME"},
+		parse:     parseAzureToken,
+		signedOut: []string{"az login", "aadsts", "no subscription found", "please run 'az login'"},
+	},
+	{
 		// https://docs.github.com/en/rest/apps/apps#create-an-installation-access-token-for-an-app
 		ID: "github-app", Name: "GitHub App", Example: "github-app://APP-ID/KEY/OWNER/REPO", Fresh: true, mint: true, parse: parseGitHubApp,
 	},
@@ -519,6 +528,51 @@ func parseAzure(rest string) (*call, error) {
 			return "", errUnexpected
 		}
 		return jsonField(*r.Value, field)
+	}}, nil
+}
+
+// azureResources are names for what an Azure token is for: those az knows by
+// --resource-type, and a few more by their scope.
+var azureResources = map[string][]string{
+	"arm": {"--resource-type", "arm"}, "graph": {"--resource-type", "ms-graph"}, "batch": {"--resource-type", "batch"},
+	"data-lake": {"--resource-type", "data-lake"}, "media": {"--resource-type", "media"}, "oss-rdbms": {"--resource-type", "oss-rdbms"},
+	"storage": {"--scope", "https://storage.azure.com/.default"}, "keyvault": {"--scope", "https://vault.azure.net/.default"},
+	"sql": {"--scope", "https://database.windows.net/.default"}, "devops": {"--scope", "499b84ac-1321-427f-aa17-267ca6975798/.default"},
+}
+
+var azureHostRe = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$`)
+
+// parseAzureToken: azure://RESOURCE[?tenant=…&subscription=…], RESOURCE one
+// of azureResources or a host (management.azure.com), for its .default scope.
+func parseAzureToken(rest string) (*call, error) {
+	name, query, hasQuery := strings.Cut(rest, "?")
+	args, ok := azureResources[name]
+	if !ok && azureHostRe.MatchString(name) {
+		args, ok = []string{"--scope", "https://" + name + "/.default"}, true
+	}
+	if !ok {
+		return nil, errors.New("it needs what the token is for: arm, graph, storage, keyvault, sql, devops, batch, data-lake, media, oss-rdbms, or a host such as management.azure.com")
+	}
+	args = append([]string{"account", "get-access-token"}, args...)
+	if hasQuery {
+		seen := map[string]bool{}
+		for _, kv := range strings.Split(query, "&") {
+			k, v, _ := strings.Cut(kv, "=")
+			if k != "tenant" && k != "subscription" || seen[k] || !wordRe.MatchString(v) {
+				return nil, errors.New("after ? only tenant=… and subscription=… are allowed, once each")
+			}
+			seen[k] = true
+			args = append(args, "--"+k, v)
+		}
+	}
+	return &call{args: append(args, "--output", "json", "--only-show-errors"), value: func(out []byte) (string, error) {
+		var r struct {
+			Token string `json:"accessToken"`
+		}
+		if json.Unmarshal(out, &r) != nil || r.Token == "" {
+			return "", errUnexpected
+		}
+		return r.Token, nil
 	}}, nil
 }
 

@@ -84,13 +84,17 @@ func (p *Program) Read() error {
 
 // Same reports whether p is the very file that was remembered, not written to
 // since. It needs no reading.
-func (f *File) Same(p Program) bool {
-	for _, k := range f.Programs {
-		if k.Command == p.Command && k.Real == p.Real && k.Stamp == p.Stamp {
-			return true
+func (f *File) Same(p Program) bool { return f.Known(p) != nil }
+
+// Known is the remembered program that p is the very file of, not written to
+// since, or nil.
+func (f *File) Known(p Program) *Program {
+	for i := range f.Programs {
+		if k := &f.Programs[i]; k.Command == p.Command && k.Real == p.Real && k.Stamp == p.Stamp {
+			return k
 		}
 	}
-	return false
+	return nil
 }
 
 // Fits reports whether p, once read, needs no question: the same bytes in the
@@ -98,20 +102,35 @@ func (f *File) Same(p Program) bool {
 // install, or a remembered program from the same developer, by its signature.
 // The same bytes elsewhere are not enough: a script finds its other files next
 // to itself.
-func (f *File) Fits(p Program) bool {
+func (f *File) Fits(p Program) bool { k, _ := f.Match(p); return k != nil }
+
+// Match is the remembered program that p fits, as Fits tells, and how:
+// "checksum", "script", "signature" or "version". The closest match wins.
+func (f *File) Match(p Program) (*Program, string) {
 	in, versioned := install(p.Real)
-	for _, k := range f.Programs {
+	var best *Program
+	how, rank := "", 0
+	for i := range f.Programs {
+		k := &f.Programs[i]
 		if k.Command != p.Command {
 			continue
 		}
-		if k.Real == p.Real && (k.Sum == p.Sum || k.Script && p.Script) || k.Signer != "" && k.Signer == p.Signer {
-			return true
+		h, r := "", 0
+		switch was, _ := install(k.Real); {
+		case k.Real == p.Real && k.Sum == p.Sum:
+			h, r = "checksum", 4
+		case k.Real == p.Real && k.Script && p.Script:
+			h, r = "script", 3
+		case k.Signer != "" && k.Signer == p.Signer:
+			h, r = "signature", 2
+		case versioned && was == in:
+			h, r = "version", 1
 		}
-		if was, _ := install(k.Real); versioned && was == in {
-			return true
+		if r > rank || r == rank && r > 0 && k.At.After(best.At) {
+			best, how, rank = k, h, r
 		}
 	}
-	return false
+	return best, how
 }
 
 var versionDir = regexp.MustCompile(`^v?[0-9]+(?:\.[0-9]+)+(?:[-_+.][A-Za-z0-9._+-]*)?$`)
@@ -184,9 +203,27 @@ func (f *File) Forget(command string) (n int) {
 	return n
 }
 
+// Watch lets the CLI hold this file to ocluso's record of its settings
+// (internal/cli/record.go). Loaded may leave out what the record doesn't have.
+var Watch struct {
+	Loaded func(path string, f *File)
+	Saved  func(path string, f *File)
+}
+
 // Load reads the file at path. A file that is missing is empty; one that can't
 // be read is an error, or damaging it would be a way around the question.
 func Load(path string) (*File, error) {
+	f, err := load(path)
+	if err == nil && Watch.Loaded != nil {
+		Watch.Loaded(path, f)
+	}
+	return f, err
+}
+
+// LoadAsIs is Load without the record: what the file says.
+func LoadAsIs(path string) (*File, error) { return load(path) }
+
+func load(path string) (*File, error) {
 	f := &File{}
 	b, err := os.ReadFile(path)
 	if errors.Is(err, os.ErrNotExist) {
@@ -233,7 +270,13 @@ func Update(path string, fn func(*File)) error {
 	if err = errors.Join(err, tmp.Close()); err != nil {
 		return err
 	}
-	return os.Rename(tmp.Name(), path)
+	if err := os.Rename(tmp.Name(), path); err != nil {
+		return err
+	}
+	if Watch.Saved != nil {
+		Watch.Saved(path, f)
+	}
+	return nil
 }
 
 // AdminOnly reports whether only an administrator can change what path
