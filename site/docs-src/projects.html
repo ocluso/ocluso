@@ -1,0 +1,96 @@
+  <section id="project" aria-labelledby="h-project">
+    <h2 id="h-project">Declare what a repo needs</h2>
+    <p>A repository can request credentials by name in <code>.ocluso.toml</code>. Commit this declaration so teammates can review it. Each teammate <a href="#trust">approves the request</a> on their own machine before Ocluso supplies the credentials it lists.</p>
+    <p>Run <code>ocluso</code> in the project folder. Ocluso finds credentials the project uses and asks which keys and commands to include. For project setup alone, run <code>ocluso project init</code> or choose <strong>Projects › Set up a project…</strong> in the app.</p>
+    <figure class="code">
+      <figcaption class="code-head"><span>.ocluso.toml</span></figcaption>
+<pre><code><span class="k">tokens</span>   = [<span class="s">"GITHUB_TOKEN"</span>, <span class="s">"OPENAI_API_KEY"</span>]
+<span class="k">commands</span> = [<span class="s">"tofu"</span>, <span class="s">"terraform"</span>]     <span class="cm"># optional: inject automatically only for these</span>
+
+[env]
+<span class="k">GH_TOKEN</span> = <span class="s">"GITHUB_TOKEN"</span>            <span class="cm"># optional: also expose a token under another name</span></code></pre>
+    </figure>
+    <ul>
+      <li>To provide the names yourself, run <code>ocluso project init GITHUB_TOKEN OPENAI_API_KEY --commands tofu,terraform</code> or write the file by hand. Add <code>--agents-md</code> to put a short section in the repository's <code>AGENTS.md</code>.</li>
+      <li>Approval sets up shims so supported commands in the declaration receive the requested tokens. If you omit <code>commands</code>, the request applies to every existing shimmed command.</li>
+      <li><code>ocluso run -- COMMAND</code> requests all the tokens in the approved declaration. The <code>commands</code> list controls automatic injection through shims.</li>
+      <li>Only <code>tokens</code>, <code>commands</code> and the tables <code>[env]</code> and <code>[from]</code> are accepted. <code>[from]</code> says <a href="#team">where your team keeps a key</a>; the rest are plain names. Anything else makes ocluso ignore the file and tell you which line or entry is wrong. The file must be a regular file, not a symlink.</li>
+    </ul>
+    <h3 id="onboard">Onboard a teammate</h3>
+    <p>Run this in the project folder after cloning the repository.</p>
+    <figure class="code">
+<pre><code>ocluso</code></pre>
+    </figure>
+    <p>Ocluso sets up the shell if needed, shows the request for approval, and prompts for any missing keys using hidden input. In a repository with several projects, run the command in the folder you work in.</p>
+    <p>To test it in a script, use <code>ocluso project check</code>. It exits 2 when a token is missing or unusable, 1 when the file is not trusted yet or a token needs attention, and 0 when everything is ready. <code>project show</code> prints the same view without reading values.</p>
+  </section>
+
+  <section id="trust" aria-labelledby="h-trust">
+    <h2 id="h-trust">Trust a repo's request</h2>
+    <p>Run <code>ocluso trust</code> in the repository to review and approve the credentials it requests. Approval lets the listed commands and their child processes use those credentials.</p>
+    <div class="note warn">
+      <p>Changes to the requested tokens, commands, or aliases require another approval. Code changes can run under an existing approval. Global <code>--for</code> bindings and explicit <code>-t</code> requests work independently of repository approval.</p>
+    </div>
+    <figure class="code">
+<pre><code><span class="p">$ </span>tofu plan
+<span class="del">ocluso: /Users/you/service/.ocluso.toml is not trusted on this machine, so the tokens
+it requests (GITHUB_TOKEN, OPENAI_API_KEY) were NOT injected. Review and allow it: ocluso trust</span>
+<span class="p">$ </span>ocluso trust
+/Users/you/service/.ocluso.toml asks for:
+  token    GITHUB_TOKEN                 stored
+  token    OPENAI_API_KEY               stored
+  for      tofu, terraform (and `ocluso run -- CMD`) in this directory tree
+Code in this repository that those commands run (build scripts, Terraform providers,
+test hooks) will be able to use these tokens.
+Trust this file? [y/N]</code></pre>
+    </figure>
+    <ul>
+      <li>The approval is stored in <code>~/.config/ocluso/trusted-projects.json</code>, never in the repository.</li>
+      <li>Comments and reordering are allowed under the existing approval.</li>
+      <li>It is tied to the directory. If the repository is deleted and another appears at the same path, the old approval does not carry over.</li>
+      <li><code>ocluso project init</code> trusts the file it writes when <em>you</em> run it. A file written by an agent stays a request, and agents cannot run <code>trust</code>.</li>
+    </ul>
+    <figure class="code">
+<pre><code><span class="p">$ </span>ocluso trust --list        <span class="cm"># approvals: trusted, changed, replaced or missing</span>
+<span class="p">$ </span>ocluso untrust             <span class="cm"># withdraw the approval for this repository</span>
+<span class="p">$ </span>ocluso untrust ~/old/repo  <span class="cm"># …or for one that no longer exists</span></code></pre>
+    </figure>
+  </section>
+
+  <section id="team" aria-labelledby="h-team">
+    <h2 id="h-team">Join a team's project</h2>
+    <p>A project can say where each key is kept. The address is safe to commit, in <code>.env.example</code> or under <code>[from]</code> in <code>.ocluso.toml</code>. One person sets it up:</p>
+    <figure class="code">
+<pre><code><span class="p">$ </span>ocluso convert --example --vault Engineering</code></pre>
+    </figure>
+    <p>Everybody else clones the project and types <code>ocluso</code>. It lists every address in full and asks once, with no as the default. Nothing is read before that. A key you already have is used instead. If a later commit changes an address, you are asked again.</p>
+  </section>
+
+  <section id="commit-check" aria-labelledby="h-commit-check">
+    <h2 id="h-commit-check">Keep keys out of commits</h2>
+    <figure class="code">
+<pre><code><span class="p">$ </span>ocluso commit-check --install     <span class="cm"># in a repository; undo with --remove</span></code></pre>
+    </figure>
+    <p>Every commit is then checked for your stored keys and the key formats of about 35 services. It shows the file, the line and the key's name, never the value. Your own pre-commit hook keeps working. If a line only looks like a key, put <code>ocluso:allow</code> in a comment on it. It catches accidents: <code>git commit --no-verify</code> skips it.</p>
+    <p><span class="ver">0.16</span> For each key it finds, it offers the fix that keeps the key in Ocluso: <code>ocluso convert FILE</code> for an env or config file, the CI's own variable for CI settings, and the stdin or environment form for a password typed into a command. It also stops passwords that commands name in scripts, build files and CI, and PGP private keys.</p>
+  </section>
+
+  <section id="companies" aria-labelledby="h-companies">
+    <h2 id="h-companies">Company laptops</h2>
+    <h3 id="company-limits">If something is blocked</h3>
+    <p>Company settings can limit what ocluso does. Don't work around them; ask your IT team.</p>
+    <ul>
+      <li><strong>Hooks switched off in Claude Code.</strong> Ocluso then can't stop a risky command or a pasted key there. Commands still get their keys, and their output is still masked. <code>ocluso doctor</code> tells you.</li>
+      <li><strong>The window for a new key is blocked.</strong> On a Mac it uses <code>osascript</code>, which some security tools stop. Use a terminal instead: <code>ocluso add NAME</code> or <code>ocluso rotate NAME</code>.</li>
+    </ul>
+    <h3 id="company-rules">For IT and security teams</h3>
+    <ul>
+      <li><strong>Numbers only.</strong> <code>ocluso report --summary --json</code> counts the keys in plain text on a laptop, without names. Your device management can collect it; ocluso sends nothing itself.</li>
+      <li><strong>Rules.</strong> A policy file that only root can write can keep agents away from some keys, let them have others only after a <a href="https://github.com/DeeAjayi/ocluso/blob/main/docs/APPROVALS.md">person said yes</a>, require stand-ins or send the <a href="#log-to">activity log</a> to you. <code>ocluso policy</code> shows what applies. The rules bind ocluso, not the laptop.</li>
+      <li><strong>Your own AI gateway.</strong> Programs get a stand-in, and ocluso sends the key only to your address. Add <code>--ca-file FILE</code> for your own certificates and <code>--header 'Name: value'</code> for a header the gateway wants:</li>
+    </ul>
+    <figure class="code">
+<pre><code><span class="p">$ </span>ocluso add CORP_AI --env OPENAI_API_KEY --provider openai --base-url https://ai.example.com/v1</code></pre>
+    </figure>
+    <p>Every rule, and a script for collecting the numbers: <a href="https://github.com/DeeAjayi/ocluso/blob/main/docs/COMPANIES.md">Ocluso for companies</a>.</p>
+  </section>

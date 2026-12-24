@@ -1,0 +1,126 @@
+  <section id="install" aria-labelledby="h-install">
+    <h2 id="h-install">Install</h2>
+    <p>With <a href="https://brew.sh">Homebrew</a>, on macOS or Linux. On Linux, also install <code>secret-tool</code> (<code>apt install libsecret-tools</code>). Windows is not supported yet.</p>
+    <div class="cmd" role="group" aria-label="Install command">
+      <code><span class="p" aria-hidden="true">$ </span>brew install deeajayi/tap/ocluso</code>
+      <button class="copy" type="button" data-copy="brew install deeajayi/tap/ocluso" aria-label="Copy install command">
+        <svg class="icon i-copy" aria-hidden="true"><use href="#i-copy"/></svg><svg class="icon i-check" aria-hidden="true"><use href="#i-check"/></svg>Copy
+      </button>
+    </div>
+    <p>Homebrew 7 and later ask you once to trust a tap that isn't Homebrew's own: <code>brew trust deeajayi/tap</code>.</p>
+    <h3 id="install-app">The macOS app</h3>
+    <p>For macOS 14 or later. This installs the app and the CLI:</p>
+    <div class="cmd" role="group" aria-label="Install the app">
+      <code><span class="p" aria-hidden="true">$ </span>brew install --cask deeajayi/tap/ocluso-app</code>
+      <button class="copy" type="button" data-copy="brew install --cask deeajayi/tap/ocluso-app" aria-label="Copy the app's install command">
+        <svg class="icon i-copy" aria-hidden="true"><use href="#i-copy"/></svg><svg class="icon i-check" aria-hidden="true"><use href="#i-check"/></svg>Copy
+      </button>
+    </div>
+    <p>Or <a href="https://github.com/DeeAjayi/ocluso/releases/latest/download/Ocluso.zip">download Ocluso.zip</a>, unzip it and move Ocluso to Applications. It is signed and notarized by Apple. Install the CLI as well to use <code>ocluso</code> in a terminal.</p>
+    <h3 id="from-source">From source</h3>
+    <p>Use the Go version listed in <a href="https://github.com/DeeAjayi/ocluso/blob/main/go.mod"><code>go.mod</code></a> or later. On macOS, the app and Touch ID helper also need the Xcode Command Line Tools.</p>
+    <figure class="code">
+<pre><code><span class="p">$ </span>git clone https://github.com/DeeAjayi/ocluso &amp;&amp; cd ocluso &amp;&amp; ./install.sh</code></pre>
+    </figure>
+    <p>This puts the CLI at <code>~/.local/bin/ocluso</code> and, on macOS, the app at <code>~/Applications/Ocluso.app</code>.</p>
+    <ul>
+      <li><code>./install.sh --no-gui</code> installs the CLI only.</li>
+      <li><code>PREFIX=/some/dir ./install.sh</code> installs to <code>/some/dir/bin</code> instead of <code>~/.local/bin</code>.</li>
+      <li>Prebuilt CLI binaries for macOS and Linux are attached to each <a href="https://github.com/DeeAjayi/ocluso/releases">GitHub release</a>.</li>
+      <li>To check that an archive was built by this repository's release workflow and not changed since: <code>gh attestation verify ocluso_*.tar.gz --repo DeeAjayi/ocluso</code>. For releases after 0.15.0. <span class="ver">0.16</span></li>
+    </ul>
+    <h3 id="update">Update</h3>
+    <figure class="code">
+<pre><code><span class="p">$ </span>brew update &amp;&amp; brew upgrade ocluso
+<span class="p">$ </span>ocluso setup     <span class="cm"># shows what changed for your shell and AI tools, if anything</span></code></pre>
+    </figure>
+    <p>Then quit and reopen your AI tools, because they keep running the old version until you do. For the Mac app, <code>brew upgrade --cask ocluso-app</code>, or download it again. Built from source: <code>git pull &amp;&amp; ./install.sh</code> in the folder you cloned. Then quit Ocluso from its menu bar icon and open it again.</p>
+    <h3 id="uninstall">Uninstall</h3>
+    <p>Run <code>ocluso teardown</code> to remove the shell and agent integration, which also lists the <code>.env</code> files and MCP servers that rely on ocluso. Put back the keys you still need with <code>ocluso copy NAME</code>. Then <code>brew uninstall --cask ocluso-app</code> and <code>brew uninstall ocluso</code>, or delete <code>~/.local/bin/ocluso</code> and <code>~/Applications/Ocluso.app</code>. Delete <code>~/.config/ocluso</code> last: it holds the list of your key names. Values stay in your keychain until you remove them with <code>ocluso rm NAME</code>.</p>
+  </section>
+
+  <section id="quickstart" aria-labelledby="h-quickstart">
+    <h2 id="h-quickstart">Quick start</h2>
+    <p>You'll need GitHub CLI (<code>gh</code>) and a GitHub personal access token. See the <a href="guide-github.html#option-2-a-token-you-made-yourself">GitHub guide</a> for token setup.</p>
+    <h3>Add a token and set up your shell</h3>
+    <p>Enter the token at the hidden prompt. The <code>--for gh</code> option links it to <code>gh</code>. Review the changes <code>ocluso setup</code> proposes, including the line that puts Ocluso's command wrappers on your shell's <code>PATH</code>.</p>
+    <figure class="code">
+<pre><code>ocluso add GITHUB_TOKEN --for gh
+ocluso setup --only shell</code></pre>
+    </figure>
+    <h3>Verify the setup in a new terminal</h3>
+    <figure class="code">
+<pre><code>gh api user --jq .login
+ocluso log GITHUB_TOKEN</code></pre>
+    </figure>
+    <p>The first command prints your GitHub username. Look for the new <code>gh api user</code> entry in the audit log to confirm that Ocluso supplied <code>GITHUB_TOKEN</code>. If the entry is missing, see <a href="#troubleshooting">Troubleshooting</a>.</p>
+    <p>To set up or join a shared project, run <code>ocluso</code> in its folder. See <a href="#project">repository setup</a>.</p>
+    <h3 id="migrate-credentials">Move existing credentials</h3>
+    <p>In the project directory, preview what Ocluso found in your shell startup files, the project's <code>.env</code>, and supported MCP server settings.</p>
+    <figure class="code">
+<pre><code>ocluso start --dry-run</code></pre>
+    </figure>
+    <p>Review the preview, then run <code>ocluso start</code> and approve the plan to store the keys and remove eligible plaintext copies. Ocluso reports anything it leaves in place, such as duplicate definitions, files tracked by Git, and settings another tool still needs.</p>
+    <p>For a read-only inventory of plaintext credentials, use <code>ocluso report</code>. Its <code>--share</code> option prints counts without credential names.</p>
+    <p><span class="ver">0.16</span> The report counts a key only when Ocluso is sure of it: it is the value of a key you stored, it has a service's key format, or it is a private key. A value that only its variable's name says is a key is listed apart under <strong>Possible keys</strong>, with why, and is not counted.</p>
+    <div class="next">
+      <a href="#tools">Use Ocluso with other tools<span>Find examples for your CLI, language, or platform.</span></a>
+      <a href="#agents">Set up an AI coding agent<span>Connect Claude Code, Codex, or Cursor.</span></a>
+    </div>
+  </section>
+
+  <section id="use" aria-labelledby="h-use">
+    <h2 id="h-use">How a command gets a key</h2>
+    <h3 id="run">Explicitly: <code>ocluso run</code></h3>
+    <figure class="code">
+<pre><code><span class="p">$ </span>ocluso run -t OPENAI_API_KEY -- python eval.py
+<span class="p">$ </span>ocluso run -t AWS_ACCESS_KEY_ID -t AWS_SECRET_ACCESS_KEY -- aws sts get-caller-identity
+<span class="p">$ </span>ocluso run -e MY_TOKEN=github-work -- ./script.sh   <span class="cm"># inject secret "github-work" as $MY_TOKEN, this run only</span>
+<span class="p">$ </span>ocluso run -- make deploy                           <span class="cm"># no -t: use what this repo declares (see below)</span></code></pre>
+    </figure>
+    <p>The command runs with your terminal attached, so colours, interactive prompts such as <code>tofu apply</code>'s "Enter a value:", Ctrl-C and exit codes behave as usual.</p>
+    <div class="table-wrap">
+      <table>
+        <caption class="sr-only">Options for ocluso run</caption>
+        <thead><tr><th scope="col">Option</th><th scope="col">Meaning</th></tr></thead>
+        <tbody>
+          <tr><td class="nw"><code>-t NAME</code></td><td>Inject this token. Repeatable.</td></tr>
+          <tr><td class="nw"><code>-e VAR=NAME</code></td><td>Inject token NAME as <code>$VAR</code> for this run only.</td></tr>
+          <tr><td class="nw"><code>--no-project</code></td><td>Ignore the repository's <code>.ocluso.toml</code>.</td></tr>
+          <tr><td class="nw"><code>--pty auto|always|never</code></td><td>Whether to run the command in a pseudo-terminal. <code>auto</code> uses one when you are at a terminal.</td></tr>
+          <tr><td class="nw"><code>--no-mask</code></td><td>Turn masking off. Only in an interactive terminal, and never for agents.</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <h3 id="shims">Automatically: shims</h3>
+    <p>When you bind a token to a command with <code>--for</code>, ocluso creates a small wrapper with that command's name in <code>~/.config/ocluso/shims</code>. <code>ocluso setup</code> puts that directory first on your PATH. Running <code>tofu plan</code> then goes through the wrapper, which starts the real <code>tofu</code> with the token in its environment and masks its output.</p>
+    <figure class="code">
+<pre><code><span class="p">$ </span>ocluso shims list
+shim dir: /Users/you/.config/ocluso/shims
+  gh             GITHUB_TOKEN
+  tofu           GITHUB_TOKEN
+<span class="p">$ </span>ocluso shims add make      <span class="cm"># a shim for a command no token is bound to (it uses the repo's file)</span>
+<span class="p">$ </span>ocluso shims sync          <span class="cm"># recreate shims from the current bindings</span></code></pre>
+    </figure>
+    <div class="note">
+      <p>A token bound with <code>--for terraform</code> is injected wherever you run <code>terraform</code>, including inside a repository you have just cloned. Bind only tokens you would use anywhere, and leave the rest to the per-repository file, which needs your approval.</p>
+    </div>
+    <h3 id="version-managers">Version managers: tfenv, asdf, mise, nvm</h3>
+    <p>The shim adds the key, then runs the next <code>terraform</code> on your PATH. A version manager behind it still picks the version for each folder.</p>
+    <ul>
+      <li><strong>tfenv, asdf, nvm, pyenv and other version managers with shims of their own work as they are.</strong> Ocluso's folder comes first, theirs next.</li>
+      <li><strong>A "system" version doesn't loop.</strong> asdf and mise then look past their own folder and find Ocluso's shim again; the shim sends the command on to the next one on PATH, not back to them.</li>
+      <li><strong><code>mise activate</code> puts the version's own folder first</strong>, and so can anything else that rearranges PATH at every prompt. The command then runs without its key; nothing breaks. <code>ocluso doctor</code> names the folder that comes first. Use mise's shims instead (<code>mise activate --shims</code>), which stay where your shell file puts them, or run it as <code>ocluso run -- terraform</code>.</li>
+      <li><code>which terraform</code> shows Ocluso's shim. <code>ocluso shims list</code> shows which commands have one.</li>
+    </ul>
+    <p>These cases are tested with stand-ins for tfenv, asdf and mise.</p>
+    <h3 id="no-shims">Without shims in your terminal</h3>
+    <p>If you'd rather nothing changed PATH in your terminal:</p>
+    <ul>
+      <li><code>ocluso setup --only claude,codex,cursor</code> connects your agents and leaves your shell files alone. Inside an agent's session, Ocluso still puts its shims first, so <code>gh</code> and <code>tofu</code> get their keys there. Its hooks stop commands that would read a key, in any case.</li>
+      <li>In your terminal, start what needs a key with <code>ocluso run -t NAME -- COMMAND</code>, or declare the keys once in the repository's <code>.ocluso.toml</code> and use <code>ocluso run -- COMMAND</code>.</li>
+      <li><code>ocluso shims rm COMMAND</code> removes one shim. <code>ocluso convert --no-shim</code> doesn't add one.</li>
+    </ul>
+    <h3 id="masking">What masking covers</h3>
+    <p>Masking applies to the command's standard output and error. It does not reach files the command writes (for example <code>TF_LOG_PATH</code> or a saved plan file), and a program that deliberately transforms the value (reverses it, splits it one character per line) defeats it. If a program prints part of a token, pauses for more than a tenth of a second and then prints the rest, up to six leading characters can appear; that is normally the public prefix such as <code>ghp_</code>.</p>
+  </section>

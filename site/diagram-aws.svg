@@ -1,35 +1,35 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 460 658" width="460" height="658">
-<defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#1c1433"/></marker><marker id="r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#c2381b"/></marker><marker id="g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#0b7a57"/></marker></defs>
-<rect x="16" y="12" width="428" height="64" rx="10" fill="#ffffff" stroke="#1c1433" stroke-width="1.5"/>
-<text x="30" y="39" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="15" font-weight="650" fill="#1c1433" text-anchor="start">aws s3 ls, boto3, tofu…</text>
-<text x="30" y="61" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="13" font-weight="400" fill="#5e5671" text-anchor="start">any AWS CLI or SDK</text>
-<line x1="52" y1="76" x2="52" y2="124" stroke="#1c1433" stroke-width="1.6" marker-end="url(#a)"/>
-<text x="66" y="106.0" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="12.5" font-weight="400" fill="#5e5671" text-anchor="start">needs credentials</text>
-<rect x="16" y="126" width="428" height="64" rx="10" fill="#ffffff" stroke="#5e5671" stroke-width="1.5" stroke-dasharray="5 4"/>
-<text x="432" y="144" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="11" font-weight="600" fill="#5e5671" text-anchor="end">file</text>
-<text x="30" y="153" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="15" font-weight="650" fill="#1c1433" text-anchor="start">~/.aws/credentials</text>
-<text x="30" y="175" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="13" font-weight="400" fill="#5e5671" text-anchor="start">credential_process = ocluso aws-login default</text>
-<line x1="52" y1="190" x2="52" y2="238" stroke="#1c1433" stroke-width="1.6" marker-end="url(#a)"/>
-<text x="66" y="220.0" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="12.5" font-weight="400" fill="#5e5671" text-anchor="start">runs</text>
-<rect x="16" y="240" width="428" height="64" rx="10" fill="#e7f4ef" stroke="#0b7a57" stroke-width="1.5"/>
-<text x="432" y="258" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="11" font-weight="600" fill="#0b7a57" text-anchor="end">ocluso</text>
-<text x="30" y="267" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="15" font-weight="650" fill="#1c1433" text-anchor="start">ocluso aws-login</text>
-<text x="30" y="289" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="13" font-weight="400" fill="#5e5671" text-anchor="start">answers AWS tools only, and logs the use</text>
-<line x1="52" y1="304" x2="52" y2="352" stroke="#1c1433" stroke-width="1.6" marker-end="url(#a)"/>
-<text x="66" y="334.0" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="12.5" font-weight="400" fill="#5e5671" text-anchor="start">reads the stored key</text>
+<defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#0c1413"/></marker><marker id="r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#c4321f"/></marker><marker id="g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#0a7566"/></marker></defs>
+<rect x="16" y="12" width="428" height="64" rx="10" fill="#ffffff" stroke="#0c1413" stroke-width="1.5"/>
+<text x="30" y="39" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="15" font-weight="650" fill="#0c1413" text-anchor="start">aws s3 ls, boto3, tofu…</text>
+<text x="30" y="61" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="13" font-weight="400" fill="#4f5d5a" text-anchor="start">any AWS CLI or SDK</text>
+<line x1="52" y1="76" x2="52" y2="124" stroke="#0c1413" stroke-width="1.6" marker-end="url(#a)"/>
+<text x="66" y="106.0" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="12.5" font-weight="400" fill="#4f5d5a" text-anchor="start">needs credentials</text>
+<rect x="16" y="126" width="428" height="64" rx="10" fill="#ffffff" stroke="#4f5d5a" stroke-width="1.5" stroke-dasharray="5 4"/>
+<text x="432" y="144" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="11" font-weight="600" fill="#4f5d5a" text-anchor="end">file</text>
+<text x="30" y="153" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="15" font-weight="650" fill="#0c1413" text-anchor="start">~/.aws/credentials</text>
+<text x="30" y="175" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="13" font-weight="400" fill="#4f5d5a" text-anchor="start">credential_process = ocluso aws-login default</text>
+<line x1="52" y1="190" x2="52" y2="238" stroke="#0c1413" stroke-width="1.6" marker-end="url(#a)"/>
+<text x="66" y="220.0" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="12.5" font-weight="400" fill="#4f5d5a" text-anchor="start">runs</text>
+<rect x="16" y="240" width="428" height="64" rx="10" fill="#e8faf6" stroke="#0a7566" stroke-width="1.5"/>
+<text x="432" y="258" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="11" font-weight="600" fill="#0a7566" text-anchor="end">ocluso</text>
+<text x="30" y="267" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="15" font-weight="650" fill="#0c1413" text-anchor="start">ocluso aws-login</text>
+<text x="30" y="289" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="13" font-weight="400" fill="#4f5d5a" text-anchor="start">answers AWS tools only, and logs the use</text>
+<line x1="52" y1="304" x2="52" y2="352" stroke="#0c1413" stroke-width="1.6" marker-end="url(#a)"/>
+<text x="66" y="334.0" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="12.5" font-weight="400" fill="#4f5d5a" text-anchor="start">reads the stored key</text>
 <rect x="16" y="354" width="428" height="64" rx="10" fill="#fff6e3" stroke="#a86f00" stroke-width="1.5"/>
 <text x="432" y="372" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="11" font-weight="600" fill="#a86f00" text-anchor="end">local</text>
-<text x="30" y="381" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="15" font-weight="650" fill="#1c1433" text-anchor="start">Keychain</text>
-<text x="30" y="403" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="13" font-weight="400" fill="#5e5671" text-anchor="start">the long-lived access key, never handed out</text>
-<line x1="52" y1="418" x2="52" y2="466" stroke="#1c1433" stroke-width="1.6" marker-end="url(#a)"/>
-<text x="66" y="448.0" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="12.5" font-weight="400" fill="#5e5671" text-anchor="start">asks for a temporary key</text>
-<rect x="16" y="468" width="428" height="64" rx="10" fill="#f2f1f5" stroke="#5e5671" stroke-width="1.5"/>
-<text x="432" y="486" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="11" font-weight="600" fill="#5e5671" text-anchor="end">online</text>
-<text x="30" y="495" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="15" font-weight="650" fill="#1c1433" text-anchor="start">AWS STS</text>
-<text x="30" y="517" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="13" font-weight="400" fill="#5e5671" text-anchor="start">makes a key that ends within an hour</text>
-<line x1="52" y1="532" x2="52" y2="580" stroke="#1c1433" stroke-width="1.6" marker-end="url(#a)"/>
-<text x="66" y="562.0" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="12.5" font-weight="400" fill="#5e5671" text-anchor="start">temporary key, back up the chain</text>
-<rect x="16" y="582" width="428" height="64" rx="10" fill="#ffffff" stroke="#1c1433" stroke-width="1.5"/>
-<text x="30" y="609" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="15" font-weight="650" fill="#1c1433" text-anchor="start">The AWS tool</text>
-<text x="30" y="631" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="13" font-weight="400" fill="#5e5671" text-anchor="start">gets only the one-hour key</text>
+<text x="30" y="381" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="15" font-weight="650" fill="#0c1413" text-anchor="start">Keychain</text>
+<text x="30" y="403" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="13" font-weight="400" fill="#4f5d5a" text-anchor="start">the long-lived access key, never handed out</text>
+<line x1="52" y1="418" x2="52" y2="466" stroke="#0c1413" stroke-width="1.6" marker-end="url(#a)"/>
+<text x="66" y="448.0" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="12.5" font-weight="400" fill="#4f5d5a" text-anchor="start">asks for a temporary key</text>
+<rect x="16" y="468" width="428" height="64" rx="10" fill="#f1f4f3" stroke="#4f5d5a" stroke-width="1.5"/>
+<text x="432" y="486" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="11" font-weight="600" fill="#4f5d5a" text-anchor="end">online</text>
+<text x="30" y="495" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="15" font-weight="650" fill="#0c1413" text-anchor="start">AWS STS</text>
+<text x="30" y="517" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="13" font-weight="400" fill="#4f5d5a" text-anchor="start">makes a key that ends within an hour</text>
+<line x1="52" y1="532" x2="52" y2="580" stroke="#0c1413" stroke-width="1.6" marker-end="url(#a)"/>
+<text x="66" y="562.0" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="12.5" font-weight="400" fill="#4f5d5a" text-anchor="start">temporary key, back up the chain</text>
+<rect x="16" y="582" width="428" height="64" rx="10" fill="#ffffff" stroke="#0c1413" stroke-width="1.5"/>
+<text x="30" y="609" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="15" font-weight="650" fill="#0c1413" text-anchor="start">The AWS tool</text>
+<text x="30" y="631" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="13" font-weight="400" fill="#4f5d5a" text-anchor="start">gets only the one-hour key</text>
 </svg>
