@@ -7,7 +7,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Download Ocluso for Mac and Linux</title>
   <meta name="description" content="Download the Ocluso Mac app, signed and notarized by Apple, or install it with Homebrew on macOS and Linux. Free and open source. No account, no server, no telemetry.">
-  <meta name="theme-color" content="#3a2bd1">
+  <meta name="theme-color" content="#0b1211">
   <meta name="color-scheme" content="light">
   <link rel="canonical" href="https://ocluso.example.com/download.html">
   <link rel="icon" href="favicon.svg?v=dev" type="image/svg+xml">
@@ -50,10 +50,11 @@
 </header>
 
 <main id="main">
-<section class="hero get-hero">
+<section class="hero get">
   <div class="wrap">
-    <h1>Download Ocluso</h1>
-    <p class="lead">Free and open source. It keeps your API keys out of files, command output and the chat.</p>
+    <p class="eyebrow"><i></i>Free and open source</p>
+    <h1>Download <em>Ocluso</em></h1>
+    <p class="lead">It takes your API keys out of the files your AI agent reads, and shows you every use of them.</p>
 
     <p class="os-note for-windows">Ocluso doesn't run on Windows yet. It runs on macOS and Linux.</p>
 
@@ -63,60 +64,59 @@
     </div>
 
     <div class="for-mac">
-      <div class="row"><a class="btn get" href="https://github.com/DeeAjayi/ocluso/releases/latest/download/Ocluso.zip"><svg class="icon" aria-hidden="true"><use href="#i-down"/></svg>Download for Mac</a></div>
+      <div class="row"><a class="btn mint get-btn" href="https://github.com/DeeAjayi/ocluso/releases/latest/download/Ocluso.zip"><svg class="icon" aria-hidden="true"><use href="#i-down"/></svg>Download for Mac</a></div>
       <p class="fine">macOS 14 or later <span aria-hidden="true">·</span> Signed and notarized by Apple <span aria-hidden="true">·</span> No account, no telemetry</p>
       <p class="or">Or with Homebrew, which also adds the <code>ocluso</code> command to your terminal</p>
       <div class="row"><div class="cmd"><code><span class="p" aria-hidden="true">$ </span>brew install --cask deeajayi/tap/ocluso-app</code><button class="copy" type="button" data-copy="brew install --cask deeajayi/tap/ocluso-app" aria-label="Copy the app's install command"><svg class="icon i-copy" aria-hidden="true"><use href="#i-copy"/></svg><svg class="icon i-check" aria-hidden="true"><use href="#i-check"/></svg></button></div></div>
     </div>
   </div>
-  <svg class="sun" viewBox="3 3 26 26" aria-hidden="true"><defs><linearGradient id="g1" x1="0" y1="3" x2="0" y2="29" gradientUnits="userSpaceOnUse"><stop stop-color="#fff3c4"/><stop offset=".45" stop-color="#ffc25e"/><stop offset="1" stop-color="#ff6f6f"/></linearGradient></defs><g fill="url(#g1)"><path d="M16 3A13 13 0 0 0 3.35 13H28.65A13 13 0 0 0 16 3z"/><path d="M3 16A13 13 0 0 0 4.22 21.5H27.78A13 13 0 0 0 29 16z"/><path d="M6.16 24.5A13 13 0 0 0 16 29 13 13 0 0 0 25.84 24.5z"/></g></svg>
 </section>
 
 <section class="band" id="next" aria-labelledby="h-next">
   <div class="wrap">
     <div class="center"><h2 id="h-next">After you open it</h2><p class="lead">Unzip it, move Ocluso to Applications and open it. It asks before it changes anything.</p></div>
-    <ol class="opens">
-      <li>
-        <div class="say"><span class="n" aria-hidden="true">1</span><h3>It looks for your keys</h3><p>In your shell files, history and MCP settings. It only reads.</p></div>
+    <ol class="cards3 opens">
+      <li class="card">
+        <i aria-hidden="true">1</i><h3>It looks for your keys</h3><p>In your shell files, history and MCP settings. It only reads.</p>
         <div class="pic" aria-hidden="true">
-          <div class="found"><span><b>OPENAI_API_KEY</b><code>~/.zshrc</code></span><span class="tag bad">plain text</span></div>
-          <div class="found"><span><b>STRIPE_KEY</b><code>~/.zsh_history</code></span><span class="tag bad">plain text</span></div>
-          <div class="found"><span><b>GITHUB_TOKEN</b><code>~/.cursor/mcp.json</code></span><span class="tag bad">plain text</span></div>
+          <div><span><b>OPENAI_API_KEY</b><small>~/.zshrc</small></span><em class="bad">plain text</em></div>
+          <div><span><b>STRIPE_KEY</b><small>~/.zsh_history</small></span><em class="bad">plain text</em></div>
+          <div><span><b>GITHUB_TOKEN</b><small>~/.cursor/mcp.json</small></span><em class="bad">plain text</em></div>
         </div>
       </li>
-      <li>
-        <div class="say"><span class="n" aria-hidden="true">2</span><h3>You choose what moves</h3><p>Ticked keys go into your keychain. Untick one to leave it where it is.</p></div>
+      <li class="card">
+        <i aria-hidden="true">2</i><h3>You choose what moves</h3><p>Ticked keys go into your keychain. Untick one to leave it where it is.</p>
         <div class="pic" aria-hidden="true">
-          <div class="found"><i class="tick on"></i><b>OPENAI_API_KEY</b><span class="tag good">keychain</span></div>
-          <div class="found"><i class="tick on"></i><b>STRIPE_KEY</b><span class="tag good">keychain</span></div>
-          <div class="found"><i class="tick"></i><b>GITHUB_TOKEN</b><span class="tag">stays</span></div>
-          <span class="go">Move 2 keys</span>
+          <div><span class="tick on"></span><b>OPENAI_API_KEY</b><em class="good">keychain</em></div>
+          <div><span class="tick on"></span><b>STRIPE_KEY</b><em class="good">keychain</em></div>
+          <div><span class="tick"></span><b>GITHUB_TOKEN</b><em>stays</em></div>
+          <strong>Move 2 keys</strong>
         </div>
       </li>
-      <li>
-        <div class="say"><span class="n" aria-hidden="true">3</span><h3>Your agent works as before</h3><p>Claude Code, Codex and Cursor run the same commands. A key in the output is replaced before they read it.</p></div>
-        <pre class="pic term" aria-hidden="true"><span class="good">●</span> npm test
+      <li class="card">
+        <i aria-hidden="true">3</i><h3>Your agent works as before</h3><p>Claude Code, Codex and Cursor run the same commands. A key in the output is replaced before they read it.</p>
+        <pre class="pic" aria-hidden="true"><span class="dim">$</span> npm test
   key: <span class="good">[REDACTED:STRIPE_KEY]</span>
   ✓ 42 passed
 
-<span class="good">●</span> gh pr create --fill
+<span class="dim">$</span> gh pr create --fill
   github.com/you/app/pull/43</pre>
       </li>
     </ol>
-    <p class="center seatbelt">A seatbelt, not a wall. <a href="docs.html#security">What it stops and what it doesn't</a></p>
+    <p class="under center">A seatbelt, not a wall. <a href="docs-reference.html#security">What it stops and what it doesn't</a></p>
   </div>
 </section>
 
-<section class="band" id="ways" aria-labelledby="h-ways" style="padding-top:0">
+<section class="band alt" id="other" aria-labelledby="h-other">
   <div class="wrap">
-    <div class="center"><h2 id="h-ways">Other ways to install</h2></div>
-    <ul class="ways">
+    <div class="center"><h2 id="h-other">Other ways to install</h2></div>
+    <ul class="other">
       <li>
         <div><h3>Command line only</h3><p>macOS and Linux, with <a href="https://brew.sh">Homebrew</a>. On Linux, also <code>apt install libsecret-tools</code>.</p></div>
         <div class="cmd"><code><span class="p" aria-hidden="true">$ </span>brew install deeajayi/tap/ocluso</code><button class="copy" type="button" data-copy="brew install deeajayi/tap/ocluso" aria-label="Copy the command-line install command"><svg class="icon i-copy" aria-hidden="true"><use href="#i-copy"/></svg><svg class="icon i-check" aria-hidden="true"><use href="#i-check"/></svg></button></div>
       </li>
       <li>
-        <div><h3>From source</h3><p>Needs Go, and on macOS the Xcode Command Line Tools. <a href="docs.html#from-source">Options</a></p></div>
+        <div><h3>From source</h3><p>Needs Go, and on macOS the Xcode Command Line Tools. <a href="docs-start.html#from-source">Options</a></p></div>
         <div class="cmd"><code><span class="p" aria-hidden="true">$ </span>git clone https://github.com/DeeAjayi/ocluso &amp;&amp; cd ocluso &amp;&amp; ./install.sh</code><button class="copy" type="button" data-copy="git clone https://github.com/DeeAjayi/ocluso &amp;&amp; cd ocluso &amp;&amp; ./install.sh" aria-label="Copy the build-from-source command"><svg class="icon i-copy" aria-hidden="true"><use href="#i-copy"/></svg><svg class="icon i-check" aria-hidden="true"><use href="#i-check"/></svg></button></div>
       </li>
       <li>
@@ -124,13 +124,12 @@
         <a class="btn" href="https://github.com/DeeAjayi/ocluso/releases">See the releases</a>
       </li>
     </ul>
-    <p class="center after-ways"><a href="docs.html#update">Update</a> <span aria-hidden="true">·</span> <a href="docs.html#uninstall">Remove it</a> <span aria-hidden="true">·</span> <a href="docs.html#quickstart">Quick start</a></p>
+    <p class="under center"><a href="docs-start.html#update">Update</a> <span aria-hidden="true">·</span> <a href="docs-start.html#uninstall">Remove it</a> <span aria-hidden="true">·</span> <a href="docs-start.html#quickstart">Quick start</a></p>
   </div>
 </section>
 
 <section class="end">
-  <div class="wrap"><h2>Free and open source</h2><div class="row"><a class="btn get" href="https://github.com/DeeAjayi/ocluso/releases/latest/download/Ocluso.zip"><svg class="icon" aria-hidden="true"><use href="#i-down"/></svg>Download for Mac</a></div><p>No account, no server, no telemetry. <a href="https://github.com/DeeAjayi/ocluso">Read the source</a></p></div>
-  <svg class="sun" viewBox="3 3 26 26" aria-hidden="true"><defs><linearGradient id="g2" x1="0" y1="3" x2="0" y2="29" gradientUnits="userSpaceOnUse"><stop stop-color="#fff3c4"/><stop offset=".45" stop-color="#ffc25e"/><stop offset="1" stop-color="#ff6f6f"/></linearGradient></defs><g fill="url(#g2)"><path d="M16 3A13 13 0 0 0 3.35 13H28.65A13 13 0 0 0 16 3z"/><path d="M3 16A13 13 0 0 0 4.22 21.5H27.78A13 13 0 0 0 29 16z"/><path d="M6.16 24.5A13 13 0 0 0 16 29 13 13 0 0 0 25.84 24.5z"/></g></svg>
+  <div class="wrap"><h2>Free and open source</h2><div class="row"><a class="btn mint get-btn" href="https://github.com/DeeAjayi/ocluso/releases/latest/download/Ocluso.zip"><svg class="icon" aria-hidden="true"><use href="#i-down"/></svg>Download for Mac</a></div><p>No account, no server, no telemetry. <a href="https://github.com/DeeAjayi/ocluso">Read the source</a></p></div>
 </section>
 </main>
 
@@ -138,7 +137,7 @@
   <div class="wrap foot">
     <div><a class="brand" href="index.html"><svg aria-hidden="true"><use href="#i-logo"/></svg>Ocluso</a><p>Open source under Apache 2.0. This site counts visits with <a href="https://www.goatcounter.com">GoatCounter</a>: no cookies, nothing about you.</p></div>
     <div><h3>Product</h3><ul><li><a href="index.html#features">Features</a></li><li><a href="download.html" aria-current="page">Download</a></li><li><a href="https://github.com/DeeAjayi/ocluso/releases">Releases</a></li></ul></div>
-    <div><h3>Docs</h3><ul><li><a href="docs.html#quickstart">Quick start</a></li><li><a href="docs.html#commands">Commands</a></li><li><a href="integrations.html">Integrations</a></li><li><a href="docs.html#security">Security model</a></li><li><a href="articles.html">Articles</a></li></ul></div>
+    <div><h3>Docs</h3><ul><li><a href="docs-start.html#quickstart">Quick start</a></li><li><a href="docs-reference.html#commands">Commands</a></li><li><a href="integrations.html">Integrations</a></li><li><a href="docs-reference.html#security">Security model</a></li><li><a href="articles.html">Articles</a></li></ul></div>
     <div><h3>Project</h3><ul><li><a href="https://github.com/DeeAjayi/ocluso">GitHub</a></li><li><a href="https://github.com/DeeAjayi/ocluso/issues">Issues</a></li><li><a href="https://github.com/DeeAjayi/ocluso/blob/main/SECURITY.md">Report a vulnerability</a></li></ul></div>
   </div>
 </footer>

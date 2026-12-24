@@ -16,6 +16,7 @@ no trackers."
 ```
 site/
 ├── index.html      # the page (placeholders documented in its top comment)
+├── download.html   # the download page: one button, then what happens after you open the app
 ├── docs.html, docs-*.html  # developer docs, a page per part, written by docs.py from docs-src/ (see "The docs" below)
 ├── docs-src/       # their source: one file per part, and _page.html, the page they share (not uploaded)
 ├── integrations.html, guide-*.html  # integration guides, written by guides.py from docs/integrations/*.md

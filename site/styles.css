@@ -450,6 +450,48 @@ html:not(.js) .walk { display: block; }
 .end p a { color: var(--mint-hi); }
 .end p code { background: rgb(255 255 255 / 0.1); color: var(--on-deep); }
 
+/* download page: one button, then what happens after you open the app */
+.hero.get { padding-bottom: clamp(72px, 9vw, 116px); }
+.hero .get-btn, .end .get-btn { gap: 10px; min-height: 60px; padding: 0 28px; border-radius: 13px; font-size: 1.1rem; font-weight: 650; }
+.get-btn .icon { width: 20px; height: 20px; stroke-width: 2.2; }
+.or { margin: 32px 0 12px; color: var(--on-deep-soft); }
+.os-note { max-width: 36em; margin: 0 auto 22px; color: var(--on-deep-soft); font-size: 1.04rem; text-wrap: balance; }
+.hero.get p code { background: rgb(255 255 255 / 0.1); color: var(--on-deep); }
+.hero.get p a { color: var(--mint-hi); }
+.for-linux, .for-windows { display: none; }
+.linux .for-linux, .windows .for-windows { display: block; }
+.linux .for-mac { display: none; }
+.opens { list-style: none; padding: 0; margin-bottom: 0; }
+.opens .card > i { font: 700 1.02rem/1 var(--sans); }
+.opens .card p:has(+ .pic) { margin-bottom: auto; }
+.opens .pic { margin-top: 16px; min-height: 176px; }
+.opens div.pic { display: flex; flex-direction: column; justify-content: center; padding: 6px 14px; border-radius: 9px; background: var(--deep); color: var(--on-deep); font-size: 0.8rem; }
+.pic > div { display: flex; align-items: center; gap: 10px; padding: 9px 0; border-bottom: 1px solid rgb(255 255 255 / 0.07); }
+.pic > div:last-of-type { border-bottom: 0; }
+.pic b { font: 600 0.8rem/1.4 var(--mono); }
+.pic small { display: block; color: #8a9c98; font: 0.72rem/1.4 var(--mono); }
+.pic em { margin-left: auto; padding: 2px 9px; border-radius: 999px; box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.18); color: var(--on-deep-soft); font-style: normal; font-size: 0.72rem; white-space: nowrap; }
+.pic em.bad { color: #ff9c8c; box-shadow: inset 0 0 0 1px rgb(255 105 97 / 0.4); }
+.pic em.good { color: var(--mint-hi); box-shadow: inset 0 0 0 1px rgb(94 234 212 / 0.4); }
+.pic .tick { flex: none; width: 16px; height: 16px; border-radius: 4px; box-shadow: inset 0 0 0 1.5px rgb(255 255 255 / 0.3); }
+.pic .tick.on { background: var(--mint-hi); box-shadow: none; }
+.pic .tick.on::after { content: ""; display: block; width: 5px; height: 9px; margin: 1px auto 0; border: solid var(--on-mint); border-width: 0 2px 2px 0; rotate: 45deg; }
+.pic strong { align-self: flex-end; margin: 8px 0 6px; padding: 5px 13px; border-radius: 8px; background: var(--mint-hi); color: var(--on-mint); font-size: 0.8rem; font-weight: 650; }
+.opens pre .good { color: var(--mint-hi); }
+.opens pre .dim { color: #8a9c98; }
+.other { list-style: none; max-width: 1000px; margin: 40px auto 0; padding: 0; border-radius: var(--r-lg); border: 1px solid var(--line); background: var(--panel); overflow: hidden; }
+.other > li { display: grid; grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.4fr); gap: 14px 36px; align-items: center; padding: 22px 26px; border-top: 1px solid var(--line); }
+.other > li:first-child { border-top: 0; }
+.other h3 { font-size: 1.14rem; }
+.other p { color: var(--soft); margin-top: 4px; }
+/* A long command wraps here, so all of it shows. */
+.other .cmd code { background: none; padding: 12px 0; border-radius: 0; font-size: 0.84rem; line-height: 1.5; white-space: normal; overflow-wrap: anywhere; }
+.other .btn { justify-self: start; }
+.under.center { margin: 28px auto 0; }
+@media (max-width: 920px) { .other > li { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 680px) { .end .get-btn { width: 100%; } .other > li { padding: 20px 18px; } }
+@media (prefers-reduced-motion: no-preference) { .or, .os-note { animation: rise 0.8s 0.2s cubic-bezier(0.2, 0.7, 0.2, 1) backwards; } }
+
 footer { padding: 44px 0 52px; font-size: 0.96rem; border-top: 1px solid var(--line); }
 .foot { display: grid; grid-template-columns: 1.6fr repeat(3, 1fr); gap: 28px; }
 .foot p { color: var(--soft); margin-top: 10px; max-width: 24em; }

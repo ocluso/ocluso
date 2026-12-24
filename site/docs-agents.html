@@ -155,6 +155,7 @@ Apply?  [y] yes   [d] show every changed line   [N] no:</code></pre>
 
   <section id="guard" aria-labelledby="h-guard">
     <h2 id="h-guard">What agents can and can't do</h2>
+    <p>Where the AI tool has a hook, these limits are checked in code before each command runs. They are not instructions the agent is asked to follow.</p>
     <p>Agents can run commands such as <code>tofu plan</code>, <code>gh pr list</code>, and <code>ocluso run -t NAME -- COMMAND</code> with credentials they're allowed to use. Ocluso masks recognized credential values in standard output and standard error. Files the command writes, including debug logs and saved plans, can still contain credentials. See <a href="docs-start.html#masking">what masking covers</a>.</p>
     <p>These fail, with a message that points at the right command:</p>
     <ul>
