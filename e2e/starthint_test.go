@@ -179,7 +179,10 @@ func TestStartHintStartsNothing(t *testing.T) {
 
 // What the check costs. Per command typed: the same lines with it and without.
 // And for a way to start a program, where it looks at the folder: its function
-// alone, a few thousand times, beside an empty loop.
+// alone, a few thousand times, beside an empty loop. The two sides of each
+// comparison are timed in turn, and the best of each counts: a machine that
+// slows down midway (a shared CI runner does) then slows both sides, where
+// timing one side after the other put the whole slowdown on the second.
 func TestStartHintCost(t *testing.T) {
 	if testing.Short() {
 		t.Skip("timing")
@@ -188,34 +191,39 @@ func TestStartHintCost(t *testing.T) {
 	for _, sh := range hintShells {
 		t.Run(sh[0], func(t *testing.T) {
 			b := newHintBox(t)
-			took := func(env []string, lines ...string) time.Duration {
-				best := time.Hour
-				for i := 0; i < 3; i++ {
-					start := time.Now()
-					b.terminal(sh, env, lines...)
-					best = min(best, time.Since(start))
+			once := func(env []string, lines []string) time.Duration {
+				start := time.Now()
+				b.terminal(sh, env, lines...)
+				return time.Since(start)
+			}
+			// gap is how much longer the lines take in envB than base does in envA.
+			gap := func(envA []string, base []string, envB []string, lines []string) (more, a, b time.Duration) {
+				a, b = time.Hour, time.Hour
+				for i := 0; i < 4; i++ {
+					a = min(a, once(envA, base))
+					b = min(b, once(envB, lines))
 				}
-				return best
+				return b - a, a, b
 			}
 			lines := []string{"cd " + b.plain}
 			for i := 0; i < typed; i++ {
 				lines = append(lines, "true")
 			}
-			off, on := took(b.env("OCLUSO_NO_START_HINT=1"), lines...), took(b.env(), lines...)
-			per := (on - off) / typed
+			more, off, on := gap(b.env("OCLUSO_NO_START_HINT=1"), lines, b.env(), lines)
+			per := more / typed
 			t.Logf("%s: a command that starts no program: %v more per command (%d typed: %v with the check, %v without)", sh[0], per, typed, on, off)
 			must(t, per < 500*time.Microsecond, "the check costs %v per command", per)
 
-			loop := func(dir, call string) time.Duration {
-				return took(b.env(), "cd "+dir, fmt.Sprintf("i=0; while [ $i -lt %d ]; do %s; i=$((i+1)); done", calls, call))
+			loop := func(dir, call string) []string {
+				return []string{"cd " + dir, fmt.Sprintf("i=0; while [ $i -lt %d ]; do %s; i=$((i+1)); done", calls, call)}
 			}
-			empty := loop(b.plain, ":")
 			for _, c := range []struct{ what, dir, line string }{
 				{"a command that starts no program", b.plain, "ls -la"},
 				{"node, in a folder without a .env", b.home, "node server.js"},
 				{"node, where .env has no reference", b.plain, "node server.js"},
 			} {
-				per := (loop(c.dir, `_ocluso_start "`+c.line+`"`) - empty) / calls
+				more, _, _ := gap(b.env(), loop(b.plain, ":"), b.env(), loop(c.dir, `_ocluso_start "`+c.line+`"`))
+				per := more / calls
 				t.Logf("%s: the function alone, %s: %v", sh[0], c.what, per)
 				must(t, per < 2*time.Millisecond, "%s: the check costs %v", c.what, per)
 			}
