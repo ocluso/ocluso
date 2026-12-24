@@ -84,7 +84,8 @@ esac`, "aws-sm://team/prod?region=eu-west-1", "STRIPE_KEY DB_PASSWORD GITHUB_TOK
 
 func TestFindAtFailures(t *testing.T) {
 	for _, c := range []struct{ name, bin, script, place, kind string }{
-		{"vault, nothing there", "vault", `echo "No value found at secret/metadata/team" >&2; exit 2`, "vault://secret/team", NotFound},
+		{"vault, nothing there", "vault", `[ "$2" = list ] && { echo '{}'; exit 2; }; echo "No value found at secret/data/team" >&2; exit 2`, "vault://secret/team", NotFound},
+		{"vault, no such mount", "vault", `echo 'Error making API request. URL: GET http://127.0.0.1:8200/v1/sys/internal/ui/mounts/nomount/team Code: 403. Errors: * preflight capability check returned 403, please ensure client'"'"'s policies grant access to path "nomount/team/"' >&2; exit 2`, "vault://nomount/team", Forbidden},
 		{"vault, signed out", "vault", `echo "Error: missing client token" >&2; exit 2`, "vault://secret/team", SignedOut},
 		{"aws, not allowed", "aws", `echo "An error occurred (AccessDeniedException) when calling the ListSecrets operation: not authorized" >&2; exit 254`, "aws-sm://team", Forbidden},
 		{"google, signed out", "gcloud", `echo "ERROR: (gcloud.secrets.list) You do not currently have an active account selected." >&2; exit 1`, "gcp-sm://my-project", SignedOut},

@@ -49,6 +49,9 @@ type call struct {
 	signIn string   // more exact than Source.SignIn
 	place  string   // what can be out of reach by itself: a region, a vault's host
 	value  func(out []byte) (string, error)
+	// none, if set, is asked when the tool fails: whether its answer means
+	// that nothing is there, though it says so in no words.
+	none func(out []byte, stderr string) bool
 }
 
 // Kinds of Error.
@@ -120,7 +123,8 @@ var All = []*Source{
 		signedOut: []string{"missing client token", "invalid token", "token expired"},
 		vague:     []string{"permission denied"},
 		noField:   []string{"not present in secret"},
-		missing:   []string{"no value found", "no secret engine mount", "no handler for route"},
+		// "No data found": the secret was deleted and can still be restored.
+		missing: []string{"no value found", "no data found", "no secret engine mount", "no handler for route"},
 	},
 	{
 		// https://docs.aws.amazon.com/cli/latest/reference/secretsmanager/get-secret-value.html

@@ -152,6 +152,9 @@ func (s *Source) do(c *call, o Options, names []string, stdin []byte, hide strin
 	if errors.As(err, &known) {
 		return nil, err
 	}
+	if err != nil && c.none != nil && c.none(out, stderr) {
+		return nil, &Error{NotFound, "nothing is kept there"}
+	}
 	if err != nil {
 		printed := append(append([]byte{}, out...), "\n"+hide+"\n"+string(stdin)...)
 		return nil, s.explain(stderr, printed, env, signIn, names, err)
@@ -223,6 +226,9 @@ func (s *Source) explain(stderr string, out []byte, env []string, signIn string,
 		return &Error{SignedOut, "it is locked or signed out, or the request was not approved. Unlock the 1Password app (or run: op signin), then try again"}
 	case has(s.signedOut):
 		return &Error{SignedOut, "not signed in, or the session has ended. Sign in with: " + signIn}
+	case s.ID == "vault" && strings.Contains(low, "preflight capability check"):
+		// What Vault 1.x and 2.x answer for a mount that is not there, even to a root token.
+		return &Error{Forbidden, "Vault has no secrets engine at that mount, or your token may not use it. Check the first part of the reference; the mounts are listed by: vault secrets list"}
 	case has(s.vague) && s.ID == "vault":
 		return &Error{Forbidden, "permission denied: you have no access to this secret, or the session has ended. If other Vault keys fail too, sign in with: " + signIn}
 	case has(s.vague):

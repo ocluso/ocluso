@@ -956,7 +956,10 @@ A **place** is where several keys are kept, written like a reference without the
   place are not looked into. A value in `.env` is only given up if it is the one kept there.
 - Only a person can do any of this; an AI agent is refused.
 - **Vault:** changing a field needs KV version 2 (`vault kv patch`); on version 1 ocluso says so
-  and changes nothing. A new secret is made with `-cas=0`.
+  and changes nothing. A token that may update but not patch still works: `vault` then reads the
+  secret and writes it back. A new secret is made with `-cas=0`, so a name that is taken, or that
+  was deleted there and can still be restored, is refused. On version 1 Vault has no such check,
+  and ocluso only looks first.
 - **AWS:** changing one field of a JSON secret reads the secret and writes it back, so a change a
   teammate makes to another field in that same second is lost. A parameter is written by name, not
   by ARN or `name:label`, and keeps its type.
@@ -966,8 +969,11 @@ A **place** is where several keys are kept, written like a reference without the
 - **Infisical:** written with your own `infisical login` only. With `INFISICAL_TOKEN` set, its
   older `secrets set` would store the text after `=` as typed, so ocluso leaves that token out.
 - A provider that makes a new key itself (`rotate --auto`) is not combined with this yet.
-- These writes were built from each tool's documentation and tried with stand-in tools, not yet
-  with real accounts, except that the AWS CLI was seen to take the value from standard input.
+- **Tried for real:** HashiCorp Vault 2.2.3, as a local dev server with KV version 2 and
+  version 1 mounts: reading, `rotate`, new keys at a place, `migrate`, `convert --vault`, tokens
+  that may not write, deleted secrets, a wrong mount. The others were built from each tool's
+  documentation and tried with stand-in tools, not yet with real accounts, except that the AWS CLI
+  was seen to take the value from standard input. OpenBao's `bao` was not tried.
 
 ### Keys your team keeps in a secret manager
 

@@ -238,6 +238,32 @@ func TestWriteRefusals(t *testing.T) {
 	}
 }
 
+// What Vault 2.2.3 was seen to answer.
+func TestVaultSaysSo(t *testing.T) {
+	const cas = `echo "Error writing data to secret/data/team/api: Error making API request. URL: PUT http://127.0.0.1:8200/v1/secret/data/team/api Code: 400. Errors: * check-and-set parameter did not match the current version" >&2; exit 2`
+	for _, c := range []struct {
+		name, script string
+		create       bool
+		kind, says   string
+	}{
+		{"a deleted secret that can be restored: not made over", `case "$2" in get) echo "No data found at secret/data/team/api" >&2; exit 2;; *) ` + cas + `;; esac`, true, Exists, "deleted there and can still be restored"},
+		{"a deleted secret: nothing to replace", `echo "No data found at secret/data/team/api" >&2; exit 2`, false, NotFound, "no such secret"},
+		{"taken since ocluso looked", `case "$2" in get) echo "No value found at secret/data/team/api" >&2; exit 2;; *) ` + cas + `;; esac`, true, Exists, "does not overwrite"},
+		{"KV version 1", `case "$2" in get) echo ` + secret + `;; *) echo "KV engine mount must be version 2 for patch support" >&2; exit 2;; esac`, false, Failed, "KV version 1"},
+		{"no such mount", `echo 'Error making API request. Code: 403. Errors: * preflight capability check returned 403, please ensure client'"'"'s policies grant access to path "secret/team/api/"' >&2; exit 2`, true, "", "no secrets engine at that mount"},
+		{"a token that ended", `echo "Error making API request. Code: 403. Errors: * 2 errors occurred: * permission denied * invalid token" >&2; exit 2`, false, SignedOut, "vault login"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			o, _, kept, _ := keeper(t, "vault", c.script)
+			err := write(o, "vault://secret/team/api#token", newer, c.create)
+			var e *Error
+			if err == nil || !strings.Contains(err.Error(), c.says) || kept() != "" || c.kind != "" && (!errors.As(err, &e) || e.Kind != c.kind) {
+				t.Fatalf("%v; kept %q", err, kept())
+			}
+		})
+	}
+}
+
 func TestWriteThatDidNotTakeIsNoticed(t *testing.T) {
 	o, _, _, _ := keeper(t, "doppler", `case "$2" in get) echo `+secret+`;; *) cat > /dev/null;; esac`)
 	err := write(o, "doppler://backend/prd/API_KEY", newer, false)

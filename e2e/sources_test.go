@@ -32,7 +32,7 @@ func standIns(t *testing.T, s *sandbox) (set func(key, value string), runs func(
 [ -e '` + dir + `/denied' ] && [ "$4" = "$(cat '` + dir + `/denied')" ] && { echo 'Code: 403. Errors: * permission denied' >&2; exit 2; }
 if [ "$2" = patch ]; then f='` + dir + `'/$(echo "$3" | tr / _)${4%=-}; [ -e "$f" ] || { echo "No value found at $3" >&2; exit 2; }; cat > "$f"; exit 0; fi
 if [ "$2" = put ]; then cat > '` + dir + `'/$(echo "$4" | tr / _)${5%=-}; exit 0; fi
-if [ "$3" = "-format=json" ]; then f='` + dir + `'/$2_$(echo "$4" | tr / _); [ -e "$f" ] || { echo "No value found at $4" >&2; exit 2; }; cat "$f"; exit 0; fi
+if [ "$3" = "-format=json" ]; then f='` + dir + `'/$2_$(echo "$4" | tr / _); [ -e "$f" ] || { [ "$2" = list ] && echo '{}' || echo "No value found at $4" >&2; exit 2; }; cat "$f"; exit 0; fi
 f='` + dir + `'/$(echo "$4" | tr / _)${3#-field=}
 [ "$1 $2" = "kv get" ] && [ -e "$f" ] || { echo "No value found at $4" >&2; exit 2; }
 cat "$f"

@@ -219,7 +219,11 @@ func vaultPlace(rest string) (*keyPlace, error) {
 			if gerr == nil {
 				items = append(items, item(rest, fs))
 			}
-			out, lerr := x.run(&call{args: []string{"kv", "list", "-format=json", rest}}, nil)
+			// For a folder that is not there, vault prints {} and fails without a word.
+			out, lerr := x.run(&call{args: []string{"kv", "list", "-format=json", rest}, none: func(out []byte, stderr string) bool {
+				o := strings.TrimSpace(string(out))
+				return strings.TrimSpace(stderr) == "" && (o == "" || o == "{}")
+			}}, nil)
 			var names []string
 			if lerr == nil && len(strings.TrimSpace(string(out))) > 0 && json.Unmarshal(out, &names) != nil {
 				return nil, nil, errUnexpected

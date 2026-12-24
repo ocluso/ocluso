@@ -195,8 +195,14 @@ func writeVault(x *tx, rest, value string, create bool) error {
 	}
 	_, err = x.run(&call{args: args}, []byte(value))
 	var e *Error
-	if errors.As(err, &e) && e.Kind == Failed && strings.Contains(strings.ToLower(e.Msg), "version 2") {
-		return &Error{Failed, "that Vault mount is KV version 1, where one field can't be changed without sending the others; change the value in Vault"}
+	if errors.As(err, &e) && e.Kind == Failed {
+		switch low := strings.ToLower(e.Msg); {
+		case strings.Contains(low, "version 2"): // "KV engine mount must be version 2 for patch support"
+			return &Error{Failed, "that Vault mount is KV version 1, where one field can't be changed without sending the others; change the value in Vault"}
+		case create && strings.Contains(low, "check-and-set"):
+			// Taken since ocluso looked, or deleted there in a way that can be undone.
+			return &Error{Exists, "a secret with that name is there already, or was deleted there and can still be restored, and ocluso does not overwrite it. Use another name, or remove it for good in Vault first: vault kv metadata delete " + path}
+		}
 	}
 	return err
 }
