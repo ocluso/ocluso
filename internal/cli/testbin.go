@@ -18,3 +18,9 @@ func testEnv(k string) bool {
 // testHolderSocket points ocluso at a stand-in key holder: a sandbox home is
 // too deep for a unix socket's 104 bytes.
 func testHolderSocket() string { return os.Getenv("OCLUSO_TEST_HOLDER_SOCKET") }
+
+// testSealStore: the test keyring stands for the login keychain, whose values
+// can be sealed. Only with OCLUSO_TEST_SEAL set does the test build seal any.
+func testSealStore() string { return "testfile" }
+
+func testNoSeal() bool { return os.Getenv("OCLUSO_TEST_SEAL") == "" }

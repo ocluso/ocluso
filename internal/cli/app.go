@@ -67,6 +67,7 @@ type App struct {
 	end                    string        // what `start` would have said last
 	ready                  bool          // the user was told how to go on in this terminal
 	timed                  *timedState
+	seal                   *touchid.Sealer           // the helper that encrypts Standard keys: see seal.go
 	asker                  func() (id, label string) // whom this process acts for, if not itself (the SSH agent)
 	noWindows              bool                      // callers can't be told apart, so no approval may last (the broker)
 	ruleCmd                []string                  // the command keys are for, for the rules (see rules.go)
@@ -215,7 +216,11 @@ func (a *App) keyring() (*keyring.Router, error) {
 		if name == holderStore {
 			return holderBackend{}, nil
 		}
-		return keyring.OpenNamed(name, config.KeychainService(), vault)
+		b, err := keyring.OpenNamed(name, config.KeychainService(), vault)
+		if err == nil && sealedStore(name) {
+			b = a.sealed(b, f.Settings.KeychainPlain)
+		}
+		return b, err
 	})
 	a.kr.Fetched, a.kr.Seen = a.noteFetched, a.noteRead
 	a.kr.Allow = a.allow

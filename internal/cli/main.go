@@ -106,6 +106,8 @@ func (a *App) Run(argv []string) int {
 		err = a.cmdKeychainWatch(rest)
 	case "_audit-copy":
 		err = a.cmdAuditCopy(rest)
+	case "_value":
+		err = a.cmdValue(rest)
 	case "_ship":
 		err = a.cmdShip()
 	case "_clipclear":

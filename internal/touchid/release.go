@@ -9,3 +9,5 @@ func testHelper() string { return "" }
 func helperEnv() []string { return []string{} }
 
 func testCopies() ([]string, bool) { return nil, false }
+
+func testFresh() bool { return false }

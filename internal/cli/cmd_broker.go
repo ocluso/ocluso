@@ -1016,24 +1016,34 @@ func keysBack(held map[string]string, asked []string) readBack {
 // the SetupRequest that moves KEY... with the policies in FILE (a JSON object
 // of key name to policy, as in broker.json's "tokens"; "-" is stdin). It carries the
 // values, so it goes to a pipe, never to a terminal.
+//
+// With --lines it writes "NAME HEX" lines instead, for the migrate script's
+// daemon side: a key ocluso can't read is skipped, and said on stderr. The
+// script can't read the values with security itself, as they may be encrypted.
 func (a *App) brokerExport(in []string) error {
 	var policyFile string
 	var names []string
+	lines := false
 	for i := 0; i < len(in); i++ {
 		switch {
 		case in[i] == "--policy" && i+1 < len(in):
 			policyFile, i = in[i+1], i+1
+		case in[i] == "--lines":
+			lines = true
 		case !strings.HasPrefix(in[i], "-"):
 			names = append(names, in[i])
 		default:
-			return usagef("broker export --policy FILE|- KEY...")
+			return usagef("broker export --policy FILE|- KEY... | --lines KEY...")
 		}
 	}
-	if policyFile == "" || len(names) == 0 {
-		return usagef("broker export --policy FILE|- KEY...")
+	if (policyFile == "") == !lines || len(names) == 0 {
+		return usagef("broker export --policy FILE|- KEY... | --lines KEY...")
 	}
 	if f, ok := a.Stdout.(*os.File); ok && term.IsTerminal(int(f.Fd())) {
 		return errors.New("broker export writes the keys' values for the app's install; it won't print them to a terminal")
+	}
+	if lines {
+		return a.brokerExportLines(names)
 	}
 	var b []byte
 	var err error
@@ -1083,6 +1093,41 @@ func (a *App) brokerExport(in []string) error {
 	}
 	a.audit(audit.Entry{Event: "access", Via: "cli", Tokens: names, Command: cmdline(), Result: "exported for the broker's install"})
 	return json.NewEncoder(a.Stdout).Encode(req)
+}
+
+// brokerExportLines is broker export --lines.
+func (a *App) brokerExportLines(names []string) error {
+	f, err := a.load()
+	if err != nil {
+		return err
+	}
+	kr, err := a.keyring()
+	if err != nil {
+		return err
+	}
+	var sent []string
+	for _, n := range names {
+		t := f.Get(n)
+		if t == nil {
+			a.eprintf("skipped %s (ocluso has no key of that name)\n", n)
+			continue
+		}
+		if err := notMovable(t); err != nil {
+			a.eprintf("skipped %s (%v)\n", n, err)
+			continue
+		}
+		v, err := kr.Get(n)
+		if err != nil {
+			a.eprintf("skipped %s (%v)\n", n, err)
+			continue
+		}
+		a.printf("%s %s\n", n, hex.EncodeToString([]byte(v)))
+		sent = append(sent, n)
+	}
+	if len(sent) > 0 {
+		a.audit(audit.Entry{Event: "access", Via: "cli", Tokens: sent, Command: cmdline(), Result: "read for the broker's migrate script"})
+	}
+	return nil
 }
 
 // runningAsRoot refuses a root half of the app's install that isn't root.
