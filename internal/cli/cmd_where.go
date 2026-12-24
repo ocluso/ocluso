@@ -642,21 +642,7 @@ func (a *App) usedIn(f *store.File, token string) string {
 	if err != nil {
 		return ""
 	}
-	var names []string
-	for _, p := range u.of(token) {
-		if p.Folder == "/" { // started by an app or a service: says nothing to the user
-			continue
-		}
-		if p.Exists {
-			names = append(names, p.label())
-		} else if p.Folder == "" && len(p.Servers) > 0 {
-			names = append(names, "an MCP server ("+strings.Join(p.Servers, ", ")+")")
-		}
-	}
-	if n := len(names); n > 4 {
-		names = append(names[:3], fmt.Sprintf("%d more", n-3))
-	}
-	return strings.Join(names, ", ")
+	return usedInOf(u, token)
 }
 
 // noteUsedIn reminds the user, after a rotation, what may hold the old value.

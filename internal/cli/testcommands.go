@@ -41,6 +41,14 @@ func init() {
 		gitlabWeb = func() string { return u }
 	}
 	signInPoll = 20 * time.Millisecond
+	// A browser is never opened: the page is noted in a file, if one is named.
+	openPage = func(url string) error {
+		if f := os.Getenv("OCLUSO_TEST_OPENED"); f != "" {
+			return os.WriteFile(f, []byte(url+"\n"), 0o600)
+		}
+		return nil
+	}
+	replaceWait = []time.Duration{0, 30 * time.Millisecond, 30 * time.Millisecond}
 	// Only what the test started, never this machine's programs.
 	testProcRoot = func() int {
 		n, err := strconv.Atoi(os.Getenv("OCLUSO_TEST_PROCS_UNDER"))
