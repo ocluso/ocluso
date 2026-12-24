@@ -1,4 +1,4 @@
-/* Copy buttons and the walkthrough. The page works without this file. */
+/* Copy buttons, the levels and the walkthrough. The page works without this file. */
 (function () {
   'use strict';
   var status = document.getElementById('copy-status');
@@ -32,7 +32,7 @@
 
   // Cards rise into place as they scroll into view. Without this script they are simply there.
   if ('IntersectionObserver' in window) {
-    var cards = document.querySelectorAll('.starts > div, .walk, .path > li:not(.zone), .scene, .after > li, .grid > div');
+    var cards = document.querySelectorAll('.four > li, .ways > li, .starts > div, .walk, .levels, .board, .talk, .card, .path > li:not(.zone), .after > li, .grid > div, .shots');
     var seen = new IntersectionObserver(function (es) {
       es.forEach(function (e) {
         if (!e.isIntersecting) return;
@@ -46,6 +46,30 @@
       c.classList.add('reveal');
       seen.observe(c);
     });
+  }
+
+  // Levels: one at a time, the steps below it tinted. Without this script all five are shown.
+  var stair = document.querySelector('.stair');
+  if (stair) {
+    var lv = Array.prototype.slice.call(stair.querySelectorAll('[role="tab"]'));
+    var pick = function (i, focus) {
+      i = (i + lv.length) % lv.length;
+      lv.forEach(function (b, k) {
+        b.setAttribute('aria-selected', String(k === i));
+        b.tabIndex = k === i ? 0 : -1;
+        b.classList.toggle('upto', k < i);
+        document.getElementById(b.getAttribute('aria-controls')).hidden = k !== i;
+      });
+      if (focus) lv[i].focus();
+    };
+    lv.forEach(function (b, i) {
+      b.addEventListener('click', function () { pick(i); });
+      b.addEventListener('keydown', function (e) {
+        if (e.key === 'ArrowRight' || e.key === 'ArrowDown') { e.preventDefault(); pick(i + 1, true); }
+        if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') { e.preventDefault(); pick(i - 1, true); }
+      });
+    });
+    pick(Math.max(0, lv.findIndex(function (b) { return b.getAttribute('aria-selected') === 'true'; })));
   }
 
   // Walkthrough: one step at a time. Without this script every step is shown.
