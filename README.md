@@ -741,12 +741,16 @@ ocluso edit AWS_SECRET_ACCESS_KEY --short-lived                       # a tempor
 ocluso add AWS_ACCESS_KEY_ID --pair --short-lived --for aws          # a new AWS key: asks for both halves, stores both or neither
 ocluso add AZURE_CLIENT_ID --pair                                     # an Azure service principal: client ID, secret and tenant ID
 ocluso add GOOGLE_OAUTH_ACCESS_TOKEN --from gcloud://active --for tofu    # your gcloud sign-in
+ocluso add AZURE_ACCESS_TOKEN --from azure://arm                      # your az sign-in, for scripts and REST calls
 ocluso keep ~/Downloads/my-app.private-key.pem --name MY_APP          # a GitHub App's key…
 ocluso add GITHUB_TOKEN --from github-app://APP-ID/MY_APP/OWNER/REPO --for gh   # …and tokens for one repository
 ```
 
 `--short-lived` covers both halves of an AWS key. For AWS single sign-on, use `--aws-profile`. If no temporary key can be made, the command doesn't get the real one
-instead. Temporary AWS keys can't use IAM. Leave out `/REPO` for everything the GitHub App is installed on. AI agents may
+instead. `azure://` gives an Azure access token from `az account get-access-token` (at most 60 minutes): for `arm`,
+`graph`, `storage`, `keyvault`, `sql`, `devops` and a few more, or a host's `.default` scope, with `?tenant=` and
+`?subscription=` if you like. Only scripts and REST calls can use it: Terraform's azurerm provider and az itself take no
+access token, and sign in themselves (azurerm with `ARM_USE_CLI`). az's own sign-in stays in its plain-text file. Temporary AWS keys can't use IAM. Leave out `/REPO` for everything the GitHub App is installed on. AI agents may
 use the token an app's key makes, not the key itself. A repository can't ask for keys of this kind.
 
 **Tailscale and Cloudflare.** When `ocluso add` gets a Tailscale OAuth client (both halves) or a Cloudflare token that may
@@ -774,6 +778,53 @@ ocluso edit CF_MAKER --short-lived --like CLOUDFLARE_API_TOKEN         # tokens 
 - Limits: the key they are made from is still on this Mac. During an approval, a program running as you can have keys
   made, as it can use any key you opened. A key made for the hour works anywhere until it ends. An ocluso older than 0.16
   that is still running (an MCP server started before the update) can't read the key at all, rather than hand it out.
+
+**HashiCorp Vault.** A Vault token in ocluso (`VAULT_TOKEN`, `hvs.`) can give each command a token of its own, made
+from it, that ends within the hour. `ocluso add` offers it.
+
+```bash
+ocluso edit VAULT_TOKEN --short-lived --api-url https://vault.example:8200    # or with $VAULT_ADDR set
+```
+
+- The command's token is revoked as soon as the command ends, when ocluso waits for it (`ocluso run`, unless
+  `--no-mask`); otherwise it ends after the hour. Vault revokes what was read with a token along with it, so
+  credentials from `vault read database/creds/…` or `aws/creds/…` end with the command too.
+- The token in ocluso asks for Touch ID once an hour in each terminal or AI agent conversation, and is sent only to the
+  address it was set up with, never to the `$VAULT_ADDR` that a command finds. Changing that address takes a person
+  (not an AI agent); editing `tokens.json` doesn't count. `$VAULT_NAMESPACE` is passed on.
+- Its policies need `update` on `auth/token/create` and the child `update` on `auth/token/revoke-self`. Turning it on
+  makes one token and revokes it, to see that both work. The command's token has the same policies as the one in
+  ocluso; a batch token (`hvb.`) can't make tokens.
+
+**JFrog.** A JFrog access token in ocluso (`JFROG_ACCESS_TOKEN`, `JF_ACCESS_TOKEN`) can give commands one that ends
+after an hour, made from it for its own user. `ocluso add` offers it.
+
+```bash
+ocluso edit JFROG_ACCESS_TOKEN --short-lived --api-url https://acme.jfrog.io
+```
+
+- The tokens commands get have the user's permissions (`applied-permissions/user`, the only scope a user who isn't an
+  admin may ask for), so an admin's token gives commands no admin rights. JFrog keeps no record of a token that short
+  and can't revoke one; it ends after the hour. One is used again while the approval is open, as for Cloudflare.
+- The token in ocluso asks for Touch ID once an hour, and goes only to the platform address it was set up with.
+  Turning it on makes one token for 5 minutes, to see that JFrog allows it; an admin can forbid it or set a shorter
+  maximum.
+
+**Kubernetes.** A service account's token from a Secret never ends. Once `ocluso kube move` has it, kubectl (and the
+other clients) can get one for the same account that ends after an hour instead; `kube move` and `report` say which
+logins could.
+
+```bash
+ocluso edit kube-deployer --short-lived
+```
+
+- ocluso asks the cluster's TokenRequest API for it, with the token that doesn't end, which then asks for Touch ID once
+  an hour in each terminal or AI agent conversation. One is used again while the approval is open.
+- The account must be allowed to ask for its own tokens: `create` on `serviceaccounts/token`, for its own name. Without
+  it kubectl gets nothing, and the message has the Role and RoleBinding an admin can apply. A cluster that extends
+  tokens may make them last longer; kubectl asks again after the hour all the same.
+- Logins with a certificate, or that are a person's (OIDC, `aws eks get-token`), aren't offered: they end already, or
+  the cluster can't make tokens for them.
 
 **GitHub and GitLab, by signing in.** In place of a token, you sign in once in the browser through an app (the device
 flow: ocluso shows an address and a code). ocluso keeps what the sign-in gave, and commands get keys that end by themselves:
@@ -1821,6 +1872,7 @@ a copy of it; `ocluso providers --json` has the same for scripts.
 | `groq` | yes | - | - | - | - | - |  |
 | `heroku` | yes | yes | - | - | - | - |  |
 | `huggingface` | yes | yes | - | - | - | - |  |
+| `jfrog` | yes* | yes* | yes* | yes* | - | - | check: at the key's --api-url; identity: from the token itself; scopes: from the token itself; expiry: from the token itself |
 | `jwt` | yes* | yes* | - | yes* | - | - | check: reads it here, without verifying the signature; identity: from the token itself; expiry: from the token itself |
 | `linear` | yes | yes | - | - | - | - |  |
 | `mistral` | yes | - | - | - | - | - |  |
@@ -1845,6 +1897,7 @@ a copy of it; `ocluso providers --json` has the same for scripts.
 | `tailscale` | yes* | - | - | - | - | - | check: API keys, and OAuth clients with both halves in ocluso |
 | `terraform` | yes | yes | - | - | - | - |  |
 | `typesafe` | yes | - | - | - | - | - |  |
+| `vault` | yes* | yes | yes* | yes | - | - | check: at the key's --api-url; scopes: its policies |
 | `vercel` | yes | yes* | - | yes | - | yes | identity: only the token's name |
 | `xai` | yes | yes* | - | - | - | - | identity: only the key's name |
 

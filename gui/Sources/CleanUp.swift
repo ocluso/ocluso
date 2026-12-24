@@ -124,7 +124,7 @@ struct SSHKeyGroups: View {
     @ObservedObject private var clean = CleanUp.shared
     @EnvironmentObject var store: TokenStore
 
-    private static func used(_ f: KeyFound) -> Bool { f.use?.auto == true || f.use?.hosts?.isEmpty == false || f.use?.named?.isEmpty == false }
+    static func used(_ f: KeyFound) -> Bool { f.use?.auto == true || f.use?.hosts?.isEmpty == false || f.use?.named?.isEmpty == false }
     private static func sorted(_ l: [KeyFound]) -> [KeyFound] { l.sorted { ($0.added ?? .distantPast, $1.file) > ($1.added ?? .distantPast, $0.file) } }
 
     var body: some View {
@@ -140,7 +140,7 @@ struct SSHKeyGroups: View {
                 Tick(on: on == l.count, some: on > 0, label: "All \(l.count): \(title)") { clean.toggle(l) }
                 VStack(alignment: .leading, spacing: 1) {
                     Text("\(title) · \(l.count)").font(.ui(size: 13, weight: .semibold)).foregroundStyle(Theme.ink).accessibilityAddTraits(.isHeader)
-                    Text(text).font(.ui(size: 12)).foregroundStyle(Theme.soft).fixedSize(horizontal: false, vertical: true)
+                    Text(text).font(.ui(size: 11.5)).foregroundStyle(Theme.soft).fixedSize(horizontal: false, vertical: true)
                 }
                 Spacer(minLength: 0)
             }
@@ -201,9 +201,9 @@ private struct SSHKeyRow: View {
         .contentShape(Rectangle()).onTapGesture { clean.toggle(file) }.onHover { over = $0 }
         .contextMenu { menu }
     }
-    private var name: some View { Text(file.file).font(.ui(size: 12.5, weight: .medium, design: .monospaced)).foregroundStyle(Theme.ink).lineLimit(1).truncationMode(.middle).help(Folder.short(file.path)) }
-    private func words(_ a: (text: String, tint: Color)) -> some View { Text(a.text).font(.ui(size: 12.5)).foregroundStyle(a.tint).lineLimit(1).truncationMode(.tail).help(a.text) }
-    private var date: some View { Text(file.added.map { $0.formatted(.dateTime.month(.abbreviated).year()) } ?? "").font(.ui(size: 12.5)).foregroundStyle(Theme.faint).monospacedDigit().frame(width: S(78), alignment: .trailing).help("When this file came here. Nobody notes when ssh last used a key.") }
+    private var name: some View { Text(file.file).font(.ui(size: 13, weight: .medium, design: .monospaced)).foregroundStyle(Theme.ink).lineLimit(1).truncationMode(.middle).help(Folder.short(file.path)) }
+    private func words(_ a: (text: String, tint: Color)) -> some View { Text(a.text).font(.ui(size: 13)).foregroundStyle(a.tint).lineLimit(1).truncationMode(.tail).help(a.text) }
+    private var date: some View { Text(file.added.map { $0.formatted(.dateTime.month(.abbreviated).year()) } ?? "").font(.ui(size: 13)).foregroundStyle(Theme.faint).monospacedDigit().frame(width: S(78), alignment: .trailing).help("When this file came here. Nobody notes when ssh last used a key.") }
     @ViewBuilder private var menu: some View {
         Button("Protect…") { store.sheet = .keep(path: file.path, replacing: nil) }
         Button("Replace with a New Key…") { store.sheet = .newSSH(old: file.path, name: file.stored, resume: nil) }
@@ -227,9 +227,9 @@ struct CleanUpBar: View {
                         if let p = clean.progress { HStack(spacing: 8) { ProgressView().controlSize(.small); Text(p) } }
                         else if let d = clean.done { Label(d.text, systemImage: clean.problems.isEmpty ? "checkmark" : "exclamationmark.triangle").foregroundStyle(clean.problems.isEmpty ? Theme.good : Theme.warn) }
                         else if n > 0 { Text("\(Fmt.count(n, "key")) selected") }
-                        if clean.progress == nil, clean.done == nil, out > 0 { Text("\(out == n ? (n == 1 ? "It is" : "They are") : "\(out) of them \(out == 1 ? "is" : "are")") left out of Protect: another tool may need the file.").font(.ui(size: 12)).foregroundStyle(Theme.warn).fixedSize(horizontal: false, vertical: true) }
-                        ForEach(clean.problems.prefix(4), id: \.self) { Text($0).font(.ui(size: 12)).foregroundStyle(Theme.bad).lineLimit(2).textSelection(.enabled) }
-                        if clean.problems.count > 4 { Text("and \(clean.problems.count - 4) more").font(.ui(size: 12)).foregroundStyle(Theme.bad) }
+                        if clean.progress == nil, clean.done == nil, out > 0 { Text("\(out == n ? (n == 1 ? "It is" : "They are") : "\(out) of them \(out == 1 ? "is" : "are")") left out of Protect: another tool may need the file.").font(.ui(size: 11.5)).foregroundStyle(Theme.warn).fixedSize(horizontal: false, vertical: true) }
+                        ForEach(clean.problems.prefix(4), id: \.self) { Text($0).font(.ui(size: 11.5)).foregroundStyle(Theme.bad).lineLimit(2).textSelection(.enabled) }
+                        if clean.problems.count > 4 { Text("and \(clean.problems.count - 4) more").font(.ui(size: 11.5)).foregroundStyle(Theme.bad) }
                     }
                     .font(.ui(size: 13, weight: .medium)).foregroundStyle(Theme.ink)
                     Spacer(minLength: 8)
@@ -259,12 +259,12 @@ struct CleanUpSheet: View {
     var body: some View {
         let one = files.count == 1, n = one ? files[0].file : Fmt.count(files.count, "key"), busy = files.filter { $0.use?.hosts?.isEmpty == false || $0.use?.auto == true || $0.use?.named?.isEmpty == false }.count
         VStack(alignment: .leading, spacing: 14) {
-            Text(trash ? "Move \(n) to the Trash?" : "Protect \(n)?").font(.ui(size: 16, weight: .semibold)).foregroundStyle(Theme.ink).lineLimit(2).accessibilityAddTraits(.isHeader)
+            Text(trash ? "Move \(n) to the Trash?" : "Protect \(n)?").font(.ui(size: 17, weight: .semibold)).foregroundStyle(Theme.ink).lineLimit(2).accessibilityAddTraits(.isHeader)
             say(trash ? "If a server accepts only \(one ? "this key" : "one of these"), you can't log in there without it. You can put \(one ? "it" : "them") back until you empty the Trash."
                 : "Ocluso stores \(one ? "the key" : "each key"), reads it back, and only then removes the file. ssh and git work as before. Tools that read the file itself, like Ansible, need it put back.")
             if trash, busy > 0 { Text(one ? "You may be using this key." : "You may be using \(busy == files.count ? "all" : "\(busy)") of these.").font(.ui(size: 13, weight: .medium)).foregroundStyle(Theme.warn) }
             ScrollView {
-                VStack(alignment: .leading, spacing: 4) { ForEach(files) { f in Text(([f.file] + (f.copies ?? []).map { ($0 as NSString).lastPathComponent }).joined(separator: ", and its copy ")).font(.ui(size: 12, design: .monospaced)).foregroundStyle(Theme.ink).lineLimit(1).truncationMode(.middle) } }.frame(maxWidth: .infinity, alignment: .leading).padding(10)
+                VStack(alignment: .leading, spacing: 4) { ForEach(files) { f in Text(([f.file] + (f.copies ?? []).map { ($0 as NSString).lastPathComponent }).joined(separator: ", and its copy ")).font(.ui(size: 13, design: .monospaced)).foregroundStyle(Theme.ink).lineLimit(1).truncationMode(.middle) } }.frame(maxWidth: .infinity, alignment: .leading).padding(10)
             }
             .frame(height: min(CGFloat(files.count) * S(20) + 22, 170)).background(Theme.field, in: Theme.shape)
             if trash { say("Servers go on accepting \(one ? "it" : "them"). Remove \(one ? "it" : "them") there too if you can.") }

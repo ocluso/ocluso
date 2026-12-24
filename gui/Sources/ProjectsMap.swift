@@ -12,6 +12,10 @@ struct ProjectsMap: View {
     @State private var focusLane: String?
     @State private var open: Set<String> = []
     @AppStorage(ViewMode.key) private var mode = ViewMode.standard
+    /// The card opened in place.
+    @State private var card: String? = ProjectsMap.previewOpen
+    /// For pictures: the card that starts open.
+    nonisolated(unsafe) static var previewOpen: String?
 
     var body: some View {
         TimelineView(.periodic(from: .now, by: 60)) { t in page(now: t.date) }
@@ -25,17 +29,15 @@ struct ProjectsMap: View {
         let folders = folders(lanes)
         Scroll {
             VStack(alignment: .leading, spacing: 16) {
+                if mode == .simple {
+                    simple(folders, lanes: lanes, talks: talks, now: now)
+                } else {
                 MapHeadline(text: waiting > 0 ? "" : folders.count == 1 ? "1 folder uses keys." : "\(folders.count) folders use keys.",
                             warn: waiting == 0 ? nil : waiting == 1 ? "1 project needs you." : "\(waiting) projects need you.")
                 let cards = needs
                 if !cards.isEmpty {
                     NeedGrid(count: cards.count) { all in ForEach(all ? Array(cards) : Array(cards.prefix(3))) { $0.view } }
                 }
-                if mode == .simple {
-                    CardGrid { ForEach(folders) { card($0, lanes: lanes, talks: talks, now: now) } }
-                    StripLegend()
-                    BackToDetailed()
-                } else {
                 MapBox {
                     if folders.isEmpty {
                         Blank(title: "No folder uses a key yet") {
@@ -56,6 +58,7 @@ struct ProjectsMap: View {
                     }
                     Spacer(minLength: 8)
                 }
+                BackToDetailed()
                 }
             }
             .page()
@@ -64,9 +67,91 @@ struct ProjectsMap: View {
 
     private var waiting: Int { store.projects.filter { $0.waits || !$0.notStored.isEmpty }.count }
 
+    // MARK: Words first
+
+    /// What waits for you, one line each; then a card per folder, the clicked one open across the page.
+    @ViewBuilder private func simple(_ folders: [Folder1], lanes: [String: LaneData], talks: [LaneData], now: Date) -> some View {
+        let real = folders.filter { $0.id != Lanes.scratch }
+        if !folders.isEmpty { // with none, the page says so once, in the middle
+            MapHeadline(text: real.isEmpty ? "No project uses a key yet." : real.count == 1 ? "1 project uses keys." : "\(real.count) projects use keys.",
+                        warn: waiting == 0 ? nil : waiting == 1 ? "1 is waiting for you." : "\(waiting) are waiting for you.")
+        }
+        let tips = needTips
+        if !tips.isEmpty {
+            VStack(spacing: 0) {
+                ForEach(Array(tips.prefix(4).enumerated()), id: \.element.id) { i, t in
+                    if i > 0 { Hairline() }
+                    NeedRow(need: .tip(t))
+                }
+            }
+            .background(Palette.box, in: HomeTiles.shape)
+            .overlay(HomeTiles.shape.strokeBorder(Palette.separator))
+        }
+        if folders.isEmpty {
+            Blank(title: "No project uses a key yet", text: "Set one up to say which keys it may use. A teammate who clones it is asked once, and copies no key.") {
+                Button("Set Up a Project") { if let url = AppCommands.chooseProject() { store.show(sheet: .setUpProject(url)) } }.buttonStyle(MintButton())
+            }
+        } else {
+            let mine = Dictionary(grouping: talks) { Lanes.folder(of: $0.folder, roots: store.roots) }.mapValues { $0.sorted { ($0.total, $1.id) > ($1.total, $0.id) } }
+            ProjectCards(folders: folders, lanes: lanes, talks: mine, no: refusals(now: now), now: now, open: $card)
+            HStack(spacing: 4) {
+                Text("A project with no file gets the keys you linked to its commands.")
+                Button("Set one up") { if let url = AppCommands.chooseProject() { store.show(sheet: .setUpProject(url)) } }.buttonStyle(.plain).foregroundStyle(Palette.mint)
+                Text("to say which keys it may use.")
+            }
+            .font(.ui(size: 11.5)).foregroundStyle(Palette.faint)
+        }
+        BackToDetailed()
+        if store.canConvert { PageHint("projects", "Drop a project folder on this window to set it up. A teammate who clones it is asked once, and copies no key.") }
+    }
+
+    /// By folder: today's commands the guard stopped, and those refused a key.
+    private func refusals(now: Date) -> [String: (stopped: Int, refused: Int)] {
+        let from = now.addingTimeInterval(-LaneSpan.day.length)
+        var out: [String: (stopped: Int, refused: Int)] = [:]
+        for e in store.activity where e.event == "denied" && e.time >= from && e.time < now && Lanes.onLane(e) {
+            guard let cwd = e.cwd, !cwd.isEmpty else { continue }
+            let id = Lanes.folder(of: Folder.short(cwd), roots: store.roots)
+            if (e.result ?? "").hasPrefix("guard: ") { out[id, default: (0, 0)].stopped += 1 } else { out[id, default: (0, 0)].refused += 1 }
+        }
+        return out
+    }
+
+    /// A folder waiting for approval, a key list changed since approval, a listed key you don't have: one line each.
+    private var needTips: [Tip] {
+        var out: [Tip] = []
+        for p in store.projects where p.kind == "folder" {
+            let name = Outside.text(Folder.name(p.path), max: 60)
+            let go: @MainActor () -> Void = { Nav.shared.open(.folder(p.path)) }
+            if p.state == "untrusted" {
+                out.append(Tip(id: "wait-" + p.path, symbol: "", title: "", short: "", text: "", button: "Review\u{2026}", hideable: false, line: (name, Self.asks(p)), run: go))
+            } else if p.state == "changed" {
+                out.append(Tip(id: "changed-" + p.path, symbol: "", title: "", short: "", text: "", button: "Review\u{2026}", hideable: false,
+                               line: (name + "\u{2019}s", "key list changed since you approved it"), run: go))
+            } else if let k = p.notStored.first {
+                let more = p.notStored.count - 1
+                out.append(Tip(id: "missing-" + p.path, symbol: "", title: "", short: "", text: "", button: "Add \(k)\u{2026}", hideable: false, bad: true,
+                               line: (name, "lists \(k)\(more > 0 ? " and \(more) more" : ""), which you don\u{2019}t have"), run: { TokenStore.shared.show(sheet: .addNamed(k)) }))
+            }
+        }
+        return out
+    }
+
+    /// "asks for 2 keys: GITHUB_TOKEN, which you have, and SENTRY_AUTH_TOKEN, which you don't"
+    static func asks(_ p: ProjectInfo) -> String {
+        let lack = p.notStored, have = p.tokens.filter { !lack.contains($0) }
+        let n = have.count + lack.count
+        func list(_ l: [String]) -> String { l.count > 3 ? l.prefix(2).joined(separator: ", ") + " and \(l.count - 2) more" : l.formatted(.list(type: .and)) }
+        if n == 0 { return "has a project file that lists no keys" }
+        var s = n == 1 ? "asks for " : "asks for \(n) keys: "
+        if !have.isEmpty { s += list(have) + (lack.isEmpty ? "" : ", which you have, and ") }
+        if !lack.isEmpty { s += list(lack) + ", which you don\u{2019}t" + (have.isEmpty ? " have" : "") }
+        return s
+    }
+
     // MARK: Folders
 
-    private struct Folder1: Identifiable {
+    struct Folder1: Identifiable {
         var id: String
         var project: ProjectInfo?
     }
@@ -82,11 +167,13 @@ struct ProjectsMap: View {
         return out
     }
 
-    private func state(_ f: Folder1) -> (String, Node.Tone) {
+    private func state(_ f: Folder1) -> (String, Node.Tone) { Self.state(f) }
+
+    static func state(_ f: Folder1) -> (String, Node.Tone) {
         guard f.id != Lanes.scratch else { return ("Not a project", .quiet) }
         guard let p = f.project else { return ("No project file", .quiet) }
         switch p.state {
-        case "untrusted": return ("Not approved", .warn)
+        case "untrusted": return ("Waiting for you", .warn)
         case "changed": return ("List changed", .warn)
         case "missing": return ("Folder gone", .quiet)
         default: return p.notStored.isEmpty ? ("Approved", .good) : ("Key missing", .warn)
@@ -103,20 +190,20 @@ struct ProjectsMap: View {
             let detail = who.isEmpty ? (f.project.map { $0.tokens.isEmpty ? "lists no keys" : "lists \(Fmt.count($0.tokens.count, "key"))" } ?? "") : who
             let name = f.id == Lanes.scratch ? "Scratch folders" : Folder.name(f.id)
             let expanded = open.contains(f.id)
-            let label = BoxLabel(name: name, mono: f.id != Lanes.scratch, help: f.id == Lanes.scratch ? "/tmp and agents\u{2019} scratch space" : f.id, state: s, tone: tone, detail: detail, focused: focusLane == f.id) {
+            let label = BoxLabel(name: name, mono: false, help: f.id == Lanes.scratch ? "/tmp and agents\u{2019} scratch space" : f.id, state: s, tone: tone, detail: detail, focused: focusLane == f.id) {
                 focus = nil
                 focusLane = focusLane == f.id ? nil : f.id
             } trailing: {
                 if !mine.isEmpty {
                     Button { if expanded { open.remove(f.id) } else { open.insert(f.id) } } label: {
-                        Text("\(mine.count)").font(.ui(size: 11, weight: .semibold)).monospacedDigit().frame(minWidth: 14)
+                        Text("\(mine.count)").font(.ui(size: 11.5, weight: .semibold)).monospacedDigit().frame(minWidth: 14)
                     }
                     .buttonStyle(IconButton())
                     .help(expanded ? "Hide its conversations" : "Show its \(Fmt.count(mine.count, "conversation")) today")
                     .accessibilityLabel(expanded ? "Hide conversations" : "\(Fmt.count(mine.count, "conversation")) today")
                 }
                 if f.id != Lanes.scratch {
-                    Button { nav.open(.folder(f.id)) } label: { Image(systemName: "chevron.right").font(.system(size: 11, weight: .semibold)) }
+                    Button { nav.open(.folder(f.id)) } label: { Image(systemName: "chevron.right").font(.ui(size: 11, weight: .semibold)) }
                         .buttonStyle(IconButton()).help("Open \(name)").accessibilityLabel("Open \(name)")
                 }
             }
@@ -127,26 +214,6 @@ struct ProjectsMap: View {
             if expanded { out += mine.map { session($0, now: now) } }
         }
         return out
-    }
-
-    /// The Simple view's card: its state, who worked there, a 24-hour strip, and its keys as chips.
-    private func card(_ f: Folder1, lanes: [String: LaneData], talks: [LaneData], now: Date) -> HealthCard {
-        let lane = lanes[f.id] ?? LaneData(id: f.id, title: f.id, folder: f.id, actor: "folder", span: .day, slots: Array(repeating: UseSlot(), count: 24), marks: [], reach: [:])
-        let (s, tone) = state(f)
-        let mine = talks.filter { Lanes.folder(of: $0.folder, roots: store.roots) == f.id }
-        let who = Set(mine.map { $0.actor == "human" ? "you" : Agents.label($0.actor) }).sorted().joined(separator: ", ")
-        var chips: [(String, CardChip.Look)] = lane.reach.sorted { ($0.value.uses, $1.key) > ($1.value.uses, $0.key) }.map { k, r in
-            r.asking > 0 ? ("\(k) · asks", .ask) : r.uses == 0 && r.stopped > 0 ? ("\(k) · refused", .refused) : ("\(k) \(r.uses)", .plain)
-        }
-        for k in f.project?.tokens ?? [] where lane.reach[k] == nil { chips.append(("\(k) · not used today", .quiet)) }
-        for k in f.project?.notStored ?? [] { chips.append(("\(k) · missing", .missing)) }
-        let name = f.id == Lanes.scratch ? "Scratch folders" : Folder.name(f.id)
-        return HealthCard(name: name, mono: f.id != Lanes.scratch, state: s, tone: tone, who: who.isEmpty ? (f.id == Lanes.scratch ? "/tmp" : f.id) : who,
-                          total: lane.total, lane: lane, chips: chips, now: now) {
-            focus = nil
-            focusLane = f.id
-            mode = .detailed
-        }
     }
 
     /// A conversation under its folder: its name, when it last used a key, and its uses. Read-only.
@@ -162,9 +229,9 @@ struct ProjectsMap: View {
         let label = HStack(spacing: 0) {
             Rectangle().fill(Palette.separator).frame(width: 2).padding(.trailing, 14)
             VStack(alignment: .leading, spacing: 1) {
-                (Text(lane.title).font(.ui(size: 11.5, weight: .semibold)) + Text(" · " + status).font(.ui(size: 10.5)).foregroundColor(recent ? Palette.green : Palette.dim))
+                (Text(lane.title).font(.ui(size: 11.5, weight: .semibold)) + Text(" · " + status).font(.ui(size: 10)).foregroundColor(recent ? Palette.green : Palette.dim))
                     .foregroundStyle(Palette.ink).lineLimit(1).truncationMode(.middle)
-                Text(Fmt.count(l.total, "use")).font(.ui(size: 10.5)).foregroundStyle(Palette.faint)
+                Text(Fmt.count(l.total, "use")).font(.ui(size: 10)).foregroundStyle(Palette.faint)
             }
             Spacer(minLength: 0)
         }
@@ -184,7 +251,7 @@ struct ProjectsMap: View {
         func node(_ k: String) -> (MapNode, Int) {
             let open = "Open \(k)"
             if missing.contains(k) || !store.tokens.contains(where: { $0.name == k }) {
-                return (MapNode(id: k, name: k, state: "not in ocluso", tone: .bad), 0)
+                return (MapNode(id: k, name: k, state: "not in Ocluso", tone: .bad), 0)
             }
             let t = store.tokens.first { $0.name == k }!
             if t.needsAttention { return (MapNode(id: k, name: k, state: KeyWords.short(t), tone: t.rank == 0 ? .bad : .warn, openTitle: open), 1) }

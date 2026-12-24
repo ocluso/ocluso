@@ -43,6 +43,43 @@ if [ -x "$CLI" ]; then
 </dict></plist>
 HOLDER
 fi
+# The Vault's installer (gui/VaultHelper): macOS installs it for this app only if each names the other's signature, so
+# it is there only in a build signed with a Developer ID, whose name ends in the team: "… (TEAM)".
+TEAM=$(printf '%s' "${SIGN:-}" | sed -n 's/^Developer ID Application: .*(\([A-Z0-9]\{10\}\))$/\1/p')
+BLESS=
+if [ -n "$TEAM" ] && [ -x "$CLI" ]; then
+  signed_by() { # the same text as VaultWire.requirement
+    echo "identifier &quot;$1&quot; and anchor apple generic and certificate 1[field.1.2.840.113635.100.6.2.6] exists and certificate leaf[field.1.2.840.113635.100.6.1.13] exists and certificate leaf[subject.OU] = &quot;$TEAM&quot;"
+  }
+  BLESS="<key>SMPrivilegedExecutables</key><dict><key>dev.ocluso.installer</key><string>$(signed_by dev.ocluso.installer)</string></dict>"
+  cat > "$T/installer-info.plist" <<INFO
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+  <key>CFBundleIdentifier</key><string>dev.ocluso.installer</string>
+  <key>CFBundleName</key><string>Ocluso installer</string>
+  <key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
+  <key>CFBundleVersion</key><string>1</string>
+  <key>SMAuthorizedClients</key><array><string>$(signed_by dev.ocluso.app)</string></array>
+</dict></plist>
+INFO
+  cat > "$T/installer-launchd.plist" <<LAUNCHD
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+  <key>Label</key><string>dev.ocluso.installer</string>
+  <key>MachServices</key><dict><key>dev.ocluso.installer</key><true/></dict>
+  <key>AssociatedBundleIdentifiers</key><array><string>dev.ocluso.app</string></array>
+</dict></plist>
+LAUNCHD
+  for arch in ${ARCHS:-$(uname -m)}; do
+    swiftc -O -target "$arch-apple-macos14.0" -o "$T/installer-$arch" gui/VaultHelper/main.swift gui/Sources/VaultWire.swift \
+      -Xlinker -sectcreate -Xlinker __TEXT -Xlinker __info_plist -Xlinker "$T/installer-info.plist" \
+      -Xlinker -sectcreate -Xlinker __TEXT -Xlinker __launchd_plist -Xlinker "$T/installer-launchd.plist"
+  done
+  mkdir -p "$OUT/Contents/Library/LaunchServices"
+  lipo -create -output "$OUT/Contents/Library/LaunchServices/dev.ocluso.installer" $(for arch in ${ARCHS:-$(uname -m)}; do echo "$T/installer-$arch"; done)
+fi
 cat > "$OUT/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -57,6 +94,7 @@ cat > "$OUT/Contents/Info.plist" <<PLIST
   <key>CFBundleVersion</key><string>1</string>
   <key>LSMinimumSystemVersion</key><string>14.0</string>
   <key>NSHighResolutionCapable</key><true/>
+  $BLESS
 </dict></plist>
 PLIST
 if [ -n "${SIGN:-}" ]; then
@@ -68,6 +106,8 @@ if [ -n "${SIGN:-}" ]; then
   # identifier and the team.
   [ ! -f "$OUT/Contents/Resources/ocluso-holder" ] ||
     codesign --force --sign "$SIGN" --timestamp --options runtime --identifier dev.ocluso.holder "$OUT/Contents/Resources/ocluso-holder"
+  [ -z "$BLESS" ] ||
+    codesign --force --sign "$SIGN" --timestamp --options runtime --identifier dev.ocluso.installer "$OUT/Contents/Library/LaunchServices/dev.ocluso.installer"
   codesign --force --sign "$SIGN" --timestamp --options runtime "$OUT"
   codesign --verify --deep --strict "$OUT"
 else

@@ -94,7 +94,7 @@ struct AskEachRows: View {
                 InfoDot("With Ask each time, every AI agent working there asks for Touch ID at each use of any key, and no approval lasts. You in a terminal aren't asked. Turning it off takes Touch ID.")
             }
             if places.isEmpty {
-                Text("\(agent) used no key in a folder today.").font(.ui(size: 12.5)).foregroundStyle(Palette.faint)
+                Text("\(agent) used no key in a folder today.").font(.ui(size: 13)).foregroundStyle(Palette.faint)
             } else {
                 VStack(spacing: 0) {
                     ForEach(Array(places.enumerated()), id: \.element.id) { i, p in
@@ -110,13 +110,13 @@ struct AskEachRows: View {
 
     private func row(_ p: AskEachPlace) -> some View {
         HStack(spacing: 12) {
-            Image(systemName: p.folder == nil ? "clock.arrow.circlepath" : "folder").font(.ui(size: 12)).foregroundStyle(Palette.soft).frame(width: 16).accessibilityHidden(true)
+            Image(systemName: p.folder == nil ? "clock.arrow.circlepath" : "folder").font(.ui(size: 13)).foregroundStyle(Palette.soft).frame(width: 16).accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 1) {
                 Text(p.title).font(p.folder == nil ? .ui(size: 13, weight: .semibold) : .mono(size: 13, weight: .semibold)).foregroundStyle(Palette.ink).lineLimit(1).truncationMode(.middle)
-                Text(p.path).font(.ui(size: 12)).foregroundStyle(Palette.faint).lineLimit(1).truncationMode(.middle)
+                Text(p.path).font(.ui(size: 11.5)).foregroundStyle(Palette.faint).lineLimit(1).truncationMode(.middle)
             }
             Spacer(minLength: 8)
-            Text(p.uses == 0 ? "not today" : Fmt.count(p.uses, "use") + " today").font(.ui(size: 12)).foregroundStyle(Palette.faint).fixedSize()
+            Text(p.uses == 0 ? "not today" : Fmt.count(p.uses, "use") + " today").font(.ui(size: 11.5)).foregroundStyle(Palette.faint).fixedSize()
             HStack(spacing: 8) {
                 Spacer(minLength: 0)
                 if working == p.id { ProgressView().controlSize(.small) }
@@ -124,7 +124,7 @@ struct AskEachRows: View {
                     StateChip(text: "Asks each time")
                     Button("Stop") { set(p, false) }.buttonStyle(LinkButton(quiet: true)).help("AI agents get keys here as before. Asks for Touch ID")
                 } else {
-                    Button("Ask each time") { set(p, true) }.buttonStyle(PillButton())
+                    Button("Ask each time") { set(p, true) }.buttonStyle(HomeButton())
                         .help("Every AI agent here asks for Touch ID at each use of a key")
                 }
             }
@@ -157,12 +157,12 @@ struct AskEachProject: View {
                 Button("Stop") { Task { await set(full, false) } }.buttonStyle(LinkButton(quiet: true)).disabled(working)
                     .help("AI agents get keys here as before. Asks for Touch ID")
             } else if list != nil {
-                Button("Agents: Ask Each Time") { Task { await set(full, true) } }.buttonStyle(PillButton()).disabled(working)
+                Button("Make agents ask each time") { Task { await set(full, true) } }.buttonStyle(HomeButton()).disabled(working)
                     .help("Every AI agent in this project asks for Touch ID at each use of a key. You in a terminal aren't asked")
             }
         }
         .popover(isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } })) {
-            Text(error ?? "").font(.ui(size: 12.5)).foregroundStyle(Palette.ink).fixedSize(horizontal: false, vertical: true).padding(14).frame(width: 300, alignment: .leading)
+            Text(error ?? "").font(.ui(size: 13)).foregroundStyle(Palette.ink).fixedSize(horizontal: false, vertical: true).padding(14).frame(width: 300, alignment: .leading)
         }
         .task { list = await AskEachList.load() }
     }

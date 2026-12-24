@@ -318,9 +318,10 @@ func (a *App) brokerHandover(in []string) error {
 	return nil
 }
 
-// brokerRestore is the uninstall script's step for one key: it reads the
-// value on stdin, as the script hands it over from the daemon's keychain, and
-// puts it back in the login keychain. Human-only.
+// brokerRestore is the uninstall's step for one key: it reads the value on
+// stdin, as it comes from the daemon's keychain, and puts it in the login
+// keychain. Any key the daemon held can come back, also one ocluso has lost
+// track of, and no value is ever replaced by another. Human-only.
 func (a *App) brokerRestore(in []string) error {
 	if len(in) != 1 || strings.HasPrefix(in[0], "-") {
 		return usagef("broker restore KEY < value")
@@ -329,16 +330,12 @@ func (a *App) brokerRestore(in []string) error {
 		return errors.New("broker restore reads the value from the uninstall script, not from a terminal; to put a key in by hand: ocluso add NAME")
 	}
 	name := in[0]
+	if err := keyring.ValidateName(name); err != nil {
+		return err
+	}
 	f, err := a.load()
 	if err != nil {
 		return err
-	}
-	t := f.Get(name)
-	if t == nil {
-		return noToken(f, name)
-	}
-	if t.Store != brokerStore {
-		return fmt.Errorf("%s is not with the broker, so there is nothing to bring back", name)
 	}
 	b, err := io.ReadAll(io.LimitReader(a.Stdin, 1<<20))
 	if err != nil {
@@ -352,6 +349,108 @@ func (a *App) brokerRestore(in []string) error {
 	if err != nil {
 		return err
 	}
+	if t := f.Get(name); t != nil && t.Store == brokerStore {
+		return a.restoreMoved(kr, t, value)
+	}
+	// ocluso doesn't have it at the broker: its list was lost or is older, or
+	// the key was copied there and never handed over. The login keychain can
+	// hold a value ocluso doesn't list, so it is asked about every name, and a
+	// name is used only if there is nothing under it or this very value.
+	for as, n := name, 1; ; n++ {
+		done, err := a.restoreAs(kr, name, as, value)
+		if done || err != nil {
+			return err
+		}
+		as = name + "_FROM_VAULT"
+		if n > 1 {
+			as += "_" + strconv.Itoa(n)
+		}
+	}
+}
+
+// restoreAs keeps value, name's in the Vault, under the name as. done is false,
+// and nothing has changed, if as is taken by something else. If the keychain
+// can't say what it holds, that is an error and nothing is written.
+func (a *App) restoreAs(kr *keyring.Router, name, as, value string) (done bool, _ error) {
+	if err := keyring.ValidateName(as); err != nil {
+		return false, err
+	}
+	f, err := a.load()
+	if err != nil {
+		return false, err
+	}
+	listed := f.Get(as)
+	if listed != nil && !inLoginKeychain(listed) {
+		return false, nil
+	}
+	if listed == nil {
+		kr.Assign(as, "")
+	}
+	// look says whether as is free, or holds this value already.
+	look := func() (free, same bool, _ error) {
+		have, err := kr.Get(as)
+		switch {
+		case errors.Is(err, keyring.ErrNotFound):
+			return true, false, nil
+		case err != nil:
+			return false, false, fmt.Errorf("could not see whether your login keychain has another %s, so nothing was written: %w", as, err)
+		}
+		return false, have == value, nil
+	}
+	free, same, err := look()
+	if err != nil || !free && !same {
+		return false, err
+	}
+	if listed != nil && same {
+		a.printf("%s is in your login keychain already, with the same value.\n", as)
+		return true, nil
+	}
+	if listed == nil {
+		// The name is taken on the list first, so that nobody else puts a value
+		// there meanwhile. What the key was for isn't known any more: no agent
+		// gets it until the person says so.
+		taken := false
+		if err := a.update(func(f *store.File) error {
+			if taken = f.Get(as) != nil; !taken {
+				f.Put(&store.Token{Name: as, Env: []string{store.DefaultEnvName(as)}, CreatedAt: a.Now().UTC(), AgentDenied: true, Note: "brought back from the Vault"})
+			}
+			return nil
+		}); err != nil {
+			return false, err
+		}
+		if taken { // added meanwhile: look at it afresh
+			return a.restoreAs(kr, name, as, value)
+		}
+		giveUp := func() {
+			_ = a.update(func(f *store.File) error { f.Remove(as); return nil })
+		}
+		if free, same, err = look(); err != nil || !free && !same {
+			giveUp()
+			return false, err
+		}
+		if !same {
+			if err := kr.Set(as, value); err != nil {
+				giveUp()
+				return false, fmt.Errorf("could not put %s in your login keychain: %w", as, err)
+			}
+		}
+	} else if err := kr.Set(as, value); err != nil { // listed, and its value was gone: this is it
+		return false, fmt.Errorf("could not put %s back in your login keychain: %w", as, err)
+	}
+	a.audit(audit.Entry{Event: "add", Via: "cli", Tokens: []string{as}, Command: cmdline(), Result: "brought back from the broker; ocluso no longer had it there"})
+	switch {
+	case as != name:
+		a.printf("There is another value for %s here, so the Vault's is kept as %s, off-limits to AI agents.\n", name, as)
+	case listed != nil:
+		a.printf("%s is back in your login keychain.\n", as)
+	default:
+		a.printf("%s is back in your login keychain. ocluso had lost track of it, so it is off-limits to AI agents until you change that: ocluso edit %s\n", as, as)
+	}
+	return true, nil
+}
+
+func (a *App) restoreMoved(kr *keyring.Router, t *store.Token, value string) error {
+	name := t.Name
 	kr.Assign(name, "")
 	if err := kr.Set(name, value); err != nil {
 		kr.Assign(name, brokerStore)
@@ -811,15 +910,15 @@ func (a *App) brokerInstall(sub string, in []string) error {
 // password once, in its own window; the app then runs, with that one
 // authorization:
 //
-//	ocluso broker export --policy FILE KEY...   as the person: a SetupRequest on stdout
+//	ocluso broker export --policy - KEY...      as the person, the policies on stdin: a SetupRequest on stdout
 //	ocluso broker setup                         as root: reads it on stdin, installs, moves the keys
 //	ocluso broker handover KEY                  as the person, for each key that moved
 //
 // and to undo it:
 //
-//	ocluso broker teardown --read KEY...        as root: the keys, hex-encoded, on stdout
+//	ocluso broker teardown --read [KEY...]      as root: every key it holds, hex-encoded, on stdout
 //	ocluso broker restore KEY < value           as the person, for each
-//	ocluso broker teardown --remove             as root, once every key is back
+//	ocluso broker teardown --remove [KEY...]    as root, naming the keys that are back
 //
 // What runs as root is this program's own text, never a script file.
 
@@ -851,11 +950,14 @@ func (a *App) brokerSetup(in []string) error {
 	return nil
 }
 
-// brokerTeardown is `ocluso broker teardown --read KEY...` and `--remove`,
-// as root: the two root halves of the uninstall.
+// brokerTeardown is `ocluso broker teardown --read [KEY...]` and `--remove
+// [KEY...]`, as root: the two root halves of the uninstall. --read gives every
+// key the daemon's keychain holds, and says which of KEY... it doesn't have.
+// --remove takes the keys that are safely back, and refuses while the keychain
+// holds another.
 func (a *App) brokerTeardown(in []string) error {
-	if len(in) == 0 || (in[0] != "--read" && in[0] != "--remove") || (in[0] == "--remove" && len(in) != 1) {
-		return usagef("broker teardown --read KEY... | --remove   (run as root, by the app)")
+	if len(in) == 0 || (in[0] != "--read" && in[0] != "--remove") {
+		return usagef("broker teardown --read [KEY...] | --remove [KEY...]   (run as root, by the app)")
 	}
 	if err := runningAsRoot("teardown"); err != nil {
 		return err
@@ -870,6 +972,7 @@ func (a *App) brokerTeardown(in []string) error {
 	if err != nil {
 		return err
 	}
+	plan.Names = in[1:]
 	enc := json.NewEncoder(a.Stdout)
 	if in[0] == "--remove" {
 		if err := broker.Remove(plan, broker.RunAsRoot); err != nil {
@@ -877,32 +980,41 @@ func (a *App) brokerTeardown(in []string) error {
 		}
 		return enc.Encode(broker.Progress{Done: true})
 	}
-	plan.Names = in[1:]
 	keys, err := broker.ReadKeys(plan, broker.RunAsRoot)
 	if err != nil {
 		return err
 	}
-	type key struct {
-		Name     string `json:"name"`
-		ValueHex string `json:"value_hex"`
+	return enc.Encode(keysBack(keys, plan.Names))
+}
+
+// readBack is what `broker teardown --read` prints.
+type readBack struct {
+	Keys    []readKey `json:"keys"`              // every key the daemon's keychain holds
+	Missing []string  `json:"missing,omitempty"` // asked for, but it has no value for them
+}
+
+type readKey struct {
+	Name     string `json:"name"`
+	ValueHex string `json:"value_hex"`
+}
+
+func keysBack(held map[string]string, asked []string) readBack {
+	out := readBack{Keys: []readKey{}}
+	for n, h := range held {
+		out.Keys = append(out.Keys, readKey{n, h})
 	}
-	out := struct {
-		Keys    []key    `json:"keys"`
-		Missing []string `json:"missing,omitempty"`
-	}{Keys: []key{}}
-	for _, n := range plan.Names {
-		if h, ok := keys[n]; ok {
-			out.Keys = append(out.Keys, key{n, h})
-		} else {
+	sort.Slice(out.Keys, func(i, j int) bool { return out.Keys[i].Name < out.Keys[j].Name })
+	for _, n := range asked {
+		if _, ok := held[n]; !ok {
 			out.Missing = append(out.Missing, n)
 		}
 	}
-	return enc.Encode(out)
+	return out
 }
 
 // brokerExport is `ocluso broker export --policy FILE KEY...`, as the person:
 // the SetupRequest that moves KEY... with the policies in FILE (a JSON object
-// of key name to policy, as in broker.json's "tokens"). It carries the
+// of key name to policy, as in broker.json's "tokens"; "-" is stdin). It carries the
 // values, so it goes to a pipe, never to a terminal.
 //
 // With --lines it writes "NAME HEX" lines instead, for the migrate script's
@@ -921,11 +1033,11 @@ func (a *App) brokerExport(in []string) error {
 		case !strings.HasPrefix(in[i], "-"):
 			names = append(names, in[i])
 		default:
-			return usagef("broker export --policy FILE KEY... | --lines KEY...")
+			return usagef("broker export --policy FILE|- KEY... | --lines KEY...")
 		}
 	}
 	if (policyFile == "") == !lines || len(names) == 0 {
-		return usagef("broker export --policy FILE KEY... | --lines KEY...")
+		return usagef("broker export --policy FILE|- KEY... | --lines KEY...")
 	}
 	if f, ok := a.Stdout.(*os.File); ok && term.IsTerminal(int(f.Fd())) {
 		return errors.New("broker export writes the keys' values for the app's install; it won't print them to a terminal")
@@ -933,7 +1045,13 @@ func (a *App) brokerExport(in []string) error {
 	if lines {
 		return a.brokerExportLines(names)
 	}
-	b, err := os.ReadFile(policyFile)
+	var b []byte
+	var err error
+	if policyFile == "-" { // from the app: no file another program could change in between
+		b, err = io.ReadAll(io.LimitReader(a.Stdin, 4<<20))
+	} else {
+		b, err = os.ReadFile(policyFile)
+	}
 	if err != nil {
 		return err
 	}

@@ -80,7 +80,16 @@ func samePath(a, b string) bool { return filepath.Clean(a) == filepath.Clean(b) 
 func keySnap(t *store.Token) record.Key {
 	return record.Key{Created: t.CreatedAt, NoAgents: t.AgentDenied, Agents: t.AgentsAllowed, Level: store.LevelRank(t.Level),
 		StandIn: t.StandIn, ShortLived: t.ShortLived, LockedOnly: t.LockedOnly, Only: t.Only, AsksOut: t.Elsewhere != "", Commands: t.Commands,
-		AskToPush: t.AskToPush, ReadOnly: t.ReadOnly, Remote: t.Remote, ShortRight: compactJSON(t.ShortPolicies)}
+		AskToPush: t.AskToPush, ReadOnly: t.ReadOnly, Remote: t.Remote, ShortRight: compactJSON(t.ShortPolicies), ShortAt: shortAt(t)}
+}
+
+// shortAt is where a short-lived key's parent is sent to make keys, for the
+// record: a hand-made change there would send it elsewhere.
+func shortAt(t *store.Token) string {
+	if !t.ShortLived || t.SignIn != "" || t.Provider != "vault" && t.Provider != "jfrog" && t.Provider != "cloudflare" && !tsName(t) {
+		return ""
+	}
+	return firstNonEmpty(t.APIURL, "-")
 }
 
 func settingsSnap(s *store.Settings) record.Settings {
@@ -175,6 +184,9 @@ func applyKey(t *store.Token, k record.Key) {
 	t.AskToPush, t.ReadOnly, t.Remote = k.AskToPush, k.ReadOnly, k.Remote
 	if k.ShortRight != "" {
 		t.ShortPolicies = json.RawMessage(k.ShortRight)
+	}
+	if k.ShortAt != "" {
+		t.APIURL = strings.TrimPrefix(k.ShortAt, "-")
 	}
 }
 

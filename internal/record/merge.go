@@ -77,6 +77,10 @@ func StricterKey(rec Key, inRecord bool, file Key) (Key, []string) {
 		eff.ReadOnly = false
 		why = append(why, "it was marked read-only")
 	}
+	if rec.ShortAt != "" && file.ShortAt != rec.ShortAt {
+		eff.ShortAt = rec.ShortAt
+		why = append(why, "where it is sent to make keys was changed")
+	}
 	if rec.ShortRight != "" && file.ShortRight != rec.ShortRight {
 		eff.ShortRight = rec.ShortRight
 		why = append(why, "the rights of the keys it makes were changed")

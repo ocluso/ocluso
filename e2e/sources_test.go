@@ -462,7 +462,7 @@ func TestSourcesJSON(t *testing.T) {
 	var r struct {
 		Sources []map[string]any `json:"sources"`
 	}
-	must(t, code == 0 && json.Unmarshal([]byte(out), &r) == nil && len(r.Sources) == 15, "sources: %s", out)
+	must(t, code == 0 && json.Unmarshal([]byte(out), &r) == nil && len(r.Sources) == 16, "sources: %s", out)
 	for _, x := range r.Sources {
 		must(t, x["installed"] == true && x["name"] != "" && strings.HasPrefix(fmt.Sprint(x["example"]), fmt.Sprint(x["scheme"])) && x["scheme"] == fmt.Sprint(x["id"])+"://", "%v", x)
 	}

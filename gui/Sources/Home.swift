@@ -64,7 +64,7 @@ struct AskDone: View {
             Image(systemName: done.stored ? "checkmark" : "xmark").font(.ui(size: 13, weight: .semibold)).foregroundStyle(done.stored ? Theme.good : Theme.soft).frame(width: S(22))
             VStack(alignment: .leading, spacing: 2) {
                 Text(done.stored ? (done.ask.isRotation ? "Replaced \(done.ask.name)" : "Stored \(done.ask.name)") : "Declined").font(.ui(size: 13, weight: .semibold)).foregroundStyle(Theme.ink)
-                Text(done.stored ? "\(done.ask.who) is carrying on. It was only told the key is there." : "\(done.ask.who) was told no. It can ask again in two minutes.").font(.ui(size: 12.5)).foregroundStyle(Theme.soft)
+                Text(done.stored ? "\(done.ask.who) is carrying on. It was only told the key is there." : "\(done.ask.who) was told no. It can ask again in two minutes.").font(.ui(size: 13)).foregroundStyle(Theme.soft)
             }
             Spacer(minLength: 0)
         }
@@ -83,8 +83,8 @@ struct AskCard: View {
                 HStack(spacing: 10) {
                     ActorMark(actor: a.agent, size: compact ? 22 : 24)
                     VStack(alignment: .leading, spacing: 1) {
-                        Text(a.title).font(.ui(size: compact ? 13 : 15, weight: .semibold)).foregroundStyle(Theme.ink).lineLimit(2).fixedSize(horizontal: false, vertical: true)
-                        Text(since(a)).font(.ui(size: 12, weight: .medium)).foregroundStyle(Theme.accent).lineLimit(1)
+                        Text(a.title).font(.ui(size: compact ? 13 : 17, weight: .semibold)).foregroundStyle(Theme.ink).lineLimit(2).fixedSize(horizontal: false, vertical: true)
+                        Text(since(a)).font(.ui(size: 11.5, weight: .medium)).foregroundStyle(Theme.accent).lineLimit(1)
                     }
                     Spacer(minLength: 0)
                 }
@@ -210,7 +210,7 @@ private struct KeyRow: View {
             HStack(spacing: 12) {
                 HStack(spacing: 8) {
                     KeyMark(token: t)
-                    Text(t.name).font(.ui(size: 12.5, weight: .medium, design: .monospaced)).foregroundStyle(Theme.ink).truncationMode(.middle)
+                    Text(t.name).font(.ui(size: 13, weight: .medium, design: .monospaced)).foregroundStyle(Theme.ink).truncationMode(.middle)
                     if t.agents != nil { Image(systemName: "hand.raised").font(.ui(size: 10)).foregroundStyle(Theme.faint).help(KeyWords.agents(t)) }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -221,7 +221,7 @@ private struct KeyRow: View {
                 }
                 .frame(width: columns.works ? columns.w("works", S(96)) : S(16), alignment: .leading).help(state.word)
                 if columns.kept { Text(t.hasValue ? t.storeLabel : "AWS sign-in").foregroundStyle(Theme.soft).truncationMode(.tail).frame(width: columns.w("kept", S(130)), alignment: .leading).help(t.from ?? t.storeLabel) }
-                if columns.goes { Text(t.key_file?.isSSH == true ? "ssh, git" : (t.commands ?? []).joined(separator: ", ")).font(.ui(size: 12, design: .monospaced)).foregroundStyle(Theme.soft).frame(width: columns.w("goes", S(120)), alignment: .leading) }
+                if columns.goes { Text(t.key_file?.isSSH == true ? "ssh, git" : (t.commands ?? []).joined(separator: ", ")).font(.ui(size: 13, design: .monospaced)).foregroundStyle(Theme.soft).frame(width: columns.w("goes", S(120)), alignment: .leading) }
                 if columns.hosts { connectedTo(t).frame(width: columns.w("hosts", S(140)), alignment: .leading) }
                 if columns.uses {
                     let n = store.places?.tokens.first { $0.name == t.name }?.uses ?? 0
@@ -231,7 +231,7 @@ private struct KeyRow: View {
                 ends(t).frame(width: columns.bar ? columns.w("ends", S(150)) : S(90), alignment: .leading)
                 Color.clear.frame(width: S(68), height: 1)
             }
-            .font(.ui(size: 12.5)).monospacedDigit().lineLimit(1)
+            .font(.ui(size: 13)).monospacedDigit().lineLimit(1)
             .padding(.horizontal, 8).frame(minHeight: S(36))
             .background(selected ? Theme.selection : (over ? Theme.hover : .clear))
             .contentShape(Rectangle())
@@ -354,7 +354,7 @@ struct LaterMenu: View {
                 Button("The Day Before It Runs Out (\(before.formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated))))") { store.snooze(token, until: morning(before)) }
             }
         } label: {
-            Text("Later").font(.ui(size: 12.5, weight: .medium)).foregroundStyle(Theme.soft)
+            Text("Later").font(.ui(size: 13, weight: .medium)).foregroundStyle(Theme.soft)
         }
         .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
         .help("Hide it here for a while. It comes back by itself, or at once if it stops working")
@@ -371,7 +371,7 @@ struct SnoozedLine: View {
             HStack(spacing: 8) {
                 Image(systemName: "clock").font(.ui(size: 11)).foregroundStyle(Theme.faint)
                 Text(keys.count == 1 ? "\(keys[0].name) put off until \(store.snoozed[keys[0].name]!.formatted(.dateTime.weekday(.abbreviated).hour().minute()))" : "\(Fmt.count(keys.count, "key")) put off for later")
-                    .font(.ui(size: 12)).foregroundStyle(Theme.soft).lineLimit(1).truncationMode(.middle)
+                    .font(.ui(size: 11.5)).foregroundStyle(Theme.soft).lineLimit(1).truncationMode(.middle)
                     .help(keys.map { "\($0.name): until \(store.snoozed[$0.name]!.formatted(date: .abbreviated, time: .shortened))" }.joined(separator: "\n"))
                 Button("Show now") { for k in keys { store.unsnooze(k.name) } }.buttonStyle(LinkButton())
             }

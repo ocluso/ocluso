@@ -46,7 +46,7 @@
 <main id="main" class="wrap article"><article class="doc">
 <p class="meta"><a href="integrations.html">Integrations</a></p>
 <h1 class="doc-title">Node.js, npm and .env files with ocluso</h1>
-<p class="meta"><time datetime="2026-12-10">10 December 2026</time> · 5 min read</p>
+<p class="meta"><time datetime="2026-12-10">10 December 2026</time> · 6 min read</p>
 <p class="doc-lede">A Node project's <code>.env</code> is read by your app, and by every AI agent that opens the folder. Ocluso turns it into a file of references, so <code>npm run dev</code> still gets real keys and the file itself is safe to show.</p>
 <figure class="diagram"><img src="diagram-node.svg?v=dev" alt=".env holds a reference. npm run dev starts through ocluso, which fills in the references from .env and .env.local and starts the app with the real values. npm install gets none of the app&#x27;s keys." width="460" height="544" loading="lazy"></figure>
 <h2 id="at-a-glance">At a glance</h2>
@@ -85,7 +85,7 @@ OPENAI_API_KEY=ocluso://OPENAI_API_KEY</code></pre></figure>
 <p><code>npm login</code> writes a token into <code>~/.npmrc</code>. Move it:</p>
 <figure class="code"><pre><code>ocluso logins move npm
 npm publish</code></pre></figure>
-<p><code>npm publish</code>, <code>npm whoami</code> and the like get the token. An install gets none, because its scripts could read it. For private packages: <code>ocluso run -t NPM_LOGIN -- npm install</code>. pnpm, yarn and bun are signed out of that registry.</p>
+<p><code>npm publish</code>, <code>npm whoami</code> and the like get the token. An install gets none, because its scripts could read it. For private packages: <code>ocluso run -t NPM_LOGIN -- npm install</code>. pnpm, yarn and bun are signed out of that registry. In a project whose own <code>.npmrc</code> sets a token for registry.npmjs.org, or has a backslash in it, npm doesn't get yours by itself.</p>
 <h2 id="monorepos">Monorepos</h2>
 <figure class="code"><pre><code>ocluso shims add node</code></pre></figure>
 <p>Each package gets the keys of its own <code>.env</code>, by the folder <code>node</code> runs in.</p>
@@ -99,7 +99,7 @@ git add .env.example</code></pre></figure>
 npm run dev</code></pre></figure>
 <p>See <a href="guide-python-ai.html">Python and AI SDKs</a> for how that works; it is the same for Node.</p>
 <h2 id="check-it-works">Check it works</h2>
-<figure class="code"><pre><code>ocluso dotenv                    # which keys the env files refer to, and which are still plain text
+<figure class="code"><pre><code>ocluso convert --dry-run         # which keys the env files refer to, and which are still plain text
 ocluso doctor
 ocluso log --since 1h            # which keys `npm run dev` got, from which folder</code></pre></figure>
 <h2 id="ocluso-s-defaults-and-when-to-tighten-them">Ocluso's defaults, and when to tighten them</h2>

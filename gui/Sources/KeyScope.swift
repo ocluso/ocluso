@@ -46,11 +46,11 @@ struct KeyScopeChoice: View {
             .accessibilityElement(children: .contain).accessibilityLabel("Where can it be used")
             if scope == "some" {
                 folderChips
-                if let r = refused { Text(r).font(.ui(size: 12)).foregroundStyle(Palette.amber).fixedSize(horizontal: false, vertical: true) }
+                if let r = refused { Text(r).font(.ui(size: 11.5)).foregroundStyle(Palette.amber).fixedSize(horizontal: false, vertical: true) }
             }
             if scope != "all" {
                 HStack(spacing: 8) {
-                    Text("Anywhere else").font(.ui(size: 12.5)).foregroundStyle(Palette.soft)
+                    Text("Anywhere else").font(.ui(size: 13)).foregroundStyle(Palette.soft)
                     SettingsChoice(options: [("never", "Never"), ("touch-id", "Touch ID each time")], value: $elsewhere)
                     Spacer(minLength: 0)
                 }
@@ -84,21 +84,21 @@ struct KeyScopeChoice: View {
             ForEach(choices, id: \.self) { f in
                 let on = folders.contains(f), ok = Self.usable(f)
                 Button { if on { folders.remove(f) } else if ok { folders.insert(f) } } label: {
-                    Text((on ? "✓ " : "") + Folder.name(Folder.short(f))).font(.system(size: 12 * Theme.scale, design: .monospaced))
+                    Text((on ? "✓ " : "") + Folder.name(Folder.short(f))).font(.mono(size: 13))
                         .foregroundStyle(on ? Palette.ink : Palette.faint)
                         .padding(.horizontal, 10).frame(height: S(26))
                         .background(on ? Palette.mintBg : .clear, in: Capsule())
                         .overlay(Capsule().strokeBorder(on ? Palette.mintFill : Palette.separator))
                         .contentShape(Capsule())
                 }
-                .buttonStyle(.plain).disabled(!ok && !on).help(ok ? Folder.short(f) : "\(Folder.short(f)) has a comma in its name, which ocluso can't take as a folder here")
+                .buttonStyle(.plain).disabled(!ok && !on).help(ok ? Folder.short(f) : "\(Folder.short(f)) has a comma in its name, which Ocluso can't take as a folder here")
                 .accessibilityAddTraits(on ? [.isButton, .isSelected] : .isButton)
             }
             Button {
                 guard let u = AppCommands.chooseProject() else { return }
                 if Self.usable(u.path) { folders.insert(u.path); refused = nil } else { refused = "\(Folder.name(Folder.short(u.path))) has a comma in its name, so it can't be chosen. Rename the folder to use it here." }
             } label: {
-                Text("+ Folder…").font(.ui(size: 12)).foregroundStyle(Palette.mint).padding(.horizontal, 10).frame(height: S(26))
+                Text("+ Folder…").font(.ui(size: 13)).foregroundStyle(Palette.mint).padding(.horizontal, 10).frame(height: S(26))
                     .overlay(Capsule().strokeBorder(Palette.separator, style: StrokeStyle(lineWidth: 1, dash: [3, 2])))
                     .contentShape(Capsule())
             }
@@ -114,9 +114,9 @@ struct KeyScopeChoice: View {
             : names.isEmpty ? "Choose at least one folder."
             : "\(name) goes only to \(names.formatted(.list(type: .and))). Anywhere else it " + (elsewhere == "never" ? "is refused, also with ocluso run -t." : "needs Touch ID each time.")
         return VStack(alignment: .leading, spacing: 4) {
-            Text(what).font(.ui(size: 12.5)).foregroundStyle(Palette.ink)
-            if scope != "all", !names.isEmpty, let s = standsIn { Text(s).font(.ui(size: 12)).foregroundStyle(Palette.soft) }
-            Text(cli).font(.system(size: 11 * Theme.scale, design: .monospaced)).foregroundStyle(Palette.faint).lineLimit(2).textSelection(.enabled)
+            Text(what).font(.ui(size: 13)).foregroundStyle(Palette.ink)
+            if scope != "all", !names.isEmpty, let s = standsIn { Text(s).font(.ui(size: 13)).foregroundStyle(Palette.soft) }
+            Text(cli).font(.mono(size: 11.5)).foregroundStyle(Palette.faint).lineLimit(2).textSelection(.enabled)
         }
         .fixedSize(horizontal: false, vertical: true)
         .padding(.horizontal, 12).padding(.vertical, 10)

@@ -643,6 +643,11 @@ func (a *App) cmdEdit(in []string) error {
 			}
 		}
 	}
+	if f, err := a.load(); err == nil && f.Get(name) != nil && p.has("api-url") && shortAt(f.Get(name)) != "" && strings.TrimRight(p.str("api-url"), "/") != strings.TrimRight(f.Get(name).APIURL, "/") {
+		if err := a.loosen("changing where a key that makes keys is sent"); err != nil {
+			return err
+		}
+	}
 	lowered, from := "", "" // a flag that takes the key to a lower level
 	if f, err := a.load(); err == nil && f.Get(name) != nil {
 		if from, lowered, err = a.lowerByFlags(f, f.Get(name), p); err != nil {
@@ -651,6 +656,7 @@ func (a *App) cmdEdit(in []string) error {
 	}
 	var short json.RawMessage  // a Cloudflare token's rights for the tokens it makes
 	var signIn *preparedSignIn // a GitHub or GitLab sign-in that takes the place of the token
+	kubeAt := ""               // a Kubernetes service account's NAMESPACE/NAME
 	if f, err := a.load(); err == nil && f.Get(name) != nil && f.Get(name).SignIn != "" && p.has("no-short-lived") {
 		return fmt.Errorf("%s's value only opens a sign-in to %s, so it can't go back to being a token. To have one again: ocluso add %s", name, signInLabel[f.Get(name).SignIn], name)
 	}
@@ -661,6 +667,25 @@ func (a *App) cmdEdit(in []string) error {
 		f, err := a.load()
 		if err != nil {
 			return err
+		}
+		vaultAt := ""
+		if t := f.Get(name); t != nil && shortKind(f, t) == "vault" && !p.has("like") {
+			if vaultAt, err = a.prepareVault(t, p.str("api-url")); err != nil {
+				return err
+			}
+			p.set["api-url"], p.vals["api-url"] = true, []string{vaultAt} // pinned: the token goes there only
+		}
+		if t := f.Get(name); t != nil && shortKind(f, t) == "kube" {
+			if kubeAt, err = a.prepareKube(t); err != nil {
+				return err
+			}
+		}
+		if t := f.Get(name); t != nil && shortKind(f, t) == "jfrog" && !p.has("like") {
+			at, err := a.prepareJFrog(t, p.str("api-url"))
+			if err != nil {
+				return err
+			}
+			p.set["api-url"], p.vals["api-url"] = true, []string{at}
 		}
 		if k := signInKind(f, f.Get(name)); k != "" {
 			if p.has("like") {
@@ -713,6 +738,9 @@ func (a *App) cmdEdit(in []string) error {
 		}
 		if o := shortPartner(f, t); o != nil && (p.has("short-lived") || p.has("no-short-lived")) {
 			o.ShortLived = t.ShortLived // one key
+		}
+		if kubeAt != "" && t.Kube != nil {
+			t.Kube.SA = kubeAt
 		}
 		if signIn != nil {
 			t.SignIn, t.ExpiresAt = signIn.kind, nil // the old token's end date is not the sign-in's
@@ -1108,7 +1136,10 @@ func (a *App) cmdRemove(in []string) (err error) {
 			return errors.New("aborted")
 		}
 	}
-	if f.Get(name).AWSProfile == "" {
+	// A key moved to a broker that is no longer on this Mac: there is no value
+	// left to delete, only its line here.
+	gone := f.Get(name).Store == brokerStore && !a.brokerReport().Installed
+	if f.Get(name).AWSProfile == "" && !gone {
 		kr, err := a.keyring()
 		if err != nil {
 			return err
