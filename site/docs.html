@@ -319,6 +319,7 @@ ocluso log GITHUB_TOKEN</code></pre>
       <li>A program started without ocluso gets the text <code>ocluso://…</code>. So do programs that read only the file, such as Docker's <code>env_file:</code>.</li>
     </ul>
     <p><code>ocluso convert --dry-run</code> shows what the files here hold, and changes nothing. To go back: <code>ocluso copy NAME</code>, then paste it over the reference.</p>
+    <p>A converted key is still the same key: its old value is in git history, backups, CI and teammates' copies. At a terminal, <code>convert</code> ends by listing the keys it moved and asks whether to <a href="#replace">replace them now</a>. With <code>--yes</code> or in a script it names them and asks nothing. <span class="ver">0.16</span></p>
   </section>
 
   <!-- ================= MANAGERS ================= -->
@@ -635,6 +636,24 @@ decision = "deny"</code></pre>
     <h3 id="where">Where is a key used?</h3>
     <p><code>ocluso where</code> lists the folders, commands and MCP servers that use each key, and when they last did. Look there before you replace or delete one. Each folder says how ocluso knows (<em>declared</em> by a file or a choice, <em>seen</em> in the log), folders quiet for 90 days are marked, and <code>--json</code> adds the repository (<code>github.com/owner/name</code>, the same on every computer), the key's copies, and its id and version. Uses that have left the newest log files are kept in a summary next to the log, <code>audit-uses.json</code> (names and counts, never values), so a key used once a quarter isn't forgotten.</p>
     <p><code>ocluso impact NAME</code> shows what replacing one key touches: the folders that use it, its copies elsewhere and which of those only you can change, and the steps for that kind of key. It is only what ocluso saw or was told about, so other uses are possible.</p>
+    <h3 id="replace">Replacing keys that were in plain text <span class="ver">0.16</span></h3>
+    <figure class="code">
+<pre><code><span class="p">$ </span>ocluso replace               <span class="cm"># what is left; in a terminal it goes through them</span>
+<span class="p">$ </span>ocluso replace STRIPE_KEY    <span class="cm"># one key</span>
+<span class="p">$ </span>ocluso replace --list        <span class="cm"># only the list</span></code></pre>
+    </figure>
+    <p>A key that was taken out of a file works wherever its old value was copied, until the provider has a new key and refuses the old one. <code>ocluso replace</code> lists the keys that were moved and never replaced. <code>report</code> and <code>doctor</code> say how many there are. For each key it first shows what else holds the old one, as <code>impact</code> does.</p>
+    <ul>
+      <li><strong>AWS</strong> makes the new key for the same user and switches the old one off, once you say yes. The old key is not deleted: the console can switch it on again.</li>
+      <li><strong>GitLab</strong> replaces its token itself. <strong>OpenAI</strong> does it if an admin key is stored as <code>OPENAI_ADMIN_KEY</code>: a new service account in the same project gets the new key, and the old key is deleted.</li>
+      <li><strong>GitHub</strong> has no API that makes a personal token, and <strong>Stripe</strong> none that rotates a key. Their page is opened, and you paste the new key at a hidden prompt. GitHub, npm, Slack, Vercel and Buildkite then revoke the old one for ocluso, which asks first. On Stripe, rotate the key with Expiration set to Now.</li>
+      <li>A new key is asked about before it replaces the old one. One that its provider rejects is not stored.</li>
+      <li>Afterwards ocluso asks the provider with the old value. <em>The old key is refused now</em> means a clear no for a key the provider accepted before. <em>The old key still works. End it here: …</em> means just that, and ocluso asks again when you press Return. A key that still worked, or couldn't be checked, stays on the list until you run <code>ocluso replace --ended NAME</code>, which is your word.</li>
+      <li>The old value is held in memory for that question only. It is never written, logged or printed.</li>
+      <li><code>ocluso replace --leave NAME</code> is for a key that needs no replacing, such as a local test key.</li>
+      <li>People only. Without a terminal it lists and asks nothing; an AI agent is refused.</li>
+    </ul>
+    <p>None of this was tried with real provider accounts yet. It follows each provider's documentation and is tested against stand-in servers.</p>
     <h3 id="review">The monthly review <span class="ver">0.16</span></h3>
     <figure class="code">
 <pre><code><span class="p">$ </span>ocluso review              <span class="cm"># what was left open, and how to tidy it</span>
@@ -663,7 +682,7 @@ decision = "deny"</code></pre>
     <p>This revokes your keys at GitHub, GitLab, npm, Slack, Vercel, Buildkite and AWS, and checks that they are dead. For the rest you get the page. In the app it is the <strong>Break-in</strong> page. <strong>It can't be undone</strong>, except at AWS, where the key is only switched off. Keys behind Touch ID are left alone unless you name them.</p>
     <img class="app-shot" src="app-break-in.webp?v=dev" width="1840" height="1180" loading="lazy" alt="The Break-in page: Ocluso can revoke 2 of 5 keys right now, with one button. The others have a button that opens the provider's page.">
     <h3 id="old-keys">Old keys</h3>
-    <p>When you rotate a key, ocluso keeps a fingerprint of the old one, never the value. If it turns up again in a shell file, an import or your own paste, ocluso says which token it was and when you replaced it. <code>rotate --check</code> also tells you if the old key still works.</p>
+    <p>When you rotate a key, ocluso keeps a fingerprint of the old one, never the value. If it turns up again in a shell file, an import or your own paste, ocluso says which token it was and when you replaced it. <code>rotate --check</code> also tells you if the old key still works, and <a href="#replace"><code>replace</code></a> keeps asking until it doesn't.</p>
     <h3 id="scan">Find tokens in your shell files</h3>
     <p><code>ocluso cleanup --dry-run</code> lists tokens exported in <code>~/.zshrc</code>, <code>~/.bashrc</code> and similar files, by file and line, and changes nothing. A key that isn't stored yet comes with the command that stores it: <code>ocluso add NAME --from-rc FILE:LINE</code>. Then run <code>ocluso cleanup</code>.</p>
     <h3 id="cleanup">Remove the plain-text copies</h3>
@@ -1362,6 +1381,7 @@ ocluso run -- make deploy</code></pre>
           <tr><td class="nw"><code>import [FILE…] [--clean]</code></td><td>Copy credentials from <code>.env</code>, <code>.npmrc</code> or <code>~/.aws/credentials</code>. <code>--clean</code> also takes them out of the files.</td></tr>
           <tr><td class="nw"><code>edit NAME</code></td><td>Change metadata and policy.</td></tr>
           <tr><td class="nw"><code>rotate NAME [--check | --auto]</code></td><td>Replace the value and record the rotation date.</td></tr>
+          <tr><td class="nw"><code>replace [NAME…]</code> <span class="ver">0.16</span></td><td>Go through keys that were in plain text: a new key, and the old one checked to be refused. People only. <a href="#replace">More</a></td></tr>
           <tr><td class="nw"><code>check [NAME…] [--quiet] [--json]</code></td><td>Test tokens against their providers.</td></tr>
           <tr><td class="nw"><code>rm NAME [--yes]</code></td><td>Delete the value and its metadata.</td></tr>
           <tr><td class="nw"><code>copy NAME</code></td><td>Copy to the clipboard, cleared after 30 seconds. People only.</td></tr>

@@ -632,6 +632,9 @@ func (d *doctor) keys() {
 	if n := len(openSensitive(d.f)); n > 0 {
 		d.ok("protect", "Production, admin and GitHub push keys", plural(n, "key")+" can be used by any program that asks. To change that: ocluso protect")
 	}
+	if left, old := unreplaced(d.f); left+old > 0 {
+		d.ok("replace", "Keys that were in plain text", unreplacedLine(left, old))
+	}
 }
 
 // --- programs ----------------------------------------------------------------

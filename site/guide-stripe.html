@@ -66,6 +66,7 @@ ocluso edit STRIPE_LIVE_KEY --no-agents</code></pre></figure>
 <h2 id="env-files">.env files</h2>
 <figure class="code"><pre><code>ocluso convert</code></pre></figure>
 <p>Stripe keys are recognised by their format, so they are stored and replaced by references even under unusual variable names. Publishable keys (<code>pk_</code>) and variables named <code>PUBLISHABLE</code> stay: they are meant to be public.</p>
+<p>The moved key is still the same key, and its old value may be in git history or a backup. <code>convert</code> then offers to replace it, and <code>ocluso replace</code> does so later. Stripe has no API that rotates a key: its page is opened, you choose <strong>Rotate key</strong> with Expiration set to <strong>Now</strong>, and paste the new key. Ocluso then asks Stripe with the old one and says whether it is refused.</p>
 <h2 id="the-stripe-cli">The Stripe CLI</h2>
 <p>The CLI reads <code>STRIPE_API_KEY</code> from the environment, so you can skip <code>stripe login</code>:</p>
 <figure class="code"><pre><code>ocluso map STRIPE_SECRET_KEY STRIPE_API_KEY --for stripe

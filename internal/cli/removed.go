@@ -15,9 +15,16 @@ func (a *App) countRemoved(names []string) {
 	_ = a.update(func(f *store.File) error { // a lost count must not fail the clean-up
 		n := 0
 		for _, name := range names {
-			if t := f.Get(name); t != nil && !t.Cleaned {
+			t := f.Get(name)
+			if t == nil {
+				continue
+			}
+			if !t.Cleaned {
 				t.Cleaned = true
 				n++
+			}
+			if t.ToReplace() && !contains(a.movedNow, name) {
+				a.movedNow = append(a.movedNow, name)
 			}
 		}
 		if n == 0 {

@@ -65,6 +65,8 @@ func (a *App) Run(argv []string) int {
 		err = a.cmdEdit(rest)
 	case "rotate":
 		err = a.cmdRotate(rest)
+	case "replace":
+		err = a.cmdReplace(rest)
 	case "rm":
 		err = a.cmdRemove(rest)
 	case "list":

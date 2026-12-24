@@ -141,6 +141,7 @@ secret managers, SSH keys, version managers, scripts and cron, and log tools:
 | `providers` | What ocluso can do with each service's keys: check, identity, scopes, expiry, rotate, cancel |
 | `rotate NAME --auto` | GitLab only: GitLab replaces the token itself and revokes the old value at once |
 | `rotate NAME [--check]` | Replace the value and record the rotation date. With `--check`, a rejected value is not stored |
+| `replace [NAME…]` | Go through the keys that were taken out of plain-text files and never replaced: a new key, the old one ended, and the provider asked with the old value. `--list` only lists. Humans only. See [below](#replacing-keys-that-were-in-plain-text) |
 | `rm NAME` | Delete from the keychain and metadata |
 | `list [NAME…] [--all] [--quiet] [--json] [--exit-code]` | Does each key work, when does it run out, who uses it. `--all` shows every detail. No network calls |
 | `check [NAME…] [--quiet] [--json]` | Live validity check |
@@ -216,7 +217,7 @@ ocluso cleanup ~/.zshrc:19        # just this line
 - Terminal scrollback can't be reached: clear it yourself (Cmd-K).
 
 Programs that relied on the export stop getting it. Bind them first with
-`ocluso edit NAME --for COMMAND`. Then rotate the value, because it was in plain text.
+`ocluso edit NAME --for COMMAND`. Then replace the value, because it was in plain text: `ocluso replace`.
 
 ### Keys in .env files
 
@@ -258,6 +259,12 @@ STRIPE_KEY=ocluso://MY_APP_STRIPE_KEY
   can't tell which are optional. `ocluso convert --need STRIPE_KEY` asks for one and links it to the project.
 - `ocluso convert --example` writes `.env.example` with names and references but no values, for
   teammates.
+
+**Then the keys are replaced.** A converted key is still the same key. Its old value is in git history, backups, CI
+and teammates' copies, and works there until the provider has a new key and refuses the old one. At a terminal,
+`convert` ends by listing the keys it moved and asks whether to replace them now; each key asks again before anything
+changes. With `--yes`, in a script, or with `--json` (the field `replace`), it names them and asks nothing. See
+[Replacing keys that were in plain text](#replacing-keys-that-were-in-plain-text).
 
 **Starting the app.** `ocluso run -- COMMAND` fills in the references. `convert` also adds the
 project's own runner (npm, pnpm, yarn, bun, uv, poetry or docker) when that is clear, as
@@ -1053,6 +1060,55 @@ change), commands it goes to that never used it, and the steps for this kind of 
 ocluso saw or was told about: a program that reads the key some other way isn't in the list. `rotate`
 prints one line of it first, and the app's Replace sheet shows the same.
 
+### Replacing keys that were in plain text
+
+```bash
+ocluso replace               # what is left; in a terminal it goes through them
+ocluso replace STRIPE_KEY    # one key, whether it was ever in a file or not
+ocluso replace --list        # only the list (--json for scripts)
+```
+
+A key that `convert`, `cleanup`, `import --clean`, `start`, `mcp-keys move`, `keep` or `kube move` took out of a
+file is still the same key. `replace` lists those that never got a new value since. For a key file, a Kubernetes login
+or a key kept in another secret manager it says what to run instead. `report` and `doctor` say how many there
+are, and `list --json` and `report --json` have the number as `keys_to_replace`.
+
+For each key it shows what else holds the old one, as `impact` does: the copies ocluso sent (it updates those when
+the new key is stored), the copies that are yours to change, and the folders that use it. Then:
+
+| Provider | The new key | The old key |
+|---|---|---|
+| AWS | AWS makes it, for the same user, when you say yes (`iam:CreateAccessKey`, signed with the old key). Both halves are replaced together | AWS switches it off (`iam:UpdateAccessKey`). It is not deleted: the console can switch it on again, and you delete it there later |
+| GitLab | GitLab replaces the token itself, as with `rotate --auto` | stops at once |
+| OpenAI | With an admin key stored as `OPENAI_ADMIN_KEY`: OpenAI makes a service account in the old key's project and gives it the new key. That key belongs to the project, not to you. Without an admin key you make one on OpenAI's page | with the admin key, ocluso deletes it; without, you delete it on that page |
+| GitHub | You make it: GitHub has no API that makes a personal token. The page is opened | ocluso asks, then GitHub revokes it and sends you an email |
+| Stripe | You rotate it on Stripe's Dashboard, with Expiration set to Now. Stripe has no API for that | Stripe deletes it when you rotate it that way |
+| npm, Slack, Vercel, Buildkite | you make it | ocluso asks, then the provider revokes it |
+| any other | you make it | you end it |
+
+- **Nothing changes without you.** Where the provider makes the key, ocluso asks `y`, `h` (you make it by hand) or
+  Return to skip. Where you make it, you paste it at a hidden prompt as with `add`, and Return skips. Before ocluso
+  has a provider revoke an old key, it asks again. `--no-open` doesn't open the provider's page.
+- **A new key is asked about before it replaces the old one.** One that its provider rejects is not stored.
+- **Old copies are checked, not assumed.** After the new key is stored, ocluso asks the provider with the old value.
+  `The old key is refused now.` means a clear no for a key that the provider accepted before. `The old key still
+  works. End it here: PAGE` means just that: press Return once it is ended and ocluso asks again, or type `later`.
+  If it can't be checked (no check for this provider, no connection, an answer that isn't a clear no, or a key the
+  provider never accepted), it says so.
+- A key whose old value still worked, or wasn't checked, stays on the list. `ocluso replace --ended NAME` takes it
+  off on your word: ocluso no longer has the old value to ask with.
+- **The old value is held in memory for that question only.** It is never written, logged or printed.
+- `ocluso replace --leave NAME` is for a key that needs no replacing, a local test key for example. It is not listed
+  again until it gets a new value.
+- `ocluso rotate NAME` takes a key off the list too. It checks the old value only with `--check`, and keeps no note of it.
+- People only. Without a terminal it lists and asks nothing; an AI agent is refused.
+- Keys in the keychain ask for nothing. A key behind Touch ID asks twice: once to read the old value, once for the
+  lock of the new one.
+- **Not tried with real accounts.** The requests follow each provider's documentation as read on 24 Dec 2026, and are
+  tested against stand-in servers only. If AWS won't make another key for the user (it has as many as AWS allows, or
+  lacks the permission), nothing changes and you make it by hand. OpenAI lists only the start and end of a key: if no
+  key matches, or two look the same, ocluso says so and does nothing by itself.
+
 ### Copies in GitHub, Kubernetes and other places
 
 Cloud agents and CI can't reach your keychain, so they need a copy of the key.
@@ -1317,7 +1373,8 @@ table. For scripts: `--json`, `list --quiet` (names only), and the [exit codes](
 When you rotate a key, ocluso keeps a fingerprint of the old one, never the value. If the old
 key turns up again, in a shell file, an import, an MCP setting or your own paste, it is
 recognised: "that is an old value of GITHUB_TOKEN, replaced on 3 Nov". Add `--force` to store it anyway. `rotate --check` also
-tells you if the old key still works and needs revoking.
+tells you if the old key still works and needs revoking, and [`replace`](#replacing-keys-that-were-in-plain-text)
+keeps asking until it doesn't.
 
 ### Env var mapping: which secret becomes which variable
 
@@ -2068,7 +2125,7 @@ What fails, with a message pointing at the right command:
 - Changing ocluso's own files or switching off its hooks, `git credential fill`, and saving a
   token in a git remote's address
 
-The tool itself also refuses `copy`, `send`, `move`, `--no-mask`, `rotate`, `edit`, `rm` and `setup` when
+The tool itself also refuses `copy`, `send`, `move`, `--no-mask`, `rotate`, `replace`, `edit`, `rm` and `setup` when
 it detects an agent, and never injects `--no-agents` tokens into agent processes.
 `--agents=claude-code,codex` limits a token to those agents. An MCP client that setup didn't
 configure is called `mcp:` plus the name it gives itself. Names are self-reported, so this keeps
