@@ -155,6 +155,12 @@ func StricterSettings(rec, file Settings) (Settings, []string) {
 		eff.PlainKeys = false
 		why = append(why, "encryption of Standard keys was switched off")
 	}
+	// Keeping added keys on this computer is the careful side: only sending
+	// them somewhere, or somewhere else, needs ocluso's own hand.
+	if file.KeepAt != "" && file.KeepAt != rec.KeepAt {
+		eff.KeepAt = rec.KeepAt
+		why = append(why, "where added keys are sent was changed")
+	}
 	if more := missing(file.SignIn, rec.SignIn); len(more) > 0 {
 		eff.SignIn = common(file.SignIn, rec.SignIn)
 		why = append(why, "an app that sign-ins go through was named")

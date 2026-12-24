@@ -16,8 +16,28 @@ import (
 )
 
 // convert --vault sets a project up for a whole team: it finds each key in a
-// 1Password vault and writes its address, which is safe to commit, where the
-// value or the gap was.
+// 1Password vault, or at a place in another secret manager such as
+// vault://secret/team, and writes its address, which is safe to commit, where
+// the value or the gap was.
+
+// notThere says that a key was not found where --vault points.
+func notThere(vault string) string {
+	if isPlace(vault) {
+		return "is not kept there"
+	}
+	return "is not in that vault"
+}
+
+// vaultIn names the secret manager that a --vault value points into.
+func vaultIn(vault string) string {
+	if isPlace(vault) {
+		if s, err := sources.At(vault); err == nil {
+			return s.Name
+		}
+		return "that secret manager"
+	}
+	return "1Password"
+}
 
 // findInVault looks the variables up. ask lets the user pick when several
 // fields fit; otherwise those come back in unclear, with what they could be.
@@ -27,9 +47,17 @@ func (a *App) findInVault(vault string, vars []string, ask bool) (found map[stri
 	if len(vars) == 0 {
 		return found, unclear, nil
 	}
-	m, err := sources.Find(vault, vars, a.sourceOptions())
+	var m *sources.Matches
+	if isPlace(vault) {
+		if _, err := sources.At(vault); err != nil {
+			return nil, nil, usagef("%v", err)
+		}
+		m, err = sources.FindAt(vault, vars, a.sourceOptions())
+	} else {
+		m, err = sources.Find(vault, vars, a.sourceOptions())
+	}
 	if err != nil {
-		return nil, nil, fmt.Errorf("nothing was changed: 1Password: %w", err)
+		return nil, nil, fmt.Errorf("nothing was changed: %s: %w", vaultIn(vault), err)
 	}
 	if len(m.Unread) > 0 { // not on stdout, which may be JSON
 		a.eprintf("ocluso: warning: these items could not be read, so a key may be missing below: %s\n", strings.Join(m.Unread, ", "))
@@ -39,7 +67,7 @@ func (a *App) findInVault(vault string, vars []string, ask bool) (found map[stri
 		if usable(x.Ref) {
 			found[x.Name] = x.Ref
 		} else {
-			unclear[x.Name] = "its address in 1Password has characters that can't be used; rename the item"
+			unclear[x.Name] = "its address in " + vaultIn(vault) + " has characters that can't be used; rename " + map[bool]string{true: "it there", false: "the item"}[isPlace(vault)]
 		}
 	}
 	set := map[string]bool{}
@@ -63,7 +91,7 @@ func (a *App) findInVault(vault string, vars []string, ask bool) (found map[stri
 				continue
 			}
 		}
-		unclear[v] = fmt.Sprintf("fits %d fields in that vault; run this in a terminal to choose", len(m.Ambiguous[v]))
+		unclear[v] = fmt.Sprintf("fits %d %s; run this in a terminal to choose", len(m.Ambiguous[v]), map[bool]string{true: "secrets there", false: "fields in that vault"}[isPlace(vault)])
 		if ask {
 			unclear[v] = "was left for you to decide"
 		}
@@ -147,7 +175,7 @@ func (a *App) convertVault(p *args) error {
 				ch.Reason = "could break something: " + ch.Hazard + ". Run this without --yes, or choose it with --only " + ch.Var
 				continue
 			case ref == "":
-				ch.Reason = firstNonEmpty(unclear[ch.Var], "is not in that vault; add it there, or keep it on this computer with: ocluso convert")
+				ch.Reason = firstNonEmpty(unclear[ch.Var], notThere(p.str("vault"))+"; add it there, or keep it on this computer with: ocluso convert")
 				continue
 			case kinds[ch] == plainKey:
 				// The value in the file is only given up if the vault has it.
@@ -172,7 +200,7 @@ func (a *App) convertVault(p *args) error {
 		}
 	}
 	if !p.has("json") {
-		a.printf("%s found in 1Password:\n", plural(n, "key"))
+		a.printf("%s found in %s:\n", plural(n, "key"), vaultIn(p.str("vault")))
 		for _, cf := range pl.Files {
 			a.printf("\n%s\n", shown(cf.File))
 			for _, ch := range cf.Changes {
@@ -300,7 +328,7 @@ func (a *App) exampleVault(src, cur *dotenv.File, vault string, ask bool) (map[s
 			found[v] = project.BareAddress(ref)
 			continue
 		}
-		a.printf("No address for %s: it %s.\n", v, firstNonEmpty(unclear[v], "is not in that vault"))
+		a.printf("No address for %s: it %s.\n", v, firstNonEmpty(unclear[v], notThere(vault)))
 	}
 	return found, nil
 }

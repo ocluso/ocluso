@@ -19,6 +19,7 @@ import (
 	"github.com/DeeAjayi/ocluso/internal/audit"
 	"github.com/DeeAjayi/ocluso/internal/checks"
 	"github.com/DeeAjayi/ocluso/internal/config"
+	"github.com/DeeAjayi/ocluso/internal/sources"
 	"github.com/DeeAjayi/ocluso/internal/store"
 )
 
@@ -153,6 +154,9 @@ func replaceWay(f *store.File, t *store.Token) (way, how, page string) {
 	case t.SignIn != "":
 		return "hand", "it is a sign-in, and the keys commands get from it change by themselves", ""
 	case t.From != "":
+		if src := sources.ByID(t.Store); src != nil && src.Writes() { // ocluso writes the new one there
+			return "hand", "make a new one at " + label + ", then write it to " + src.Name + " for everyone who reads it there: ocluso rotate " + name, ""
+		}
 		return "hand", "replace it in " + storeLabel(t.Store) + ", then: ocluso rotate " + name + " --check", ""
 	case t.Kube.Whole():
 		return "hand", "put the new login in kubeconfig the way you got the first, then: ocluso kube move", ""
