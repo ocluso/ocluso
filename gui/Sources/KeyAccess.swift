@@ -377,7 +377,7 @@ struct KeyLevelControl: View {
             VStack(alignment: .leading, spacing: 10) {
                 if let i = info {
                     LevelPicker(value: Binding(get: { i.level }, set: { l in Task { await set(l) } }),
-                                unavailable: Dictionary((i.why_not ?? []).map { ($0.level, LevelPicker.short($0.level, $0.why)) }, uniquingKeysWith: { a, _ in a }))
+                                unavailable: Dictionary((i.why_not ?? []).filter { !($0.level == "vault" && VaultSheet.can(token) && (VaultInstall.available || VaultInstall.inPreview)) }.map { ($0.level, LevelPicker.short($0.level, $0.why)) }, uniquingKeysWith: { a, _ in a }))
                         .disabled(working)
                     if fallsBack(i) { Text(sentence(i)).font(.ui(size: 13)).foregroundStyle(Palette.amber).fixedSize(horizontal: false, vertical: true) }
                     if let e = error { InlineError(text: e) }
@@ -410,6 +410,7 @@ struct KeyLevelControl: View {
         guard l != info?.level else { return }
         // Sealed means moving the key into the holder first: that's the Seal sheet.
         if l == "sealed", SealedState.shared.held(token.name) == nil { store.sheet = .seal(token); return }
+        if l == "vault", VaultSheet.can(token) { store.sheet = .vault(token); return } // and setting the Vault up, if it isn't
         working = true
         defer { working = false }
         let r = await store.perform(["edit", token.name, "--level", l])

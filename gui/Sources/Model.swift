@@ -85,6 +85,8 @@ struct Token: Codable, Identifiable, Hashable {
 
     var lastRotated: Date? { rotated_at ?? created_at }
     var inOnePassword: Bool { store == "1password" }
+    /// Its value is in the login keychain. The CLI writes "macos-keychain"; older entries say nothing.
+    var inLoginKeychain: Bool { hasValue && from == nil && [nil, "", "keychain", "macos-keychain"].contains(store) }
     /// Locked by the Secure Enclave: every use asks, and only `ocluso` can open it.
     var asksTouchID: Bool { store == "touch-id" }
     /// "$GITHUB_TOKEN", "$GH_TOKEN (gh)"…
@@ -458,7 +460,7 @@ struct ImportResponse: Codable {
 struct BackendResponse: Codable { var `default`: String }
 
 enum SheetKind: Identifiable {
-    case add, addNamed(String), setUpProject(URL), edit(Token), rotate(Token), agents, connect(IntegrationsResponse.Tool), disconnect(IntegrationsResponse.Tool), importRC, awsProfile, importFile(URL), moveMCP(IntegrationsResponse.Server), convert(URL), addFor(name: String, file: URL), keep(path: String, replacing: Token?), cleanUp(trash: Bool), newSSH(old: String?, name: String?, resume: String?), sendKube(Token), file(path: String, server: String?), sendLog, seal(Token), lockdown(String), approve(ProjectInfo)
+    case add, addNamed(String), setUpProject(URL), edit(Token), rotate(Token), agents, connect(IntegrationsResponse.Tool), disconnect(IntegrationsResponse.Tool), importRC, awsProfile, importFile(URL), moveMCP(IntegrationsResponse.Server), convert(URL), addFor(name: String, file: URL), keep(path: String, replacing: Token?), cleanUp(trash: Bool), newSSH(old: String?, name: String?, resume: String?), sendKube(Token), file(path: String, server: String?), sendLog, seal(Token), vault(Token?), lockdown(String), approve(ProjectInfo)
     var id: String {
         switch self {
         case .add: return "add"
@@ -479,6 +481,7 @@ enum SheetKind: Identifiable {
         case .sendKube(let t): return "k8s-\(t.name)"
         case .sendLog: return "send-log"
         case .seal(let t): return "seal-\(t.name)"
+        case .vault(let t): return "vault-\(t?.name ?? "")"
         case .lockdown(let a): return "lockdown-\(a)"
         case .approve(let p): return "approve-\(p.file ?? p.path)"
         case .newSSH(let o, _, let r): return "ssh-\(o ?? r ?? "new")"

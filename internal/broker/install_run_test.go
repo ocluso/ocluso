@@ -46,8 +46,21 @@ case "$1" in
     shift; w=0; a=; k=
     while [ $# -gt 0 ]; do case $1 in -w) w=1; shift;; -s) shift 2;; -a) a=$2; shift 2;; *) k=$1; shift;; esac; done
     d=$(kc "$k"); guard "$d"
+    if [ -z "$a" ]; then [ -n "$(ls "$d" 2>/dev/null)" ] || exit 44; exit 0; fi # any item at all
     [ -f "$d/$a" ] || exit 44
     if [ $w = 1 ]; then cat "$d/$a"; echo; fi;;
+  delete-generic-password)
+    shift; a=; k=
+    while [ $# -gt 0 ]; do case $1 in -s) shift 2;; -a) a=$2; shift 2;; *) k=$1; shift;; esac; done
+    d=$(kc "$k"); guard "$d"; rm -f "$d/$a";;
+  dump-keychain) # attributes only, as macOS prints them
+    d=$(kc "$2"); guard "$d"
+    [ -z "$FAIL_DUMP" ] || exit 1
+    [ -z "$EMPTY_DUMP" ] || exit 0
+    ls "$d" 2>/dev/null | while IFS= read -r n; do
+      printf 'keychain: "%s"\nversion: 512\nclass: "genp"\nattributes:\n    0x00000007 <blob>="ocluso: %s"\n' "$2" "$n"
+      printf '    "acct"<blob>="%s"\n    "cdat"<timedate>=0x00  "20261221Z"\n    "svce"<blob>="ocluso"\n' "$n"
+    done;;
   delete-keychain) d=$(kc "$2"); guard "$d"; rm -rf "$d";;
 esac
 `
@@ -92,6 +105,8 @@ func newScriptRig(t *testing.T) *scriptRig {
 	p.StateDir = filepath.Join(dir, "state")
 	p.Socket = filepath.Join(dir, "run", "broker.sock")
 	must(t, os.WriteFile(p.PasswordFile, []byte("kcpw\n"), 0o600))
+	must(t, os.MkdirAll(filepath.Dir(p.Keychain), 0o755))
+	must(t, os.WriteFile(p.Keychain, nil, 0o600)) // the scripts look whether it is there; its items are in kc
 	return &scriptRig{t: t, dir: dir, plan: p}
 }
 
@@ -200,5 +215,48 @@ func TestUninstallRemovesNothingIfAKeyFails(t *testing.T) {
 	}
 	if _, err := os.Stat(r.plan.PlistPath); err != nil {
 		t.Error("the daemon was removed although a key failed")
+	}
+}
+
+// A key in the daemon's keychain that ocluso has no record of comes back too,
+// and nothing is removed while one is left.
+func TestUninstallBringsBackKeysNobodyNamed(t *testing.T) {
+	for _, names := range [][]string{nil, {"A"}} { // tokens.json lost, or older than the Vault
+		r := newScriptRig(t)
+		r.put("ocluso.keychain-db", "A", awkward)
+		r.put("ocluso.keychain-db", "LOST", "only-copy")
+		must(t, os.WriteFile(r.plan.PlistPath, nil, 0o644))
+		r.plan.Names = names
+		out, ok, prompts := r.run(r.plan.UninstallScript())
+		if !ok || prompts != 2 {
+			t.Fatalf("%v: ok=%v prompts=%d:\n%s", names, ok, prompts, out)
+		}
+		for n, want := range map[string]string{"A": awkward, "LOST": "only-copy"} {
+			if got, _ := r.get("login", n); got != want {
+				t.Errorf("%v: %s came back as %q", names, n, got)
+			}
+		}
+		r = newScriptRig(t)
+		r.put("ocluso.keychain-db", "LOST", "only-copy")
+		must(t, os.WriteFile(r.plan.PlistPath, nil, 0o644))
+		out, ok, _ = r.run(r.plan.UninstallScript(), "FAIL_RESTORE=LOST")
+		if _, there := r.get("ocluso.keychain-db", "LOST"); ok || !there || !strings.Contains(out, "FAILED LOST") {
+			t.Errorf("LOST: ok=%v there=%v\n%s", ok, there, out)
+		}
+	}
+	// A key ocluso has as moved, without a value there: named, and nothing is removed.
+	r := newScriptRig(t)
+	r.put("ocluso.keychain-db", "A", "one")
+	must(t, os.WriteFile(r.plan.PlistPath, nil, 0o644))
+	r.plan.Names = []string{"A", "GONE"}
+	out, ok, _ := r.run(r.plan.UninstallScript())
+	if _, err := os.Stat(r.plan.PlistPath); ok || err != nil || !strings.Contains(out, "FAILED GONE: the daemon's keychain has no value for it") {
+		t.Errorf("GONE: ok=%v %v\n%s", ok, err, out)
+	}
+	if out, ok, _ := r.run(r.plan.UninstallScript(), "WITHOUT=GONE"); !ok { // the person's own choice
+		t.Errorf("WITHOUT=GONE: %s", out)
+	}
+	if _, err := os.Stat(r.plan.PlistPath); err == nil {
+		t.Error("WITHOUT=GONE: the daemon is still there")
 	}
 }

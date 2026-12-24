@@ -106,6 +106,16 @@ uses '"GITHUB_TOKEN":"work"' "$T2" "$T2/p" 'use GITHUB_TOKEN=third | use GITHUB_
 uses '' "$T1" "$T1" 'use GITHUB_TOKEN=third | use GITHUB_TOKEN=personal | nothing'
 echo "uses: a project's key menu changes the choice that holds there"
 rm "$OCLUSO_HOME/tokens.json"
+# The Vault's installer, run as the person here: what it would run as root, and what it refuses.
+mkdir "$T/root" && cat >"$T/fake-ocluso" <<'FAKE'
+#!/bin/sh
+echo "args: $*"
+echo "exe: $0"
+echo "path: $PATH"
+case "$2" in setup | export) echo "stdin: $(cat)" ;; esac
+FAKE
+chmod +x "$T/fake-ocluso"
+"$T/contract" vault "$T/root" "$T/fake-ocluso" </dev/null
 # Which program a command name is. Two remembered by hand: with no record to hold the file to, the CLI lists them.
 "$TW" programs --json | "$T/contract" programs 0
 rm -f "$OCLUSO_HOME/record.json"

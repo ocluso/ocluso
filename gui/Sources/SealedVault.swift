@@ -19,6 +19,8 @@ import SwiftUI
     @Published private(set) var held: [Held] = []
     @Published private(set) var levels: [Level] = []
     @Published private(set) var brokerInstalled = false
+    /// What `broker status --json` says, once the Vault is installed.
+    @Published private(set) var broker: BrokerStatus?
     @Published private(set) var loaded = false
     /// The levels were read, so a count of them is a count.
     @Published private(set) var levelsKnown = false
@@ -35,12 +37,13 @@ import SwiftUI
         levels = lv?.keys ?? []
         levelsKnown = lv != nil
         brokerInstalled = lv?.broker_installed ?? false
+        broker = brokerInstalled ? await CLI.run(["broker", "status", "--json"], timeout: 20).json() : nil
         loaded = true
     }
 
     /// For renders: what the holder would say. With a status, Sealed counts as on and answering.
-    func show(held: [Held], levels: [Level], status: Status? = nil, vault: Bool = false) {
-        (self.held, self.levels, self.status, brokerInstalled, loaded, levelsKnown) = (held, levels, status, vault, true, true)
+    func show(held: [Held], levels: [Level], status: Status? = nil, vault: Bool = false, broker: BrokerStatus? = nil) {
+        (self.held, self.levels, self.status, brokerInstalled, self.broker, loaded, levelsKnown) = (held, levels, status, vault, broker, true, true)
     }
 
     /// The tools that get this key itself.
@@ -60,6 +63,8 @@ import SwiftUI
 /// its one action; then the keys that are out of the keychain, a row each that opens the key's page.
 struct SealedVaultPage: View {
     @State private var confirmOff = false
+    @State private var confirmDown = false
+    @ObservedObject var install = VaultInstall.shared
     @EnvironmentObject var store: TokenStore
     @ObservedObject private var state = SealedState.shared
     @ObservedObject private var nav = Nav.shared
@@ -88,6 +93,14 @@ struct SealedVaultPage: View {
                 let wide = min(nav.width, S(1120)) - 56 >= S(560)
                 let side = wide ? AnyLayout(HStackLayout(alignment: .top, spacing: 12)) : AnyLayout(VStackLayout(spacing: 12))
                 side { sealedBox; vaultBox }.fixedSize(horizontal: false, vertical: true)
+                // Taking the Vault down has no sheet: what happens shows here.
+                if store.sheet == nil, !install.steps.isEmpty { VaultSteps(steps: install.steps).frame(maxWidth: S(560)) }
+                if store.sheet == nil, !install.done.isEmpty { Text(install.done).font(.ui(size: 13, weight: .semibold)).foregroundStyle(Palette.green) }
+                if store.sheet == nil, let e = install.error { InlineError(text: e) }
+                if store.sheet == nil, !install.gone.isEmpty {
+                    Button("Take it down without \(install.gone.count == 1 ? install.gone[0] : "those \(install.gone.count)")") { let g = install.gone; Task { await install.takeDown(without: g, store: store) } }
+                        .buttonStyle(HomeButton()).help("Its value is gone from the Vault. Its line stays in your list until you remove it.")
+                }
                 if !rows.isEmpty { keys(rows) }
                 if let e = error { InlineError(text: e) }
                 if KeyHolder.available {
@@ -175,11 +188,36 @@ struct SealedVaultPage: View {
         Task { try? await Task.sleep(for: .seconds(2)); await state.refresh() }
     }
 
-    /// The Vault has no switch in the app: it is set up in a terminal, and the box says so.
+    /// The Vault: set it up, repair or update it, add keys to it, or take it down. macOS asks for the admin password
+    /// in its own window; a small signed installer does the work.
     private var vaultBox: some View {
-        let n = state.levels.filter { state.outLevel($0.name) == "vault" }.count
-        return box("vault", chip: state.brokerInstalled ? ("On", .good) : ("Off", .quiet),
-                   note: state.brokerInstalled ? Fmt.count(n, "key") + " in it." : "Not set up on this Mac. Setup is a preview and needs an admin password once: docs/BROKER.md.") { EmptyView() }
+        let on = state.brokerInstalled, st = state.broker, answers = st?.answering != false
+        let n = st?.held.count ?? state.levels.filter { state.outLevel($0.name) == "vault" }.count
+        let old = on && answers && st?.up_to_date == false
+        let can = VaultInstall.available || VaultInstall.inPreview
+        let chip: (String, Node.Tone) = !on ? ("Off", .quiet) : answers ? ("On", .good) : ("Not answering", .warn)
+        let note = !on ? (can ? "Not set up on this Mac. macOS asks for your admin password once." : "Not set up on this Mac. Only the signed Ocluso app can set it up.")
+            : !answers ? KeyWords.sentence(st?.error ?? "It didn\u{2019}t answer")
+            : old ? "\(Fmt.count(n, "key")) in it. It runs an older Ocluso."
+            : "\(Fmt.count(n, "key")) in it. It runs apart from you."
+        return box("vault", chip: chip, note: note, warn: on && (!answers || old)) {
+            HStack(spacing: 8) {
+                if !on || !answers {
+                    Button(on ? "Repair" : "Set Up\u{2026}") { store.show(sheet: .vault(nil)) }.buttonStyle(HomeButton(strong: true)).disabled(!can)
+                } else {
+                    Button(old ? "Update\u{2026}" : "Add keys\u{2026}") { store.show(sheet: .vault(nil)) }.buttonStyle(HomeButton(strong: old))
+                    Button("Take down\u{2026}") { confirmDown = true }.buttonStyle(HomeButton()).disabled(install.working)
+                }
+                if install.working { ProgressView().controlSize(.small) }
+                InfoDot("macOS asks for your admin password in its own window; Ocluso never sees it. A small signed installer does the work and removes itself. A program running as you can\u{2019}t read a key in the Vault.")
+            }
+            .confirmationDialog("Take the Vault down?", isPresented: $confirmDown) {
+                Button("Take It Down") { Task { await install.takeDown(store: store) } }
+            } message: {
+                // Every key by name: the Vault may have the only copy of one Ocluso no longer lists.
+                Text(st?.takesDown(here: Set(store.tokens.filter(\.inLoginKeychain).map(\.name))) ?? "Every key in it goes back to your login keychain first. macOS asks for your admin password.")
+            }
+        }
     }
 
     // MARK: The keys
@@ -202,7 +240,8 @@ struct SealedVaultPage: View {
         let falls = l.enforced != nil && l.enforced != l.level
         let uses = today.filter { $0.event == "access" && ($0.tokens ?? []).contains(l.name) }.count
         let refused = today.filter { $0.event == "denied" && ($0.tokens ?? []).contains(l.name) }.count
-        let warnings = Self.warnings(l, held: held)
+        let vaultHosts = held == nil ? state.broker?.keys.first { $0.name == l.name }?.hosts ?? [] : []
+        let warnings = Self.warnings(l, held: held) + (vaultHosts.first { $0.hasPrefix("*.") }.map { ["It allows \(Outside.text($0, max: 60)). Anyone can host there: name the host."] } ?? [])
         return Button { nav.open(.key(l.name)) } label: {
             HStack(alignment: .center, spacing: 12) {
                 VStack(alignment: .leading, spacing: 4) {
@@ -211,7 +250,7 @@ struct SealedVaultPage: View {
                         StateChip(text: falls ? (l.level == "vault" ? "Not in the Vault yet" : "Not sealed yet") : LevelPicker.title(l.level), tone: falls || !raw.isEmpty ? .warn : .good)
                     }
                     if !falls {
-                        Self.reach(l, held: held).font(.ui(size: 13)).foregroundStyle(Palette.soft).fixedSize(horizontal: false, vertical: true).multilineTextAlignment(.leading)
+                        Self.reach(l, held: held, vaultHosts: vaultHosts).font(.ui(size: 13)).foregroundStyle(Palette.soft).fixedSize(horizontal: false, vertical: true).multilineTextAlignment(.leading)
                     }
                     ForEach(warnings, id: \.self) { w in
                         Text(w).font(.ui(size: 13)).foregroundStyle(Palette.amber).fixedSize(horizontal: false, vertical: true).multilineTextAlignment(.leading)
@@ -233,8 +272,14 @@ struct SealedVaultPage: View {
     }
 
     /// "May reach api.github.com and github.com, only reading. No tool gets the key itself."
-    static func reach(_ l: SealedState.Level, held: SealedState.Held?) -> Text {
-        guard let h = held else { return Text((l.enforced ?? l.level) == "vault" ? "Kept by another macOS user." : "Stays inside the Ocluso app.") }
+    static func reach(_ l: SealedState.Level, held: SealedState.Held?, vaultHosts: [String] = []) -> Text {
+        guard let h = held else {
+            guard (l.enforced ?? l.level) == "vault" else { return Text("Stays inside the Ocluso app.") }
+            if vaultHosts.isEmpty { return Text("Kept by another macOS user.") }
+            return vaultHosts.prefix(4).enumerated().reduce(Text("Kept by another macOS user. May reach ")) { acc, x in
+                acc + Text(x.offset == 0 ? "" : x.offset == vaultHosts.count - 1 ? " and " : ", ") + Text(Outside.text(x.element, max: 60)).font(.mono(size: 13))
+            } + Text(vaultHosts.count > 4 ? " and \(vaultHosts.count - 4) more." : ".")
+        }
         if h.kind == "ssh" { return Text("An SSH key: Ocluso signs with it, and it is never handed out.") }
         let hosts = h.policy?.hosts ?? [], methods = Set((h.policy?.methods ?? []).map { $0.uppercased() }), paths = h.policy?.paths ?? []
         var out = Text("")
@@ -289,11 +334,11 @@ struct SealSheet: View {
         "cloudflare": ["api.cloudflare.com"], "npm": ["registry.npmjs.org"], "stripe": ["api.stripe.com"], "sentry": ["sentry.io"],
         "vercel": ["api.vercel.com"], "slack": ["slack.com"], "datadog": ["api.datadoghq.com"], "okta": [],
     ]
-    /// These read the key from a header of their own; sealed without it, their requests are refused.
     /// A page of the provider's that answers 200 only to a key that works.
     private static let tests = ["github": "https://api.github.com/user", "gitlab": "https://gitlab.com/api/v4/user", "openai": "https://api.openai.com/v1/models", "gemini": "https://generativelanguage.googleapis.com/v1beta/models",
                                 "groq": "https://api.groq.com/openai/v1/models", "cloudflare": "https://api.cloudflare.com/client/v4/user/tokens/verify", "npm": "https://registry.npmjs.org/-/whoami",
                                 "stripe": "https://api.stripe.com/v1/balance", "vercel": "https://api.vercel.com/v2/user"]
+    /// These read the key from a header of their own; sealed without it, their requests are refused.
     static let headers = ["anthropic": "X-Api-Key", "gemini": "X-Goog-Api-Key"]
     static let throughApp: Set<String> = ["gh", "git", "curl", "python", "python3", "node", "npm", "npx"]
 
@@ -384,7 +429,14 @@ struct SealSheet: View {
                 Spacer()
                 SettingsChoice(options: [(true, "Can use it"), (false, "Never")], value: $agents)
             }
-            Text("Production key? Vault is stronger, once it's set up.").font(.ui(size: 11.5)).foregroundStyle(Palette.faint)
+            if VaultSheet.can(token), VaultInstall.available || VaultInstall.inPreview {
+                HStack(spacing: 4) {
+                    Text("Production key?").font(.ui(size: 11.5)).foregroundStyle(Palette.faint)
+                    Button("Use Vault instead\u{2026}") { store.sheet = .vault(token) }.buttonStyle(LinkButton())
+                }
+            } else {
+                Text("Production key? Vault is stronger, once it\u{2019}s set up.").font(.ui(size: 11.5)).foregroundStyle(Palette.faint)
+            }
             if let e = error { InlineError(text: e) }
             HStack(spacing: 10) {
                 if done { Text("Sealed." + (tested.map { " The test request worked (\($0))." } ?? "") + " It left your login keychain.").font(.ui(size: 13, weight: .medium)).foregroundStyle(Palette.green) }

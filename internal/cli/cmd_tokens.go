@@ -1136,7 +1136,10 @@ func (a *App) cmdRemove(in []string) (err error) {
 			return errors.New("aborted")
 		}
 	}
-	if f.Get(name).AWSProfile == "" {
+	// A key moved to a broker that is no longer on this Mac: there is no value
+	// left to delete, only its line here.
+	gone := f.Get(name).Store == brokerStore && !a.brokerReport().Installed
+	if f.Get(name).AWSProfile == "" && !gone {
 		kr, err := a.keyring()
 		if err != nil {
 			return err

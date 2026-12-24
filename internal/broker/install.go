@@ -336,10 +336,12 @@ var uninstallTmpl = template.Must(template.New("uninstall").Funcs(funcs).Parse(`
 # Review first. It asks for your password twice: once to read the keys, once
 # to remove the daemon.
 #
-# First, each key that moved to the broker (named below) is read from the
-# daemon's keychain, as root, and handed to "ocluso broker restore" on stdin,
-# which puts it back in your login keychain. Only if every one came back is
-# the daemon removed, with its keychain. If one fails, nothing is removed.
+# First, every key in the daemon's keychain is read, as root, and handed to
+# "ocluso broker restore" on stdin, which puts it back in your login keychain:
+# the keys ocluso knows moved (named below), and any other that is there. Only
+# if every one came back is the daemon removed, with its keychain; the part
+# that removes it looks again, and stops if a key is left. If one fails,
+# nothing is removed.
 set -u
 
 ` + vars + `
@@ -351,33 +353,41 @@ DAEMON_READ=$(cat <<'OCLUSO_ROOT'
 ` + daemonReadBody + `OCLUSO_ROOT
 )
 
-# Run as root, and only once every key is back.
+# Run as root, and only once every key is back: those are its arguments.
 DAEMON_REMOVE=$(cat <<'OCLUSO_ROOT'
 ` + vars + `
+NAMES="$*"
 ` + daemonRemoveBody + `OCLUSO_ROOT
 )
 
 FAILED=0
-if [ -n "$NAMES" ]; then
-  VALUES=$(sudo /bin/sh -c "$DAEMON_READ") || exit 1
-  for NAME in $NAMES; do
-    HEX=$(printf '%s\n' "$VALUES" | awk -v n="$NAME" '$1 == n { print $2; exit }')
-    if [ -n "$HEX" ] && printf %s "$HEX" | xxd -r -p | "$OCLUSO" broker restore "$NAME"; then
-      echo "brought back $NAME"
-    else
-      echo "FAILED $NAME: still only in the daemon's keychain" >&2
-      FAILED=1
-    fi
-    unset HEX
-  done
-  unset VALUES
-fi
+BACK=
+VALUES=$(sudo /bin/sh -c "$DAEMON_READ") || exit 1
+STORED=$(printf '%s\n' "$VALUES" | awk '{ print $1 }')
+for NAME in $STORED; do
+  HEX=$(printf '%s\n' "$VALUES" | awk -v n="$NAME" '$1 == n { print $2; exit }')
+  if [ -n "$HEX" ] && printf %s "$HEX" | xxd -r -p | "$OCLUSO" broker restore "$NAME"; then
+    echo "brought back $NAME"
+    BACK="$BACK $NAME"
+  else
+    echo "FAILED $NAME: still only in the daemon's keychain" >&2
+    FAILED=1
+  fi
+  unset HEX
+done
+unset VALUES
+for NAME in $NAMES; do
+  printf '%s\n' "$STORED" | grep -qxF "$NAME" && continue
+  case " ${WITHOUT:-} " in (*" $NAME "*) echo "going on without $NAME, which has no value"; continue;; esac
+  echo "FAILED $NAME: the daemon's keychain has no value for it, so it can't come back. To go on without it, run this script with WITHOUT=\"$NAME\" in its environment" >&2
+  FAILED=1
+done
 if [ "$FAILED" != 0 ]; then
   echo "Nothing was removed, so no key is lost. Fix the above and run this again." >&2
   exit 1
 fi
 
-sudo /bin/sh -c "$DAEMON_REMOVE"
+sudo /bin/sh -c "$DAEMON_REMOVE" remove $BACK || exit 1
 
 echo "broker daemon removed. Left in place: the policy and audit log in $STATE,"
 echo "and the account $SVC with its home. Remove them yourself if you want:"
@@ -404,11 +414,30 @@ while read -r NAME HEX; do
 done
 `
 
-// daemonReadBody prints "NAME HEX" for each of $NAMES the daemon's keychain has.
-const daemonReadBody = `PW=$(cat "$PWFILE") || exit 1
-printf 'unlock-keychain -p %s "%s"\n' "$PW" "$KEYCHAIN" | sudo -H -u "$SVC" "$SECURITY" -i >/dev/null 2>&1
-unset PW
-for NAME in $NAMES; do
+// daemonStored is the shell function stored: the names in the daemon's
+// keychain, a line each, from the keychain itself. ocluso's own list of keys
+// and the policy can both be behind it. "-" is an item without a name a key
+// can have. It asks for attributes only, never a value. Fails if the keychain
+// is there and can't be listed.
+const daemonStored = `stored() {
+  [ -e "$KEYCHAIN" ] || return 0
+  if [ -f "$PWFILE" ]; then
+    printf 'unlock-keychain -p %s "%s"\n' "$(cat "$PWFILE")" "$KEYCHAIN" | sudo -H -u "$SVC" "$SECURITY" -i >/dev/null 2>&1
+  fi
+  DUMP=$(sudo -H -u "$SVC" "$SECURITY" dump-keychain "$KEYCHAIN" 2>/dev/null) || return 1
+  printf '%s\n' "$DUMP" | awk '
+    function out() { if (open) print (name == "" ? "-" : name) }
+    /^class: / { out(); open = 1; name = "" }
+    /^ *"acct"<blob>="/ { v = $0; sub(/^ *"acct"<blob>="/, "", v); sub(/"$/, "", v); if (v ~ /^[A-Za-z0-9_][A-Za-z0-9_.-]*$/) name = v }
+    END { out() }'
+}
+`
+
+// daemonReadBody prints "NAME HEX" for each key the daemon's keychain has,
+// also one nobody asked for: whoever takes the daemon down must know them all.
+const daemonReadBody = daemonStored + `LIST=$(stored) || { echo "the keychain of the daemon could not be listed" >&2; exit 1; }
+for NAME in $LIST; do
+  [ "$NAME" != - ] || continue
   if VALUE=$(sudo -H -u "$SVC" "$SECURITY" find-generic-password -w -s "$SERVICE" -a "$NAME" "$KEYCHAIN" 2>/dev/null); then
     printf '%s %s\n' "$NAME" "$(printf %s "$VALUE" | xxd -p | tr -d '\n')"
   fi
@@ -416,8 +445,27 @@ for NAME in $NAMES; do
 done
 `
 
-// daemonRemoveBody removes the daemon and its keychain.
-const daemonRemoveBody = `launchctl bootout "system/$LABEL" 2>/dev/null || true
+// daemonRemoveBody removes the daemon and its keychain, unless the keychain
+// holds a key that isn't in $NAMES, the keys that are safely back. It checks
+// twice: by the list, and then, with the named keys taken out, that nothing at
+// all is left (44 is "no such item"). Any other answer stops it. These
+// bodies are also in $(cat <<...) in the uninstall script, where macOS's sh
+// trips over a lone ) or quote, so they have none.
+const daemonRemoveBody = daemonStored + `LIST=$(stored) || { echo "the keychain of the daemon could not be listed, so nothing was removed" >&2; exit 1; }
+LEFT=
+for NAME in $LIST; do
+  case " $NAMES " in (*" $NAME "*) continue;; esac
+  if [ "$NAME" = - ]; then LEFT="$LEFT (one without a name)"; else LEFT="$LEFT $NAME"; fi
+done
+if [ -n "$LEFT" ]; then echo "not back yet, so nothing was removed:$LEFT" >&2; exit 1; fi
+if [ -e "$KEYCHAIN" ]; then
+  for NAME in $NAMES; do
+    sudo -H -u "$SVC" "$SECURITY" delete-generic-password -s "$SERVICE" -a "$NAME" "$KEYCHAIN" >/dev/null 2>&1 || true
+  done
+  sudo -H -u "$SVC" "$SECURITY" find-generic-password "$KEYCHAIN" >/dev/null 2>&1
+  if [ $? -ne 44 ]; then echo "the keychain of the daemon still holds something, so the daemon stays" >&2; exit 1; fi
+fi
+launchctl bootout "system/$LABEL" 2>/dev/null || true
 rm -f "$PLIST" "$EXE" "$SOCKET" "$(dirname "$SOCKET")"/gh-*.sock
 sudo -H -u "$SVC" "$SECURITY" delete-keychain "$KEYCHAIN" 2>/dev/null || true
 rm -f "$KEYCHAIN" "$PWFILE"

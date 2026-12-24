@@ -161,6 +161,56 @@ do {
         // The key holder is in this copy or not by what is in the bundle.
         let app = URL(fileURLWithPath: args[2])
         guard KeyHolder.has(app) == (args[3] == "yes") else { print("HOLDER FAILED: \(args[2])"); exit(1) }
+    } else if args.count > 1 && args[1] == "vault" {
+        // The Vault's installer, without root: args[2] is a folder, args[3] a stand-in for ocluso that says how it was run.
+        func check(_ ok: Bool, _ what: String) { guard ok else { print("VAULT FAILED: \(what)"); exit(1) } }
+        final class Far: NSObject, NSXPCListenerDelegate, VaultInstaller {
+            let folder: String, trust: Bool
+            init(_ folder: String, trust: Bool) { (self.folder, self.trust) = (folder, trust) }
+            func listener(_ l: NSXPCListener, shouldAcceptNewConnection c: NSXPCConnection) -> Bool {
+                c.exportedInterface = NSXPCInterface(with: VaultInstaller.self); c.exportedObject = self; c.resume(); return true
+            }
+            func run(_ job: String, names: [String], cli: FileHandle, input: FileHandle?, output: FileHandle, reply: @escaping (Int32, String) -> Void) {
+                let (code, why) = VaultRunner(folder: folder) { [trust] _ in trust }.run(job, names: names, cli: cli, input: input, output: output, person: getuid())
+                reply(code, why)
+            }
+            func leave(reply: @escaping () -> Void) { reply() }
+        }
+        func ask(_ job: String, _ names: [String] = [], stdin: String? = nil, trust: Bool = true) async -> (lines: [String], error: String?) {
+            let far = Far(args[2], trust: trust), l = NSXPCListener.anonymous()
+            l.delegate = far; l.resume()
+            let c = NSXPCConnection(listenerEndpoint: l.endpoint)
+            c.remoteObjectInterface = NSXPCInterface(with: VaultInstaller.self); c.resume()
+            var input: FileHandle?
+            if let stdin { let p = Pipe(); p.fileHandleForWriting.write(Data(stdin.utf8)); try? p.fileHandleForWriting.close(); input = p.fileHandleForReading }
+            var got: [String] = [], error: String?
+            do { try await VaultInstall.Root(c).run(job, names: names, input: input, cli: args[3]) { got.append($0) } } catch let e { error = e.localizedDescription }
+            c.invalidate(); l.invalidate(); withExtendedLifetime(far) {}
+            return (got, error)
+        }
+        let me = getuid(), request = "{\"v\":1,\"owner_uid\":\(me),\"keys\":[{\"name\":\"GH\",\"value_hex\":\"6768\"}]}"
+        var r = await ask("setup", stdin: request)
+        check(r.error == nil && r.lines.first == "args: broker setup" && r.lines.contains("stdin: " + request) && r.lines.contains("path: /usr/bin:/bin:/usr/sbin:/sbin"), "setup: \(r)")
+        check(r.lines.contains { $0.hasPrefix("exe: " + args[2]) }, "it runs its own copy: \(r.lines)")
+        r = await ask("read", ["GH", "NPM_TOKEN"]); check(r.lines.first == "args: broker teardown --read GH NPM_TOKEN" && r.error == nil, "read: \(r)")
+        r = await ask("read"); check(r.lines.first == "args: broker teardown --read" && r.error == nil, "read them all: \(r)")
+        r = await ask("remove", ["GH"]); check(r.lines.first == "args: broker teardown --remove GH" && r.error == nil, "remove: \(r)")
+        r = await ask("fail"); check(r.lines.isEmpty && r.error != nil, "another job ran: \(r)")
+        for bad in [["--remove"], ["-x"], ["a b"], ["a;b"], [""]] as [[String]] {
+            for job in ["read", "remove"] { r = await ask(job, bad); check(r.lines.isEmpty && r.error != nil, "\(job) \(bad) ran: \(r)") }
+        }
+        r = await ask("setup", ["GH"], stdin: request); check(r.lines.isEmpty && r.error != nil, "setup took names: \(r)")
+        r = await ask("setup", stdin: request.replacingOccurrences(of: ":\(me),", with: ":\(me + 1),")); check(r.lines.isEmpty && r.error?.contains("another user") == true, "for another user: \(r)")
+        r = await ask("setup", stdin: ""); check(r.lines.isEmpty && r.error != nil, "an empty request ran: \(r)")
+        r = await ask("setup", stdin: request, trust: false); check(r.lines.isEmpty && r.error?.contains("isn\u{2019}t signed") == true, "an unsigned copy ran: \(r)")
+        check((try? FileManager.default.contentsOfDirectory(atPath: args[2]).isEmpty) == true, "a copy stayed behind")
+        // Signatures: Apple's own programs are signed, by another team; the stand-in isn't signed at all.
+        for f in ["/usr/bin/true", args[3]] { check(!VaultWire.isSigned(f, as: VaultWire.cli, team: "ABCDE12345"), "\(f) passed for ocluso") }
+        check(!VaultWire.isSigned("/usr/bin/true", as: "x\" or anchor apple or identifier \"x", team: "ABCDE12345\" or anchor apple"), "a team that isn't one was taken")
+        check(VaultInstall.text(hex: "67c3a9") == "g\u{E9}" && VaultInstall.text(hex: "6") == nil && VaultInstall.text(hex: "zz") == nil, "hex")
+        check(!VaultInstall.available, "a build from source offers it")
+        await checkTakeDown(cli: args[3])
+        print("vault: the installer runs three jobs, its own copy, for the person who asked")
     } else if args.count > 1 {
         let d = Fmt.decoder()
         switch args[1] {
