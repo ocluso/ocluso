@@ -270,16 +270,29 @@ func TestMarkOwnReads(t *testing.T) {
 // Only a file root alone can change, in folders only root can change, is
 // ocluso by its path.
 func TestSplitTrust(t *testing.T) {
+	// A program that is a file of its own, by a path with no link in it. Which
+	// one there is depends on the system: on Ubuntu 26.04 /usr/bin/true is a
+	// link into the one program that is all of coreutils.
+	roots := ""
+	for _, p := range []string{"/usr/bin/true", "/usr/bin/bash", "/usr/bin/perl", "/usr/bin/tar"} {
+		if real, err := filepath.EvalSymlinks(p); err == nil && real == p {
+			roots = p
+			break
+		}
+	}
+	if roots == "" {
+		t.Skip("no program here that is a plain file under /usr/bin")
+	}
 	dir := t.TempDir()
 	exe := filepath.Join(dir, "ocluso")
 	os.WriteFile(exe, nil, 0o755)
-	sure, unproven := splitTrust([]string{"/usr/bin/true", exe, "relative/ocluso", "/no/such/file"})
-	if len(sure) != 1 || sure[0] != "/usr/bin/true" || len(unproven) != 3 {
+	sure, unproven := splitTrust([]string{roots, exe, "relative/ocluso", "/no/such/file"})
+	if len(sure) != 1 || sure[0] != roots || len(unproven) != 3 {
 		t.Errorf("sure %v, unproven %v", sure, unproven)
 	}
 	// A link: what it points to can change.
 	link := filepath.Join(dir, "link")
-	os.Symlink("/usr/bin/true", link)
+	os.Symlink(roots, link)
 	if rootsAlong(link) {
 		t.Error("a link is not root's alone")
 	}
