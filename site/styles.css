@@ -190,7 +190,7 @@ h2 .ver { vertical-align: 0.5em; }
 .four h3 { font-size: 1.3rem; letter-spacing: -0.02em; }
 .four p { color: var(--soft); margin-top: 6px; line-height: 1.5; }
 .ver-note { margin-top: 26px; color: var(--soft); font-size: 0.94rem; }
-.ver-note .ver { margin-left: 0; margin-right: 4px; }
+.ver-note .ver, .shots-note .ver { margin-left: 0; margin-right: 4px; }
 
 /* walkthrough */
 .walk { display: grid; grid-template-columns: 250px minmax(0, 1fr); gap: 22px; margin-top: 40px; padding: 20px; border-radius: var(--r-lg); background: var(--deep); color: var(--on-deep); }
@@ -427,7 +427,7 @@ html:not(.js) .walk { display: block; }
 .shot { display: block; border-radius: 14px; box-shadow: 0 0 0 1px rgb(12 20 19 / 0.14), 0 40px 80px -30px rgb(12 20 19 / 0.55); height: auto; }
 /* The pictures have the windows' own round corners; the outline and shadow follow them at any size. */
 .shot.win { border-radius: 1.29% / 2.01%; }
-.shot.menu { border-radius: 3.13% / 2.5%; }
+.shot.menu { border-radius: 3.13% / 1.93%; }
 .shot.sheet { border-radius: 2.02% / 2.89%; }
 .appsec { display: grid; grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.2fr); gap: clamp(32px, 5vw, 64px); align-items: center; }
 .appsec .lead { font-size: 1.06rem; }
