@@ -31,6 +31,14 @@ func rotatesItself(provider string) (bool, string) {
 // everything that can fail is tried before the call, and the new value is
 // stored before anything else afterwards.
 func (a *App) rotateAuto(f *store.File, t *store.Token, p *args) error {
+	var was string
+	return a.rotateAutoWas(f, t, p, &was)
+}
+
+// rotateAutoWas is rotateAuto. Once GitLab has replaced the key, whatever
+// happens to the new value here, *was is the value before, so that
+// `ocluso replace` can ask GitLab whether it is really refused.
+func (a *App) rotateAutoWas(f *store.File, t *store.Token, p *args, was *string) error {
 	if t.Provider != "gitlab" {
 		return fmt.Errorf("only GitLab tokens can rotate themselves; create a new %s token and run: ocluso rotate %s", t.Name, t.Name)
 	}
@@ -123,6 +131,7 @@ func (a *App) rotateAuto(f *store.File, t *store.Token, p *args) error {
 		}
 		return err
 	}
+	*was = old
 	if err := retry(func() error { return kr.Set(t.Name, out.Token) }); err != nil {
 		return fmt.Errorf("GitLab rotated %s but the new value could not be stored (%v); create a new token and run: ocluso rotate %s", t.Name, err, t.Name)
 	}

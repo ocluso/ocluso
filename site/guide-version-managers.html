@@ -129,7 +129,7 @@ eval "$(mise activate zsh --shims)"</code></pre></figure>
 <p>If <code>.envrc</code> loads <code>.env</code>, direnv puts every value in your shell:</p>
 <figure class="code"><pre><code># .envrc
 dotenv</code></pre></figure>
-<p>After <code>ocluso convert</code>, <code>.env</code> holds references (<code>STRIPE_KEY=ocluso://SHOP_STRIPE_KEY</code>), so direnv now exports the reference, not the key. That is safe, but a program started without ocluso gets the reference text. <code>convert</code> warns about <code>.envrc</code> in its plan for this reason.</p>
+<p>After <code>ocluso convert</code>, <code>.env</code> holds references (<code>STRIPE_KEY=ocluso://SHOP_STRIPE_KEY</code>), so direnv now exports the reference, not the key. That is safe, but a program started without ocluso gets the reference text. <code>convert</code> warns about <code>.envrc</code> in its plan for this reason. In zsh and bash, the terminal says what to type before such a program runs (releases after 0.15.0), and <code>ocluso running</code> lists the programs that hold a reference where a key should be.</p>
 <p>The cleanest setup is to let direnv handle ordinary settings and ocluso the keys:</p>
 <ul><li>Keep <code>PORT</code>, <code>NODE_ENV</code> and the like in <code>.envrc</code> or <code>.env</code>.</li><li>Let ocluso fill in the keys when a command starts: the shim <code>convert</code> adds, or <code>ocluso run -- COMMAND</code>.</li><li>Don't <code>export</code> a key in <code>.envrc</code> at all.</li></ul>
 <h2 id="without-shims-in-your-terminal">Without shims in your terminal</h2>

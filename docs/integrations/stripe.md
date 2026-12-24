@@ -58,6 +58,8 @@ ocluso convert
 
 Stripe keys are recognised by their format, so they are stored and replaced by references even under unusual variable names. Publishable keys (`pk_`) and variables named `PUBLISHABLE` stay: they are meant to be public.
 
+The moved key is still the same key, and its old value may be in git history or a backup. `convert` then offers to replace it, and `ocluso replace` does so later. Stripe has no API that rotates a key: its page is opened, you choose **Rotate key** with Expiration set to **Now**, and paste the new key. Ocluso then asks Stripe with the old one and says whether it is refused.
+
 ## The Stripe CLI
 
 The CLI reads `STRIPE_API_KEY` from the environment, so you can skip `stripe login`:

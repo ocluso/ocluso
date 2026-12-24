@@ -612,6 +612,6 @@ func (c *cleaning) report() {
 		c.a.printf("Still in %s:%d  %s: %s\n", printable(tilde(it.File)), it.Line, it.Name, firstNonEmpty(it.Kept, it.Reason))
 	}
 	if len(c.files) > 0 {
-		c.a.printf("Any program could read these keys until now. To be sure, replace each one once: ocluso rotate NAME\n")
+		c.a.printf("Any program could read these keys until now. To be sure, replace each one once: ocluso replace\n")
 	}
 }

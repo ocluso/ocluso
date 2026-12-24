@@ -123,6 +123,9 @@ type Token struct {
 	// Version counts the values, from 1, since this ocluso started counting:
 	// a key from before then is version 1 until it is replaced.
 	Version int `json:"version,omitempty"`
+	// ReplaceNote: what is known about replacing a key that lay in plain text
+	// (cli/cmd_replace.go). Nil means nothing is.
+	ReplaceNote *ReplaceNote `json:"replace_note,omitempty"`
 
 	rest, restExtra jsonkeep.Rest // fields of a newer ocluso (see disk.go)
 }
@@ -405,6 +408,56 @@ func (f *File) Conflict(t *Token) error {
 
 // Ver is the number of the current value, 1 for a key never replaced.
 func (t *Token) Ver() int { return max(t.Version, 1) }
+
+// ReplaceNote is kept for a key whose value was in a plain-text file.
+type ReplaceNote struct {
+	// Left: the user said it needs no replacing, so it is not listed.
+	Left bool `json:"left,omitempty"`
+	// Old says what became of the value before the last replacement, if its
+	// provider was not seen to refuse it: OldLive (it still worked) or
+	// OldUnchecked (that could not be checked). "" once it is refused, or the
+	// user says it is ended.
+	Old string     `json:"old,omitempty"`
+	At  *time.Time `json:"at,omitempty"`  // when Old was noted
+	Why string     `json:"why,omitempty"` // with OldUnchecked: what stood in the way; never a value
+}
+
+const (
+	OldLive      = "live"
+	OldUnchecked = "unchecked"
+)
+
+// ToReplace reports whether t's value was taken out of a plain-text file and
+// is still the same value: copies of it elsewhere work until it is replaced.
+func (t *Token) ToReplace() bool {
+	return t.Cleaned && (t.ReplaceNote == nil || !t.ReplaceNote.Left)
+}
+
+// OldKey is OldLive or OldUnchecked while the value before the last
+// replacement is not known to be refused, else "".
+func (t *Token) OldKey() string {
+	if t.ReplaceNote == nil {
+		return ""
+	}
+	return t.ReplaceNote.Old
+}
+
+// NoteOld records what became of the value that was just replaced. state ""
+// means its provider refuses it now.
+func (t *Token) NoteOld(state, why string, at time.Time) {
+	if state == "" {
+		if t.ReplaceNote != nil {
+			if t.ReplaceNote.Old, t.ReplaceNote.At, t.ReplaceNote.Why = "", nil, ""; !t.ReplaceNote.Left {
+				t.ReplaceNote = nil
+			}
+		}
+		return
+	}
+	if t.ReplaceNote == nil {
+		t.ReplaceNote = &ReplaceNote{}
+	}
+	t.ReplaceNote.Old, t.ReplaceNote.At, t.ReplaceNote.Why = state, &at, why
+}
 
 // Renew notes that the value was replaced at at.
 func (t *Token) Renew(at time.Time) {

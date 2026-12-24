@@ -112,7 +112,7 @@
 </details>
 
 <main id="main" class="doc guide">
-  <p class="meta"><a href="integrations.html">Integrations</a> · <time datetime="2026-12-24">24 December 2026</time> · 5 min read</p>
+  <p class="meta"><a href="integrations.html">Integrations</a> · <time datetime="2026-12-24">24 December 2026</time> · 6 min read</p>
   <h1 class="doc-title">Python, OpenAI, Anthropic and Gemini SDKs with ocluso</h1>
   <p class="doc-lede">An AI provider key spends money the moment someone else has it. Ocluso can give a Python program the key only while it runs, or not give it the key at all: the program gets a stand-in, and ocluso adds the real key to each request on its way to the provider.</p>
 <figure class="diagram"><img src="diagram-python-ai.svg?v=dev" alt="The Python app holds a random stand-in and sends its request to ocluso on 127.0.0.1. Ocluso searches the request for other keys, swaps the stand-in for the real key from the keychain, and sends it to api.openai.com only." width="460" height="544" loading="lazy"></figure>
@@ -130,6 +130,11 @@ ocluso add ANTHROPIC_API_KEY</code></pre></figure>
 ocluso run -t ANTHROPIC_API_KEY -- uv run agent.py</code></pre></figure>
 <p><strong>Use the prefix.</strong> A virtual environment's own <code>python</code> (<code>.venv/bin/python</code>, or one that <code>uv run</code> picks) skips ocluso's shims on your <code>PATH</code>, so linking <code>python</code> with <code>--for</code> is unreliable. <code>ocluso run</code> always works.</p>
 <p>For a project with a <code>.env</code>, <code>ocluso convert</code> stores the keys and leaves references; <code>ocluso run -- python app.py</code> fills them in. python-dotenv's <code>load_dotenv()</code> then leaves the real values alone. <code>dotenv_values()</code> reads only the file and would get the reference text, so use <code>os.environ</code> with it.</p>
+<p>Typed without the prefix, <code>python app.py</code> gets the reference text, and the provider answers that the key is invalid. In zsh and bash the terminal says what to type first, once per project and terminal (releases after 0.15.0):</p>
+<figure class="code"><pre><code>$ python app.py
+ocluso: this way python gets no keys: .env has only references (ocluso://…). Type instead:
+  ocluso run -- python app.py</code></pre></figure>
+<p>The same goes for <code>.venv/bin/python app.py</code>, <code>flask run</code>, <code>uvicorn</code>, <code>pytest</code> and <code>./manage.py</code>. <code>python -m pip</code>, <code>python -m venv</code> and a bare <code>python</code> get no hint. <code>export OCLUSO_NO_START_HINT=1</code> switches it off.</p>
 <h2 id="the-stand-in-the-program-never-holds-the-key">The stand-in: the program never holds the key</h2>
 <figure class="code"><pre><code>ocluso run --stand-in -t OPENAI_API_KEY -- python app.py
 ocluso edit OPENAI_API_KEY --stand-in       # always, also through shims</code></pre></figure>
