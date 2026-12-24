@@ -71,8 +71,8 @@ that has the topic now, so links from outside still land.
 
 `<span class="ver">0.16</span>` marks a part that is on main and in no release. When 0.16 is out,
 take the marks out of `index.html` and `docs-src/*.html`, with the `.ver-note` line, the note under the
-home page's first picture, the "What is 0.16" question and the "0.16 is pictured" note under the app's
-pictures (the `app-*.webp` pictures already show 0.16).
+home page's first picture and the "What is 0.16" question. The `app-*.webp` pictures already show
+0.16 and carry no mark.
 
 ## Before publishing
 
