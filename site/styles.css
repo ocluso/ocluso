@@ -489,7 +489,8 @@ html:not(.js) .walk { display: block; }
 .other .btn { justify-self: start; }
 .under.center { margin: 28px auto 0; }
 @media (max-width: 920px) { .other > li { grid-template-columns: minmax(0, 1fr); } }
-@media (max-width: 680px) { .end .get-btn { width: 100%; } .other > li { padding: 20px 18px; } }
+/* On a phone the app's install command is longer than its box: it wraps, so all of it shows. */
+@media (max-width: 680px) { .end .get-btn { width: 100%; } .other > li { padding: 20px 18px; } .hero.get .cmd code { padding: 12px 0; line-height: 1.5; white-space: normal; overflow-wrap: anywhere; text-align: left; } }
 @media (prefers-reduced-motion: no-preference) { .or, .os-note { animation: rise 0.8s 0.2s cubic-bezier(0.2, 0.7, 0.2, 1) backwards; } }
 
 footer { padding: 44px 0 52px; font-size: 0.96rem; border-top: 1px solid var(--line); }
