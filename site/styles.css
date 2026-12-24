@@ -427,7 +427,7 @@ html:not(.js) .walk { display: block; }
 .shot { display: block; border-radius: 14px; box-shadow: 0 0 0 1px rgb(12 20 19 / 0.14), 0 40px 80px -30px rgb(12 20 19 / 0.55); height: auto; }
 /* The pictures have the windows' own round corners; the outline and shadow follow them at any size. */
 .shot.win { border-radius: 1.29% / 2.01%; }
-.shot.menu { border-radius: 3.13% / 2.5%; }
+.shot.menu { border-radius: 3.13% / 1.93%; }
 .shot.sheet { border-radius: 2.02% / 2.89%; }
 .appsec { display: grid; grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.2fr); gap: clamp(32px, 5vw, 64px); align-items: center; }
 .appsec .lead { font-size: 1.06rem; }
