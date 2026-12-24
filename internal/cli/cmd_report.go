@@ -284,13 +284,14 @@ func (a *App) cmdReport(in []string) error {
 	}
 	possible, maybe := places.possible()
 	held := a.runningCount(f)
+	unrep, oldOpen := unreplaced(f)
 	if p.has("json") {
 		short := shortCandidates(f)
 		if short == nil {
 			short = []shortOffer{}
 		}
 		// total, places and their keys count sure keys only; possible ones are apart.
-		return json.NewEncoder(a.Stdout).Encode(map[string]any{"total": total, "places": places.list(), "folders_looked_in": looked, "removed_keys": removedKeys(f),
+		return json.NewEncoder(a.Stdout).Encode(map[string]any{"total": total, "places": places.list(), "folders_looked_in": looked, "removed_keys": removedKeys(f), "keys_to_replace": unrep, "old_keys_not_ended": oldOpen,
 			"possible_keys": maybe, "possible": possible, "could_be_short_lived": short, "running_not_from_ocluso": held})
 	}
 	if p.has("share") { // safe to post: no names, no paths
@@ -368,6 +369,9 @@ func (a *App) cmdReport(in []string) error {
 	}
 	if n := removedKeys(f); n > 0 {
 		a.printf("\nTaken out of plain-text files with ocluso since %s: %s.\n", f.Settings.Removed.Since.Local().Format("2 Jan 2006"), plural(n, "key"))
+	}
+	if unrep+oldOpen > 0 {
+		a.printf("%s\n", unreplacedLine(unrep, oldOpen))
 	}
 	a.printf("\nLooked at your shell files and history, this terminal, running programs and containers (names only), MCP settings, Claude Code's saved commands, known sign-in files, the small files in ~/.aws and %s.\n"+
 		"Not the whole disk, and nothing was changed, stored or sent. Keys in the keychain are safer, not out of reach:\n"+
@@ -748,6 +752,7 @@ func (a *App) reportSummary(f *store.File, asJSON bool) error {
 			}
 		}
 	}
+	unrep, _ := unreplaced(f)
 	out := struct {
 		Schema    int            `json:"schema"`
 		Version   string         `json:"ocluso"`
@@ -755,6 +760,7 @@ func (a *App) reportSummary(f *store.File, asJSON bool) error {
 		Plain     int            `json:"plain_text_keys"` // sure keys only
 		Possible  int            `json:"possible_keys"`   // not in plain_text_keys or places
 		Removed   int            `json:"removed_keys"`
+		Unrep     int            `json:"keys_to_replace"` // taken out of plain text, and still the same key
 		Places    map[string]int `json:"places"`
 		Stored    int            `json:"stored_keys"`
 		Due       int            `json:"overdue_keys"`
@@ -764,7 +770,7 @@ func (a *App) reportSummary(f *store.File, asJSON bool) error {
 		Looked    int            `json:"folders_looked_in"`
 		Skipped   int            `json:"folders_skipped"`
 		Running   int            `json:"running_not_from_ocluso"`
-	}{1, Version, a.Now().UTC().Format("2006-01-02T15:04Z"), total, maybe, removedKeys(f), by, len(f.Tokens), due, offLimits, agents, guarded, looked, skipped, a.runningCount(f)}
+	}{1, Version, a.Now().UTC().Format("2006-01-02T15:04Z"), total, maybe, removedKeys(f), unrep, by, len(f.Tokens), due, offLimits, agents, guarded, looked, skipped, a.runningCount(f)}
 	// The person whose computer this is can see that it was asked for.
 	a.audit(audit.Entry{Event: "report", Via: "cli", Cwd: "/", Command: "ocluso report --summary", Result: fmt.Sprintf("numbers only: %d in plain text, %d overdue", total, due)})
 	if asJSON {

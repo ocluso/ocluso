@@ -53,10 +53,13 @@ func (a *App) offerFixes(files []string) {
 		if !a.confirm(fmt.Sprintf("\nMove the keys in %s into ocluso now? ocluso convert shows the change and asks before it writes.", p)) {
 			continue
 		}
-		if err := a.cmdConvert([]string{path}); err != nil {
+		// In the middle of a commit, what is left to replace is only named.
+		if err := a.convert([]string{path}); err != nil {
 			a.eprintf("ocluso: %v\n", err)
 			continue
 		}
+		_ = a.leadToReplace(false)
+		a.movedNow = nil
 		a.printf("Then: git add %s, and commit again.\n", p)
 	}
 }

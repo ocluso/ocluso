@@ -149,7 +149,7 @@ var commands = []*command{
 		ex: [][2]string{{"npm gets it from now on", "ocluso edit NPM_TOKEN --for npm"}, {"Only in this project and its worktrees", "ocluso edit CLIENT_TOKEN --only ."}, {"Only Claude Code may use it", "ocluso edit GITHUB_TOKEN --agents=claude-code"},
 			{"Through your company's AI gateway", "ocluso edit OPENAI_API_KEY --base-url https://ai.example.com/v1"}, {"Touch ID before each use", "ocluso edit STRIPE_KEY --level ask"}}, see: "map, rotate, level"},
 	{name: "rotate", group: gKeys, main: true, short: "replace a key's value",
-		usage: []string{"rotate NAME [options]"}, human: true, takes: "names", also: "replace renew update refresh roll change-value",
+		usage: []string{"rotate NAME [options]"}, human: true, takes: "names", also: "renew update refresh roll change-value",
 		long: "Asks for the new value without showing it. ocluso remembers a fingerprint of the old one, so that it is recognised if it turns up again.\n\n" +
 			"A key kept in Vault, AWS, Google Cloud, Azure, Doppler or Infisical gets its new value written there, after you say yes: everyone who reads it there gets it. Other fields of the same secret are kept. " +
 			"For such a key --check alone, at a terminal, looks whether the key was replaced there; with a value from --stdin or --from-env it asks the provider first, as usual. For a key in a manager ocluso only reads, --check always only looks.",
@@ -157,6 +157,14 @@ var commands = []*command{
 			{"auto", "", "", "GitLab only: GitLab replaces it, and the old one stops working at once", ""}, {"stdin", "", "", "read the value from a pipe", ""},
 			{"from-env", "", "[=VAR]", "take the value from this terminal's variable", ""}, {"no-send", "", "", "leave the copies that `ocluso send` made as they are", ""}, {"force", "f", "", "accept a value that was replaced before", ""}, {"yes", "y", "", "with --auto, or a key kept in another secret manager: don't ask", ""}},
 		ex: [][2]string{{"Paste the new key and test it", "ocluso rotate GITHUB_TOKEN --check"}, {"With a new end date", "ocluso rotate NPM_TOKEN --expires 90d"}}, see: "check, impact, where, send"},
+	{name: "replace", group: gKeys, short: "new keys for those that lay in plain text; old ones ended",
+		usage: []string{"replace [NAME...] [--no-open]", "replace --list [--json]", "replace --ended NAME...", "replace --leave NAME..."}, human: true, takes: "names", also: "unreplaced renew-all roll-all revoke-old moved",
+		long: "A key taken out of a file is still the same key: its old value works wherever it was copied, until the provider has a new key and refuses the old one. Without a name, this lists the keys that were moved and never replaced, and in a terminal goes through them. Each asks first, after showing what else holds the old key.\n\n" +
+			"AWS and GitLab make the new key themselves, and OpenAI does with an admin key stored as OPENAI_ADMIN_KEY. For the rest you make it on the provider's page, which is opened, and paste it. GitHub, npm, Slack, Vercel and Buildkite then revoke the old one for ocluso; at Stripe you rotate the key on its page.\n\n" +
+			"Then ocluso asks the provider with the old value: only a refusal counts. A key that still works, or can't be checked, stays on the list. The old value is held in memory for that question and never written.",
+		opts: []option{{"list", "", "", "only list what is left", ""}, oJSON, {"ended", "", "", "you ended the old key yourself: take it off the list (ocluso can't check any more)", ""},
+			{"leave", "", "", "it needs no replacing, a test key for example: don't list it", ""}, {"no-open", "", "", "don't open the provider's page in the browser", ""}},
+		ex: [][2]string{{"What is left, and go through it", "ocluso replace"}, {"One key", "ocluso replace STRIPE_KEY"}, {"For a script", "ocluso replace --list --json"}}, see: "rotate, impact, convert, hacked"},
 	{name: "check", group: gKeys, main: true, short: "ask the providers whether your keys work",
 		usage: []string{"check [NAME...] [--quiet] [--json]"}, takes: "names", also: "test verify validate ping",
 		long: "Exit code: 0 fine, 1 warning, 2 problem, 3 unknown (provider not reached).",

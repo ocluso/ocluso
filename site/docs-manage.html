@@ -73,6 +73,7 @@
           <li><a href="#only">A key for some projects only <span class="ver">0.16</span></a></li>
           <li><a href="#which">Which key does each folder get? <span class="ver">0.16</span></a></li>
           <li><a href="#where">Where is a key used?</a></li>
+          <li><a href="#replace">Replacing keys that were in plain text <span class="ver">0.16</span></a></li>
           <li><a href="#send">Copies in GitHub, Kubernetes…</a></li>
           <li><a href="#health">Health, checks and cron</a></li>
           <li class="sub"><a href="#exit-codes">Exit codes</a></li>
@@ -194,6 +195,27 @@ github-work  $GH_TOKEN      gh
     <p><code>ocluso impact NAME</code> shows what replacing one key touches: the folders that use it, its copies elsewhere and which of those only you can change, and the steps for that kind of key. It is only what ocluso saw or was told about, so other uses are possible.</p>
   </section>
 
+  <section id="replace" aria-labelledby="h-replace">
+    <h2 id="h-replace">Replacing keys that were in plain text <span class="ver">0.16</span></h2>
+    <figure class="code">
+<pre><code><span class="p">$ </span>ocluso replace               <span class="cm"># what is left; in a terminal it goes through them</span>
+<span class="p">$ </span>ocluso replace STRIPE_KEY    <span class="cm"># one key</span>
+<span class="p">$ </span>ocluso replace --list        <span class="cm"># only the list</span></code></pre>
+    </figure>
+    <p>A key that was taken out of a file works wherever its old value was copied, until the provider has a new key and refuses the old one. <code>ocluso replace</code> lists the keys that were moved and never replaced. <code>report</code> and <code>doctor</code> say how many there are. For each key it first shows what else holds the old one, as <code>impact</code> does.</p>
+    <ul>
+      <li><strong>AWS</strong> makes the new key for the same user and switches the old one off, once you say yes. The old key is not deleted: the console can switch it on again.</li>
+      <li><strong>GitLab</strong> replaces its token itself. <strong>OpenAI</strong> does it if an admin key is stored as <code>OPENAI_ADMIN_KEY</code>: a new service account in the same project gets the new key, and the old key is deleted.</li>
+      <li><strong>GitHub</strong> has no API that makes a personal token, and <strong>Stripe</strong> none that rotates a key. Their page is opened, and you paste the new key at a hidden prompt. GitHub, npm, Slack, Vercel and Buildkite then revoke the old one for ocluso, which asks first. On Stripe, rotate the key with Expiration set to Now.</li>
+      <li>A new key is asked about before it replaces the old one. One that its provider rejects is not stored.</li>
+      <li>Afterwards ocluso asks the provider with the old value. <em>The old key is refused now</em> means a clear no for a key the provider accepted before. <em>The old key still works. End it here: …</em> means just that, and ocluso asks again when you press Return. A key that still worked, or couldn't be checked, stays on the list until you run <code>ocluso replace --ended NAME</code>, which is your word.</li>
+      <li>The old value is held in memory for that question only. It is never written, logged or printed.</li>
+      <li><code>ocluso replace --leave NAME</code> is for a key that needs no replacing, such as a local test key.</li>
+      <li>People only. Without a terminal it lists and asks nothing; an AI agent is refused.</li>
+    </ul>
+    <p>None of this was tried with real provider accounts yet. It follows each provider's documentation and is tested against stand-in servers.</p>
+  </section>
+
   <section id="send" aria-labelledby="h-send">
     <h2 id="h-send">Copies in GitHub, Kubernetes and other places</h2>
     <p>Cloud agents and CI can't reach your keychain, so they need a copy of the key. <code>ocluso send OPENAI_API_KEY github:acme/shop</code> puts it into GitHub's secrets for Actions, through GitHub's own tool, <code>gh</code>. It asks first. When you replace the key with <code>ocluso rotate</code>, the copy on GitHub is replaced too, unless somebody changed it there meanwhile. It works the same for a <a href="docs-bring.html#kube-secrets">Kubernetes Secret</a>.</p>
@@ -252,7 +274,7 @@ github-work  $GH_TOKEN      gh
 
   <section id="old-keys" aria-labelledby="h-old-keys">
     <h2 id="h-old-keys">Old keys</h2>
-    <p>When you rotate a key, ocluso keeps a fingerprint of the old one, never the value. If it turns up again in a shell file, an import or your own paste, ocluso says which token it was and when you replaced it. <code>rotate --check</code> also tells you if the old key still works.</p>
+    <p>When you rotate a key, ocluso keeps a fingerprint of the old one, never the value. If it turns up again in a shell file, an import or your own paste, ocluso says which token it was and when you replaced it. <code>rotate --check</code> also tells you if the old key still works, and <a href="#replace"><code>replace</code></a> keeps asking until it doesn't.</p>
   </section>
 
   <section id="short-lived" aria-labelledby="h-short-lived">

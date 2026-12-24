@@ -183,7 +183,7 @@ func (a *App) cmdMCPKeys(in []string) error {
 		return errors.Join(append(errs, json.NewEncoder(a.Stdout).Encode(map[string]any{"servers": views, "unread": append([]string{}, unread...), "files": changes}))...)
 	}
 	if len(moved) > 0 {
-		a.printf("\nOpen the app and check each server still connects. It may ask you to approve the changed ones.\nApps can keep their own older copies, such as ~/.claude.json.backup and ~/.claude/backups.\nThese keys were in plain text: replace each one at its provider, then: ocluso rotate NAME\n")
+		a.printf("\nOpen the app and check each server still connects. It may ask you to approve the changed ones.\nApps can keep their own older copies, such as ~/.claude.json.backup and ~/.claude/backups.\nThese keys were in plain text: replace each one at its provider: ocluso replace\n")
 	}
 	return errors.Join(errs...)
 }

@@ -553,7 +553,7 @@ func (a *App) startClean(ks []*startKey) error {
 
 // startLater ends the setup with what can wait.
 func (a *App) startLater(f *store.File) {
-	a.printf("\nLater: these keys were in plain text, so replace each one (ocluso rotate NAME --check),\nand see whether an AI agent has read one already (ocluso seen).\n")
+	a.printf("\nLater: these keys were in plain text, so replace each one (ocluso replace),\nand see whether an AI agent has read one already (ocluso seen).\n")
 	if stored, err := a.storedValues(f, &cleanupPlan{}, nil); err == nil {
 		if hits, _ := rcscan.ScanHistory(rcscan.HistoryFiles(config.Home()), stored); len(hits) > 0 {
 			a.printf("Your shell history also holds some of them: ocluso cleanup\n")

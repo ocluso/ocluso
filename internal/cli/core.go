@@ -127,6 +127,12 @@ func (a *App) recordRotation(name, old, value string, expires *time.Time, now ti
 		}
 		t.Renew(now)
 		t.Cleaned = false // the new value has not been in a file yet
+		// What the user said about the value before does not go for this one.
+		if n := t.ReplaceNote; n != nil {
+			if n.Left = false; n.Old == "" {
+				t.ReplaceNote = nil
+			}
+		}
 		t.LastCheck, t.CancelledAt = nil, nil
 		if t.ExpirySource != "manual" {
 			t.ExpiresAt, t.ExpirySource = nil, ""

@@ -44,6 +44,9 @@ type configConvert struct {
 type configPlan struct {
 	Files []*configConvert `json:"files"`
 	Shims []string         `json:"shims"` // commands to add, as with `ocluso shims add`
+	// Replace: after --yes, the keys that came out of plain text and are
+	// still the same keys, until `ocluso replace` or `rotate`.
+	Replace []string `json:"replace,omitempty"`
 }
 
 // selfRead are files whose program reads them by itself and has no form for a
@@ -827,6 +830,7 @@ func (a *App) convertConfig(p *args) (done bool, err error) {
 	if p.has("json") {
 		if err == nil && todo > 0 && p.has("yes") && !p.has("dry-run") {
 			err = a.applyConfig(pl)
+			pl.Replace = a.movedNow
 		}
 		return true, errors.Join(err, json.NewEncoder(a.Stdout).Encode(pl))
 	}
@@ -847,6 +851,7 @@ func (a *App) convertConfig(p *args) (done bool, err error) {
 	case !p.has("yes") && !a.confirm("\nGo ahead?"):
 		return true, errors.New("aborted; nothing changed")
 	}
+	a.convertAsked = !p.has("yes")
 	err = a.applyConfig(pl)
 	a.printConfigDone(pl)
 	return true, err
@@ -943,8 +948,7 @@ func (a *App) printConfigDone(pl *configPlan) {
 		}
 	}
 	if done {
-		a.printf("\nKeys that were in plain text should be replaced at their provider, then: ocluso rotate NAME\n" +
-			"To put one back by hand: ocluso copy NAME, paste it into the file, then ocluso untrust FILE.\n")
+		a.printf("\nTo put one back by hand: ocluso copy NAME, paste it into the file, then ocluso untrust FILE.\n")
 		a.printComposeSecrets(pl)
 	}
 	a.printConfigStart(pl)

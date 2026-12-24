@@ -69,6 +69,10 @@ type convertPlan struct {
 	Others []string       `json:"others"`          // env files left alone because `ocluso run` doesn't read them unasked
 	refs   bool           // some file has approved references, now or after this
 	named  bool           // the user named the files
+
+	// Replace: after --yes, the keys that came out of plain text and are
+	// still the same keys, until `ocluso replace` or `rotate`.
+	Replace []string `json:"replace,omitempty"`
 }
 
 type convertOptions struct {
@@ -93,6 +97,19 @@ func (p *convertPlan) todo() (ready, add int) {
 		}
 	}
 	return ready, add
+}
+
+// stores names the keys the plan takes out of plain text: those are left to
+// replace afterwards.
+func (p *convertPlan) stores() (names []string) {
+	for _, f := range p.Files {
+		for _, c := range f.Changes {
+			if (c.Action == "store" || c.Action == "reuse") && c.value != "" && c.Token != "" && !contains(names, c.Token) {
+				names = append(names, c.Token)
+			}
+		}
+	}
+	return names
 }
 
 func (f *convertFile) todo() int {
@@ -628,7 +645,17 @@ func (s *convertStore) put(dir, variable, value string, own bool) (name string, 
 
 // --- the command -------------------------------------------------------------
 
+// cmdConvert converts, and then leads into replacing the keys it took out of
+// files: until their providers refuse the old values, those are only moved.
 func (a *App) cmdConvert(in []string) error {
+	err := a.convert(in)
+	if contains(in, "--json") {
+		return err
+	}
+	return errors.Join(err, a.leadToReplace(a.convertAsked))
+}
+
+func (a *App) convert(in []string) error {
 	if err := a.refuseAgent("converting env files"); err != nil {
 		return err
 	}
@@ -690,6 +717,7 @@ func (a *App) cmdConvert(in []string) error {
 			a.printStart(pl)
 			a.Stdout = out
 			pl.Next = strings.Split(strings.TrimSpace(said.String()), "\n")
+			pl.Replace = a.movedNow
 		}
 		for _, cf := range pl.Files {
 			cf.Trust, cf.Notes = cf.trust, cf.notes
@@ -746,6 +774,7 @@ func (a *App) cmdConvert(in []string) error {
 		if !a.confirm("\nGo ahead?") {
 			return errors.New("aborted; nothing changed")
 		}
+		a.convertAsked = true
 		a.askMissing(pl)
 	} else if ready == 0 && pl.Shim == "" {
 		a.printf("\nNothing was changed. Run this without --yes to type the missing keys.\n")
@@ -835,6 +864,10 @@ func (a *App) printConvertPlan(pl *convertPlan) {
 		a.printf("\nKeys go into ocluso and the file keeps ocluso://NAME. Nothing else in it changes, and no plain copy is kept.\n" +
 			"An app started without ocluso then gets the text ocluso://NAME instead of the key.\n")
 	}
+	if stores := pl.stores(); len(stores) > 0 {
+		a.printf("A moved key is still the same key, and old copies of the file still hold it. Afterwards, replace at %s: %s (ocluso replace)\n",
+			map[bool]string{true: "its provider", false: "their providers"}[len(stores) == 1], strings.Join(stores, ", "))
+	}
 	if pl.Shim != "" && pl.refs {
 		a.printf("`%s` will get the keys by itself, only in folders whose .env you approved (undo: ocluso shims rm %s).\n", pl.Shim, pl.Shim)
 	}
@@ -872,8 +905,7 @@ func (a *App) printConverted(pl *convertPlan) {
 		}
 	}
 	if moved {
-		a.printf("\nKeys that were in plain text should be replaced at their provider, then: ocluso rotate NAME\n" +
-			"To put one back by hand: ocluso copy NAME, then paste it over the ocluso:// text.\n")
+		a.printf("\nTo put one back by hand: ocluso copy NAME, then paste it over the ocluso:// text.\n")
 	}
 	a.printStart(pl)
 }
