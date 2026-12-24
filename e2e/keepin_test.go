@@ -213,6 +213,35 @@ func TestKeepNewKeysInAManager(t *testing.T) {
 	}
 }
 
+// The app's Add key sheet: "Other" names a store for this one key. What it
+// sends for a manager is a place, with the options it always sends.
+func TestAddSheetKeepsOneKeyInAnotherStore(t *testing.T) {
+	s := newSandbox(t)
+	_, runs := standIns(t, s)
+	v1, v2 := randomToken("k", 30), randomToken("k", 30)
+	sheet := func(name string, more ...string) []string {
+		return append([]string{"add", name, "--for", "deploy", "--command-env", "", "--rotate-every", "0d", "--agents"}, append(more, "--stdin")...)
+	}
+
+	out, errb, code := s.tw(v1, nil, sheet("OTHER_KEY", "--store", "vault://secret/other")...)
+	must(t, code == 0 && strings.Contains(out, "Stored OTHER_KEY in HashiCorp Vault") && s.inManager("secret_other_OTHER_KEYvalue") == v1, "into the place: %s %s", out, errb)
+	left, _ := os.ReadDir(filepath.Join(s.krDir, "ocluso"))
+	must(t, len(left) == 0, "a copy was kept on this computer")
+	out, _, _ = s.tw("", nil, "backend", "--json")
+	var b map[string]string
+	must(t, json.Unmarshal([]byte(out), &b) == nil && b["keep_at"] == "", "one key changed where new keys go: %s", out)
+
+	// The next one, with nothing picked, stays on this computer.
+	n := runs()
+	_, errb, code = s.tw(v2, nil, sheet("USUAL_KEY")...)
+	must(t, code == 0 && runs() == n && s.inManager("secret_other_USUAL_KEYvalue") == "", "usual: %s", errb)
+	for _, x := range s.list().Tokens {
+		must(t, (x.Name == "OTHER_KEY") == (x.From != ""), "%s: from %q", x.Name, x.From)
+	}
+	s.assertNoLeak(v1)
+	s.assertNoLeak(v2)
+}
+
 func TestConvertFindsKeysAtAPlace(t *testing.T) {
 	s := newSandbox(t)
 	set, _ := standIns(t, s)

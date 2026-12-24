@@ -143,28 +143,49 @@ struct SettingsSwitch: View {
 }
 
 /// The canvas's choice of a few: segments in a field-coloured box.
-struct SettingsChoice<Value: Hashable>: View {
+struct SettingsChoice<Value: Hashable, More: View>: View {
     let options: [(Value, String)]
     @Binding var value: Value
+    /// A last segment that is more than one choice, such as a menu of the rest.
+    let more: More
+    init(options: [(Value, String)], value: Binding<Value>, @ViewBuilder more: () -> More) {
+        (self.options, self._value, self.more) = (options, value, more())
+    }
     var body: some View {
         HStack(spacing: 2) {
             ForEach(options.indices, id: \.self) { i in
                 let (v, t) = options[i]
                 let on = value == v
-                Button { value = v } label: {
-                    Text(t).font(.ui(size: 11.5)).foregroundStyle(on ? Palette.ink : Palette.faint)
-                        .padding(.horizontal, 10).frame(height: 26)
-                        .background { if on { SettingsTabBox().clipShape(RoundedRectangle(cornerRadius: 6)) } }
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityAddTraits(on ? [.isButton, .isSelected] : .isButton)
+                Button { value = v } label: { ChoiceSegment(text: t, on: on) }
+                    .buttonStyle(.plain)
+                    .accessibilityAddTraits(on ? [.isButton, .isSelected] : .isButton)
             }
+            more
         }
         .padding(2)
         .background(Palette.field, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(Palette.separator))
         .fixedSize()
+    }
+}
+
+extension SettingsChoice where More == EmptyView {
+    init(options: [(Value, String)], value: Binding<Value>) { self.init(options: options, value: value) { EmptyView() } }
+}
+
+/// One segment of a `SettingsChoice`, as drawn.
+struct ChoiceSegment: View {
+    let text: String
+    let on: Bool
+    /// It opens a menu.
+    var opens = false
+    var body: some View {
+        // One text, arrow and all: as two views, a menu's label is two buttons to a screen reader.
+        (opens ? Text(text).font(.ui(size: 11.5)) + Text("  \(Image(systemName: "chevron.down"))").font(.ui(size: 8.5, weight: .bold)) : Text(text).font(.ui(size: 11.5)))
+            .foregroundStyle(on ? Palette.ink : Palette.faint)
+        .padding(.horizontal, 10).frame(height: 26)
+        .background { if on { SettingsTabBox().clipShape(RoundedRectangle(cornerRadius: 6)) } }
+        .contentShape(Rectangle())
     }
 }
 
