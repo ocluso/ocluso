@@ -34,7 +34,7 @@ TMPBASE=${TMPDIR:-/tmp}
 STAGE=$(mktemp -d "${TMPBASE%/}/ocluso-site.XXXXXX")
 trap 'rm -rf "$STAGE"' EXIT
 trap 'exit 130' INT TERM
-(cd "$SITE_DIR" && find . -path ./infra -prune -o -type f \
+(cd "$SITE_DIR" && find . \( -path ./infra -o -path ./docs-src \) -prune -o -type f \
   ! -name deploy.sh ! -name README.md ! -name '*.py' ! -name '.DS_Store' ! -name '.*.swp' -print) |
 while IFS= read -r f; do
   mkdir -p "$STAGE/$(dirname "$f")"

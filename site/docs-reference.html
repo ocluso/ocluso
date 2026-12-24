@@ -1,0 +1,389 @@
+<!doctype html>
+<!--
+  ocluso developer docs. Written by site/docs.py from site/docs-src: edit those files, not this one.
+  Facts here mirror README.md and docs/*.md in the repository; update both together.
+  "?v=dev" on asset URLs is replaced with a content hash by site/deploy.sh.
+-->
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Reference · ocluso docs</title>
+  <meta name="description" content="The security model, every command, exit codes, files and JSON.">
+  <meta name="theme-color" content="#ffffff">
+  <meta name="color-scheme" content="light">
+  <link rel="canonical" href="https://ocluso.example.com/docs-reference.html">
+  <link rel="icon" href="favicon.svg?v=dev" type="image/svg+xml">
+  <link rel="icon" href="favicon-32.png?v=dev" sizes="32x32" type="image/png">
+  <link rel="apple-touch-icon" href="apple-touch-icon.png?v=dev">
+  <meta property="og:type" content="article">
+  <meta property="og:site_name" content="ocluso">
+  <meta property="og:title" content="Reference · ocluso docs">
+  <meta property="og:description" content="The security model, every command, exit codes, files and JSON.">
+  <meta property="og:url" content="https://ocluso.example.com/docs-reference.html">
+  <meta property="og:image" content="https://ocluso.example.com/og.png">
+  <link rel="stylesheet" href="styles.css?v=dev">
+  <link rel="stylesheet" href="docs.css?v=dev">
+  <script>document.documentElement.classList.add('js')</script>
+  <script src="script.js?v=dev" defer></script>
+  <script src="docs.js?v=dev" defer></script>
+  <script data-goatcounter="https://ocluso.goatcounter.com/count" async src="https://gc.zgo.at/count.js"></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
+  <symbol id="i-logo" viewBox="3 3 26 26"><path d="M16 3A13 13 0 0 0 3.35 13H28.65A13 13 0 0 0 16 3zM3 16A13 13 0 0 0 4.22 21.5H27.78A13 13 0 0 0 29 16zM6.16 24.5A13 13 0 0 0 16 29 13 13 0 0 0 25.84 24.5z" fill="currentColor"/></symbol>
+  <symbol id="i-copy" viewBox="0 0 24 24"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19.5 7"/></symbol>
+  <symbol id="i-branch" viewBox="0 0 24 24"><path d="M6 3v12"/><circle cx="18" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M18 9a9 9 0 0 1-9 9"/></symbol>
+</svg>
+
+<header class="nav">
+  <div class="wrap nav-inner">
+    <a class="brand" href="index.html"><svg aria-hidden="true"><use href="#i-logo"/></svg>Ocluso</a>
+    <nav aria-label="Primary"><ul class="nav-links">
+      <li class="wide"><a href="index.html#features">Features</a></li>
+      <li class="wide"><a href="index.html#agents">Agents</a></li>
+      <li><a href="docs.html" aria-current="page">Docs</a></li>
+      <li class="wide"><a href="integrations.html">Integrations</a></li>
+      <li class="wide"><a href="articles.html">Articles</a></li>
+      <li><a href="https://github.com/DeeAjayi/ocluso">GitHub</a></li>
+    </ul></nav>
+    <a class="btn main" href="index.html#install">Install</a>
+  </div>
+</header>
+
+<div class="wrap doc-wrap">
+
+<details class="toc" aria-label="Docs">
+  <summary>Docs: Reference</summary>
+  <div class="toc-body">
+    <ul class="toc-parts">
+      <li><a class="part" href="docs.html">Overview</a></li>
+      <li><a class="part" href="docs-start.html">Get started</a></li>
+      <li><a class="part" href="docs-bring.html">Bring your keys in</a></li>
+      <li><a class="part" href="docs-manage.html">Manage a key</a></li>
+      <li><a class="part" href="docs-careful.html">How careful</a></li>
+      <li><a class="part" href="docs-projects.html">Projects and teams</a></li>
+      <li><a class="part" href="docs-agents.html">AI agents</a></li>
+      <li><a class="part" href="docs-log.html">See what happened</a></li>
+      <li><a class="part" href="docs-trouble.html">When something goes wrong</a></li>
+      <li><a class="part" href="docs-app.html">The Mac app</a></li>
+      <li class="here"><a class="part" href="docs-reference.html" aria-current="page">Reference</a>
+        <ul>
+          <li><a href="#security">Security model</a></li>
+          <li class="sub"><a href="#protects">It protects against</a></li>
+          <li class="sub"><a href="#does-not">It does not protect against</a></li>
+          <li class="sub"><a href="#self">Ocluso guards its own settings <span class="ver">0.16</span></a></li>
+          <li class="sub"><a href="#stronger">A stronger setup</a></li>
+          <li><a href="#commands">Command reference</a></li>
+          <li><a href="#scripting">Scripting and JSON</a></li>
+          <li><a href="#files">Files and environment</a></li>
+          <li class="sub"><a href="#envvars">Environment variables</a></li>
+          <li><a href="#backends">Where values are stored</a></li>
+          <li><a href="#source">Build from source</a></li>
+          <li><a href="#whats-new">What's new</a></li>
+        </ul>
+      </li>
+    </ul>
+  </div>
+</details>
+
+<main id="main" class="doc">
+  <h1 class="doc-title">Reference</h1>
+  <p class="doc-lede">The security model, every command, exit codes, files and JSON.</p>
+
+  <section id="security" aria-labelledby="h-security">
+    <h2 id="h-security">Security model</h2>
+    <p>ocluso protects against the common ways tokens leak, and is explicit about what it does not stop.</p>
+    <h3 id="protects">It protects against</h3>
+    <ul>
+      <li>Tokens in plain-text files: shell rc files, <code>.env</code> files and shell history.</li>
+      <li>A token sitting in every process's environment because it is exported in your shell.</li>
+      <li>Accidental exposure in output an agent or a log collects: debug lines, environment dumps, error messages.</li>
+      <li>An agent naively, or under prompt injection, trying to read a value.</li>
+      <li>A cloned repository asking for your tokens without your approval.</li>
+      <li>Silent expiry and forgotten rotation.</li>
+      <li>Logins that gh, npm, aws, docker and terraform leave in the open, once you move them.</li>
+    </ul>
+    <h3 id="does-not">It does not protect against</h3>
+    <ul>
+      <li>A determined agent, or any program, running as you. The operating system sees it as you, so it can reach the keychain by routes the guard does not recognise.</li>
+      <li>A program that receives a token and misuses it. Injection hands the value to that process; masking only covers what it prints.</li>
+      <li>Files a child process writes, such as debug logs and saved plan files.</li>
+      <li>Someone bypassing the tool with a token they already hold.</li>
+    </ul>
+    <h3 id="self">Ocluso guards its own settings <span class="ver">0.16</span></h3>
+    <p>An agent that removes its variables and cuts itself loose from its own process no longer looks like an agent. So the commands that make Ocluso less careful also look at who started them: lowering a level, giving a key to agents or to more programs, deleting a key, showing a value, approving a repository, resuming paused agents, switching an alert or the log off.</p>
+    <ul>
+      <li>Started from your terminal app, the Ocluso app, Raycast or an SSH session: nothing changes.</li>
+      <li>Started from where nobody can be seen, such as launchd or a program whose parent quit, or through tmux or screen: Touch ID asks once, with the command in the window. Where it can't ask, the command is refused and you get an alert.</li>
+      <li>Making things stricter is never asked about.</li>
+      <li>Ocluso's own files are held to a record. A change to them that Ocluso didn't make doesn't count where it loosens anything, and you are told once. <code>ocluso changes</code> lists such changes, and <code>ocluso changes accept</code> makes the files count as they are, after Touch ID.</li>
+    </ul>
+    <p>It is a seatbelt, not a wall: a program running as you can still delete the record, or open Terminal and type there.</p>
+    <h3 id="stronger">A stronger setup</h3>
+    <p>A shim only delivers a key; it isn't a wall. Going round it, by starting a command by its full path, just means no key from ocluso. What it can't stop is the list above. For the keys that matter most, add one or more of these:</p>
+    <ul>
+      <li><strong>Keys that end by themselves.</strong> <a href="docs-manage.html#short-lived"><code>--short-lived</code></a>, AWS sign-in profiles, Google Cloud and GitHub Apps give the command a temporary key. It is the best choice for Terraform and others that need a real key to work.</li>
+      <li><strong>Touch ID.</strong> With <a href="docs-careful.html#touch-id"><code>--touch-id</code></a>, a script that asks the keychain gets scrambled text. The command you approve does get the key. Asking at every use is stronger than <a href="docs-careful.html#touch-id-window">once an hour</a>.</li>
+      <li><strong>A stand-in.</strong> With <a href="docs-manage.html#stand-in"><code>--stand-in</code></a>, a program that uses OpenAI, Anthropic, Gemini or Groq never gets the real key. It can still use it while it runs.</li>
+      <li><strong>Off-limits to agents.</strong> Mark production and billing keys <code>--no-agents</code>.</li>
+      <li><strong>A sandbox for the agent.</strong> Run it in a container or under another user, without access to your keychain, when the stakes are high. <a href="docs-agents.html#lockdown"><code>ocluso lockdown</code></a> turns on Claude Code's or Codex's own sandbox and tests it. <span class="ver">0.16</span></li>
+      <li><strong>Limits on what a key does.</strong> <a href="docs-careful.html#rules">Rules</a> let reads through and ask or refuse for the rest, per agent and by time. <span class="ver">0.16</span></li>
+      <li><strong>Sealed.</strong> The signed Mac app keeps the key in a keychain of its own, and adds it to requests for the hosts you allow. <a href="docs-careful.html#sealed">More</a> <span class="ver">0.16</span></li>
+      <li><strong>The broker.</strong> It makes web and git requests with a key, only to hosts you list, so the program that asks never gets the key. It keeps other programs away from the key only when it runs as its own user: <code>ocluso broker install</code> prints the script, which you review and run with your admin password. As a <a href="docs-careful.html#levels">level</a> this is <a href="docs-careful.html#vault">Vault</a>.</li>
+    </ul>
+    <p>Whichever you use, give each key as few rights as you can. The 1Password store also asks for Touch ID, but then stays open for a while.</p>
+    <p>The full analysis is in the <a href="https://github.com/DeeAjayi/ocluso/blob/main/docs/THREAT_MODEL.md">threat model</a>. Report vulnerabilities privately, as described in <a href="https://github.com/DeeAjayi/ocluso/blob/main/SECURITY.md">SECURITY.md</a>.</p>
+  </section>
+
+  <section id="commands" aria-labelledby="h-commands">
+    <h2 id="h-commands">Command reference</h2>
+    <p>In the groups <code>ocluso help all</code> uses. <code>ocluso help COMMAND</code> prints every option, with examples.</p>
+    <div class="table-wrap">
+      <table>
+        <caption class="sr-only">All ocluso commands</caption>
+        <thead><tr><th scope="col">Command</th><th scope="col">Purpose</th></tr></thead>
+        <tbody>
+          <tr class="group"><th colspan="2" scope="colgroup">Start</th></tr>
+          <tr><td class="nw"><code>ocluso</code></td><td>Set everything up the first time; after that, show what needs you and this folder's keys.</td></tr>
+          <tr><td class="nw"><code>report [--share]</code></td><td>List the keys any program could read right now. Changes nothing. People only.</td></tr>
+          <tr><td class="nw"><code>doctor</code></td><td>Find what is broken, with the fix to type. After an update, it names the files that still have the older setup; <code>ocluso setup</code> brings them up to date.</td></tr>
+          <tr><td class="nw"><code>version</code> / <code>help</code></td><td>Version and usage.</td></tr>
+          <tr class="group"><th colspan="2" scope="colgroup">Keys</th></tr>
+          <tr><td class="nw"><code>list [--json] [--exit-code]</code></td><td>Status table, offline.</td></tr>
+          <tr><td class="nw"><code>add NAME</code></td><td>Store a value from a hidden prompt, standard input, <code>--from-env</code> or <code>--from-rc</code>, or stand for an AWS profile with <code>--aws-profile</code>.</td></tr>
+          <tr><td class="nw"><code>import [FILE…] [--clean]</code></td><td>Copy credentials from <code>.env</code>, <code>.npmrc</code> or <code>~/.aws/credentials</code>. <code>--clean</code> also takes them out of the files.</td></tr>
+          <tr><td class="nw"><code>edit NAME</code></td><td>Change metadata and policy.</td></tr>
+          <tr><td class="nw"><code>rotate NAME [--check | --auto]</code></td><td>Replace the value and record the rotation date.</td></tr>
+          <tr><td class="nw"><code>check [NAME…] [--quiet] [--json]</code></td><td>Test tokens against their providers.</td></tr>
+          <tr><td class="nw"><code>rm NAME [--yes]</code></td><td>Delete the value and its metadata.</td></tr>
+          <tr><td class="nw"><code>copy NAME</code></td><td>Copy to the clipboard, cleared after 30 seconds. People only.</td></tr>
+          <tr><td class="nw"><code>send NAME PLACE</code></td><td>Put a key into GitHub's secrets (<code>github:OWNER/REPO</code>), a Kubernetes Secret (<code>k8s:CONTEXT/NAMESPACE/SECRET</code>), Vercel, GitLab and others, and keep the copy in step. <code>--by-hand PLACE</code> notes one you made yourself. People only.</td></tr>
+          <tr><td class="nw"><code>providers</code></td><td>List the supported providers.</td></tr>
+          <tr><td class="nw"><code>protect [NAME…]</code></td><td>Make production and admin keys ask before they are used. People only.</td></tr>
+          <tr><td class="nw"><code>level [--floor LEVEL]</code> <span class="ver">0.16</span></td><td>How careful Ocluso is with each key, and the least for all keys. <a href="docs-careful.html#levels">More</a></td></tr>
+          <tr><td class="nw"><code>holder [move|back] NAME</code> <span class="ver">0.16</span></td><td>Seal a key in the Mac app, take it back, or change where it may go. People only. <a href="docs-careful.html#sealed">More</a></td></tr>
+          <tr class="group"><th colspan="2" scope="colgroup">Use them</th></tr>
+          <tr><td class="nw"><code>run [-t NAME]… -- CMD</code></td><td>Run a command with tokens in its environment and masked output. With <code>--stand-in</code>, an AI tool gets a <a href="docs-manage.html#stand-in">stand-in</a>, and its requests are searched for your other keys.</td></tr>
+          <tr><td class="nw"><code>map</code> / <code>unmap</code></td><td>Show or change which variable names a secret is injected as.</td></tr>
+          <tr><td class="nw"><code>use NAME=OTHER</code></td><td>Use another key in this folder.</td></tr>
+          <tr><td class="nw"><code>which VARIABLE</code> <span class="ver">0.16</span></td><td>Which key each folder gets for a variable, and why. <a href="docs-manage.html#which">More</a></td></tr>
+          <tr><td class="nw"><code>shims [list|sync|add CMD|rm CMD]</code></td><td>Manage the command wrappers.</td></tr>
+          <tr><td class="nw"><code>programs [allow CMD]</code> <span class="ver">0.16</span></td><td>Which program each linked command name is. Another one with that name asks once. <a href="docs-careful.html#programs">More</a></td></tr>
+          <tr><td class="nw"><code>login NAME</code> / <code>aws-profiles</code></td><td>Sign in to an AWS profile, or list the profiles.</td></tr>
+          <tr class="group"><th colspan="2" scope="colgroup">Projects and files</th></tr>
+          <tr><td class="nw"><code>convert [FILE…]</code></td><td>Move keys out of <code>.env</code> files. <code>--dry-run</code> only shows what they hold.</td></tr>
+          <tr><td class="nw"><code>keep FILE…</code> / <code>ssh new</code></td><td>Take in an SSH key or another key that is a file, or make a new SSH key.</td></tr>
+          <tr><td class="nw"><code>kube</code></td><td>Cluster logins: what is in plain text, move, restore, protect.</td></tr>
+          <tr><td class="nw"><code>project init [KEY…]</code></td><td>Write <code>.ocluso.toml</code>. Without names, finds the keys the code reads and asks. Also <code>project check</code> and <code>project show</code>.</td></tr>
+          <tr><td class="nw"><code>trust [DIR]</code> / <code>untrust [DIR]</code></td><td>Approve or withdraw approval of a repository's file. <code>trust --list</code> shows approvals.</td></tr>
+          <tr><td class="nw"><code>commit-check [--install]</code></td><td>Stop a commit that contains a key.</td></tr>
+          <tr><td class="nw"><code>view FILE</code></td><td>Read a settings file with its keys shown as dots. People only.</td></tr>
+          <tr class="group"><th colspan="2" scope="colgroup">Limits</th></tr>
+          <tr><td class="nw"><code>lock</code> / <code>lock DIR --every 1h</code></td><td>Close what is open now, or make every key used in a folder ask for Touch ID once per window. <a href="docs-careful.html#touch-id-window">More</a></td></tr>
+          <tr><td class="nw"><code>lock DIR --agents</code> <span class="ver">0.16</span></td><td>AI agents need Touch ID at every use of a key in a folder, or with <code>--scratch</code> in temporary folders. <a href="docs-agents.html#agents-each">More</a></td></tr>
+          <tr><td class="nw"><code>rules [init|test|apply]</code> <span class="ver">0.16</span></td><td>What a key may do: reads pass, secrets ask. <a href="docs-careful.html#rules">More</a></td></tr>
+          <tr><td class="nw"><code>pause</code> / <code>resume</code> <span class="ver">0.16</span></td><td>Stop giving keys to one agent conversation or to all agents, and give them back. Resuming is for people. <a href="docs-agents.html#pause">More</a></td></tr>
+          <tr><td class="nw"><code>lockdown [AGENT]</code> <span class="ver">0.16</span></td><td>Make Ocluso an agent's only way to a key, and prove it. <a href="docs-agents.html#lockdown">More</a></td></tr>
+          <tr><td class="nw"><code>decoy [plant|remove]</code> <span class="ver">0.16</span></td><td>Fake keys that tell you when something uses them. People only. <a href="docs-log.html#decoys">More</a></td></tr>
+          <tr><td class="nw"><code>policy</code></td><td>Which company rules apply here.</td></tr>
+          <tr class="group"><th colspan="2" scope="colgroup">What happened</th></tr>
+          <tr><td class="nw"><code>alerts</code> / <code>alerts ok</code></td><td>Did something new use a key, or was anything refused? People only.</td></tr>
+          <tr><td class="nw"><code>alerts cloud</code> / <code>alerts ask</code></td><td>Is an alert's cluster in your own cloud account? Claude Code's opinion on an alert. <a href="docs-log.html#alerts">More</a></td></tr>
+          <tr><td class="nw"><code>alerts ok --group ID</code> <span class="ver">0.16</span></td><td>Answer a group of new hosts at once. <code>alerts allowed</code> lists what you allowed that way. <a href="docs-log.html#alert-groups">More</a></td></tr>
+          <tr><td class="nw"><code>notify</code> <span class="ver">0.16</span></td><td>What the Mac app tells you about. AI agents can't change it.</td></tr>
+          <tr><td class="nw"><code>log [--verify]</code></td><td>Read the audit trail, or check that nothing was removed from it.</td></tr>
+          <tr><td class="nw"><code>where [NAME…]</code></td><td>Which folders, commands and MCP servers use each key.</td></tr>
+          <tr><td class="nw"><code>impact NAME</code></td><td>What replacing a key touches, and the steps. <a href="docs-manage.html#where">More</a></td></tr>
+          <tr><td class="nw"><code>review</code> <span class="ver">0.16</span></td><td>The monthly look at approvals, keys and agents left unused. <a href="docs-manage.html#review">More</a></td></tr>
+          <tr><td class="nw"><code>running</code> <span class="ver">0.16</span></td><td>Programs and containers that hold a key Ocluso didn't give them. <a href="docs-log.html#running">More</a></td></tr>
+          <tr><td class="nw"><code>remote [refuse]</code> <span class="ver">0.16</span></td><td>What each key gets over SSH. <a href="docs-log.html#remote">More</a></td></tr>
+          <tr><td class="nw"><code>changes [accept]</code> <span class="ver">0.16</span></td><td>What was changed in Ocluso's files outside Ocluso. <a href="#self">More</a></td></tr>
+          <tr><td class="nw"><code>seen [NAME…]</code></td><td>Search saved AI conversations for your keys. People only.</td></tr>
+          <tr><td class="nw"><code>hacked [--cancel]</code></td><td>After a break-in: what to replace first, or revoke at once. People only.</td></tr>
+          <tr class="group"><th colspan="2" scope="colgroup">Plain-text copies and logins</th></tr>
+          <tr><td class="nw"><code>cleanup [FILE:LINE…]</code></td><td>Remove shell-file lines, history entries and commands saved by Claude Code whose key is already stored. Asks first. <code>--dry-run</code> only lists them, with the keys still to store. People only.</td></tr>
+          <tr><td class="nw"><code>unset NAME…</code></td><td>Unset a key's variable in every open zsh and bash terminal. People only.</td></tr>
+          <tr><td class="nw"><code>logins [move|restore]</code></td><td>Take over the logins gh, npm, aws, docker and terraform keep themselves. People only.</td></tr>
+          <tr class="group"><th colspan="2" scope="colgroup">AI tools and shell</th></tr>
+          <tr><td class="nw"><code>setup</code> / <code>teardown</code></td><td>Integrate the shell and agents, or undo it.</td></tr>
+          <tr><td class="nw"><code>integrations</code></td><td>Tools and MCP servers: connected or still missing.</td></tr>
+          <tr><td class="nw"><code>agents [add PROGRAM]</code> <span class="ver">0.16</span></td><td>The AI tools that use your keys. <code>add</code> names one Ocluso doesn't know. <a href="docs-agents.html#other-ai-tools">More</a></td></tr>
+          <tr><td class="nw"><code>mcp-keys [move|pin]</code></td><td>Find keys in MCP server settings and move them, or fix the version a server starts.</td></tr>
+          <tr><td class="nw"><code>mcp add [TOOL]</code></td><td>Connect another AI app.</td></tr>
+          <tr><td class="nw"><code>mcp</code></td><td>Run the MCP server.</td></tr>
+          <tr><td class="nw"><code>guard -- 'CMD'</code></td><td>Show whether the agent guard would block a command.</td></tr>
+          <tr><td class="nw"><code>completion zsh|bash|fish</code></td><td>Tab completion.</td></tr>
+          <tr class="group"><th colspan="2" scope="colgroup">Where keys are kept</th></tr>
+          <tr><td class="nw"><code>backend</code> / <code>migrate</code></td><td>Show or change where values are stored, and move tokens between stores.</td></tr>
+          <tr><td class="nw"><code>move --save</code>, <code>move FILE</code></td><td>Set up your keys on a new computer. People only.</td></tr>
+          <tr><td class="nw"><code>sign-in-app github|gitlab ID</code> <span class="ver">0.16</span></td><td>The app to sign in through, for <a href="docs-manage.html#short-lived-more">keys from a GitHub or GitLab sign-in</a>.</td></tr>
+          <tr><td class="nw"><code>sources</code></td><td>List the secret managers for <code>--from</code>.</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p><code>scan-rc</code>, <code>dotenv</code> and <code>guard-ai</code> still work and are being retired. Use <code>cleanup --dry-run</code>, <code>convert --dry-run</code> and <code>run --stand-in</code>.</p>
+  </section>
+
+  <section id="scripting" aria-labelledby="h-scripting">
+    <h2 id="h-scripting">Scripting and JSON</h2>
+    <p>Commands that report state accept <code>--json</code>. Fields are stable names; values are never included.</p>
+    <div class="table-wrap">
+      <table>
+        <caption class="sr-only">Commands with JSON output</caption>
+        <thead><tr><th scope="col">Command</th><th scope="col">Top-level shape</th></tr></thead>
+        <tbody>
+          <tr><td class="nw"><code>list --json</code></td><td><code>tokens[]</code> (name, env, provider, commands, store, dates, <code>health</code>), <code>worst</code>, <code>agent_context</code></td></tr>
+          <tr><td class="nw"><code>check --json</code></td><td>One result per token, with the status and any expiry the provider reported</td></tr>
+          <tr><td class="nw"><code>log --json</code></td><td><code>entries[]</code> (time, event, actor, via, tokens, command, cwd, parent, result, duration_ms), <code>path</code></td></tr>
+          <tr><td class="nw"><code>trust --list --json</code></td><td>An array of approvals: path, state, trusted_at, tokens, commands</td></tr>
+          <tr><td class="nw"><code>setup --dry-run --json</code></td><td><code>changes[]</code> (path, display_path, component, action, what, added, removed, diff)</td></tr>
+          <tr><td class="nw"><code>setup --status --json</code></td><td>One status string per component</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <figure class="code">
+      <figcaption class="code-head"><span>ocluso list --json</span></figcaption>
+<pre><code>{
+  <span class="k">"agent_context"</span>: false,
+  <span class="k">"tokens"</span>: [
+    {
+      <span class="k">"name"</span>: <span class="s">"GITHUB_TOKEN"</span>,
+      <span class="k">"env"</span>: [<span class="s">"GITHUB_TOKEN"</span>],
+      <span class="k">"provider"</span>: <span class="s">"github"</span>,
+      <span class="k">"commands"</span>: [<span class="s">"gh"</span>],
+      <span class="k">"store"</span>: <span class="s">"keychain"</span>,
+      <span class="k">"rotate_every_days"</span>: 90,
+      <span class="k">"health"</span>: {
+        <span class="k">"level"</span>: 0,
+        <span class="k">"status"</span>: <span class="s">"unchecked"</span>,
+        <span class="k">"reasons"</span>: [<span class="s">"never checked (run `ocluso check`)"</span>],
+        <span class="k">"rotation_in_days"</span>: 90
+      }
+    }
+  ],
+  <span class="k">"worst"</span>: <span class="s">"ok"</span>
+}</code></pre>
+    </figure>
+    <p><code>health.level</code> uses the same numbers as the <a href="docs-manage.html#exit-codes">exit codes</a>. A typical gate in a script:</p>
+    <figure class="code">
+<pre><code>ocluso project check || { echo "tokens are not ready for this repo" &gt;&amp;2; exit 1; }
+ocluso run -- make deploy</code></pre>
+    </figure>
+  </section>
+
+  <section id="files" aria-labelledby="h-files">
+    <h2 id="h-files">Files and environment</h2>
+    <p>Everything ocluso writes outside the secure store lives under <code>~/.config/ocluso</code> (or <code>$XDG_CONFIG_HOME/ocluso</code>). ocluso writes no token value there, with one exception: setup's backups, described below.</p>
+    <dl class="kv">
+      <dt>tokens.json</dt><dd>Metadata: names, variable names, bindings, dates, policy, last check.</dd>
+      <dt>shims/</dt><dd>The generated command wrappers.</dd>
+      <dt>shell/init.sh</dt><dd>The shell integration script your rc file loads.</dd>
+      <dt>trusted-projects.json</dt><dd>Repository files you have approved.</dd>
+      <dt>audit.log</dt><dd>The audit trail.</dd>
+      <dt>setup-manifest.json, backups/</dt><dd>What setup changed, and the originals, so teardown can undo it. An original is a plain copy, so it can hold a secret the file already held; <code>ocluso cleanup</code> blanks stored values there once the live file no longer has them.</dd>
+      <dt>shell/scrub</dt><dd>Names of variables that open terminals should unset after <code>cleanup</code> or <code>unset</code>, and a mark that tells them to load their history again.</dd>
+    </dl>
+    <h3 id="envvars">Environment variables</h3>
+    <dl class="kv">
+      <dt>OCLUSO_HOME</dt><dd>Use this directory instead of <code>~/.config/ocluso</code>.</dd>
+      <dt>OCLUSO_AGENT</dt><dd>Marks the process as an agent session and names the agent. Setup sets it for the agents it configures. ocluso also recognises the markers agents set themselves, such as <code>CLAUDECODE</code> and <code>CODEX_CI</code>.</dd>
+      <dt>OCLUSO_NO_SYSLOG</dt><dd>Set to <code>1</code> to stop mirroring audit events to the system log. Ignored for AI agents.</dd>
+      <dt>OCLUSO_SERVICE</dt><dd>The keychain service name items are stored under. Default <code>ocluso</code>.</dd>
+      <dt>OP_SERVICE_ACCOUNT_TOKEN</dt><dd>Read by the 1Password CLI, for the 1Password store in CI.</dd>
+    </dl>
+  </section>
+
+  <section id="backends" aria-labelledby="h-backends">
+    <h2 id="h-backends">Where values are stored</h2>
+    <div class="table-wrap">
+      <table>
+        <caption class="sr-only">Storage backends</caption>
+        <thead><tr><th scope="col">Store</th><th scope="col">Notes</th></tr></thead>
+        <tbody>
+          <tr><td>macOS Keychain</td><td>The default on macOS. Values are passed to the system on standard input, so they never appear in a process list.</td></tr>
+          <tr><td>Linux Secret Service</td><td>The default on Linux, through <code>secret-tool</code> (GNOME Keyring, KWallet and compatible services).</td></tr>
+          <tr><td>1Password</td><td>Optional, through the <code>op</code> CLI version 2.23 or later. Each read is approved by Touch ID or your password, including reads an agent triggers by running a command.</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <figure class="code">
+<pre><code><span class="p">$ </span>ocluso backend                               <span class="cm"># where each token lives</span>
+<span class="p">$ </span>ocluso backend set 1password                 <span class="cm"># new tokens go to 1Password</span>
+<span class="p">$ </span>ocluso migrate --to 1password                <span class="cm"># copy, verify, then remove the old copy</span>
+<span class="p">$ </span>ocluso migrate --to keychain GITHUB_TOKEN    <span class="cm"># move one back</span></code></pre>
+    </figure>
+    <p>For 1Password, first enable <strong>Settings → Developer → Integrate with 1Password CLI</strong> in the 1Password app. Each token becomes an API Credential item titled <code>ocluso.NAME</code> and tagged <code>ocluso</code>. <code>rm</code> archives the item so it can be recovered, and <code>rotate</code> edits the same item, keeping its history. In CI, set <code>OP_SERVICE_ACCOUNT_TOKEN</code> and a vault. Stores can be mixed per token with <code>--store</code>.</p>
+  </section>
+
+  <section id="source" aria-labelledby="h-source">
+    <h2 id="h-source">Build from source</h2>
+    <figure class="code">
+<pre><code><span class="p">$ </span>make build            <span class="cm"># build/ocluso</span>
+<span class="p">$ </span>make test             <span class="cm"># unit and end-to-end tests; no real keychain is touched</span>
+<span class="p">$ </span>make test-keychain    <span class="cm"># round-trips a throwaway item through the real keychain</span>
+<span class="p">$ </span>make app              <span class="cm"># build/Ocluso.app (macOS)</span>
+<span class="p">$ </span>gui/check-contract.sh <span class="cm"># the app's Swift model decodes the CLI's JSON</span></code></pre>
+    </figure>
+    <p>The CLI is Go with three small dependencies; the app is SwiftUI and drives the CLI's <code>--json</code> output. The end-to-end tests build the binary with the <code>testkeyring</code> tag, which adds a file-based store for the test sandbox. Release builds cannot store values on disk.</p>
+    <dl class="kv">
+      <dt>cmd/ocluso</dt><dd>The program's entry point.</dd>
+      <dt>internal/cli</dt><dd>Commands, the MCP server and agent hooks.</dd>
+      <dt>internal/keyring</dt><dd>The stores: Keychain, Secret Service, 1Password.</dd>
+      <dt>internal/runner, internal/redact</dt><dd>Running a child process and masking its output.</dd>
+      <dt>internal/agent, internal/setup</dt><dd>Agent detection and guard rules; shell and agent integration.</dd>
+      <dt>internal/project</dt><dd>The per-repository file and its trust store.</dd>
+      <dt>e2e</dt><dd>End-to-end tests against the real binary.</dd>
+      <dt>gui</dt><dd>The macOS app.</dd>
+    </dl>
+    <p>Design choices and the alternatives that were rejected are in <a href="https://github.com/DeeAjayi/ocluso/blob/main/docs/DESIGN.md">DESIGN.md</a>. The project is licensed under Apache-2.0.</p>
+  </section>
+
+  <section id="whats-new" aria-labelledby="h-whats-new">
+    <h2 id="h-whats-new">What's new</h2>
+    <p><strong>0.15</strong> is the latest release (15 December 2026). <a href="https://github.com/DeeAjayi/ocluso/releases">All releases</a></p>
+    <ul>
+      <li><a href="docs-projects.html#team">Plain <code>ocluso</code></a> sets up a laptop, then the project you are in, or joins what a teammate set up.</li>
+      <li><a href="docs-log.html#alerts">Alerts say more</a>: the project, what started the command and whose address it reached. <code>alerts cloud</code> and <code>alerts ask</code> help you decide.</li>
+      <li><a href="docs-careful.html#touch-id-window">Touch ID once for a while</a>, chosen in Ocluso's own window.</li>
+      <li><a href="docs-bring.html#new-plain-keys">A new key in plain text</a>: the app tells you when one appears.</li>
+      <li><a href="docs-bring.html#cleanup">Keys in commands Claude Code saved</a>: <code>report</code> lists them and <code>cleanup</code> takes them out.</li>
+      <li><a href="docs-bring.html#unset"><code>ocluso unset</code></a> drops a key from every open terminal.</li>
+      <li><a href="docs-log.html#log-to">Log export</a> is set up in the app, and tested against the real products.</li>
+    </ul>
+    <p><strong>0.16</strong> is not released yet. Parts of this page marked <span class="ver">0.16</span> describe it, and your version doesn't have them until you <a href="docs-start.html#update">update</a> to it.</p>
+    <ul>
+      <li><a href="docs-careful.html#levels">Five levels</a> of care per key, from Standard to Vault. New: <a href="docs-careful.html#sealed">Sealed</a>, where the Mac app keeps a key out of your keychain.</li>
+      <li><a href="docs-careful.html#rules">Rules</a> for what a key may do: reads pass, secrets ask, by agent, time and rate.</li>
+      <li>For AI agents: <a href="docs-agents.html#pause">pause</a>, <a href="docs-agents.html#agents-each">ask each time</a>, <a href="docs-agents.html#lockdown">lock down</a>, and <a href="docs-agents.html#other-ai-tools">more tools recognised</a>.</li>
+      <li><a href="docs-log.html#decoys">Decoy keys</a>, <a href="docs-log.html#alert-groups">one alert for many new hosts</a> and a <a href="docs-manage.html#review">monthly review</a>.</li>
+      <li><a href="docs-manage.html#only">Keys for some projects only</a>, and a check that <a href="docs-careful.html#programs"><code>gh</code> is still the same program</a>.</li>
+      <li>Keys for the hour from <a href="docs-manage.html#short-lived-more">seven more services</a>, GitHub and GitLab sign-in among them.</li>
+      <li><a href="docs-careful.html#push-keys">GitHub keys that can push</a> ask for Touch ID before they change anything.</li>
+      <li><a href="docs-log.html#remote">Keys used over SSH</a> alert or are refused, <a href="docs-log.html#running"><code>ocluso running</code></a> shows what holds a key, and <a href="#self">Ocluso guards its own settings</a>.</li>
+      <li>Keys of several parts in one go with <a href="docs-manage.html#add"><code>add --pair</code></a>, and a fix offered for each key <a href="docs-projects.html#commit-check">a commit check</a> finds.</li>
+      <li><a href="docs-app.html#app">A redesigned Mac app</a>.</li>
+    </ul>
+  </section>
+
+  <nav class="next" aria-label="More of the docs">
+    <a href="docs-app.html">The Mac app<span>Before this</span></a>
+  </nav>
+</main>
+</div>
+
+<footer>
+  <div class="wrap foot">
+    <div><a class="brand" href="index.html"><svg aria-hidden="true"><use href="#i-logo"/></svg>Ocluso</a><p>Open source under Apache 2.0. This site counts visits with <a href="https://www.goatcounter.com">GoatCounter</a>: no cookies, nothing about you.</p></div>
+    <div><h3>Product</h3><ul><li><a href="index.html#features">Features</a></li><li><a href="index.html#install">Install</a></li><li><a href="https://github.com/DeeAjayi/ocluso/releases">Releases</a></li></ul></div>
+    <div><h3>Docs</h3><ul><li><a href="docs-start.html#quickstart">Quick start</a></li><li><a href="#commands">Commands</a></li><li><a href="integrations.html">Integrations</a></li><li><a href="#security">Security model</a></li><li><a href="articles.html">Articles</a></li></ul></div>
+    <div><h3>Project</h3><ul><li><a href="https://github.com/DeeAjayi/ocluso">GitHub</a></li><li><a href="https://github.com/DeeAjayi/ocluso/issues">Issues</a></li><li><a href="https://github.com/DeeAjayi/ocluso/blob/main/SECURITY.md">Report a vulnerability</a></li></ul></div>
+  </div>
+</footer>
+
+<div id="copy-status" class="sr-only" aria-live="polite"></div>
+</body>
+</html>
