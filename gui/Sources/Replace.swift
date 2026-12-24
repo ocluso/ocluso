@@ -67,7 +67,11 @@ struct ReplaceFlow: View {
         .interactiveDismissDisabled(saving)
         .confirmationDialog("Let GitLab replace \(token.name)?", isPresented: $confirmAuto) {
             Button("Replace Key", role: .destructive) { Task { await replaceAuto() } }
-        } message: { Text("GitLab makes a new key and revokes the old one at once. Anything outside Ocluso that uses the old key stops working.") }
+        } message: {
+            Text(token.writesElsewhere
+                ? "GitLab makes a new key and revokes the old one at once. Ocluso writes the new one to \(token.storeLabel), for everyone who reads it there. Anything else that uses the old key stops working."
+                : "GitLab makes a new key and revokes the old one at once. Anything outside Ocluso that uses the old key stops working.")
+        }
         .onAppear(perform: resume)
     }
 
@@ -154,7 +158,7 @@ struct ReplaceFlow: View {
                 }
                 .buttonStyle(MainButton(strong: step == 1))
             }
-            if token.provider == "gitlab", !token.isElsewhere { // the CLI can't yet write what GitLab makes into another manager
+            if token.provider == "gitlab", !token.isElsewhere || token.writesElsewhere { // not where Ocluso only reads
                 Button("Let GitLab do it…") { confirmAuto = true }.buttonStyle(MainButton(strong: false)).disabled(saving)
             }
         }

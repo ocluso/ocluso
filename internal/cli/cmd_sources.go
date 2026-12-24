@@ -385,7 +385,11 @@ func (a *App) rotateFrom(t *store.Token, p *args) error {
 			return err
 		}
 	case writes && p.has("auto"):
-		return fmt.Errorf("%s is kept in %s (%s), and --auto can't write there yet. To write a new value there: ocluso rotate %s. To look whether it was replaced there: ocluso rotate %s --check", t.Name, label, printable(t.From), t.Name, t.Name)
+		f, err := a.load()
+		if err != nil {
+			return err
+		}
+		return a.rotateAuto(f, t, p)
 	case !p.has("check") || p.has("auto") || gives:
 		return fmt.Errorf("%s is kept in %s, which ocluso only reads. Replace the value there (%s), then run: ocluso rotate %s --check", t.Name, label, printable(t.From), t.Name)
 	}

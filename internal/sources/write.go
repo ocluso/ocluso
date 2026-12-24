@@ -21,11 +21,14 @@ import (
 // Exists is the kind of Error for a place that is taken already.
 const Exists = "exists"
 
+// writer changes one secret in one manager, with that manager's own tool.
+type writer = func(x *tx, rest, value string, create bool) error
+
 // writers holds what each manager needs to store a value. A manager without
 // one is only read.
 //
 // The links are the official pages that document each command.
-var writers = map[string]func(x *tx, rest, value string, create bool) error{
+var writers = map[string]writer{
 	// https://developer.hashicorp.com/vault/docs/commands/kv/put ("read from stdin using the - symbol")
 	// https://developer.hashicorp.com/vault/docs/commands/kv/patch
 	"vault": writeVault,
@@ -96,6 +99,11 @@ func (b *Backend) Write(ref, value string, create bool) (bool, error) {
 	case old == value:
 		return false, nil
 	}
+	return b.send(s, w, ref, value, create)
+}
+
+// send writes value and reads it back. It reports whether anything was sent.
+func (b *Backend) send(s *Source, w writer, ref, value string, create bool) (bool, error) {
 	_, rest, _ := strings.Cut(ref, "://")
 	x := &tx{s: s, o: b.o, names: words(ref), hide: value}
 	if err := w(x, rest, value, create); err != nil {
@@ -114,6 +122,29 @@ func (b *Backend) Write(ref, value string, create bool) (bool, error) {
 			return true, &Error{Failed, "the value was sent, but " + s.Name + " still answers with another one. Look at it there before you rely on it"}
 		}
 	}
+}
+
+// Rewrite sends the value that ref holds once more, unchanged, and returns
+// it. It is the proof, before something that can't be undone, that this
+// person may write there: a manager that keeps versions gets one more of the
+// same value.
+func (b *Backend) Rewrite(ref string) (string, error) {
+	s, _, err := parse(ref)
+	if err != nil {
+		return "", err
+	}
+	w := writers[s.ID]
+	if w == nil {
+		return "", &Error{Failed, s.Name + " is only read by ocluso; change the value there"}
+	}
+	value, err := b.Read(ref)
+	if err != nil {
+		return "", err
+	}
+	if _, err := b.send(s, w, ref, value, false); err != nil {
+		return "", err
+	}
+	return value, nil
 }
 
 // settle is how long to wait before reading a written value back again.

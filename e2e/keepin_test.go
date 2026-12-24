@@ -2,6 +2,9 @@ package e2e
 
 import (
 	"encoding/json"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -368,4 +371,78 @@ func TestMCPKeysKnowAKeyAtThePlace(t *testing.T) {
 	b, _ = os.ReadFile(cfg)
 	must(t, code == 0 && !strings.Contains(string(b), key) && len(s.list().Tokens) == 1 && s.inManager("secret_team_TWO_SERVICE_API_KEYvalue") == "", "second server: %s %s\n%s", out, errb, b)
 	s.assertNoLeak(key)
+}
+
+// GitLab replaces a key that is kept in another secret manager: the manager
+// is proved to take a write first, the new value is written there, and a
+// manager that fails after GitLab has revoked the old key loses nothing.
+func TestGitLabRotatesAKeyKeptInAManager(t *testing.T) {
+	s := newSandbox(t)
+	set, _ := standIns(t, s)
+	dir := filepath.Join(s.krDir, "manager")
+	old, v2, v3 := "glpat-"+randomToken("a", 22), "glpat-"+randomToken("b", 22), "glpat-"+randomToken("c", 22)
+	next := []string{v2, v3}
+	cur, posts, breakAfter := old, 0, false
+	var mu sync.Mutex
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		defer mu.Unlock()
+		if r.Header.Get("PRIVATE-TOKEN") != cur {
+			w.WriteHeader(401)
+			return
+		}
+		if r.Method == "POST" {
+			cur, posts = next[posts], posts+1
+			if breakAfter { // the manager stops answering right after GitLab revoked the old key
+				os.WriteFile(filepath.Join(dir, "signedout"), nil, 0o600)
+			}
+			w.WriteHeader(201)
+			fmt.Fprintf(w, `{"token":%q}`, cur)
+			return
+		}
+		fmt.Fprint(w, `{"name":"ci","active":true,"expires_at":"2030-01-01"}`)
+	}))
+	defer srv.Close()
+	state := func() (string, int) { mu.Lock(); defer mu.Unlock(); return cur, posts }
+	here := func() int { l, _ := os.ReadDir(filepath.Join(s.krDir, "ocluso")); return len(l) }
+	set("secret_team_gitlabtoken", old)
+	set("secret_team_gitlabuser", "deploy")
+	_, errb, code := s.tw("", nil, "add", "K", "--from", "vault://secret/team/gitlab#token", "--provider", "gitlab", "--api-url", srv.URL)
+	must(t, code == 0, "add: %s", errb)
+
+	// Reading is allowed and writing is not: GitLab is never asked.
+	os.WriteFile(filepath.Join(dir, "denied"), []byte("token=-"), 0o600)
+	_, errb, code = s.tw("", nil, "rotate", "K", "--auto", "--yes")
+	_, n := state()
+	must(t, code != 0 && n == 0 && strings.Contains(errb, "HashiCorp Vault did not take a write, so nothing was rotated") && s.inManager("secret_team_gitlabtoken") == old && here() == 0, "read-only: %s", errb)
+	os.Remove(filepath.Join(dir, "denied"))
+	_, errb, code = s.tw("", nil, "rotate", "K", "--auto")
+	_, n = state()
+	must(t, code != 0 && n == 0, "rotated without confirmation: %s", errb)
+
+	// It works: the new value is there for everyone, the other field stays, no copy is left here.
+	out, errb, code := s.tw("", nil, "rotate", "K", "--auto", "--yes")
+	must(t, code == 0 && strings.Contains(out, "the new value is in HashiCorp Vault") && s.inManager("secret_team_gitlabtoken") == v2 && s.inManager("secret_team_gitlabuser") == "deploy" && here() == 0, "rotate: %s %s", out, errb)
+	must(t, s.holds("K", v2) && s.list().Tokens[0].RotatedAt != nil && s.list().Tokens[0].From == "vault://secret/team/gitlab#token", "after: %+v", s.list().Tokens[0])
+	_, errb, code = s.tw(old, nil, "add", "OLD_ONE")
+	must(t, code != 0 && strings.Contains(errb, "old value of K"), "old value not recognised: %s", errb)
+
+	// The manager fails after GitLab revoked the old key: the new one is kept here, and said so.
+	mu.Lock()
+	breakAfter = true
+	mu.Unlock()
+	_, errb, code = s.tw("", nil, "rotate", "K", "--auto", "--yes")
+	_, n = state()
+	must(t, code != 0 && n == 2 && strings.Contains(errb, "It is safe on this computer") && strings.Contains(errb, "ocluso rotate K --auto") && s.inManager("secret_team_gitlabtoken") == v2 && here() == 1, "manager failed: %s", errb)
+	// Run again once it answers: the kept value is sent, and GitLab is not asked a third time.
+	mu.Lock()
+	breakAfter = false
+	mu.Unlock()
+	os.Remove(filepath.Join(dir, "signedout"))
+	out, errb, code = s.tw("", nil, "rotate", "K", "--auto", "--yes")
+	_, n = state()
+	must(t, code == 0 && n == 2 && strings.Contains(out, "never reached HashiCorp Vault") && s.inManager("secret_team_gitlabtoken") == v3 && here() == 0 && s.holds("K", v3), "sent later: %s %s", out, errb)
+	for _, v := range []string{old, v2, v3} {
+		s.assertNoLeak(v)
+	}
 }
