@@ -1,7 +1,7 @@
 # ocluso landing page
 
 A static, dependency-free marketing page: `index.html`, `styles.css`, a small `script.js`
-(copy buttons, the levels and the walkthrough), `favicon.svg`, `og.png` / `og.svg` (social card),
+(copy buttons, motion, the tabs and the walkthrough), `favicon.svg`, `og.png` / `og.svg` (social card),
 `404.html` and `robots.txt`. No build step, no npm, no CDN; it works offline.
 
 ## Visit counts
@@ -22,7 +22,7 @@ site/
 ├── guides.py, diagrams.py  # run both after editing docs/integrations (not uploaded)
 ├── styles.css
 ├── docs.css        # layout for docs.html only
-├── script.js       # optional: copy buttons, the levels and the walkthrough (page works without it)
+├── script.js       # optional: copy buttons, motion, the tabs and the walkthrough (page works without it)
 ├── docs.js         # optional: docs sidebar highlighting (page works without it)
 ├── favicon.svg
 ├── favicon-32.png, apple-touch-icon.png, icon-192.png  # the same mark as PNG, for link previews, iOS and search results
@@ -40,6 +40,15 @@ site/
 Ink and mint, as the Mac app: the colours are the variables at the top of `styles.css`, shared by
 every page. The home page's first picture, the rules board and the conversation are drawn in HTML
 (made-up keys), not screenshots.
+
+Motion is extra: all of it sits behind `prefers-reduced-motion: no-preference` at the end of
+`styles.css`, and without `script.js` or with Reduce Motion on each drawing shows its last frame.
+A browser tab in the background doesn't play it. To see real frames without a window:
+
+```sh
+chrome --headless=new --window-size=1280,13250 --virtual-time-budget=2500 \
+  --screenshot=page.png http://localhost:8080/index.html      # add --force-prefers-reduced-motion for the still page
+```
 
 ## What is not released yet
 
