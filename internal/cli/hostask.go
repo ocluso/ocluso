@@ -92,6 +92,37 @@ func mayReach(t *store.Token, host string) bool {
 	return false
 }
 
+// listedAs is the entry of t's list that lets a command with t reach host,
+// "" if there is none or the host is where the key belongs anyway.
+func listedAs(t *store.Token, host string) string {
+	if p := checks.PlaceOf(t, host); p != nil && p.OK {
+		return ""
+	}
+	entry := hostEntry(host)
+	for _, e := range t.Hosts {
+		if e == host || e == entry {
+			return e
+		}
+	}
+	return ""
+}
+
+// earlierHost is what the log says when a command with key reached host for
+// the first time and nobody was asked: the earlier yes that covered it. "" if
+// it was asked about, or passes without any yes.
+func (g *hostGate) earlierHost(key, host string) string {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	e, ok := g.passed[key+"\x00"+host]
+	if !ok {
+		return ""
+	}
+	if e == host {
+		return "yes for " + host + ", which it had not reached before"
+	}
+	return "yes for " + entryWords(e) + ", which covers the new host " + host
+}
+
 // validHost reports whether s can be a host name or address, with or without a
 // port. Anything else is refused unasked: it would be shown in a question.
 func validHost(s string) bool {
@@ -120,15 +151,17 @@ type hostGate struct {
 	f    *store.File
 	keys []*store.Token // the keys of this command that ask
 
-	mu    sync.Mutex // one question at a time; the others wait for its answer
-	known map[string]error
-	told  []string // what to say once the command has ended
-	asked int
+	mu     sync.Mutex // one question at a time; the others wait for its answer
+	known  map[string]error
+	told   []string // what to say once the command has ended
+	asked  int
+	fresh  map[string]bool   // list entries that a yes for this command added
+	passed map[string]string // key + host -> the list entry that let it through unasked
 }
 
 // newHostGate is the gate for a command that gets names, nil if none of them asks.
 func (a *App) newHostGate(f *store.File, names []string) *hostGate {
-	g := &hostGate{a: a, f: f, known: map[string]error{}}
+	g := &hostGate{a: a, f: f, known: map[string]error{}, fresh: map[string]bool{}, passed: map[string]string{}}
 	for _, n := range names {
 		if t := f.Get(n); t != nil && t.AskHosts {
 			g.keys = append(g.keys, t)
@@ -160,6 +193,11 @@ func (g *hostGate) decide(host string) error {
 		}
 	}
 	if len(ask) == 0 {
+		for _, t := range g.keys { // on an earlier yes, if the host turns out to be new for the key (earlierHost)
+			if e := listedAs(t, host); e != "" && !g.fresh[e] {
+				g.passed[t.Name+"\x00"+host] = e
+			}
+		}
 		return nil
 	}
 	names := make([]string, len(ask))
@@ -185,6 +223,7 @@ func (g *hostGate) decide(host string) error {
 	if err != nil {
 		g.told = append(g.told, fmt.Sprintf("ocluso: warning: your yes for %s could not be kept, so it will be asked again: %v", host, err))
 	}
+	g.fresh[entry] = true   // what it lets through from here on, the person has just been asked about
 	for _, t := range ask { // for the rest of this command
 		if !contains(t.Hosts, entry) {
 			t.Hosts = append(t.Hosts, entry)
@@ -243,7 +282,7 @@ func (a *App) askHost(f *store.File, names []string, host string) error {
 	if err != nil {
 		return err
 	}
-	q := a.windowAsk(names)
+	q := a.askParts(names)
 	prog := firstNonEmpty(q.Program, "A command")
 	q.Title = fmt.Sprintf("%s wants to connect to a host\nthat is new for %s", prog, strings.Join(names, " and "))
 	q.Host = hostShown(host)

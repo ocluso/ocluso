@@ -135,6 +135,13 @@ func (a *App) touchAsk(name, what string) *touchid.Ask {
 }
 
 func (a *App) windowAsk(keys []string) *touchid.Ask {
+	a.askedAbout(keys) // whatever comes of it: this use is no longer one that nobody was asked about
+	return a.askParts(keys)
+}
+
+// askParts is the question without that note: for one that comes while the
+// command already runs (a new host).
+func (a *App) askParts(keys []string) *touchid.Ask {
 	cmd, dir, cut := a.promptParts(340) // the window has the room for most
 	return &touchid.Ask{Who: a.askerName(), Keys: keys, Program: startedBy(a.asked()), Command: cmd, Folder: dir, Cut: cut}
 }

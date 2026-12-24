@@ -125,6 +125,8 @@ do {
         print("alert kinds: remote, keychain and protection have their own words")
     } else if args.count > 1 && args[1] == "home" {
         MainActor.assumeIsolated { checkHome() }
+    } else if args.count > 1 && args[1] == "earlier" {
+        MainActor.assumeIsolated { checkEarlier() }
     } else if args.count > 1 && args[1] == "plainfix" {
         checkPlain()
     } else if args.count > 1 && args[1] == "rules" {

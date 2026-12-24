@@ -24,6 +24,7 @@ echo '{"ref":"abcd","summary":"s","why":"w","who":"You","started_by":["zsh","new
 "$T/contract" alertkinds </dev/null
 "$T/contract" breakin </dev/null
 "$T/contract" home </dev/null
+"$T/contract" earlier </dev/null
 "$T/contract" sealed </dev/null
 "$T/contract" who </dev/null
 "$T/contract" scope </dev/null

@@ -261,6 +261,9 @@ struct AuditEntry: Codable, Identifiable, Hashable {
     var duration_ms: Int?
     var hidden: Int? // how often a value was masked in the output
     var hosts: [String]? // where the command connected, for keys with --record-hosts; joined from "end"
+    /// Nobody was asked about this use: the earlier yes that let it through ("yes for ~/infra, open until 15:04").
+    /// An "end" has it for a new host a kept yes covered; `joined` puts that on the use.
+    var earlier: String?
     /// For "access": how the command ended. Filled in by `joined`.
     var exit: String?
     var took: Int?
@@ -270,7 +273,7 @@ struct AuditEntry: Codable, Identifiable, Hashable {
     var role: String?
 
     enum CodingKeys: String, CodingKey {
-        case time, event, actor, client, via, tokens, command, cwd, pid, parent, session, project, in_project, result, duration_ms, hidden, hosts, ref, role
+        case time, event, actor, client, via, tokens, command, cwd, pid, parent, session, project, in_project, result, duration_ms, hidden, hosts, earlier, ref, role
         case entryID = "id"
     }
 
@@ -342,6 +345,7 @@ struct AuditEntry: Codable, Identifiable, Hashable {
                 e.took = end.duration_ms
                 e.hidden = end.hidden ?? e.hidden
                 e.hosts = end.hosts
+                if let more = end.earlier { e.earlier = e.earlier.map { $0 + "; " + more } ?? more }
             }
             return e
         }

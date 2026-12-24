@@ -154,3 +154,23 @@ func TestEachOlderReadsEachFileOnce(t *testing.T) {
 		t.Errorf("from day 3: %d entries", n)
 	}
 }
+
+// Filter.Earlier keeps only what went through on an earlier yes.
+func TestEarlierFilter(t *testing.T) {
+	t.Setenv("OCLUSO_NO_SYSLOG", "1")
+	SetPath(filepath.Join(t.TempDir(), "audit.log"))
+	Log(Entry{Event: "access", Actor: "human", Via: "run", Tokens: []string{"A"}, Command: "tofu plan"})
+	Log(Entry{Event: "access", Actor: "claude-code", Via: "shim", Tokens: []string{"A"}, Command: "tofu apply", Earlier: "yes for ~/infra, open until 15:04"})
+	Log(Entry{Event: "end", Actor: "claude-code", Via: "shim", Tokens: []string{"A"}, Command: "tofu apply", Hosts: []string{"sts.amazonaws.com"},
+		Earlier: "yes for AWS's own services, which covers the new host sts.amazonaws.com"})
+	got, err := Read(Filter{Earlier: true})
+	if err != nil || len(got) != 2 || got[0].Event != "access" || got[1].Event != "end" || got[0].Earlier != "yes for ~/infra, open until 15:04" {
+		t.Fatalf("earlier filter: %v %+v", err, got)
+	}
+	if all, _ := Read(Filter{}); len(all) != 3 || all[0].Earlier != "" {
+		t.Fatalf("all: %+v", all)
+	}
+	if mine, _ := Read(Filter{Earlier: true, AgentOnly: true, Event: "end"}); len(mine) != 1 {
+		t.Fatalf("with other filters: %+v", mine)
+	}
+}

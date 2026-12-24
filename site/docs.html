@@ -127,6 +127,7 @@
       <li><a href="#where-it-goes">Hosts contacted while using a key</a></li>
       <li><a href="#log-to">Send the log elsewhere</a></li>
       <li><a href="#trace">Why was it blocked?</a></li>
+      <li><a href="#earlier-yes">What went through unasked?</a></li>
       <li><a href="#leaked">Investigate a leaked key</a></li>
       <li><a href="#new-plain-keys">New keys in plain text</a></li>
       <li><a href="#hacked">After a break-in</a></li>
@@ -1138,6 +1139,19 @@ ocluso: Printing, encoding or saving $GITHUB_TOKEN would expose a token value.</
     <img class="app-shot" src="app-trace.webp?v=dev" width="1840" height="1800" loading="lazy" alt="History in the app, with a Claude Code conversation in shop-api open. The guard stopped two commands that would have shown STRIPE_KEY. Under the first one: why it was stopped (rule print-token), and what came of it: blocked, then allowed 3 minutes later, because the next command only used the key. That command is marked new place.">
     <p>The trace flags activity worth reviewing, such as a command with a credential contacting an unfamiliar host, repeated attempts to see or copy keys, a key used in a new folder, four or more keys used in one session, or a key masked in command output. These signals describe activity Ocluso observed.</p>
     <p>In the app, each line in Activity has <strong>Trace</strong> (<strong>Why?</strong> on a block): what happened, and the whole session on a line of time, with a dashed line from a block to the use that got the key later. With <code>--level trace</code>, OpenTelemetry records also carry a trace id per AI session and a span id per use, so Grafana or Datadog can show a session as one trace.</p>
+    <h3 id="earlier-yes">What went through while you were away? <span class="ver">0.16</span></h3>
+    <p>A key that asks doesn't ask every time. A Touch ID approval can last for a while, and a yes for a host is kept with the key. What passes that way is what you said yes to, but you didn't see it happen. Each such use is marked in the log with the yes that covered it:</p>
+    <figure class="code">
+<pre><code><span class="p">$ </span>ocluso log --earlier-yes --since 24h  <span class="cm"># only those uses</span>
+<span class="p">$ </span>ocluso log --trace REF                <span class="cm"># why nobody was asked</span></code></pre>
+    </figure>
+    <ul>
+      <li><strong>What a line says:</strong> who, the key, the command, and the yes that covered it, such as <code>on your yes for ~/infra, open until 15:04</code>.</li>
+      <li><strong>What is in it:</strong> a use that nobody was asked about, of a key that asks. A use you were asked about is not in it, and neither is a key that never asks.</li>
+      <li><strong>A new host</strong> is in it the first time a command with the key reaches it and an earlier yes covered it: a yes for the company's own services, or a host you allowed by hand. See <a href="#ask-new-hosts">ask before a new host</a>.</li>
+      <li><strong>In the app</strong>, Home has one line while there is something you haven't looked at. <strong>Review</strong> opens History with only those lines, and the line goes.</li>
+      <li>The mark stays in the log on this computer. The copy sent with <code>ocluso log --to</code> doesn't carry it.</li>
+    </ul>
     <h3 id="leaked">Investigate a leaked key</h3>
     <figure class="code">
 <pre><code><span class="p">$ </span>ocluso log --leaked        <span class="cm"># paste it at the hidden prompt: where this computer used it</span>

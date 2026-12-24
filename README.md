@@ -1827,7 +1827,27 @@ ocluso log --session 0b7f9c9e      # one conversation of an AI agent
 ocluso log --id a1b2c3d4e5f6       # one use from start to end; the last column is its ref
 ocluso log --leaked                # paste a key that turned up somewhere: who used it here?
 ocluso log --trace a1b2c3d4        # any line, by its ref (the last column): why, and what came of it
+ocluso log --earlier-yes           # what went through with no question, on a yes you gave before
 ```
+
+**What went through while you were away?** A key that asks doesn't ask every time: a Touch ID approval can last for
+a while (`ocluso lock FOLDER --every 1h`, `ocluso edit KEY --every 15m`, a rule's `touch-id 15m`), and a yes for a
+host is kept with the key (`--ask-new-hosts`). What passes that way is what you said yes to, but you didn't see it
+happen. Each such use is marked in the log with the yes that covered it, and `ocluso log --earlier-yes` lists them:
+
+```console
+$ ocluso log --earlier-yes --since 24h
+Dec 24 14:31:02  claude-code  access/shim  AWS_PROD  tofu plan   on your yes for ~/infra, open until 15:04
+Dec 24 14:44:10  claude-code  end/shim     AWS_PROD  tofu apply  exit 0; on your yes for AWS's own services, which covers the new host sts.eu-west-2.amazonaws.com
+```
+
+- **What is in it:** a use that nobody was asked about, of a key that asks. A use you were asked about is not in it,
+  and neither is a key that never asks, however often it is used.
+- **A new host** is in it the first time a command with the key reaches it and an earlier yes covered it: a yes for the
+  company's own services, or a host you allowed by hand. The line is the command's `end`.
+- **In the app**, Home has one line while there is something you haven't looked at ("14 uses went through on an earlier
+  yes since 14:02"). **Review** opens History with only those lines, and the line goes.
+- The mark stays in the log on this computer. The copy sent with `ocluso log --to` doesn't carry it.
 
 **Why was it blocked, and was it let through later?** `ocluso log --trace REF` answers that for any line:
 a blocked command, a use of a key, a check or a change. It says why Ocluso stopped it or let it through, then

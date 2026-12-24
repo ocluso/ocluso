@@ -79,6 +79,9 @@ type timedState struct {
 	mu       sync.Mutex
 	ok       map[string]time.Time // folder + key -> when it was allowed
 	declined map[string]declined  // scope
+	// What the log says of a use that nobody was asked about (earlier.go).
+	passed map[string]passed // asker + key -> the earlier yes that let it through
+	asked  map[string]bool   // asker + key -> somebody was asked for this command
 }
 
 type declined struct {
@@ -250,6 +253,7 @@ func (a *App) unlockTokens(f *store.File, toks []*store.Token) error {
 		}
 		if !a.timed.allowed(a.stateKey(dir), t.Name) {
 			todo = append(todo, t)
+			a.timed.forget(a.askerID(), passTimed, t.Name) // looked up again below
 		}
 	}
 	if len(todo) == 0 {
@@ -356,6 +360,9 @@ func (a *App) openGroup(g *timedGroup) error {
 		for _, n := range names {
 			a.timed.allow(dir, n)
 		}
+		if len(missing) == 0 { // nobody was asked: the approval was still open
+			a.passedOn(passTimed, names, openUntil(a, g.place, until))
+		}
 		return nil
 	}
 	if a.kr != nil && a.kr.Background {
@@ -438,9 +445,10 @@ func (a *App) giveOpenKey(name string) {
 		return
 	}
 	if !a.noWindows {
-		if _, held, err := unlock.Get(unlockSocket(), a.holderScope("key:"+name)); err == nil {
+		if until, held, err := unlock.Get(unlockSocket(), a.holderScope("key:"+name)); err == nil {
 			if k, ok := held[name]; ok {
 				b.Give(name, k.Sum, k.Value)
+				a.passedOn(passTimed, []string{name}, openUntil(a, name, until))
 				return
 			}
 		}

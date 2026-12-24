@@ -264,8 +264,19 @@ func TestAskNewHosts(t *testing.T) {
 	// You allow it yourself: no question then. And forget it: asked again.
 	out, code = b.do("", "edit", "DEPLOY_KEY", "--allow-host", "Third.ocluso-test.invalid")
 	must(t, code == 0, "allow-host: %s", out)
+	early := func() string {
+		t.Helper()
+		o, _, _ := s.tw("", b.env, "log", "--earlier-yes", "--json", "-n", "0")
+		return o
+	}
+	must(t, !strings.Contains(early(), `"earlier"`), "a host that was asked about counts as an earlier yes: %s", early())
 	codes, _ = get(nil, "third.ocluso-test.invalid")
 	must(t, codes == "502" && len(b.prompts()) == 0, "allowed by hand: %s", codes)
+	// Nobody was asked about its first time there: the log says which yes covered it, once.
+	lg = early()
+	must(t, strings.Count(lg, `"earlier"`) == 1 && strings.Contains(lg, `"earlier": "yes for third.ocluso-test.invalid, which it had not reached before"`) && strings.Contains(lg, `"event": "end"`), "the first time on a yes from before: %s", lg)
+	get(nil, "third.ocluso-test.invalid", "old.ocluso-test.invalid")
+	must(t, strings.Count(early(), `"earlier"`) == 1, "the second time there is nothing new: %s", early())
 	out, code = b.do("", "edit", "DEPLOY_KEY", "--forget-host", "third.ocluso-test.invalid")
 	must(t, code == 0, "forget-host: %s", out)
 	codes, _ = get(nil, "third.ocluso-test.invalid")

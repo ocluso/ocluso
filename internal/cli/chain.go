@@ -361,9 +361,21 @@ func (a *App) watchHosts(e *audit.Entry, secrets []redact.Secret) {
 	now := a.Now().UTC()
 	folder, path := whereUsed(e)
 	chain := chainNames(chainFrom(os.Getppid()))
+	var earlier []string
+	defer func() { // an update that fails and is tried again must not say it twice
+		if len(earlier) > 0 {
+			e.Earlier = strings.Join(earlier, "; ")
+		}
+	}()
 	_ = alerts.Update(alertsFile(), a.firstAlerts, func(s *alerts.State) bool {
+		earlier = nil
 		for _, t := range e.Tokens {
 			for _, h := range e.Hosts {
+				if a.hostsPassed != nil && !s.KnowsHost(t, h) { // new for the key, and an earlier yes covered it (hostask.go)
+					if w := a.hostsPassed(t, h); w != "" && !contains(earlier, w) {
+						earlier = append(earlier, w)
+					}
+				}
 				if s.LearnHost(t, h, now) && !a.hostsAsked[t] && !allowedHost(s, t, programOf(e.Command), h) {
 					it := alerts.Item{ID: audit.NewID(), At: now, Kind: "host", Host: h, Tokens: []string{t}, Who: e.Actor, Client: e.Client,
 						From: programOf(e.Command), Command: audit.MaskCommand(e.Command, secrets), Folder: folder,

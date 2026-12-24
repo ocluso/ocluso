@@ -318,6 +318,13 @@ func same(a, b []string) bool {
 	return true
 }
 
+// KnowsHost reports whether a command with token was seen reaching host
+// before, also in the first days, when LearnHost reports nothing as news.
+func (s *State) KnowsHost(token, host string) bool {
+	_, known := s.Known["host|"+token+"|"+host]
+	return known
+}
+
 // LearnHost notes that token went to host, and reports whether the user should
 // hear about it: not while recording for that key is young (the first
 // Learning period after its first host), nor for a host it went to before.

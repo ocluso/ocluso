@@ -824,6 +824,7 @@ func shimAgain(cmd string) (path string, again bool) {
 // then nothing is noted.
 func (a *App) recorder(f *store.File, names []string, base []string) (map[string]string, func() []string) {
 	none := func() []string { return nil }
+	a.hostsAsked, a.hostsPassed = nil, nil // a process that runs several commands (the MCP server) starts over
 	if f == nil {
 		return nil, none
 	}
@@ -859,7 +860,7 @@ func (a *App) recorder(f *store.File, names []string, base []string) (map[string
 		return env, r.Stop
 	}
 	r.Gate(gate.check)
-	a.hostsAsked = map[string]bool{}
+	a.hostsAsked, a.hostsPassed = map[string]bool{}, gate.earlierHost
 	for _, t := range gate.keys {
 		a.hostsAsked[t.Name] = true
 	}

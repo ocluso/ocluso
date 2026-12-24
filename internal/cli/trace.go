@@ -352,6 +352,9 @@ func explainUse(out *traceOut, focus audit.Entry, later, all []audit.Entry) {
 		return
 	}
 	out.Why = strings.TrimSuffix(upperFirst(viaWhy(focus, key)), ".") + "."
+	if focus.Earlier != "" {
+		out.Why += " Nobody was asked this time: it went through on your " + focus.Earlier + "."
+	}
 	var end *audit.Entry
 	for i := range all {
 		if all[i].Event == "end" && all[i].ID != "" && all[i].ID == focus.ID {
@@ -379,6 +382,9 @@ func explainUse(out *traceOut, focus audit.Entry, later, all []audit.Entry) {
 	}
 	if len(end.Hosts) > 0 {
 		out.Then = strings.TrimSpace("It connected to " + strings.Join(end.Hosts, ", ") + ". " + out.Then)
+	}
+	if end.Earlier != "" {
+		out.Then = strings.TrimSpace(out.Then + " Nobody was asked about a new host: your " + end.Earlier + ".")
 	}
 	if end.Hidden > 0 {
 		h := "The key showed up in its output " + plural(int(end.Hidden), "time") + " and was hidden."

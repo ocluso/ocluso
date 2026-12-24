@@ -15,7 +15,7 @@ import (
 func (a *App) cmdLog(in []string) error {
 	p, err := parse(in, []spec{{"since", "", kString}, {"token", "t", kString}, {"agents", "", kBool},
 		{"event", "", kString}, {"limit", "n", kString}, {"json", "", kBool}, {"follow", "f", kBool}, {"verify", "", kBool},
-		{"session", "", kString}, {"id", "", kString}, {"leaked", "", kBool}, {"trace", "", kString},
+		{"session", "", kString}, {"id", "", kString}, {"leaked", "", kBool}, {"trace", "", kString}, {"earlier-yes", "", kBool},
 		{"to", "", kOpt}, {"level", "", kString}, {"preview", "", kBool}, {"send", "", kBool}, {"stdin", "", kBool}, {"ca-file", "", kString}, {"yes", "y", kBool}}, false)
 	if err != nil {
 		return err
@@ -41,7 +41,7 @@ func (a *App) cmdLog(in []string) error {
 		return usagef("--id and --session need at least the first 4 characters")
 	}
 	// One session, one use or a time further back: the older files count too.
-	f := audit.Filter{Token: p.str("token"), AgentOnly: p.has("agents"), Event: p.str("event"), Session: p.str("session"), ID: p.str("id"), Limit: 50, Old: p.has("session") || p.has("id") || p.has("since")}
+	f := audit.Filter{Token: p.str("token"), AgentOnly: p.has("agents"), Event: p.str("event"), Session: p.str("session"), ID: p.str("id"), Earlier: p.has("earlier-yes"), Limit: 50, Old: p.has("session") || p.has("id") || p.has("since")}
 	if len(p.pos) == 1 && f.Token == "" {
 		f.Token = p.pos[0]
 	}
@@ -77,6 +77,10 @@ func (a *App) cmdLog(in []string) error {
 		enc := json.NewEncoder(a.Stdout)
 		enc.SetIndent("", "  ")
 		return enc.Encode(map[string]any{"entries": out, "path": audit.Path()})
+	}
+	if len(entries) == 0 && f.Earlier && !p.has("follow") {
+		a.printf("Nothing went through on an earlier yes in this time: every use of a key that asks was asked about, or none was used.\n")
+		return nil
 	}
 	if len(entries) == 0 && !p.has("follow") {
 		a.printf("No matching activity in %s\n", audit.Path())
@@ -134,6 +138,9 @@ func (a *App) printEntries(es []audit.Entry) {
 			what = what[:69] + "…"
 		}
 		res := e.Result
+		if e.Earlier != "" { // nobody was asked: which yes let it through
+			res = strings.TrimPrefix(res+"; on your "+printable(e.Earlier), "; ")
+		}
 		if e.Hidden > 0 {
 			res += ", value hidden from output"
 		}
