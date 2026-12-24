@@ -275,6 +275,12 @@ project's own runner (npm, pnpm, yarn, bun, uv, poetry or docker) when that is c
   these app credentials from installs by default. See [npm install and credentials](#npm-install-and-credentials)
   for registry credentials and migrated npm logins.
 - In a monorepo, `ocluso shims add node` gives each package the keys of its own `.env`.
+- Any command can be linked that way, your own tools and scripts included: `ocluso shims add mytool`.
+  Plain `mytool` then gets the keys of the project it is started in: those its approved
+  `.ocluso.toml` names, and the references in its approved `.env`. `ocluso shims rm mytool` undoes it.
+- Think before you link an interpreter such as `python3`. Everything it runs gets those keys,
+  `python3 -m pip install` too. For npm, pnpm, yarn, bun, uv, poetry and docker, ocluso knows an
+  install from a run and gives an install no keys; it can't know that for other commands.
 - If a key is missing, `ocluso run` says which and doesn't start the command.
 
 **A program started without ocluso gets the text `ocluso://MY_APP_STRIPE_KEY`.** So do programs that
