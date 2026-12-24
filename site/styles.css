@@ -191,12 +191,76 @@ html:not(.js) .walk { display: block; }
 .faq details { border-bottom: 1px solid var(--line); }
 .faq summary { padding: 19px 0; font-size: 1.12rem; font-weight: 600; cursor: pointer; }
 .faq details p { color: var(--soft); padding: 0 0 20px; }
-.end { position: relative; isolation: isolate; overflow: hidden; color: #fff; text-align: center; padding: clamp(80px, 9vw, 120px) 0 clamp(190px, 22vw, 300px); background: linear-gradient(#3a2bd1, #7b3bea 40%, #d8489f 66%, #ff7a52 88%, #ffc069); }
+.end { position: relative; isolation: isolate; overflow: hidden; color: #fff; text-align: center; padding: clamp(80px, 9vw, 120px) 0 clamp(190px, 32vw, 300px); background: linear-gradient(#3a2bd1, #7b3bea 40%, #d8489f 66%, #ff7a52 88%, #ffc069); }
 .end h2 { font-size: clamp(2.6rem, 6.6vw, 5rem); font-weight: 750; letter-spacing: -0.05em; }
 .end .row { justify-content: center; margin-top: 30px; }
 .end p { margin-top: 20px; }
 .end p a { color: inherit; }
+.end p code { background: rgb(255 255 255 / 0.18); color: #fff; }
 .end .sun { top: auto; bottom: 0; width: min(80vw, 700px); transform: translateY(62%); }
+
+/* download page: one button, then what happens after you open the app */
+.btn.get { gap: 10px; min-height: 62px; padding: 0 28px; border-radius: 14px; background: #fff; border-color: #fff; color: #1c1433; font-size: 1.14rem; font-weight: 650; box-shadow: 0 18px 44px -16px rgb(28 8 60 / 0.6); transition: transform 0.15s ease; }
+.btn.get:hover { background: #fff; border-color: #fff; transform: translateY(-2px); }
+.btn.get .icon { width: 20px; height: 20px; stroke-width: 2.2; }
+/* The warm end of the sky is measured from the bottom, so the white text above it always sits on violet. */
+.get-hero { padding-bottom: clamp(220px, 30vw, 320px); background: linear-gradient(to top, #ffc069, #ff7a52 70px, #d8489f 150px, #8a3ee6 250px, #5a30dc 62%, #3a2bd1); }
+/* Two classes, so the home page's phone rule for its own sun does not move this one. */
+.hero.get-hero .sun { top: auto; bottom: 0; width: min(76vw, 640px); transform: translateY(62%); }
+.get-hero p code { background: rgb(255 255 255 / 0.18); color: #fff; }
+.get-hero p a { color: inherit; }
+.fine { margin-top: 16px; font-size: 0.95rem; }
+.or { margin: 30px 0 12px; }
+.os-note { max-width: 34em; margin: 0 auto 20px; font-size: 1.05rem; text-wrap: balance; }
+.for-linux, .for-windows { display: none; }
+.linux .for-linux, .windows .for-windows { display: block; }
+.linux .for-mac { display: none; }
+.opens { list-style: none; margin: 48px 0 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px; }
+.opens > li { display: flex; flex-direction: column; border-radius: 28px; padding: clamp(22px, 2.6vw, 34px); color: #1c1433; background: linear-gradient(160deg, #ffe3b0, #ffb98f); }
+.opens > li:nth-child(2) { background: linear-gradient(160deg, #d6dfff, #b6afff); }
+.opens > li:nth-child(3) { background: linear-gradient(160deg, #b8f0df, #6fd8d0); }
+.opens .n { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; background: #1c1433; color: #fff; font-weight: 700; font-size: 1.1rem; margin-bottom: 18px; }
+.opens h3 { font-size: clamp(1.4rem, 2.1vw, 1.75rem); font-weight: 700; letter-spacing: -0.03em; line-height: 1.12; }
+.opens p { margin: 10px 0 24px; font-size: 1.04rem; line-height: 1.5; }
+.opens .pic { margin-top: auto; min-height: 196px; display: flex; flex-direction: column; justify-content: center; background: #fff; border-radius: 16px; padding: 8px 16px; box-shadow: 0 18px 40px -22px rgb(28 20 51 / 0.5); }
+.found { display: flex; align-items: center; gap: 10px; padding: 10px 0; border-bottom: 1px solid var(--line); }
+.found:last-of-type { border-bottom: 0; }
+.found > span:first-child { display: grid; }
+.found b { font-family: var(--mono); font-size: 0.84rem; font-weight: 600; }
+.found code { background: none; padding: 0; color: var(--soft); font-size: 0.76rem; }
+.tag { margin-left: auto; padding: 3px 9px; border-radius: 999px; background: var(--tint); color: var(--soft); font-size: 0.74rem; font-weight: 600; white-space: nowrap; }
+.tag.bad { background: #fde9e3; color: #a32d14; }
+.tag.good { background: #dff5ec; color: #0a6b4c; }
+.tick { flex: none; width: 18px; height: 18px; border-radius: 5px; border: 1.5px solid #b9b0c9; }
+.tick.on { background: #4a2fd0; border-color: #4a2fd0; }
+.tick.on::after { content: ""; display: block; width: 5px; height: 9px; margin: 1px auto 0; border: solid #fff; border-width: 0 2px 2px 0; transform: rotate(45deg); }
+.go { align-self: flex-end; margin: 8px 0 6px; padding: 6px 14px; border-radius: 8px; background: #1c1433; color: #fff; font-size: 0.84rem; font-weight: 600; }
+.opens .term { display: block; padding: 50px 16px 16px; color: #fff; font-size: 0.78rem; line-height: 1.8; white-space: pre; overflow: hidden; background: radial-gradient(circle 5px at 22px 22px, #ff6f6f 94%, transparent), radial-gradient(circle 5px at 40px 22px, #ffc25e 94%, transparent), radial-gradient(circle 5px at 58px 22px, #74e3b4 94%, transparent), #1c1433; }
+.term .good { color: #74e3b4; }
+#next .lead { text-wrap: balance; }
+.seatbelt { margin-top: 40px; color: var(--soft); font-size: 1.08rem; }
+.ways { list-style: none; max-width: 920px; margin: 40px auto 0; padding: 0; }
+.ways > li { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); gap: 14px 36px; align-items: center; padding: 24px 0; border-top: 1px solid var(--line); }
+.ways > li:last-child { border-bottom: 1px solid var(--line); }
+.ways h3 { font-size: 1.2rem; }
+.ways p { color: var(--soft); margin-top: 4px; }
+.ways .cmd { min-height: 50px; }
+.ways .cmd code { background: none; padding: 0; border-radius: 0; font-size: 0.84rem; }
+.ways .btn { justify-self: start; }
+.after-ways { margin-top: 28px; color: var(--soft); }
+@media (max-width: 980px) {
+  .opens { grid-template-columns: minmax(0, 1fr); }
+  .opens > li { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 28px; align-items: center; }
+  .opens p { margin-bottom: 0; }
+  .opens .pic { margin: 0; }
+}
+@media (max-width: 680px) {
+  .get-hero { padding-bottom: 210px; }
+  .btn.get { width: 100%; }
+  .opens > li { display: flex; align-items: stretch; gap: 22px; border-radius: 22px; }
+  .ways > li { grid-template-columns: minmax(0, 1fr); }
+}
+@media (prefers-reduced-motion: reduce) { .btn.get { transition: none; } .btn.get:hover { transform: none; } }
 
 footer { padding: 44px 0 52px; font-size: 0.96rem; }
 .foot { display: grid; grid-template-columns: 1.6fr repeat(3, 1fr); gap: 28px; }

@@ -32,7 +32,7 @@
 
   // Cards rise into place as they scroll into view. Without this script they are simply there.
   if ('IntersectionObserver' in window) {
-    var cards = document.querySelectorAll('.starts > div, .walk, .path > li:not(.zone), .scene, .after > li, .grid > div');
+    var cards = document.querySelectorAll('.starts > div, .walk, .path > li:not(.zone), .scene, .after > li, .grid > div, .opens > li');
     var seen = new IntersectionObserver(function (es) {
       es.forEach(function (e) {
         if (!e.isIntersecting) return;

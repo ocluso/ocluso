@@ -16,6 +16,7 @@ no trackers."
 ```
 site/
 ├── index.html      # the page (placeholders documented in its top comment)
+├── download.html   # the download page: one button, then what happens after you open the app
 ├── docs.html       # developer docs (mirrors the repo's README.md and docs/; update both together)
 ├── integrations.html, guide-*.html  # integration guides, written by guides.py from docs/integrations/*.md
 ├── diagram-*.svg   # their flow diagrams, drawn by diagrams.py

@@ -18,6 +18,7 @@ Install: `brew install deeajayi/tap/ocluso` (the Mac app: `brew install --cask d
 - Stopping determined malware: a program running as the user can still reach the keychain.
 
 ## Docs
+- [Download: the Mac app, Homebrew, other ways to install](https://ocluso.example.com/download.html)
 - [Developer docs](https://ocluso.example.com/docs.html)
 - [Use it with gh, Terraform, npm, Docker, Kubernetes and more](https://ocluso.example.com/docs.html#tools)
 - [Integration guides](https://ocluso.example.com/integrations.html):
