@@ -28,7 +28,7 @@
   <script src="script.js?v=dev" defer></script>
   <script src="docs.js?v=dev" defer></script>
   <meta name="twitter:card" content="summary_large_image">
-  <script type="application/ld+json">{"@context": "https://schema.org", "@type": "TechArticle", "headline": "Vercel, Cloudflare, Netlify, Fly.io, Railway and Supabase with ocluso", "description": "Put a key into a hosting platform's environment variables from your keychain, keep every copy up to date when you rotate it, and use the platforms' CLIs without a login file.", "url": "https://ocluso.example.com/guide-deploy-platforms.html", "datePublished": "2026-12-10", "dateModified": "2026-12-10", "author": {"@type": "Organization", "name": "Ocluso", "url": "https://ocluso.example.com/"}, "mainEntityOfPage": "https://ocluso.example.com/guide-deploy-platforms.html", "image": "https://ocluso.example.com/og.png"}</script>
+  <script type="application/ld+json">{"@context": "https://schema.org", "@type": "TechArticle", "headline": "Vercel, Cloudflare, Netlify, Fly.io, Railway and Supabase with ocluso", "description": "Put a key into a hosting platform's environment variables from your keychain, keep every copy up to date when you rotate it, and use the platforms' CLIs without a login file.", "url": "https://ocluso.example.com/guide-deploy-platforms.html", "datePublished": "2026-12-24", "dateModified": "2026-12-24", "author": {"@type": "Organization", "name": "Ocluso", "url": "https://ocluso.example.com/"}, "mainEntityOfPage": "https://ocluso.example.com/guide-deploy-platforms.html", "image": "https://ocluso.example.com/og.png"}</script>
   <script data-goatcounter="https://ocluso.goatcounter.com/count" async src="https://gc.zgo.at/count.js"></script>
 </head>
 <body>
@@ -81,6 +81,7 @@
           <li class="sub2"><a href="#1-store-a-token-for-the-platform">1. Store a token for the platform</a></li>
           <li class="sub2"><a href="#2-send-the-key">2. Send the key</a></li>
           <li class="sub2"><a href="#3-rotate-once-everywhere">3. Rotate once, everywhere</a></li>
+          <li class="sub2"><a href="#a-cloudflare-token-for-an-hour">A Cloudflare token for an hour</a></li>
           <li class="sub2"><a href="#copies-ocluso-can-t-reach">Copies ocluso can't reach</a></li>
           <li class="sub2"><a href="#the-platform-clis-own-logins">The platform CLIs' own logins</a></li>
           <li class="sub2"><a href="#after-a-break-in">After a break-in</a></li>
@@ -93,6 +94,7 @@
           <li><a href="integrations.html#keys-that-are-files">Keys that are files</a></li>
           <li><a href="integrations.html#your-shell-and-scripts">Your shell and scripts</a></li>
           <li><a href="integrations.html#your-company-s-log-tools">Your company&#x27;s log tools</a></li>
+          <li><a href="integrations.html#every-service-ocluso-knows">Every service ocluso knows</a></li>
         </ul>
       </li>
       <li><a class="part" href="docs-bring.html">Bring your keys in</a></li>
@@ -109,7 +111,7 @@
 </details>
 
 <main id="main" class="doc guide">
-  <p class="meta"><a href="integrations.html">Integrations</a> · <time datetime="2026-12-10">10 December 2026</time> · 5 min read</p>
+  <p class="meta"><a href="integrations.html">Integrations</a> · <time datetime="2026-12-24">24 December 2026</time> · 6 min read</p>
   <h1 class="doc-title">Vercel, Cloudflare, Netlify, Fly.io, Railway and Supabase with ocluso</h1>
   <p class="doc-lede">Your app runs on a platform, so the platform needs its own copy of your Stripe or OpenAI key. That copy is the one people forget when they rotate. <code>ocluso send</code> puts the key there, remembers it did, and replaces it the next time you run <code>ocluso rotate</code>.</p>
 <figure class="diagram"><img src="diagram-deploy-platforms.svg?v=dev" alt="You rotate a key once on your computer. Ocluso knows every place it sent the key and replaces the copies at Vercel, Cloudflare and Fly.io through their APIs. Copies you noted by hand get a reminder instead." width="460" height="412" loading="lazy"></figure>
@@ -117,7 +119,7 @@
 <div class="table-wrap"><table><tbody><tr><th scope="row">Works with</th><td>Vercel, Cloudflare Workers, Netlify, Fly.io, Railway, Supabase Edge Functions (and GitHub, GitLab and Kubernetes, in their own guides)</td></tr><tr><th scope="row">What ocluso keeps</th><td>the key, a platform token to sign in with, and a list of where each copy went</td></tr><tr><th scope="row">What the platform gets</th><td>the key as an encrypted or secret environment variable</td></tr><tr><th scope="row">Set up in</th><td>2 minutes per platform</td></tr></tbody></table></div>
 <h2 id="if-you-keep-the-default">If you keep the default</h2>
 <p>Each platform's CLI keeps a login on your machine, and its dashboard keeps a copy of your app's keys.</p>
-<ul><li><strong>CLI logins are plain files.</strong> <code>vercel login</code>, <code>netlify login</code> and <code>wrangler login</code> save a token in the CLI's settings folder, and it usually reaches every project in your account.</li><li>**<code>env pull</code> writes keys to disk.** <code>vercel env pull</code> writes a project's variables into <code>.env.local</code> in plain text, where AI agents and backups find them.</li><li><strong>Dashboard copies are forgotten.</strong> A key pasted into Vercel or Netlify months ago doesn't change when you rotate it, so either the app breaks or the old key is never revoked.</li><li><strong>Variables are readable by the team.</strong> Unless a variable is marked sensitive or sealed, anyone with access to the project can read it in the dashboard.</li></ul>
+<ul><li><strong>CLI logins are plain files.</strong> <code>vercel login</code>, <code>netlify login</code> and <code>wrangler login</code> save a token in the CLI's settings folder, and it usually reaches every project in your account.</li><li><strong><code>env pull</code> writes keys to disk.</strong> <code>vercel env pull</code> writes a project's variables into <code>.env.local</code> in plain text, where AI agents and backups find them.</li><li><strong>Dashboard copies are forgotten.</strong> A key pasted into Vercel or Netlify months ago doesn't change when you rotate it, so either the app breaks or the old key is never revoked.</li><li><strong>Variables are readable by the team.</strong> Unless a variable is marked sensitive or sealed, anyone with access to the project can read it in the dashboard.</li></ul>
 <h2 id="1-store-a-token-for-the-platform">1. Store a token for the platform</h2>
 <p>Ocluso signs in with a token you keep in ocluso, not with the login of the platform's CLI:</p>
 <div class="table-wrap"><table><thead><tr><th scope="col">Platform</th><th scope="col">Place</th><th scope="col">Token ocluso signs in with</th><th scope="col">The new value counts</th></tr></thead><tbody><tr><th scope="row">Vercel</th><td><code>vercel:TEAM/PROJECT</code></td><td><code>VERCEL_TOKEN</code></td><td>from your next deployment</td></tr><tr><th scope="row">Cloudflare Workers</th><td><code>cloudflare:WORKER</code> or <code>cloudflare:ACCOUNT_ID/WORKER</code></td><td><code>CLOUDFLARE_API_TOKEN</code> (Workers Scripts: Edit)</td><td><strong>at once</strong>: Cloudflare deploys the Worker again</td></tr><tr><th scope="row">Netlify</th><td><code>netlify:SITE</code></td><td><code>NETLIFY_AUTH_TOKEN</code></td><td>from your next build and deploy</td></tr><tr><th scope="row">Fly.io</th><td><code>fly:APP</code></td><td><code>FLY_API_TOKEN</code> (a deploy token)</td><td>from your next deploy, or <code>fly secrets deploy</code></td></tr><tr><th scope="row">Railway</th><td><code>railway:PROJECT_ID/SERVICE</code></td><td><code>RAILWAY_API_TOKEN</code></td><td>from your next deployment</td></tr><tr><th scope="row">Supabase</th><td><code>supabase:PROJECT_REF</code></td><td><code>SUPABASE_ACCESS_TOKEN</code></td><td><strong>at once</strong></td></tr></tbody></table></div>
@@ -143,6 +145,10 @@ ocluso send                                 # every copy, and which are out of d
 ocluso send STRIPE_SECRET_KEY               # bring old copies up to date</code></pre></figure>
 <p>If somebody changed a copy on the platform since ocluso sent it, ocluso leaves that copy alone and tells you. Where it can't tell, it asks; a rotation without a terminal then skips that copy and says so.</p>
 <p><strong>Order matters.</strong> Platforms that wait for your next deployment still use the old key until then. Deploy first, then revoke the old key at the provider.</p>
+<h2 id="a-cloudflare-token-for-an-hour">A Cloudflare token for an hour<span class="ver">0.16</span></h2>
+<p>A Cloudflare token that may create tokens can stay in ocluso, while commands get one that ends after an hour:</p>
+<figure class="code"><pre><code>ocluso edit CF_MAKER --short-lived --like CLOUDFLARE_API_TOKEN</code></pre></figure>
+<p><strong>What ocluso does.</strong> It asks Cloudflare for the token's rights and makes tokens with the same rights, except making tokens. A token from Cloudflare's template *Create additional tokens* has no other rights, so <code>--like</code> names a token in ocluso that has the rights the new ones need. Each new token ends after an hour, and ocluso deletes it at the first use after that. The token they are made from asks for Touch ID once an hour in each terminal or AI agent conversation. <code>ocluso add</code> offers this when it gets such a token.</p>
 <h2 id="copies-ocluso-can-t-reach">Copies ocluso can't reach</h2>
 <p>Pasted the key into Cursor's settings, a teammate's server or a dashboard ocluso doesn't know? Note it:</p>
 <figure class="code"><pre><code>ocluso send OPENAI_API_KEY --by-hand "staging VM"</code></pre></figure>
@@ -160,7 +166,7 @@ wrangler logout &amp;&amp; ocluso add CLOUDFLARE_API_TOKEN --for wrangler</code>
 <h2 id="what-ocluso-doesn-t-do">What ocluso doesn't do</h2>
 <ul><li>A copy on a platform is out of ocluso's hands: your deployed code can read it, and ocluso's log doesn't see it being used. Give each platform its own key with as few rights as possible.</li><li>It doesn't deploy for you. For platforms where the value counts from the next deployment, that's your step.</li></ul>
 <h2 id="in-the-docs">In the docs</h2>
-<ul><li><a href="docs-manage.html#send">Copies in GitHub, Kubernetes…</a></li><li><a href="docs-manage.html#where">Where is a key used?</a></li></ul>
+<ul><li><a href="docs-manage.html#send">Copies in GitHub, Kubernetes…</a></li><li><a href="docs-manage.html#where">Where is a key used?</a></li><li><a href="docs-manage.html#short-lived-more">Seven more services <span class="ver">0.16</span></a></li></ul>
 <aside class="try-it"><h2>See what's lying around on your computer</h2><p>Free and open source. It changes nothing and sends nothing.</p><pre><code>brew install deeajayi/tap/ocluso
 ocluso report</code></pre></aside>
   <nav class="next" aria-label="More guides">

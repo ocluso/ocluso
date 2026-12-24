@@ -25,10 +25,13 @@ Every guide uses one or more of these five ways: four hand a key to a command on
 
 - [AWS CLI, SDKs and ~/.aws](aws.md): SSO profiles, keys in `~/.aws/credentials`, one-hour keys, several accounts.
 - [Google Cloud, gcloud and GKE](google-cloud.md): your gcloud sign-in as a one-hour token instead of service account files, Secret Manager.
+- [Azure, az and azurerm](azure.md): a service principal's three values kept together, your az sign-in as a token for scripts, Key Vault, what az keeps in plain text.
 - [Terraform and OpenTofu](terraform.md): provider keys without `TF_VAR_`, `.tfvars`, HCP Terraform and Scalr logins.
 - [Pulumi](pulumi.md): the access token and config passphrase out of `~/.pulumi` and your shell, short-lived cloud credentials.
 - [kubectl, Helm and kubeconfig](kubernetes.md): logins out of `~/.kube/config`, agents out of production, Secrets without a file.
 - [Docker, Compose and registries](docker.md): registry logins, Compose environment, builds that get no keys.
+- [JFrog Artifactory](jfrog.md): an access token checked at your own address, tokens for an hour with only its user's permissions.
+- [Tailscale](tailscale.md): an OAuth client's two halves kept together, API keys for an hour for Terraform.
 
 ## Code hosting
 
@@ -66,3 +69,13 @@ Every guide uses one or more of these five ways: four hand a key to a command on
 ## Your company's log tools
 
 - [Splunk, Datadog, Grafana Loki, Elasticsearch and OpenTelemetry](log-tools.md): send ocluso's activity log off the laptop, and trace a leaked key back to who used it.
+
+## Every service ocluso knows
+
+Ocluso recognises a key of these services by its form or its usual name, and can ask the service about it. The list is what `ocluso providers` prints; [the README has it as a table](../../README.md#providers-and-checks), with what each mark depends on.
+
+<!-- services -->
+
+A `*` means not for every key, or that it needs more, such as the other half of a key of two parts. "Replaces it" is `ocluso rotate NAME --auto`, and "cancels it" is `ocluso hacked --cancel`. Keys that end by themselves come with ocluso (0.16), except for AWS; Kubernetes service accounts and your gcloud and az sign-ins can give them too.
+
+A key of any other service works like the rest: ocluso stores it, hands it to commands and hides it in their output, and checks it with a command or an address of your own (`--check-cmd`, `--check-url`).

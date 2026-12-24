@@ -62,8 +62,8 @@ terraform apply
 | AWS | temporary credentials | `ocluso add aws-dev --aws-profile dev --for tofu,terraform` ([AWS guide](aws.md)) |
 | Google Cloud | your gcloud sign-in, as a token for an hour | `ocluso add GOOGLE_OAUTH_ACCESS_TOKEN --from gcloud://active --for tofu,terraform` |
 | Datadog | `DD_API_KEY` and `DD_APP_KEY` | `ocluso add DD_API_KEY --pair --for tofu,terraform`, which asks for both |
-| Tailscale | an OAuth client: `TAILSCALE_OAUTH_CLIENT_ID` and `TAILSCALE_OAUTH_CLIENT_SECRET` | `ocluso add TAILSCALE_OAUTH_CLIENT_ID --pair --for tofu,terraform` |
-| Azure | a service principal: `ARM_CLIENT_ID`, `ARM_CLIENT_SECRET` and `ARM_TENANT_ID` | `ocluso add ARM_CLIENT_ID --pair --for tofu,terraform`, which asks for all three |
+| Tailscale | an OAuth client: `TAILSCALE_OAUTH_CLIENT_ID` and `TAILSCALE_OAUTH_CLIENT_SECRET` | `ocluso add TAILSCALE_OAUTH_CLIENT_ID --pair --for tofu,terraform` ([Tailscale guide](tailscale.md)) |
+| Azure | a service principal: `ARM_CLIENT_ID`, `ARM_CLIENT_SECRET` and `ARM_TENANT_ID` | `ocluso add ARM_CLIENT_ID --pair --for tofu,terraform`, which asks for all three ([Azure guide](azure.md)) |
 | PagerDuty, others | their own variable | `ocluso add PAGERDUTY_TOKEN --for tofu,terraform` |
 | GitLab | `GITLAB_TOKEN` | `ocluso add GITLAB_TOKEN --for tofu,terraform` |
 

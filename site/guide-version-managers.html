@@ -28,7 +28,7 @@
   <script src="script.js?v=dev" defer></script>
   <script src="docs.js?v=dev" defer></script>
   <meta name="twitter:card" content="summary_large_image">
-  <script type="application/ld+json">{"@context": "https://schema.org", "@type": "TechArticle", "headline": "mise, asdf, nvm, pyenv, tfenv and direnv with ocluso", "description": "How ocluso's shims sit in front of a version manager's own, the mise activate trap, why direnv and ocluso both reading .env goes wrong, and how to use ocluso without changing PATH at all.", "url": "https://ocluso.example.com/guide-version-managers.html", "datePublished": "2026-12-10", "dateModified": "2026-12-10", "author": {"@type": "Organization", "name": "Ocluso", "url": "https://ocluso.example.com/"}, "mainEntityOfPage": "https://ocluso.example.com/guide-version-managers.html", "image": "https://ocluso.example.com/og.png"}</script>
+  <script type="application/ld+json">{"@context": "https://schema.org", "@type": "TechArticle", "headline": "mise, asdf, nvm, pyenv, tfenv and direnv with ocluso", "description": "How ocluso's shims sit in front of a version manager's own, the mise activate trap, why direnv and ocluso both reading .env goes wrong, and how to use ocluso without changing PATH at all.", "url": "https://ocluso.example.com/guide-version-managers.html", "datePublished": "2026-12-24", "dateModified": "2026-12-24", "author": {"@type": "Organization", "name": "Ocluso", "url": "https://ocluso.example.com/"}, "mainEntityOfPage": "https://ocluso.example.com/guide-version-managers.html", "image": "https://ocluso.example.com/og.png"}</script>
   <script data-goatcounter="https://ocluso.goatcounter.com/count" async src="https://gc.zgo.at/count.js"></script>
 </head>
 <body>
@@ -88,6 +88,7 @@
           <li class="sub2"><a href="#in-the-docs">In the docs</a></li>
           <li class="sub"><a href="guide-scripts-cron.html">Shell scripts, curl, Make and cron</a></li>
           <li><a href="integrations.html#your-company-s-log-tools">Your company&#x27;s log tools</a></li>
+          <li><a href="integrations.html#every-service-ocluso-knows">Every service ocluso knows</a></li>
         </ul>
       </li>
       <li><a class="part" href="docs-bring.html">Bring your keys in</a></li>
@@ -104,14 +105,14 @@
 </details>
 
 <main id="main" class="doc guide">
-  <p class="meta"><a href="integrations.html">Integrations</a> · <time datetime="2026-12-10">10 December 2026</time> · 4 min read</p>
+  <p class="meta"><a href="integrations.html">Integrations</a> · <time datetime="2026-12-24">24 December 2026</time> · 4 min read</p>
   <h1 class="doc-title">mise, asdf, nvm, pyenv, tfenv and direnv with ocluso</h1>
   <p class="doc-lede">Version managers and ocluso both work by putting small programs first on your <code>PATH</code>. They get along, with one exception worth knowing about. direnv is different: it loads <code>.env</code> itself, and then hands your shell whatever is in the file.</p>
 <figure class="diagram"><img src="diagram-version-managers.svg?v=dev" alt="You type terraform. Ocluso&#x27;s shim comes first on PATH and adds the key, then hands over to the next terraform on PATH, the version manager&#x27;s shim, which picks the version for this folder and starts it. With mise activate, the version&#x27;s own folder comes first and the key is skipped." width="460" height="544" loading="lazy"></figure>
 <h2 id="at-a-glance">At a glance</h2>
 <div class="table-wrap"><table><tbody><tr><th scope="row">Works with</th><td>tfenv, asdf, mise (with shims), nvm, pyenv, rbenv, goenv and other managers with shims of their own; direnv</td></tr><tr><th scope="row">What ocluso adds</th><td>one line in your shell file that puts <code>~/.config/ocluso/shims</code> first on <code>PATH</code></td></tr><tr><th scope="row">What changes</th><td><code>which terraform</code> shows ocluso's shim; the version manager still picks the version</td></tr><tr><th scope="row">Set up in</th><td>nothing extra, if you use shims; one change for <code>mise activate</code></td></tr></tbody></table></div>
 <h2 id="if-you-keep-the-default">If you keep the default</h2>
-<ul><li><strong>Version managers don't keep keys, but people put keys next to them.</strong> <code>.tool-versions</code>, <code>.mise.toml</code> and <code>.envrc</code> sit in the repository, and <code>[env]</code> sections or <code>export</code> lines with keys in them get committed.</li><li>**direnv exports every line of <code>.envrc</code> into your shell.** With <code>dotenv</code> in <code>.envrc</code>, all of <code>.env</code> lands in your shell when you <code>cd</code> in, and every program you start from there gets every key, AI agents' shells included.</li><li>**mise's <code>[env]</code> does the same** for variables in <code>.mise.toml</code>: they are in your shell's environment, visible to everything.</li><li><strong>Agents inherit the shell.</strong> An agent started in that folder has the keys in <code>env</code>, no file reading needed.</li></ul>
+<ul><li><strong>Version managers don't keep keys, but people put keys next to them.</strong> <code>.tool-versions</code>, <code>.mise.toml</code> and <code>.envrc</code> sit in the repository, and <code>[env]</code> sections or <code>export</code> lines with keys in them get committed.</li><li><strong>direnv exports every line of <code>.envrc</code> into your shell.</strong> With <code>dotenv</code> in <code>.envrc</code>, all of <code>.env</code> lands in your shell when you <code>cd</code> in, and every program you start from there gets every key, AI agents' shells included.</li><li><strong>mise's <code>[env]</code> does the same</strong> for variables in <code>.mise.toml</code>: they are in your shell's environment, visible to everything.</li><li><strong>Agents inherit the shell.</strong> An agent started in that folder has the keys in <code>env</code>, no file reading needed.</li></ul>
 <h2 id="how-the-shims-fit-together">How the shims fit together</h2>
 <figure class="code"><pre><code>ocluso add GITHUB_TOKEN --for terraform
 which terraform        # ~/.config/ocluso/shims/terraform

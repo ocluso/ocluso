@@ -1,0 +1,166 @@
+<!doctype html>
+<!--
+  ocluso developer docs. Written by site/docs.py from site/docs-src: edit those files, not this one.
+  Facts here mirror README.md and docs/*.md in the repository; update both together.
+  "?v=dev" on asset URLs is replaced with a content hash by site/deploy.sh.
+-->
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Tailscale API keys and OAuth clients with ocluso · Ocluso</title>
+  <meta name="description" content="Keep both halves of a Tailscale OAuth client together and behind Touch ID, and give Terraform and scripts an API key that Tailscale ends after an hour.">
+  <meta name="theme-color" content="#ffffff">
+  <meta name="color-scheme" content="light">
+  <link rel="canonical" href="https://ocluso.example.com/guide-tailscale.html">
+  <link rel="icon" href="favicon.svg?v=dev" type="image/svg+xml">
+  <link rel="icon" href="favicon-32.png?v=dev" sizes="32x32" type="image/png">
+  <link rel="apple-touch-icon" href="apple-touch-icon.png?v=dev">
+  <meta property="og:type" content="article">
+  <meta property="og:site_name" content="ocluso">
+  <meta property="og:title" content="Tailscale API keys and OAuth clients with ocluso">
+  <meta property="og:description" content="Keep both halves of a Tailscale OAuth client together and behind Touch ID, and give Terraform and scripts an API key that Tailscale ends after an hour.">
+  <meta property="og:url" content="https://ocluso.example.com/guide-tailscale.html">
+  <meta property="og:image" content="https://ocluso.example.com/og.png">
+  <link rel="stylesheet" href="styles.css?v=dev">
+  <link rel="stylesheet" href="docs.css?v=dev">
+  <script>document.documentElement.classList.add('js')</script>
+  <script src="script.js?v=dev" defer></script>
+  <script src="docs.js?v=dev" defer></script>
+  <meta name="twitter:card" content="summary_large_image">
+  <script type="application/ld+json">{"@context": "https://schema.org", "@type": "TechArticle", "headline": "Tailscale API keys and OAuth clients with ocluso", "description": "Keep both halves of a Tailscale OAuth client together and behind Touch ID, and give Terraform and scripts an API key that Tailscale ends after an hour.", "url": "https://ocluso.example.com/guide-tailscale.html", "datePublished": "2026-12-24", "dateModified": "2026-12-24", "author": {"@type": "Organization", "name": "Ocluso", "url": "https://ocluso.example.com/"}, "mainEntityOfPage": "https://ocluso.example.com/guide-tailscale.html", "image": "https://ocluso.example.com/og.png"}</script>
+  <script data-goatcounter="https://ocluso.goatcounter.com/count" async src="https://gc.zgo.at/count.js"></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
+  <symbol id="i-logo" viewBox="3 3 26 26"><path d="M16 3A13 13 0 0 0 3.35 13H28.65A13 13 0 0 0 16 3zM3 16A13 13 0 0 0 4.22 21.5H27.78A13 13 0 0 0 29 16zM6.16 24.5A13 13 0 0 0 16 29 13 13 0 0 0 25.84 24.5z" fill="currentColor"/></symbol>
+  <symbol id="i-copy" viewBox="0 0 24 24"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19.5 7"/></symbol>
+  <symbol id="i-branch" viewBox="0 0 24 24"><path d="M6 3v12"/><circle cx="18" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M18 9a9 9 0 0 1-9 9"/></symbol>
+</svg>
+
+<header class="nav">
+  <div class="wrap nav-inner">
+    <a class="brand" href="index.html"><svg aria-hidden="true"><use href="#i-logo"/></svg>Ocluso</a>
+    <nav aria-label="Primary"><ul class="nav-links">
+      <li class="wide"><a href="index.html#features">Features</a></li>
+      <li class="wide"><a href="index.html#agents">Agents</a></li>
+      <li><a href="docs.html">Docs</a></li>
+      <li class="wide"><a href="integrations.html" aria-current="page">Integrations</a></li>
+      <li class="wide"><a href="articles.html">Articles</a></li>
+      <li><a href="https://github.com/DeeAjayi/ocluso">GitHub</a></li>
+    </ul></nav>
+    <a class="btn main" href="index.html#install">Install</a>
+  </div>
+</header>
+
+<div class="wrap doc-wrap">
+
+<details class="toc" aria-label="Docs">
+  <summary>Docs: Tailscale API keys and OAuth clients with ocluso</summary>
+  <div class="toc-body">
+    <ul class="toc-parts">
+      <li><a class="part" href="docs.html">Overview</a></li>
+      <li><a class="part" href="docs-start.html">Get started</a></li>
+      <li class="here"><a class="part" href="integrations.html">Integrations</a>
+        <ul>
+          <li><a href="integrations.html#tools">Common tools</a></li>
+          <li><a href="integrations.html#how-ocluso-reaches-a-tool">How ocluso reaches a tool</a></li>
+          <li><a href="integrations.html#cloud-and-infrastructure">Cloud and infrastructure</a></li>
+          <li class="sub"><a href="guide-aws.html">AWS CLI, SDKs and ~/.aws</a></li>
+          <li class="sub"><a href="guide-google-cloud.html">Google Cloud, gcloud and GKE</a></li>
+          <li class="sub"><a href="guide-azure.html">Azure, az and azurerm</a></li>
+          <li class="sub"><a href="guide-terraform.html">Terraform and OpenTofu</a></li>
+          <li class="sub"><a href="guide-pulumi.html">Pulumi</a></li>
+          <li class="sub"><a href="guide-kubernetes.html">kubectl, Helm and kubeconfig</a></li>
+          <li class="sub"><a href="guide-docker.html">Docker, Compose and registries</a></li>
+          <li class="sub"><a href="guide-jfrog.html">JFrog Artifactory</a></li>
+          <li class="sub"><a href="guide-tailscale.html" aria-current="page">Tailscale</a></li>
+          <li class="sub2"><a href="#at-a-glance">At a glance</a></li>
+          <li class="sub2"><a href="#if-you-keep-the-default">If you keep the default</a></li>
+          <li class="sub2"><a href="#set-it-up">Set it up</a></li>
+          <li class="sub2"><a href="#a-key-for-an-hour-instead-of-the-secret">A key for an hour instead of the secret</a></li>
+          <li class="sub2"><a href="#kubernetes-through-tailscale">Kubernetes through Tailscale</a></li>
+          <li class="sub2"><a href="#check-it-works">Check it works</a></li>
+          <li class="sub2"><a href="#ocluso-s-defaults-and-when-to-tighten-them">Ocluso's defaults, and when to tighten them</a></li>
+          <li class="sub2"><a href="#what-ocluso-doesn-t-do">What ocluso doesn't do</a></li>
+          <li class="sub2"><a href="#in-the-docs">In the docs</a></li>
+          <li><a href="integrations.html#code-hosting">Code hosting</a></li>
+          <li><a href="integrations.html#building-apps">Building apps</a></li>
+          <li><a href="integrations.html#ai-agents">AI agents</a></li>
+          <li><a href="integrations.html#secret-managers">Secret managers</a></li>
+          <li><a href="integrations.html#keys-that-are-files">Keys that are files</a></li>
+          <li><a href="integrations.html#your-shell-and-scripts">Your shell and scripts</a></li>
+          <li><a href="integrations.html#your-company-s-log-tools">Your company&#x27;s log tools</a></li>
+          <li><a href="integrations.html#every-service-ocluso-knows">Every service ocluso knows</a></li>
+        </ul>
+      </li>
+      <li><a class="part" href="docs-bring.html">Bring your keys in</a></li>
+      <li><a class="part" href="docs-manage.html">Manage a key</a></li>
+      <li><a class="part" href="docs-careful.html">How careful</a></li>
+      <li><a class="part" href="docs-projects.html">Projects and teams</a></li>
+      <li><a class="part" href="docs-agents.html">AI agents</a></li>
+      <li><a class="part" href="docs-log.html">See what happened</a></li>
+      <li><a class="part" href="docs-trouble.html">When something goes wrong</a></li>
+      <li><a class="part" href="docs-app.html">The Mac app</a></li>
+      <li><a class="part" href="docs-reference.html">Reference</a></li>
+    </ul>
+  </div>
+</details>
+
+<main id="main" class="doc guide">
+  <p class="meta"><a href="integrations.html">Integrations</a> · <time datetime="2026-12-24">24 December 2026</time> · 4 min read</p>
+  <h1 class="doc-title">Tailscale API keys and OAuth clients with ocluso</h1>
+  <p class="doc-lede">A Tailscale key can change who is on your network: devices, access rules and the keys that let new machines join. Ocluso keeps the two halves of an OAuth client together, and can give commands a key that Tailscale ends after an hour instead of the client's secret.</p>
+<figure class="diagram"><img src="diagram-tailscale.svg?v=dev" alt="When tofu starts, ocluso asks you for Touch ID once an hour, reads the OAuth client&#x27;s two halves from the keychain and asks Tailscale for an access token that ends after an hour. The real tofu gets only that token, as TAILSCALE_API_KEY. The client&#x27;s secret is never handed to the command." width="460" height="658" loading="lazy"></figure>
+<h2 id="at-a-glance">At a glance</h2>
+<div class="table-wrap"><table><tbody><tr><th scope="row">Works with</th><td>the Terraform and OpenTofu Tailscale provider, scripts and curl against Tailscale's API</td></tr><tr><th scope="row">What ocluso keeps</th><td>an API key, or an OAuth client's ID and secret together</td></tr><tr><th scope="row">What a command gets</th><td>the key or the client; with <code>--short-lived</code>, an access token for an hour as <code>TAILSCALE_API_KEY</code></td></tr><tr><th scope="row">Needs</th><td>ocluso<span class="ver">0.16</span></td></tr><tr><th scope="row">Set up in</th><td>2 minutes</td></tr></tbody></table></div>
+<h2 id="if-you-keep-the-default">If you keep the default</h2>
+<ul><li><strong><code>TAILSCALE_OAUTH_CLIENT_SECRET</code> in your shell file</strong> goes to every program you start, not just Terraform.</li><li><strong>An OAuth client's secret doesn't end by itself.</strong> A copy made today works until someone revokes the client.</li><li><strong>An API key acts as the person who made it.</strong></li><li><strong>Two values travel apart.</strong> The client's ID and its secret end up in different notes and files, and one without the other is of no use.</li><li><strong>Agents read files.</strong> An AI agent that opens your shell file or a <code>.tfvars</code> sends the secret to the model provider.</li></ul>
+<h2 id="set-it-up">Set it up</h2>
+<p>An OAuth client, for Terraform:</p>
+<figure class="code"><pre><code>ocluso add TAILSCALE_OAUTH_CLIENT_ID --pair --for tofu,terraform    # asks for both
+tofu plan</code></pre></figure>
+<p><strong>What ocluso does.</strong> <code>--pair</code> asks for both halves and stores both or neither. In the app, paste one half into <strong>Add Key</strong> and it asks for the other. When <code>tofu</code> starts, the shim gives it <code>TAILSCALE_OAUTH_CLIENT_ID</code> and <code>TAILSCALE_OAUTH_CLIENT_SECRET</code> for that run. The names <code>TS_API_CLIENT_ID</code> and <code>TS_API_CLIENT_SECRET</code>, and <code>TS_OAUTH_CLIENT_ID</code> and <code>TS_OAUTH_CLIENT_SECRET</code>, work the same way.</p>
+<p>An API key by itself:</p>
+<figure class="code"><pre><code>ocluso add TAILSCALE_API_KEY --for tofu,terraform</code></pre></figure>
+<h2 id="a-key-for-an-hour-instead-of-the-secret">A key for an hour instead of the secret</h2>
+<figure class="code"><pre><code>ocluso edit TAILSCALE_OAUTH_CLIENT_SECRET --short-lived</code></pre></figure>
+<p><code>ocluso add</code> offers this when it gets both halves of a client, and <code>ocluso report</code> lists the clients you have that could do it.</p>
+<p><strong>What ocluso does.</strong> From then on, commands get an API access token as <code>TAILSCALE_API_KEY</code>, which the Terraform provider reads, in place of the client's ID and secret. Tailscale ends it after an hour.</p>
+<ul><li>The client's secret asks for Touch ID: once an hour in each terminal or AI agent conversation, and again after the screen locks. Without that, any program running as you could have ocluso make new keys.</li><li>One key is used again while it has more than 15 minutes left and the approval is open. <code>ocluso lock</code> ends both.</li><li>Each key made is in the log, as <code>mint</code>, never with its value.</li><li>If no key can be made, the command doesn't get the client's secret instead.</li></ul>
+<p><strong>What can't use it.</strong> Tools that need the client itself, such as <code>get-authkey</code> or Tailscale's Kubernetes operator. Give them a client of their own.</p>
+<h2 id="kubernetes-through-tailscale">Kubernetes through Tailscale</h2>
+<p><code>tailscale configure kubeconfig</code> writes a user called <code>tailscale-auth</code> into your kubeconfig. Its token is a stand-in (<code>unused</code>): Tailscale signs you in. <code>ocluso kube</code> knows that and doesn't list it as a login in plain text. See <a href="guide-kubernetes.html">Kubernetes</a>.</p>
+<h2 id="check-it-works">Check it works</h2>
+<figure class="code"><pre><code>ocluso check TAILSCALE_OAUTH_CLIENT_SECRET            # asks Tailscale for a token
+ocluso log TAILSCALE_OAUTH_CLIENT_SECRET --since 1d   # each key made, as mint</code></pre></figure>
+<h2 id="ocluso-s-defaults-and-when-to-tighten-them">Ocluso's defaults, and when to tighten them</h2>
+<div class="table-wrap"><table><thead><tr><th scope="col">By default</th><th scope="col">What that leaves open</th><th scope="col">Tighten it</th></tr></thead><tbody><tr><th scope="row">A command gets the client's ID and secret</th><td>a copied secret works until the client is revoked</td><td><code>--short-lived</code>: commands get a key for the hour</td></tr><tr><th scope="row">A key for the hour has every scope of the client</th><td>a command can do all the client can</td><td>make the client with only the scopes Terraform needs</td></tr><tr><th scope="row">Linked commands get the key in every folder</th><td>any repository's <code>tofu</code> uses it</td><td>link only what needs it; <code>ocluso use</code> per folder</td></tr><tr><th scope="row">AI agents may use the key</th><td>an agent's <code>tofu apply</code> changes your tailnet</td><td><code>ocluso edit TAILSCALE_OAUTH_CLIENT_SECRET --no-agents</code></td></tr><tr><th scope="row">A key for the hour is used again while the approval is open</th><td>during it, a program running as you can have keys made</td><td><code>ocluso lock</code> when you are done</td></tr></tbody></table></div>
+<h2 id="what-ocluso-doesn-t-do">What ocluso doesn't do</h2>
+<ul><li>It can't give a key for the hour fewer scopes than the client has.</li><li>It can't end a key for the hour early. It works anywhere until Tailscale ends it.</li><li><code>ocluso check</code> says whether a key or a client works, not whose it is, what it may do or when it ends.</li><li>Tailscale has no way for ocluso to replace or revoke a key for you. After a break-in, revoke it in Tailscale's admin console.</li><li>The <code>tailscale</code> program's own login on this computer is not a key ocluso handles.</li></ul>
+<h2 id="in-the-docs">In the docs</h2>
+<ul><li><a href="docs-manage.html#short-lived-more">Seven more services <span class="ver">0.16</span></a></li><li><a href="docs-careful.html#touch-id-window">Once an hour instead of every time</a></li><li><a href="docs-bring.html#kubernetes">Kubernetes</a></li></ul>
+<aside class="try-it"><h2>See what's lying around on your computer</h2><p>Free and open source. It changes nothing and sends nothing.</p><pre><code>brew install deeajayi/tap/ocluso
+ocluso report</code></pre></aside>
+  <nav class="next" aria-label="More guides">
+    <a href="guide-jfrog.html">JFrog Artifactory access tokens with ocluso<span>Before this</span></a>
+    <a href="guide-github.html">GitHub CLI, git and GitHub Actions with ocluso<span>Next</span></a>
+  </nav>
+</main>
+</div>
+
+<footer>
+  <div class="wrap foot">
+    <div><a class="brand" href="index.html"><svg aria-hidden="true"><use href="#i-logo"/></svg>Ocluso</a><p>Open source under Apache 2.0. This site counts visits with <a href="https://www.goatcounter.com">GoatCounter</a>: no cookies, nothing about you.</p></div>
+    <div><h3>Product</h3><ul><li><a href="index.html#features">Features</a></li><li><a href="index.html#install">Install</a></li><li><a href="https://github.com/DeeAjayi/ocluso/releases">Releases</a></li></ul></div>
+    <div><h3>Docs</h3><ul><li><a href="docs-start.html#quickstart">Quick start</a></li><li><a href="docs-reference.html#commands">Commands</a></li><li><a href="integrations.html">Integrations</a></li><li><a href="docs-reference.html#security">Security model</a></li><li><a href="articles.html">Articles</a></li></ul></div>
+    <div><h3>Project</h3><ul><li><a href="https://github.com/DeeAjayi/ocluso">GitHub</a></li><li><a href="https://github.com/DeeAjayi/ocluso/issues">Issues</a></li><li><a href="https://github.com/DeeAjayi/ocluso/blob/main/SECURITY.md">Report a vulnerability</a></li></ul></div>
+  </div>
+</footer>
+
+<div id="copy-status" class="sr-only" aria-live="polite"></div>
+</body>
+</html>

@@ -28,7 +28,7 @@
   <script src="script.js?v=dev" defer></script>
   <script src="docs.js?v=dev" defer></script>
   <meta name="twitter:card" content="summary_large_image">
-  <script type="application/ld+json">{"@context": "https://schema.org", "@type": "TechArticle", "headline": "Shell scripts, curl, Make and cron with ocluso", "description": "Call APIs with curl without leaving the key in your history or the process list, give Makefiles and scripts only the keys they need, and run scheduled jobs with keys from the keychain.", "url": "https://ocluso.example.com/guide-scripts-cron.html", "datePublished": "2026-12-10", "dateModified": "2026-12-10", "author": {"@type": "Organization", "name": "Ocluso", "url": "https://ocluso.example.com/"}, "mainEntityOfPage": "https://ocluso.example.com/guide-scripts-cron.html", "image": "https://ocluso.example.com/og.png"}</script>
+  <script type="application/ld+json">{"@context": "https://schema.org", "@type": "TechArticle", "headline": "Shell scripts, curl, Make and cron with ocluso", "description": "Call APIs with curl without leaving the key in your history or the process list, give Makefiles and scripts only the keys they need, and run scheduled jobs with keys from the keychain.", "url": "https://ocluso.example.com/guide-scripts-cron.html", "datePublished": "2026-12-24", "dateModified": "2026-12-24", "author": {"@type": "Organization", "name": "Ocluso", "url": "https://ocluso.example.com/"}, "mainEntityOfPage": "https://ocluso.example.com/guide-scripts-cron.html", "image": "https://ocluso.example.com/og.png"}</script>
   <script data-goatcounter="https://ocluso.goatcounter.com/count" async src="https://gc.zgo.at/count.js"></script>
 </head>
 <body>
@@ -88,6 +88,7 @@
           <li class="sub2"><a href="#what-ocluso-doesn-t-do">What ocluso doesn't do</a></li>
           <li class="sub2"><a href="#in-the-docs">In the docs</a></li>
           <li><a href="integrations.html#your-company-s-log-tools">Your company&#x27;s log tools</a></li>
+          <li><a href="integrations.html#every-service-ocluso-knows">Every service ocluso knows</a></li>
         </ul>
       </li>
       <li><a class="part" href="docs-bring.html">Bring your keys in</a></li>
@@ -104,7 +105,7 @@
 </details>
 
 <main id="main" class="doc guide">
-  <p class="meta"><a href="integrations.html">Integrations</a> · <time datetime="2026-12-10">10 December 2026</time> · 4 min read</p>
+  <p class="meta"><a href="integrations.html">Integrations</a> · <time datetime="2026-12-24">24 December 2026</time> · 4 min read</p>
   <h1 class="doc-title">Shell scripts, curl, Make and cron with ocluso</h1>
   <p class="doc-lede">Most keys end up in scripts: a <code>curl</code> to an API, a Makefile target, a nightly cron job. These are the places where a key slips into shell history, a process list or a log. Ocluso gives the script the key for the length of one run.</p>
 <figure class="diagram"><img src="diagram-scripts-cron.svg?v=dev" alt="You start a script through ocluso run with the keys it needs. Ocluso reads them from the keychain and starts the script with only those keys, optionally with a clean environment. Its output is masked, and the run is logged with the script&#x27;s name and folder." width="460" height="544" loading="lazy"></figure>

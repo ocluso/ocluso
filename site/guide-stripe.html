@@ -28,7 +28,7 @@
   <script src="script.js?v=dev" defer></script>
   <script src="docs.js?v=dev" defer></script>
   <meta name="twitter:card" content="summary_large_image">
-  <script type="application/ld+json">{"@context": "https://schema.org", "@type": "TechArticle", "headline": "Stripe keys, the Stripe CLI and webhooks with ocluso", "description": "Keep live Stripe keys behind Touch ID and away from AI agents, give development the test key, run the Stripe CLI without its login file, and replace every copy of a key in one step.", "url": "https://ocluso.example.com/guide-stripe.html", "datePublished": "2026-12-10", "dateModified": "2026-12-10", "author": {"@type": "Organization", "name": "Ocluso", "url": "https://ocluso.example.com/"}, "mainEntityOfPage": "https://ocluso.example.com/guide-stripe.html", "image": "https://ocluso.example.com/og.png"}</script>
+  <script type="application/ld+json">{"@context": "https://schema.org", "@type": "TechArticle", "headline": "Stripe keys, the Stripe CLI and webhooks with ocluso", "description": "Keep live Stripe keys behind Touch ID and away from AI agents, give development the test key, run the Stripe CLI without its login file, and replace every copy of a key in one step.", "url": "https://ocluso.example.com/guide-stripe.html", "datePublished": "2026-12-24", "dateModified": "2026-12-24", "author": {"@type": "Organization", "name": "Ocluso", "url": "https://ocluso.example.com/"}, "mainEntityOfPage": "https://ocluso.example.com/guide-stripe.html", "image": "https://ocluso.example.com/og.png"}</script>
   <script data-goatcounter="https://ocluso.goatcounter.com/count" async src="https://gc.zgo.at/count.js"></script>
 </head>
 <body>
@@ -93,6 +93,7 @@
           <li><a href="integrations.html#keys-that-are-files">Keys that are files</a></li>
           <li><a href="integrations.html#your-shell-and-scripts">Your shell and scripts</a></li>
           <li><a href="integrations.html#your-company-s-log-tools">Your company&#x27;s log tools</a></li>
+          <li><a href="integrations.html#every-service-ocluso-knows">Every service ocluso knows</a></li>
         </ul>
       </li>
       <li><a class="part" href="docs-bring.html">Bring your keys in</a></li>
@@ -109,14 +110,14 @@
 </details>
 
 <main id="main" class="doc guide">
-  <p class="meta"><a href="integrations.html">Integrations</a> · <time datetime="2026-12-10">10 December 2026</time> · 4 min read</p>
+  <p class="meta"><a href="integrations.html">Integrations</a> · <time datetime="2026-12-24">24 December 2026</time> · 4 min read</p>
   <h1 class="doc-title">Stripe keys, the Stripe CLI and webhooks with ocluso</h1>
   <p class="doc-lede">A live Stripe secret key can refund every payment and move your balance. Ocluso treats it as the most dangerous key you have: it asks for Touch ID at every use and keeps AI agents away from it, while the test key works without friction.</p>
 <figure class="diagram"><img src="diagram-stripe.svg?v=dev" alt="A live key typed into ocluso add is recognised by its sk_live_ prefix and put behind Touch ID, out of reach of AI agents. The test key goes to npm run dev as usual. Copies of the live key on Vercel are replaced when you rotate." width="460" height="526" loading="lazy"></figure>
 <h2 id="at-a-glance">At a glance</h2>
 <div class="table-wrap"><table><tbody><tr><th scope="row">Works with</th><td>the Stripe CLI, Stripe's libraries for Node, Python, Ruby and others, webhook signing secrets, Vercel, Netlify and other hosts</td></tr><tr><th scope="row">What ocluso keeps</th><td><code>sk_test_</code> and <code>sk_live_</code> secret keys, <code>rk_</code> restricted keys, <code>whsec_</code> webhook secrets</td></tr><tr><th scope="row">What a command gets</th><td>the key in its environment; the live key only after Touch ID</td></tr><tr><th scope="row">Set up in</th><td>2 minutes</td></tr></tbody></table></div>
 <h2 id="if-you-keep-the-default">If you keep the default</h2>
-<ul><li><strong>The live key sits next to the test key.</strong> <code>.env</code> files often hold both, or a live key "just for this test", and AI agents read <code>.env</code>.</li><li><strong>A secret key can do almost everything.</strong> Refunds, payouts, customer data and creating more keys. A leaked one is used fast.</li><li>**<code>stripe login</code> writes keys to a file.** The Stripe CLI keeps its keys in <code>~/.config/stripe/config.toml</code>, where any program can read them.</li><li><strong>Live keys live in many places</strong>: your laptop, CI, Vercel, a teammate's <code>.env</code>. Rolling a key in the dashboard breaks the ones nobody remembered.</li><li><strong>Webhook secrets are copied by hand</strong> from <code>stripe listen</code> output into <code>.env</code>, and then into the host.</li></ul>
+<ul><li><strong>The live key sits next to the test key.</strong> <code>.env</code> files often hold both, or a live key "just for this test", and AI agents read <code>.env</code>.</li><li><strong>A secret key can do almost everything.</strong> Refunds, payouts, customer data and creating more keys. A leaked one is used fast.</li><li><strong><code>stripe login</code> writes keys to a file.</strong> The Stripe CLI keeps its keys in <code>~/.config/stripe/config.toml</code>, where any program can read them.</li><li><strong>Live keys live in many places</strong>: your laptop, CI, Vercel, a teammate's <code>.env</code>. Rolling a key in the dashboard breaks the ones nobody remembered.</li><li><strong>Webhook secrets are copied by hand</strong> from <code>stripe listen</code> output into <code>.env</code>, and then into the host.</li></ul>
 <h2 id="test-and-live-keys">Test and live keys</h2>
 <figure class="code"><pre><code>ocluso add STRIPE_SECRET_KEY                 # paste the sk_test_ key
 ocluso add STRIPE_LIVE_KEY --env STRIPE_SECRET_KEY   # paste the sk_live_ key; asks to set up Touch ID

@@ -28,7 +28,7 @@
   <script src="script.js?v=dev" defer></script>
   <script src="docs.js?v=dev" defer></script>
   <meta name="twitter:card" content="summary_large_image">
-  <script type="application/ld+json">{"@context": "https://schema.org", "@type": "TechArticle", "headline": "Splunk, Datadog, Grafana Loki, Elasticsearch and OpenTelemetry with ocluso", "description": "Send ocluso's activity log from developers' laptops to your company's log tool. What each level sends, the token each product needs, and how to trace a leaked key back to the laptop and AI session that used it.", "url": "https://ocluso.example.com/guide-log-tools.html", "datePublished": "2026-12-10", "dateModified": "2026-12-10", "author": {"@type": "Organization", "name": "Ocluso", "url": "https://ocluso.example.com/"}, "mainEntityOfPage": "https://ocluso.example.com/guide-log-tools.html", "image": "https://ocluso.example.com/og.png"}</script>
+  <script type="application/ld+json">{"@context": "https://schema.org", "@type": "TechArticle", "headline": "Splunk, Datadog, Grafana Loki, Elasticsearch and OpenTelemetry with ocluso", "description": "Send ocluso's activity log from developers' laptops to your company's log tool. What each level sends, the token each product needs, and how to trace a leaked key back to the laptop and AI session that used it.", "url": "https://ocluso.example.com/guide-log-tools.html", "datePublished": "2026-12-24", "dateModified": "2026-12-24", "author": {"@type": "Organization", "name": "Ocluso", "url": "https://ocluso.example.com/"}, "mainEntityOfPage": "https://ocluso.example.com/guide-log-tools.html", "image": "https://ocluso.example.com/og.png"}</script>
   <script data-goatcounter="https://ocluso.goatcounter.com/count" async src="https://gc.zgo.at/count.js"></script>
 </head>
 <body>
@@ -88,6 +88,7 @@
           <li class="sub2"><a href="#check-it-works">Check it works</a></li>
           <li class="sub2"><a href="#what-ocluso-doesn-t-do">What ocluso doesn't do</a></li>
           <li class="sub2"><a href="#in-the-docs">In the docs</a></li>
+          <li><a href="integrations.html#every-service-ocluso-knows">Every service ocluso knows</a></li>
         </ul>
       </li>
       <li><a class="part" href="docs-bring.html">Bring your keys in</a></li>
@@ -104,7 +105,7 @@
 </details>
 
 <main id="main" class="doc guide">
-  <p class="meta"><a href="integrations.html">Integrations</a> · <time datetime="2026-12-10">10 December 2026</time> · 5 min read</p>
+  <p class="meta"><a href="integrations.html">Integrations</a> · <time datetime="2026-12-24">24 December 2026</time> · 5 min read</p>
   <h1 class="doc-title">Splunk, Datadog, Grafana Loki, Elasticsearch and OpenTelemetry with ocluso</h1>
   <p class="doc-lede">Ocluso writes a line every time a key is used: who, which key, which program, and whether it was refused. That log lives on the laptop, where its owner, or malware running as them, can change it. Sending a copy to your company's log tool puts it where the laptop can't reach.</p>
 <figure class="diagram"><img src="diagram-log-tools.svg?v=dev" alt="Each use of a key adds a line to ocluso&#x27;s log on the laptop. A small process sends the lines in batches to the company&#x27;s log tool over HTTPS, with a write-only token, and keeps them until the tool confirms they are stored. No key is ever in a line." width="460" height="544" loading="lazy"></figure>

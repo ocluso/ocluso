@@ -71,6 +71,8 @@ ocluso run -t STRIPE_KEY -t DB_PASSWORD -- npm run dev
 
 Ocluso keeps the reference and runs `gcloud secrets versions access` with your sign-in each time. See [secret managers](secret-managers.md).
 
+Ocluso can also write there (0.16), which adds a new version: see [writing to a manager](secret-managers.md#writing-to-a-manager). That was tried with a stand-in for gcloud, not yet with a real account.
+
 ## GKE
 
 A GKE kubeconfig signs in with `gke-gcloud-auth-plugin`, which uses your gcloud sign-in. That is already a command rather than a stored token, so `ocluso kube move` leaves it alone. To keep AI agents out of a production cluster, give them a separate, read-only login; see [Kubernetes](kubernetes.md).
