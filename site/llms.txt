@@ -21,8 +21,17 @@ Install: `brew install deeajayi/tap/ocluso` (the Mac app: `brew install --cask d
 - Stopping determined malware: a program running as the user can still reach the keychain.
 
 ## Docs
-- [Developer docs](https://ocluso.example.com/docs.html)
-- [Use it with gh, Terraform, npm, Docker, Kubernetes and more](https://ocluso.example.com/docs.html#tools)
+- [Developer docs](https://ocluso.example.com/docs.html), in ten parts:
+  - [Get started](https://ocluso.example.com/docs-start.html): install, quick start, how a command gets a key
+  - [Bring your keys in](https://ocluso.example.com/docs-bring.html): your tools, .env and shell files, config files, MCP settings, logins, SSH keys, Kubernetes, 1Password and other managers
+  - [Manage a key](https://ocluso.example.com/docs-manage.html): add, replace, remove, which projects get it, where it is used, checks, short-lived and stand-in keys
+  - [How careful](https://ocluso.example.com/docs-careful.html): Touch ID, levels (Sealed, Vault), rules
+  - [Projects and teams](https://ocluso.example.com/docs-projects.html): what a repository asks for, approving it, teams, company laptops
+  - [AI agents](https://ocluso.example.com/docs-agents.html): set up, what agents can and can't do, pause, ask each time, lock down, the MCP server
+  - [See what happened](https://ocluso.example.com/docs-log.html): the log, alerts, hosts, why something was blocked, decoys, sending the log elsewhere
+  - [When something goes wrong](https://ocluso.example.com/docs-trouble.html): troubleshooting, a leaked key, after a break-in
+  - [The Mac app](https://ocluso.example.com/docs-app.html): the window and the menu bar
+  - [Reference](https://ocluso.example.com/docs-reference.html): security model, every command, exit codes, JSON, files and variables
 - [Integration guides](https://ocluso.example.com/integrations.html):
   - [1Password with ocluso](https://ocluso.example.com/guide-1password.html)
   - [Claude Code, Codex, Cursor and other AI agents with ocluso](https://ocluso.example.com/guide-ai-agents.html)
@@ -46,5 +55,5 @@ Install: `brew install deeajayi/tap/ocluso` (the Mac app: `brew install --cask d
   - [Stripe keys, the Stripe CLI and webhooks with ocluso](https://ocluso.example.com/guide-stripe.html)
   - [Terraform and OpenTofu with ocluso](https://ocluso.example.com/guide-terraform.html)
   - [mise, asdf, nvm, pyenv, tfenv and direnv with ocluso](https://ocluso.example.com/guide-version-managers.html)
-- [Security model and limits](https://ocluso.example.com/docs.html#security)
+- [Security model and limits](https://ocluso.example.com/docs-reference.html#security)
 - [Source, Apache 2.0](https://github.com/DeeAjayi/ocluso)

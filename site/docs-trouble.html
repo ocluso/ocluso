@@ -1,0 +1,155 @@
+<!doctype html>
+<!--
+  ocluso developer docs. Written by site/docs.py from site/docs-src: edit those files, not this one.
+  Facts here mirror README.md and docs/*.md in the repository; update both together.
+  "?v=dev" on asset URLs is replaced with a content hash by site/deploy.sh.
+-->
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>When something goes wrong · ocluso docs</title>
+  <meta name="description" content="A command that fails, a key that leaked, a computer that was broken into.">
+  <meta name="theme-color" content="#ffffff">
+  <meta name="color-scheme" content="light">
+  <link rel="canonical" href="https://ocluso.example.com/docs-trouble.html">
+  <link rel="icon" href="favicon.svg?v=dev" type="image/svg+xml">
+  <link rel="icon" href="favicon-32.png?v=dev" sizes="32x32" type="image/png">
+  <link rel="apple-touch-icon" href="apple-touch-icon.png?v=dev">
+  <meta property="og:type" content="article">
+  <meta property="og:site_name" content="ocluso">
+  <meta property="og:title" content="When something goes wrong · ocluso docs">
+  <meta property="og:description" content="A command that fails, a key that leaked, a computer that was broken into.">
+  <meta property="og:url" content="https://ocluso.example.com/docs-trouble.html">
+  <meta property="og:image" content="https://ocluso.example.com/og.png">
+  <link rel="stylesheet" href="styles.css?v=dev">
+  <link rel="stylesheet" href="docs.css?v=dev">
+  <script>document.documentElement.classList.add('js')</script>
+  <script src="script.js?v=dev" defer></script>
+  <script src="docs.js?v=dev" defer></script>
+  <script data-goatcounter="https://ocluso.goatcounter.com/count" async src="https://gc.zgo.at/count.js"></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
+  <symbol id="i-logo" viewBox="3 3 26 26"><path d="M16 3A13 13 0 0 0 3.35 13H28.65A13 13 0 0 0 16 3zM3 16A13 13 0 0 0 4.22 21.5H27.78A13 13 0 0 0 29 16zM6.16 24.5A13 13 0 0 0 16 29 13 13 0 0 0 25.84 24.5z" fill="currentColor"/></symbol>
+  <symbol id="i-copy" viewBox="0 0 24 24"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19.5 7"/></symbol>
+  <symbol id="i-branch" viewBox="0 0 24 24"><path d="M6 3v12"/><circle cx="18" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M18 9a9 9 0 0 1-9 9"/></symbol>
+</svg>
+
+<header class="nav">
+  <div class="wrap nav-inner">
+    <a class="brand" href="index.html"><svg aria-hidden="true"><use href="#i-logo"/></svg>Ocluso</a>
+    <nav aria-label="Primary"><ul class="nav-links">
+      <li class="wide"><a href="index.html#features">Features</a></li>
+      <li class="wide"><a href="index.html#agents">Agents</a></li>
+      <li><a href="docs.html" aria-current="page">Docs</a></li>
+      <li class="wide"><a href="integrations.html">Integrations</a></li>
+      <li class="wide"><a href="articles.html">Articles</a></li>
+      <li><a href="https://github.com/DeeAjayi/ocluso">GitHub</a></li>
+    </ul></nav>
+    <a class="btn main" href="index.html#install">Install</a>
+  </div>
+</header>
+
+<div class="wrap doc-wrap">
+
+<details class="toc" aria-label="Docs">
+  <summary>Docs: When something goes wrong</summary>
+  <div class="toc-body">
+    <ul class="toc-parts">
+      <li><a class="part" href="docs.html">Overview</a></li>
+      <li><a class="part" href="docs-start.html">Get started</a></li>
+      <li><a class="part" href="docs-bring.html">Bring your keys in</a></li>
+      <li><a class="part" href="docs-manage.html">Manage a key</a></li>
+      <li><a class="part" href="docs-careful.html">How careful</a></li>
+      <li><a class="part" href="docs-projects.html">Projects and teams</a></li>
+      <li><a class="part" href="docs-agents.html">AI agents</a></li>
+      <li><a class="part" href="docs-log.html">See what happened</a></li>
+      <li class="here"><a class="part" href="docs-trouble.html" aria-current="page">When something goes wrong</a>
+        <ul>
+          <li><a href="#troubleshooting">Troubleshooting</a></li>
+          <li><a href="#leaked">Investigate a leaked key</a></li>
+          <li><a href="#hacked">After a break-in</a></li>
+        </ul>
+      </li>
+      <li><a class="part" href="docs-app.html">The Mac app</a></li>
+      <li><a class="part" href="docs-reference.html">Reference</a></li>
+    </ul>
+  </div>
+</details>
+
+<main id="main" class="doc">
+  <h1 class="doc-title">When something goes wrong</h1>
+  <p class="doc-lede">A command that fails, a key that leaked, a computer that was broken into.</p>
+
+  <section id="troubleshooting" aria-labelledby="h-troubleshooting">
+    <h2 id="h-troubleshooting">Troubleshooting</h2>
+    <div class="table-wrap">
+      <table>
+        <caption class="sr-only">Common messages and what to do</caption>
+        <thead><tr><th scope="col">What you see</th><th scope="col">What it means and what to do</th></tr></thead>
+        <tbody>
+          <tr><td>A bound command does not get its token</td><td>The shim directory is not first on your PATH in this shell. Open a new terminal after <code>ocluso setup</code>, or check with <code>ocluso shims list</code>, which says so. <code>ocluso run -t NAME -- cmd</code> always works.</td></tr>
+          <tr><td><code>unknown token "NAME"</code></td><td>Nothing is stored under that name on this machine. Add it with <code>ocluso add NAME</code>; see names with <code>ocluso list</code>.</td></tr>
+          <tr><td><code>… is not trusted on this machine</code></td><td>The repository's file has not been approved here. Read the request and run <code>ocluso trust</code>.</td></tr>
+          <tr><td><code>… has changed since you trusted it</code></td><td>The file now asks for different tokens, commands or aliases. In a terminal, ocluso shows the new request and asks before the command goes on; new keys are marked <code>(new)</code>. Elsewhere (scripts, CI, agents) run <code>ocluso trust</code> to review it.</td></tr>
+          <tr><td><code>… must be a regular file</code>, or a line or entry is reported as invalid</td><td>The repository's file is a symlink or holds something other than plain names. ocluso ignores it until it is fixed.</td></tr>
+          <tr><td><code>… is not available to AI agents</code></td><td>The command changes ocluso or reveals a value, and an agent session was detected. Run it yourself in a normal terminal.</td></tr>
+          <tr><td><code>token NAME is marked off-limits to AI agents</code></td><td>The token was added with <code>--no-agents</code>. Run the command yourself, or allow agents with <code>ocluso edit NAME --agents</code>.</td></tr>
+          <tr><td><code>check</code> exits 3</td><td>The provider could not be reached. The token's state is unknown, not bad. Try again when you are online.</td></tr>
+          <tr><td>A 1Password prompt appears on every command</td><td>Reads go through the 1Password app. How long an approval lasts is set in 1Password's own security settings.</td></tr>
+          <tr><td>your GitHub login may not manage the secrets of …</td><td><code>ocluso send</code> uses your <code>gh</code> login, or the key you linked to <code>gh</code>. A fine-grained token needs the Secrets permission for that repository (Environments for <code>--env</code>), a classic one the <code>repo</code> scope.</td></tr>
+          <tr><td>an old value is still in …</td><td>You replaced a key, and a <a href="docs-manage.html#send">copy elsewhere</a> still has the old one. Run <code>ocluso send NAME</code>.</td></tr>
+          <tr><td>your company's settings switch off hooks in Claude Code</td><td>Ocluso can't check commands or pasted keys there. See <a href="docs-projects.html#companies">Company laptops</a>.</td></tr>
+          <tr><td>Setup wants to change a file again</td><td>That file was edited since the last setup. Press <code>d</code> to see the exact lines before you approve.</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section id="leaked" aria-labelledby="h-leaked">
+    <h2 id="h-leaked">Investigate a leaked key</h2>
+    <figure class="code">
+<pre><code><span class="p">$ </span>ocluso log --leaked        <span class="cm"># paste it at the hidden prompt: where this computer used it</span>
+<span class="p">$ </span>ocluso log --session ID    <span class="cm"># everything one AI session did</span>
+<span class="p">$ </span>ocluso log --id ID         <span class="cm"># one use, from start to end</span></code></pre>
+    </figure>
+    <p>The key is not stored or sent. With <code>trace</code>, search your log product for the fingerprint it prints. GitHub's audit log can find the same token by it.</p>
+    <div class="note">
+      <p>The log is evidence, not proof. It records what went through ocluso on this machine. A process running as you could edit the file, and a direct keychain read that slips past the guard will not appear in it.</p>
+    </div>
+  </section>
+
+  <section id="hacked" aria-labelledby="h-hacked">
+    <h2 id="h-hacked">If your computer was hacked</h2>
+    <p><code>ocluso hacked</code> lists every key, the most dangerous first, with the page that cancels it, and keeps track of what you replaced. It starts with the most important advice: if this computer may not be clean, make the new keys on another one.</p>
+    <figure class="code">
+<pre><code><span class="p">$ </span>ocluso hacked --cancel --dry-run   <span class="cm"># which ones ocluso can revoke by itself</span>
+<span class="p">$ </span>ocluso hacked --cancel             <span class="cm"># asks once, then revokes them all</span></code></pre>
+    </figure>
+    <p>This revokes your keys at GitHub, GitLab, npm, Slack, Vercel, Buildkite and AWS, and checks that they are dead. For the rest you get the page. In the app it is the <strong>Break-in</strong> page. <strong>It can't be undone</strong>, except at AWS, where the key is only switched off. Keys behind Touch ID are left alone unless you name them.</p>
+    <img class="app-shot" src="app-break-in.webp?v=dev" width="1840" height="1180" loading="lazy" alt="The Break-in page: 6 keys to replace. Stop everything pauses all AI agents. Ocluso can revoke GITHUB_TOKEN, NPM_TOKEN and VERCEL_TOKEN right now, with one button. STRIPE_KEY and the rest each have a button that opens the page where the key was made.">
+  </section>
+
+  <nav class="next" aria-label="More of the docs">
+    <a href="docs-log.html">See what happened<span>Before this</span></a>
+    <a href="docs-app.html">The Mac app<span>Next</span></a>
+  </nav>
+</main>
+</div>
+
+<footer>
+  <div class="wrap foot">
+    <div><a class="brand" href="index.html"><svg aria-hidden="true"><use href="#i-logo"/></svg>Ocluso</a><p>Open source under Apache 2.0. This site counts visits with <a href="https://www.goatcounter.com">GoatCounter</a>: no cookies, nothing about you.</p></div>
+    <div><h3>Product</h3><ul><li><a href="index.html#features">Features</a></li><li><a href="index.html#install">Install</a></li><li><a href="https://github.com/DeeAjayi/ocluso/releases">Releases</a></li></ul></div>
+    <div><h3>Docs</h3><ul><li><a href="docs-start.html#quickstart">Quick start</a></li><li><a href="docs-reference.html#commands">Commands</a></li><li><a href="integrations.html">Integrations</a></li><li><a href="docs-reference.html#security">Security model</a></li><li><a href="articles.html">Articles</a></li></ul></div>
+    <div><h3>Project</h3><ul><li><a href="https://github.com/DeeAjayi/ocluso">GitHub</a></li><li><a href="https://github.com/DeeAjayi/ocluso/issues">Issues</a></li><li><a href="https://github.com/DeeAjayi/ocluso/blob/main/SECURITY.md">Report a vulnerability</a></li></ul></div>
+  </div>
+</footer>
+
+<div id="copy-status" class="sr-only" aria-live="polite"></div>
+</body>
+</html>

@@ -252,7 +252,7 @@ OPENAI_API_KEY   <span class="bad">SEEN by Claude Code in 1 conversation,
       </div>
       <div class="level-cmds" aria-label="The commands"><div><span>Each key, and what it could be</span>ocluso level</div><div><span>One key</span>ocluso edit STRIPE_KEY --level ask</div><div><span>Every key at least this</span>ocluso level --floor ask</div></div>
     </div>
-    <p class="under">Anyone may raise a level, AI agents too. Lowering one is for people, takes Touch ID from Ask up, and is logged. <a href="docs.html#levels">How levels work</a></p>
+    <p class="under">Anyone may raise a level, AI agents too. Lowering one is for people, takes Touch ID from Ask up, and is logged. <a href="docs-careful.html#levels">How levels work</a></p>
 
     <div class="split" id="rules">
       <div>
@@ -264,7 +264,7 @@ OPENAI_API_KEY   <span class="bad">SEEN by Claude Code in 1 conversation,
           <li><b>Agents propose, you decide.</b> An agent can ask for a stricter rule. Loosening one takes your Touch ID.</li>
         </ul>
         <p>Ocluso sorts <code>gh</code>, <code>git</code>, <code>aws</code> and <code>kubectl</code> commands. Other programs count as unknown, and ask.</p>
-        <a class="more" href="docs.html#rules">How rules work →</a>
+        <a class="more" href="docs-careful.html#rules">How rules work →</a>
       </div>
       <div class="board" role="img" aria-label="What a GitHub token may do. gh pr list is a read and goes through. git push is a write and asks for Touch ID once an hour. gh secret set is an admin action and asks every time. git push by an AI agent is refused, if you say so.">
         <div class="board-head"><b>GITHUB_TOKEN</b><span>what it may do</span></div>
@@ -309,7 +309,7 @@ OPENAI_API_KEY   <span class="bad">SEEN by Claude Code in 1 conversation,
       <div class="card"><div class="meter" aria-hidden="true"><b class="on"></b><b class="on"></b><b></b><span>Ask each time</span></div><h3>Ask each time</h3><p>In temporary and scratch folders, or a folder you name, an agent needs your Touch ID at every use of a key. You, in a terminal, are not asked.</p><pre><span class="dim">$</span> ocluso lock --scratch --agents</pre></div>
       <div class="card"><div class="meter" aria-hidden="true"><b class="on"></b><b class="on"></b><b class="on"></b><span>A sandbox</span></div><h3>Lock down</h3><p>Turns on Claude Code's or Codex's own sandbox, so Ocluso is the agent's only way to a key. Then it tests that from inside.</p><pre><span class="dim">$</span> ocluso lockdown claude</pre></div>
     </div>
-    <p class="under">A conversation's id is what the agent says it is, and Claude Code's own docs say its sandbox isn't a full security boundary. A container is stronger. <a href="docs.html#agent-limits">What each one covers</a></p>
+    <p class="under">A conversation's id is what the agent says it is, and Claude Code's own docs say its sandbox isn't a full security boundary. A container is stronger. <a href="docs-agents.html#agent-limits">What each one covers</a></p>
   </div>
 </section>
 
@@ -330,7 +330,7 @@ OPENAI_API_KEY   <span class="bad">SEEN by Claude Code in 1 conversation,
 []
 <span class="dim">$</span> gh auth token
 <span class="good">[REDACTED:GITHUB_TOKEN]</span></pre></div>
-      <div><h3>A seatbelt, not a wall</h3><p>Agents go through the same shim. A second check looks at each command before it runs, and stops the ones that ask for the key itself, like <code>gh auth token</code> or a keychain lookup.</p><p>That check catches the obvious ways, not every way. The real program has the key while it runs and can send it anywhere, so link keys only to programs you trust, and raise the level of the keys that matter most. <a href="docs.html#security">Read the security model</a></p></div>
+      <div><h3>A seatbelt, not a wall</h3><p>Agents go through the same shim. A second check looks at each command before it runs, and stops the ones that ask for the key itself, like <code>gh auth token</code> or a keychain lookup.</p><p>That check catches the obvious ways, not every way. The real program has the key while it runs and can send it anywhere, so link keys only to programs you trust, and raise the level of the keys that matter most. <a href="docs-reference.html#security">Read the security model</a></p></div>
     </div>
   </div>
 </section>
@@ -342,7 +342,7 @@ OPENAI_API_KEY   <span class="bad">SEEN by Claude Code in 1 conversation,
       <div class="card"><h3>Keys for the hour</h3><p>If no temporary key can be made, the command gets none, not the real one.</p>
         <p class="chips"><span class="chip">AWS</span><span class="chip">AWS single sign-on</span><span class="chip">Google Cloud</span><span class="chip">GitHub Apps</span></p>
         <p class="chips"><span class="chip new">GitHub and GitLab sign-in</span><span class="chip new">Tailscale</span><span class="chip new">Cloudflare</span><span class="chip new">Vault</span><span class="chip new">JFrog</span><span class="chip new">Kubernetes</span><span class="chip new">Azure</span></p>
-        <p class="legend"><span class="chip new">In mint</span> arrive with <span class="ver">0.16</span> <a href="docs.html#short-lived">How</a></p>
+        <p class="legend"><span class="chip new">In mint</span> arrive with <span class="ver">0.16</span> <a href="docs-manage.html#short-lived">How</a></p>
         <div class="hour" aria-hidden="true"><svg viewBox="0 0 36 36"><circle cx="18" cy="18" r="15"/><circle class="left" cx="18" cy="18" r="15" pathLength="100" transform="rotate(-90 18 18)"/></svg><span><b>Made at 10:02 for <code>tofu plan</code></b>Ends at 11:02, by itself.</span></div>
         <pre><span class="dim">$</span> ocluso edit AWS_SECRET_ACCESS_KEY --short-lived</pre></div>
       <div class="card"><h3>Your app never gets the real AI key</h3><p>The program gets a stand-in that is worthless once it ends. Ocluso puts the real key in on its way to the provider, and nowhere else.</p>
@@ -383,7 +383,7 @@ Go ahead? [y/N] y
       <li><b>You revoke them at once</b><code>ocluso hacked --cancel</code> revokes keys at GitHub, GitLab, npm, Slack, AWS and others. For the rest, each key links to the page that does it.</li>
       <li><b>Nothing else breaks</b>Store the new key once, and every project that uses it through Ocluso gets it.</li>
     </ol>
-    <p class="honest">Ocluso isn't antivirus. Malware running as you can still try your keychain, and Ocluso doesn't hold your passwords, or SSH keys you haven't given it. <a href="docs.html#security">What it stops and what it doesn't</a></p>
+    <p class="honest">Ocluso isn't antivirus. Malware running as you can still try your keychain, and Ocluso doesn't hold your passwords, or SSH keys you haven't given it. <a href="docs-reference.html#security">What it stops and what it doesn't</a></p>
   </div>
 </section>
 
@@ -398,7 +398,7 @@ Go ahead? [y/N] y
           <li>Replace a key in four guided steps, its copies included.</li>
           <li>Keys still in plain text, each with its own button.</li>
         </ul>
-        <div class="row"><a class="btn main" href="https://github.com/DeeAjayi/ocluso/releases/latest/download/Ocluso.zip">Download the Mac app</a><a class="btn" href="docs.html#app">What it shows</a></div>
+        <div class="row"><a class="btn main" href="https://github.com/DeeAjayi/ocluso/releases/latest/download/Ocluso.zip">Download the Mac app</a><a class="btn" href="docs-app.html#app">What it shows</a></div>
       </div>
       <div>
         <div class="shots">
@@ -434,8 +434,8 @@ Go ahead? [y/N] y
 <section class="band"><div class="wrap">
   <div class="center"><h2>Questions</h2></div>
   <div class="faq">
-      <details><summary>Can my agent still get a key if it tries?</summary><p>At the Standard level, yes, if it tries hard enough. A program running as you can reach your keychain, and a command you link a key to receives it and can send it anywhere. Ocluso closes the everyday ways a key ends up in a chat (files, output, pasting) and stops the obvious attempts. For the keys that must not leak, raise the level: Touch ID, a stand-in or a key for the hour today, Sealed and Vault with 0.16. <a href="docs.html#security">What it stops and what it doesn't</a></p></details>
-      <details><summary>What is 0.16, and can I use it now?</summary><p>It is what was built since 0.15: levels, rules, pause and lock down, decoys, more keys for the hour and a new layout for the app. It isn't released yet, so <code>brew install</code> gives you 0.15. To try it now, <a href="docs.html#source">build from source</a>.</p></details>
+      <details><summary>Can my agent still get a key if it tries?</summary><p>At the Standard level, yes, if it tries hard enough. A program running as you can reach your keychain, and a command you link a key to receives it and can send it anywhere. Ocluso closes the everyday ways a key ends up in a chat (files, output, pasting) and stops the obvious attempts. For the keys that must not leak, raise the level: Touch ID, a stand-in or a key for the hour today, Sealed and Vault with 0.16. <a href="docs-reference.html#security">What it stops and what it doesn't</a></p></details>
+      <details><summary>What is 0.16, and can I use it now?</summary><p>It is what was built since 0.15: levels, rules, pause and lock down, decoys, more keys for the hour and a new layout for the app. It isn't released yet, so <code>brew install</code> gives you 0.15. To try it now, <a href="docs-reference.html#source">build from source</a>.</p></details>
       <details><summary>Does my company need to adopt it?</summary><p>No. It runs on your own computer, and works the same whether one person uses it or the whole team does.</p></details>
       <details><summary>What if I already use 1Password or Vault?</summary><p>Keep them. Ocluso can read keys from there each time a command needs one, without copying them, and adds the parts around it: which command gets which key, expiry, and what agents may use.</p></details>
       <details><summary>I don't need this, do I?</summary><p>Find out: <code>ocluso report</code> lists the keys any program on your computer could read right now. It changes nothing and sends nothing.</p></details>
@@ -443,12 +443,12 @@ Go ahead? [y/N] y
       <details><summary>Does it work in CI?</summary><p>It's made for developers' machines. In CI, use your provider's short-lived logins, such as GitHub's OIDC.</p></details>
       <details><summary>How do I remove it?</summary><p>Run <code>ocluso teardown</code>, then <code>brew uninstall ocluso</code>. Your keys stay in your keychain until you delete them.</p></details>
       <details><summary>Can a company see which laptops have keys lying around?</summary><p>Yes, as numbers only: how many keys are in plain text, how many are overdue and whether AI agents are guarded. No key names, files or commands. Your own device management collects it, and each person can see when it was asked. <a href="https://github.com/DeeAjayi/ocluso/blob/main/docs/COMPANIES.md">How it works</a></p></details>
-      <details><summary>Can our log tool get the activity log?</summary><p>Yes, if you or your company switch it on. Ocluso sends who used which key, never a key, to Splunk, Datadog, Grafana Loki, Elasticsearch, anything that takes OpenTelemetry, or your own address. <a href="docs.html#log-to">How</a></p></details>
+      <details><summary>Can our log tool get the activity log?</summary><p>Yes, if you or your company switch it on. Ocluso sends who used which key, never a key, to Splunk, Datadog, Grafana Loki, Elasticsearch, anything that takes OpenTelemetry, or your own address. <a href="docs-log.html#log-to">How</a></p></details>
     </div>
 </div></section>
 
 <section class="end" id="install">
-  <div class="wrap"><h2>Free and open source</h2><div class="row"><div class="cmd"><code><span class="p" aria-hidden="true">$ </span>brew install deeajayi/tap/ocluso</code><button class="copy" type="button" data-copy="brew install deeajayi/tap/ocluso" aria-label="Copy the install command"><svg class="icon i-copy" aria-hidden="true"><use href="#i-copy"/></svg><svg class="icon i-check" aria-hidden="true"><use href="#i-check"/></svg></button></div></div><p>For macOS and Linux. No account, no server, no telemetry. Then type <code>ocluso</code>: it shows a plan and asks before it changes anything. The Mac app: <code>brew install --cask deeajayi/tap/ocluso-app</code> or <a href="https://github.com/DeeAjayi/ocluso/releases/latest/download/Ocluso.zip">download it</a>. <a href="docs.html#install">Other ways to install</a></p></div>
+  <div class="wrap"><h2>Free and open source</h2><div class="row"><div class="cmd"><code><span class="p" aria-hidden="true">$ </span>brew install deeajayi/tap/ocluso</code><button class="copy" type="button" data-copy="brew install deeajayi/tap/ocluso" aria-label="Copy the install command"><svg class="icon i-copy" aria-hidden="true"><use href="#i-copy"/></svg><svg class="icon i-check" aria-hidden="true"><use href="#i-check"/></svg></button></div></div><p>For macOS and Linux. No account, no server, no telemetry. Then type <code>ocluso</code>: it shows a plan and asks before it changes anything. The Mac app: <code>brew install --cask deeajayi/tap/ocluso-app</code> or <a href="https://github.com/DeeAjayi/ocluso/releases/latest/download/Ocluso.zip">download it</a>. <a href="docs-start.html#install">Other ways to install</a></p></div>
 </section>
 </main>
 
@@ -456,7 +456,7 @@ Go ahead? [y/N] y
   <div class="wrap foot">
     <div><a class="brand" href="#main"><svg aria-hidden="true"><use href="#i-logo"/></svg>Ocluso</a><p>Open source under Apache 2.0. This site counts visits with <a href="https://www.goatcounter.com">GoatCounter</a>: no cookies, nothing about you.</p></div>
     <div><h3>Product</h3><ul><li><a href="#features">Features</a></li><li><a href="#install">Install</a></li><li><a href="https://github.com/DeeAjayi/ocluso/releases">Releases</a></li></ul></div>
-    <div><h3>Docs</h3><ul><li><a href="docs.html#quickstart">Quick start</a></li><li><a href="docs.html#commands">Commands</a></li><li><a href="integrations.html">Integrations</a></li><li><a href="docs.html#security">Security model</a></li><li><a href="articles.html">Articles</a></li></ul></div>
+    <div><h3>Docs</h3><ul><li><a href="docs-start.html#quickstart">Quick start</a></li><li><a href="docs-reference.html#commands">Commands</a></li><li><a href="integrations.html">Integrations</a></li><li><a href="docs-reference.html#security">Security model</a></li><li><a href="articles.html">Articles</a></li></ul></div>
     <div><h3>Project</h3><ul><li><a href="https://github.com/DeeAjayi/ocluso">GitHub</a></li><li><a href="https://github.com/DeeAjayi/ocluso/issues">Issues</a></li><li><a href="https://github.com/DeeAjayi/ocluso/blob/main/SECURITY.md">Report a vulnerability</a></li></ul></div>
   </div>
 </footer>

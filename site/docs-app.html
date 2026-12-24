@@ -1,0 +1,133 @@
+<!doctype html>
+<!--
+  ocluso developer docs. Written by site/docs.py from site/docs-src: edit those files, not this one.
+  Facts here mirror README.md and docs/*.md in the repository; update both together.
+  "?v=dev" on asset URLs is replaced with a content hash by site/deploy.sh.
+-->
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>The Mac app · ocluso docs</title>
+  <meta name="description" content="The same keys in a window and in the menu bar.">
+  <meta name="theme-color" content="#ffffff">
+  <meta name="color-scheme" content="light">
+  <link rel="canonical" href="https://ocluso.example.com/docs-app.html">
+  <link rel="icon" href="favicon.svg?v=dev" type="image/svg+xml">
+  <link rel="icon" href="favicon-32.png?v=dev" sizes="32x32" type="image/png">
+  <link rel="apple-touch-icon" href="apple-touch-icon.png?v=dev">
+  <meta property="og:type" content="article">
+  <meta property="og:site_name" content="ocluso">
+  <meta property="og:title" content="The Mac app · ocluso docs">
+  <meta property="og:description" content="The same keys in a window and in the menu bar.">
+  <meta property="og:url" content="https://ocluso.example.com/docs-app.html">
+  <meta property="og:image" content="https://ocluso.example.com/og.png">
+  <link rel="stylesheet" href="styles.css?v=dev">
+  <link rel="stylesheet" href="docs.css?v=dev">
+  <script>document.documentElement.classList.add('js')</script>
+  <script src="script.js?v=dev" defer></script>
+  <script src="docs.js?v=dev" defer></script>
+  <script data-goatcounter="https://ocluso.goatcounter.com/count" async src="https://gc.zgo.at/count.js"></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
+  <symbol id="i-logo" viewBox="3 3 26 26"><path d="M16 3A13 13 0 0 0 3.35 13H28.65A13 13 0 0 0 16 3zM3 16A13 13 0 0 0 4.22 21.5H27.78A13 13 0 0 0 29 16zM6.16 24.5A13 13 0 0 0 16 29 13 13 0 0 0 25.84 24.5z" fill="currentColor"/></symbol>
+  <symbol id="i-copy" viewBox="0 0 24 24"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19.5 7"/></symbol>
+  <symbol id="i-branch" viewBox="0 0 24 24"><path d="M6 3v12"/><circle cx="18" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M18 9a9 9 0 0 1-9 9"/></symbol>
+</svg>
+
+<header class="nav">
+  <div class="wrap nav-inner">
+    <a class="brand" href="index.html"><svg aria-hidden="true"><use href="#i-logo"/></svg>Ocluso</a>
+    <nav aria-label="Primary"><ul class="nav-links">
+      <li class="wide"><a href="index.html#features">Features</a></li>
+      <li class="wide"><a href="index.html#agents">Agents</a></li>
+      <li><a href="docs.html" aria-current="page">Docs</a></li>
+      <li class="wide"><a href="integrations.html">Integrations</a></li>
+      <li class="wide"><a href="articles.html">Articles</a></li>
+      <li><a href="https://github.com/DeeAjayi/ocluso">GitHub</a></li>
+    </ul></nav>
+    <a class="btn main" href="index.html#install">Install</a>
+  </div>
+</header>
+
+<div class="wrap doc-wrap">
+
+<details class="toc" aria-label="Docs">
+  <summary>Docs: The Mac app</summary>
+  <div class="toc-body">
+    <ul class="toc-parts">
+      <li><a class="part" href="docs.html">Overview</a></li>
+      <li><a class="part" href="docs-start.html">Get started</a></li>
+      <li><a class="part" href="docs-bring.html">Bring your keys in</a></li>
+      <li><a class="part" href="docs-manage.html">Manage a key</a></li>
+      <li><a class="part" href="docs-careful.html">How careful</a></li>
+      <li><a class="part" href="docs-projects.html">Projects and teams</a></li>
+      <li><a class="part" href="docs-agents.html">AI agents</a></li>
+      <li><a class="part" href="docs-log.html">See what happened</a></li>
+      <li><a class="part" href="docs-trouble.html">When something goes wrong</a></li>
+      <li class="here"><a class="part" href="docs-app.html" aria-current="page">The Mac app</a>
+        <ul>
+          <li><a href="#app">The Mac app</a></li>
+        </ul>
+      </li>
+      <li><a class="part" href="docs-reference.html">Reference</a></li>
+    </ul>
+  </div>
+</details>
+
+<main id="main" class="doc">
+  <h1 class="doc-title">The Mac app</h1>
+  <p class="doc-lede">The same keys in a window and in the menu bar.</p>
+
+  <section id="app" aria-labelledby="h-app">
+    <h2 id="h-app">The Mac app</h2>
+    <p>The app shows the same keys as the command line, and does nothing the command line can't. It is optional: <code>brew install --cask deeajayi/tap/ocluso-app</code>, or <a href="https://github.com/DeeAjayi/ocluso/releases/latest/download/Ocluso.zip">Ocluso.zip</a>, signed and notarized by Apple.</p>
+    <img class="app-shot" src="app-activity.webp?v=dev" width="1840" height="1180" loading="lazy" alt="The app's History page: today 172 commands used a key and 2 were stopped. Search, and filters for who, what happened and how far back. Below, one line per conversation: you in Terminal, Codex running the same command every 60 seconds, Cursor, Claude Code with 2 commands stopped, another Claude Code conversation and Gemini CLI.">
+    <ul>
+      <li><strong>Needs you.</strong> A list that empties: an agent waiting for a key, one that stopped working or runs out, keys in plain text. Each has its button. When it's empty, today in four numbers.</li>
+      <li><strong>Keys.</strong> Cards in three groups: needs you, works, not confirmed. Filter by state, type (text key, SSH key, PEM file…), provider, last use and end date.</li>
+      <li><strong>A key's page.</strong> Where it was used, each folder marked <em>declared</em>, <em>seen</em> or <em>quiet</em>, with its repository; its version; and <strong>If you replace it</strong>: what to restart, the copies to update (by Ocluso, or only you), the steps for that provider, and what Ocluso can do with it.</li>
+      <li><strong>Activity.</strong> A chart of the commands that used a key, split by who, session, key or project; hover a bar for what it was, click one for only that hour or day. Below, each session on a timeline. Every line has <strong>Trace</strong> (<strong>Why?</strong> on a block): <a href="docs-log.html#trace">why it was blocked or let through, and what came of it</a>.</li>
+      <li><strong>Access.</strong> One grid of keys and agents. A click lets an agent use a key or keeps it out; the You column turns Touch ID on or off.</li>
+      <li><strong>Projects.</strong> The folders whose <code>.ocluso.toml</code> asks for keys: waiting for you, approved, or changed since you approved them.</li>
+      <li><strong>Set Up a Project… and Key missing.</strong> Start a project's key list from the app, and add a key that a project asks for and you don't have.</li>
+      <li><strong>Menu bar.</strong> The agents working now, and up to three things that need you. Paste a key into it to add it.</li>
+      <li><strong>Notifications.</strong> A key that runs out or stops working; an agent that asks for one; something new using a key; a project created, approved or changed in a terminal. Settings chooses which.</li>
+      <li><strong>Replace a key.</strong> It opens the provider's page, stores the new key, checks it, updates its copies and reminds you to cancel the old one.</li>
+      <li><strong>Clean up, Break-in, Agents.</strong> Keys still in plain text, each with its own button; revoking keys after a break-in; and which AI agents are connected.</li>
+      <li><strong>Downloads.</strong> If you let it, the app watches your Downloads folder and offers to store a key file that lands there.</li>
+      <li><strong>Raycast.</strong> An extension in the <a href="https://github.com/DeeAjayi/ocluso/tree/main/raycast">source</a> shows your keys, and adds or replaces one. It isn't in the Raycast store, and not yet tried inside Raycast.</li>
+    </ul>
+    <p><span class="ver">0.16</span> The app gets a new layout. The pictures on this page show 0.15.</p>
+    <ul>
+      <li><strong>Home</strong> is an overview: what needs you, four numbers, then the last hour by project, with each agent's line running into the keys it used.</li>
+      <li><strong>Keys, Projects, Agents, History and Alerts</strong> each have a page, in a Simple or a Detailed view. An agent and each of its conversations have a page too, with Pause.</li>
+      <li><strong>A key's page</strong> says who may use it, where, when and how careful (its <a href="docs-careful.html#levels">level</a>).</li>
+      <li><strong>Settings</strong> has Access (the floor for all keys, Sealed, lock down) and <a href="docs-careful.html#rules">Rules</a>.</li>
+      <li><strong>First run</strong> takes five steps, and offers decoys and Sealed per key.</li>
+    </ul>
+  </section>
+
+  <nav class="next" aria-label="More of the docs">
+    <a href="docs-trouble.html">When something goes wrong<span>Before this</span></a>
+    <a href="docs-reference.html">Reference<span>Next</span></a>
+  </nav>
+</main>
+</div>
+
+<footer>
+  <div class="wrap foot">
+    <div><a class="brand" href="index.html"><svg aria-hidden="true"><use href="#i-logo"/></svg>Ocluso</a><p>Open source under Apache 2.0. This site counts visits with <a href="https://www.goatcounter.com">GoatCounter</a>: no cookies, nothing about you.</p></div>
+    <div><h3>Product</h3><ul><li><a href="index.html#features">Features</a></li><li><a href="index.html#install">Install</a></li><li><a href="https://github.com/DeeAjayi/ocluso/releases">Releases</a></li></ul></div>
+    <div><h3>Docs</h3><ul><li><a href="docs-start.html#quickstart">Quick start</a></li><li><a href="docs-reference.html#commands">Commands</a></li><li><a href="integrations.html">Integrations</a></li><li><a href="docs-reference.html#security">Security model</a></li><li><a href="articles.html">Articles</a></li></ul></div>
+    <div><h3>Project</h3><ul><li><a href="https://github.com/DeeAjayi/ocluso">GitHub</a></li><li><a href="https://github.com/DeeAjayi/ocluso/issues">Issues</a></li><li><a href="https://github.com/DeeAjayi/ocluso/blob/main/SECURITY.md">Report a vulnerability</a></li></ul></div>
+  </div>
+</footer>
+
+<div id="copy-status" class="sr-only" aria-live="polite"></div>
+</body>
+</html>
