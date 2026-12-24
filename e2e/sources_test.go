@@ -30,6 +30,9 @@ func standIns(t *testing.T, s *sandbox) (set func(key, value string), runs func(
 			body += `[ -e '` + dir + `/hang' ] && sleep 60
 [ -e '` + dir + `/signedout' ] && { echo 'Code: 403. Errors: * permission denied * invalid token' >&2; exit 2; }
 [ -e '` + dir + `/denied' ] && [ "$4" = "$(cat '` + dir + `/denied')" ] && { echo 'Code: 403. Errors: * permission denied' >&2; exit 2; }
+if [ "$2" = patch ]; then f='` + dir + `'/$(echo "$3" | tr / _)${4%=-}; [ -e "$f" ] || { echo "No value found at $3" >&2; exit 2; }; cat > "$f"; exit 0; fi
+if [ "$2" = put ]; then cat > '` + dir + `'/$(echo "$4" | tr / _)${5%=-}; exit 0; fi
+if [ "$3" = "-format=json" ]; then f='` + dir + `'/$2_$(echo "$4" | tr / _); [ -e "$f" ] || { echo "No value found at $4" >&2; exit 2; }; cat "$f"; exit 0; fi
 f='` + dir + `'/$(echo "$4" | tr / _)${3#-field=}
 [ "$1 $2" = "kv get" ] && [ -e "$f" ] || { echo "No value found at $4" >&2; exit 2; }
 cat "$f"
@@ -83,6 +86,7 @@ type listed struct {
 	Tokens []struct {
 		Name, Store, From, Provider string
 		StoreLabel                  string  `json:"store_label"`
+		Writes                      bool    `json:"writes"`
 		RotatedAt                   *string `json:"rotated_at"`
 		LastCheck                   any     `json:"last_check"`
 	}
@@ -155,8 +159,8 @@ func TestKeyInAnotherManagerWholeLife(t *testing.T) {
 	set("signedout", "")
 
 	// Replacing happens in the manager; only a real change counts.
-	_, errb, code = s.tw(v2, nil, "rotate", "GITHUB_TOKEN")
-	must(t, code != 0 && strings.Contains(errb, "ocluso rotate GITHUB_TOKEN --check"), "rotate: %s", errb)
+	_, errb, code = s.tw(v2, nil, "rotate", "GITHUB_TOKEN") // nobody to ask, so nothing is written there
+	must(t, code != 0 && strings.Contains(errb, "--yes"), "rotate: %s", errb)
 	_, _, code = s.tw("", nil, "rotate", "GITHUB_TOKEN", "--auto", "--yes")
 	must(t, code != 0, "rotate --auto worked")
 	s.tw("", nil, "edit", "GITHUB_TOKEN", "--provider", "none")

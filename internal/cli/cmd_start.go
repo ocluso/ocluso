@@ -223,7 +223,7 @@ func (a *App) cmdStart(in []string) error {
 		done = append(done, firstNonEmpty(k.token, k.Name))
 		if k.token == "" {
 			t := &store.Token{Name: k.Name, Env: []string{k.Name}, Commands: k.commands, CreatedAt: a.Now().UTC()}
-			if _, _, err := a.storeNewToken(t, k.Value, "", true, "start"); err != nil {
+			if _, _, err := a.storeKey(t, k.Value, true, "start"); err != nil {
 				return fmt.Errorf("%s: %w (your shell files were not changed)", k.Name, err)
 			}
 			names = append(names, k.Name)

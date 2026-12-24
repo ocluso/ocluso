@@ -172,10 +172,7 @@ struct SettingsChoice<Value: Hashable>: View {
 
 struct AccessSettings: View {
     @EnvironmentObject var store: TokenStore
-    @State private var backend = "keychain"
-    @State private var savedBackend = "keychain" // what the CLI last reported
-    @State private var backendBusy = true // until the first load finishes, and while saving
-    @State private var backendError: String?
+
     @State private var floor = "standard"
     @State private var savedFloor = "standard"
     @State private var floorBusy = true
@@ -211,19 +208,7 @@ struct AccessSettings: View {
                 }
             }
             SettingsGroup(title: "Storage") {
-                SettingsRow(label: "Keep new keys in", info: "1Password needs its command-line tool with \u{201C}Integrate with 1Password CLI\u{201D} on. To move the keys you have: ocluso migrate --to 1password") {
-                    SettingsChoice(options: [("keychain", "macOS Keychain"), ("1password", "1Password")], value: $backend).disabled(backendBusy)
-                }
-                if let e = backendError { InlineError(text: e).padding(12) }
-            }
-            .onChange(of: backend) { _, v in
-                guard v != savedBackend else { return } // loaded or reverted, not picked
-                backendBusy = true
-                Task {
-                    defer { backendBusy = false }
-                    let r = await CLI.run(["backend", "set", v])
-                    if r.ok { savedBackend = v; store.defaultStore = v; backendError = nil } else { backendError = r.message; backend = savedBackend }
-                }
+                StoreChooser(info: "Every new key goes there: one you add, and one Ocluso takes out of your files. 1Password needs its command-line tool with \u{201C}Integrate with 1Password CLI\u{201D} on. The others are places in a secret manager your team may share, written like vault://secret/team. To move a key you have, use its menu.")
             }
             KeyHolderSettings()
             LockdownSettings()
@@ -234,9 +219,6 @@ struct AccessSettings: View {
         }
         .task {
             await store.refreshSetup()
-            savedBackend = store.defaultStore
-            backend = savedBackend
-            backendBusy = false
             if let l = await CLI.run(["level", "--json"], timeout: 20).json(Levels.self), let f = l.floor { savedFloor = f; floor = f }
             floorBusy = false
         }

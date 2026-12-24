@@ -444,43 +444,65 @@ func awsCall(rest string, args func(name string) []string, pick func(out []byte)
 
 func parseAWSSecret(rest string) (*call, error) {
 	return awsCall(rest, func(n string) []string {
-		if m := awsARNRe.FindStringSubmatch(n); (m == nil || m[1] != "secretsmanager") && !awsNameRe.MatchString(n) {
+		if !smName(n) {
 			return nil
 		}
 		return []string{"secretsmanager", "get-secret-value", "--secret-id", n}
-	}, func(out []byte) (string, error) {
-		var r struct{ SecretString, SecretBinary *string }
-		if json.Unmarshal(out, &r) != nil {
-			return "", errUnexpected
-		}
-		if r.SecretString == nil && r.SecretBinary != nil {
-			return "", &Error{BadValue, "it is a binary secret, and ocluso needs text"}
-		}
-		if r.SecretString == nil {
-			return "", errUnexpected
-		}
-		return *r.SecretString, nil
-	})
+	}, awsSecretString)
+}
+
+// smName reports whether n can name a secret in AWS Secrets Manager.
+func smName(n string) bool {
+	m := awsARNRe.FindStringSubmatch(n)
+	return m != nil && m[1] == "secretsmanager" || awsNameRe.MatchString(n)
+}
+
+// awsSecretString reads the answer of get-secret-value.
+func awsSecretString(out []byte) (string, error) {
+	var r struct{ SecretString, SecretBinary *string }
+	if json.Unmarshal(out, &r) != nil {
+		return "", errUnexpected
+	}
+	if r.SecretString == nil && r.SecretBinary != nil {
+		return "", &Error{BadValue, "it is a binary secret, and ocluso needs text"}
+	}
+	if r.SecretString == nil {
+		return "", errUnexpected
+	}
+	return *r.SecretString, nil
 }
 
 func parseSSM(rest string) (*call, error) {
 	return awsCall(rest, func(n string) []string {
-		if m := awsARNRe.FindStringSubmatch(n); m == nil || m[1] != "ssm" {
-			if !ssmNameRe.MatchString(n) {
-				return nil
-			}
-			if strings.Contains(n, "/") && n[0] != '/' {
-				n = "/" + n // AWS requires it as soon as there is a folder
-			}
+		if n = ssmName(n); n == "" {
+			return nil
 		}
 		return []string{"ssm", "get-parameter", "--with-decryption", "--name", n}
-	}, func(out []byte) (string, error) {
-		var r struct{ Parameter struct{ Value *string } }
-		if json.Unmarshal(out, &r) != nil || r.Parameter.Value == nil {
-			return "", errUnexpected
-		}
-		return *r.Parameter.Value, nil
-	})
+	}, ssmValue)
+}
+
+// ssmName returns n as AWS Parameter Store wants it, or "" if it can't name
+// a parameter.
+func ssmName(n string) string {
+	if m := awsARNRe.FindStringSubmatch(n); m != nil && m[1] == "ssm" {
+		return n
+	}
+	if !ssmNameRe.MatchString(n) {
+		return ""
+	}
+	if strings.Contains(n, "/") && n[0] != '/' {
+		n = "/" + n // AWS requires it as soon as there is a folder
+	}
+	return n
+}
+
+// ssmValue reads the answer of get-parameter.
+func ssmValue(out []byte) (string, error) {
+	var r struct{ Parameter struct{ Value *string } }
+	if json.Unmarshal(out, &r) != nil || r.Parameter.Value == nil {
+		return "", errUnexpected
+	}
+	return *r.Parameter.Value, nil
 }
 
 func parseGCP(rest string) (*call, error) {
@@ -498,13 +520,22 @@ func parseGCP(rest string) (*call, error) {
 	// The payload as base64: plain output can change the bytes (see the docs).
 	return &call{args: []string{"secrets", "versions", "access", ps[2], "--secret=" + ps[1], "--project=" + ps[0], "--format=get(payload.data)", "--quiet"},
 		value: func(out []byte) (string, error) {
-			s := strings.NewReplacer("+", "-", "/", "_", "=", "").Replace(strings.TrimSpace(string(out)))
-			b, err := base64.RawURLEncoding.DecodeString(s)
+			s, err := gcpPayload(out)
 			if err != nil {
-				return "", errUnexpected
+				return "", err
 			}
-			return jsonField(string(b), field)
+			return jsonField(s, field)
 		}}, nil
+}
+
+// gcpPayload decodes what gcloud prints for get(payload.data).
+func gcpPayload(out []byte) (string, error) {
+	s := strings.NewReplacer("+", "-", "/", "_", "=", "").Replace(strings.TrimSpace(string(out)))
+	b, err := base64.RawURLEncoding.DecodeString(s)
+	if err != nil {
+		return "", errUnexpected
+	}
+	return string(b), nil
 }
 
 func parseAzure(rest string) (*call, error) {

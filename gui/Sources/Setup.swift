@@ -380,6 +380,7 @@ struct SetupRows: View {
 /// The one question above the list: how careful, for every key at once.
 struct CarePicker: View {
     @ObservedObject var run = SetupRun.shared
+    @EnvironmentObject var store: TokenStore
     @State private var explaining = false
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -400,8 +401,8 @@ struct CarePicker: View {
     private var says: String {
         let seal = KeyHolder.available
         switch run.care {
-        case .relaxed: return "Every key in the keychain. Each goes to its commands without asking."
-        case .recommended: return (seal ? "Sealed where a key\u{2019}s tools allow it, so commands never hold it. " : "") + "\(Sensor.name) for a key that can do real damage. The rest in the keychain."
+        case .relaxed: return "Every key in \(store.keptWhere). Each goes to its commands without asking."
+        case .recommended: return (seal ? "Sealed where a key\u{2019}s tools allow it, so commands never hold it. " : "") + "\(Sensor.name) for a key that can do real damage. The rest in \(store.keptWhere)."
         case .strict: return seal ? "Sealed where a key\u{2019}s tools allow it. \(Sensor.name) for every other key." : "\(Sensor.name) for every key."
         }
     }
@@ -411,8 +412,9 @@ struct CarePicker: View {
 /// agent can use it without you, and what you notice. A card is lit, with its count, when a key here gets it.
 private struct LevelCards: View {
     @ObservedObject var run = SetupRun.shared
-    private static var cards: [(id: String, title: String, kept: String, agent: String, notice: String)] { [
-        ("standard", "Standard", "Kept in your keychain. Only the commands you chose get it.", "can use it by running those commands", "nothing"),
+    @EnvironmentObject var store: TokenStore
+    private var cards: [(id: String, title: String, kept: String, agent: String, notice: String)] { [
+        ("standard", "Standard", "Kept in \(store.keptWhere == "the keychain" ? "your keychain" : store.keptWhere). Only the commands you chose get it.", "can use it by running those commands", "nothing"),
         ("ask", "Ask", "The same, but nothing gets it until you \(Sensor.has ? "touch the sensor" : "type your Mac password").", "can\u{2019}t use it without you", Sensor.has ? "a Touch ID prompt" : "a password prompt"),
         ("sealed", "Sealed", "Stays inside the Ocluso app on this Mac. The app makes the call for the command, so no command ever holds it.", "can use it, can\u{2019}t copy it", "a few tools can\u{2019}t use it"),
     ] }
@@ -425,7 +427,7 @@ private struct LevelCards: View {
     var body: some View {
         let n = counts
         // Side by side at every width the window allows: each card wraps its own words.
-        HStack(alignment: .top, spacing: 10) { ForEach(Self.cards, id: \.id) { card($0, n[$0.id] ?? 0) } }
+        HStack(alignment: .top, spacing: 10) { ForEach(cards, id: \.id) { card($0, n[$0.id] ?? 0) } }
             .fixedSize(horizontal: false, vertical: true)
     }
 

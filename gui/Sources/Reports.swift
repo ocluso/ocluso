@@ -353,6 +353,10 @@ struct SourcesResponse: Codable, Equatable {
         var scheme: String
         var installed: Bool?
         var example: String?
+        /// Ocluso can write there: Replace puts the new key there, and added keys can be kept there.
+        var writes: Bool?
+        /// How a place for several keys is written, such as "vault://secret/team".
+        var place: String?
     }
     var sources: [Source]
 }

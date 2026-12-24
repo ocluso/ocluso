@@ -39,6 +39,7 @@ struct Token: Codable, Identifiable, Hashable {
     var command_env: [String: [String]]?
     var store: String?
     var store_label: String? // what to call it, if the CLI says so
+    var writes: Bool? // kept in another secret manager that Ocluso can write a new key to
     /// A Kubernetes login. One with a certificate is more than one value.
     struct Kube: Codable, Hashable { var cert: String?; var box: String? }
     var kube: Kube?
@@ -103,6 +104,8 @@ struct Token: Codable, Identifiable, Hashable {
     }
     /// The value stays in another secret manager, so it is changed and copied there.
     var isElsewhere: Bool { from?.isEmpty == false }
+    /// Kept in another secret manager, where Replace writes the new key for everyone who reads it there.
+    var writesElsewhere: Bool { isElsewhere && writes == true }
     static func managerLabel(_ ref: String) -> String {
         switch ref.prefix(while: { $0 != ":" }) {
         case "op": return "1Password"
@@ -119,6 +122,17 @@ struct Token: Codable, Identifiable, Hashable {
         case "dl": return "Dashlane"
         case "lastpass": return "LastPass"
         default: return "another secret manager"
+        }
+    }
+    /// The manager's name where room is short: one choice among several.
+    static func managerShort(_ ref: String) -> String {
+        switch ref.prefix(while: { $0 != ":" }) {
+        case "vault": return "Vault"
+        case "aws-sm": return "AWS Secrets"
+        case "aws-ssm": return "AWS Parameters"
+        case "gcp-sm": return "Google Secrets"
+        case "azure-kv": return "Azure Key Vault"
+        default: return managerLabel(ref)
         }
     }
     /// `nil` = every agent, empty = none.
@@ -138,7 +152,7 @@ struct Token: Codable, Identifiable, Hashable {
     /// False for AWS profiles, which have no value to copy or replace.
     var hasValue: Bool { aws_profile == nil }
     var canCopy: Bool { hasValue && !isElsewhere && !asksTouchID && key_file == nil && !isWholeLogin } // in a terminal: ocluso copy NAME
-    var canReplace: Bool { hasValue && !isElsewhere && key_file == nil && !isWholeLogin }
+    var canReplace: Bool { hasValue && (!isElsewhere || writesElsewhere) && key_file == nil && !isWholeLogin }
     /// Something the user has to act on. A check that could not run is usually
     /// just being offline, so it is not enough on its own.
     /// An old copy elsewhere is not a reason to replace the key; its page says so.
@@ -457,7 +471,11 @@ struct ImportResponse: Codable {
 }
 
 /// Mirrors `ocluso backend --json`.
-struct BackendResponse: Codable { var `default`: String }
+struct BackendResponse: Codable {
+    var `default`: String
+    /// A place in another secret manager where added keys are kept, such as "vault://secret/team".
+    var keep_at: String?
+}
 
 enum SheetKind: Identifiable {
     case add, addNamed(String), setUpProject(URL), edit(Token), rotate(Token), agents, connect(IntegrationsResponse.Tool), disconnect(IntegrationsResponse.Tool), importRC, awsProfile, importFile(URL), moveMCP(IntegrationsResponse.Server), convert(URL), addFor(name: String, file: URL), keep(path: String, replacing: Token?), cleanUp(trash: Bool), newSSH(old: String?, name: String?, resume: String?), sendKube(Token), file(path: String, server: String?), sendLog, seal(Token), vault(Token?), lockdown(String), approve(ProjectInfo)
@@ -641,6 +659,15 @@ final class TokenStore: ObservableObject {
     @Published private(set) var tasks: [ActivityTask] = []
     /// Where new tokens go: "keychain" or "1password".
     @Published var defaultStore = "keychain"
+    /// A place in another secret manager, such as "vault://secret/team", where new keys are kept instead.
+    /// Logins, key files and Touch ID keys still go to `defaultStore`.
+    @Published var keepAt: String?
+    /// A key that is about to be moved to `keepAt`, once the user says yes.
+    @Published var movingAway: Token?
+    /// The same inside a sentence: "the keychain", or the manager's name.
+    var keptWhere: String { keepAt != nil || defaultStore == "1password" ? addedKeysLabel : "the keychain" }
+    /// Where a new key goes when you don't choose, as shown to people.
+    var addedKeysLabel: String { keepAt.map(Token.managerLabel) ?? Token.storeLabel(defaultStore) }
     /// Opens the main window. Set by a view, because only views can do that.
     var openMainWindow: () -> Void = {}
     @Published private var running = 0 // user actions in progress; they can overlap
@@ -1025,6 +1052,7 @@ final class TokenStore: ObservableObject {
         let b = await CLI.run(["backend", "--json"])
         if let d = b.json(BackendResponse.self) {
             defaultStore = d.default == "1password" ? "1password" : "keychain"
+            keepAt = d.keep_at?.isEmpty == false ? d.keep_at : nil
         }
     }
 

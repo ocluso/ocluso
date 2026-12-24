@@ -287,7 +287,7 @@ func (s *mcpStore) put(server string, k setup.MCPKey) (string, error) {
 	if err != nil || t == nil {
 		return name, err
 	}
-	if _, _, err := s.a.storeNewToken(t, k.Value, "", true, "cli"); err != nil {
+	if _, _, err := s.a.storeKey(t, k.Value, true, "cli"); err != nil {
 		return "", err
 	}
 	s.names[k.Value] = name
