@@ -23,14 +23,17 @@ import (
 // with the command to type instead.
 //
 // Two callers. The lines `ocluso setup` writes into the shell file call
-// `ocluso _start-hint LINE` before one of the usual ways to start a program
+// `ocluso _start-hint` (the line in OCLUSO_START_LINE) before one of the usual ways to start a program
 // runs in a folder whose .env has references (internal/setup/templates.go).
 // The hooks of AI agents call startAdvice after a command of theirs failed.
 // Neither gives anybody a key: the answer is text, and it never holds a value,
 // a line of the file or a name from it.
 
 // noStartHint switches the hint off, in the shell file and here.
-const noStartHint = "OCLUSO_NO_START_HINT"
+const (
+	noStartHint  = "OCLUSO_NO_START_HINT"
+	startLineEnv = "OCLUSO_START_LINE"
+)
 
 // What `ocluso _start-hint` exits with, for the shell function that called it.
 const (
@@ -576,11 +579,20 @@ func (a *App) startAdvice(dir, line string, after, onPath bool) startAdvice {
 
 // cmdStartHint is called by the shell file before a command runs. It prints
 // the hint, if any, and tells the shell with its exit code what to remember.
+//
+// The typed line comes in OCLUSO_START_LINE, not as an argument: every user of
+// the computer can read a program's arguments, and a typed line may hold a key
+// (`API_KEY=… node server.js`). An argument is still taken, for a person trying it.
 func (a *App) cmdStartHint(in []string) int {
-	if len(in) != 1 || os.Getenv(noStartHint) != "" {
+	line := os.Getenv(startLineEnv)
+	os.Unsetenv(startLineEnv)
+	if len(in) == 1 {
+		line = in[0]
+	}
+	if len(in) > 1 || line == "" || os.Getenv(noStartHint) != "" {
 		return hintNone
 	}
-	adv := a.startAdvice(a.workDir(), in[0], false, true)
+	adv := a.startAdvice(a.workDir(), line, false, true)
 	if adv.text != "" {
 		a.eprintf("%s\n", adv.text)
 	}

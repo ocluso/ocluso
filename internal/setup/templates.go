@@ -222,7 +222,10 @@ $_ocluso_root
 $PWD"; return 0 ;; esac
       command -v ocluso >/dev/null 2>&1 || return 0
       tw_rest=0
-      command ocluso _start-hint "$1" </dev/null || tw_rest=$?
+      # The line goes in the environment, which other users of this computer
+      # cannot read. They can read the arguments of a program, and a typed
+      # line may have a key in it.
+      OCLUSO_START_LINE="$1" command ocluso _start-hint </dev/null || tw_rest=$?
       case "$tw_rest" in
         0) _ocluso_said="${_ocluso_said:-}
 $_ocluso_root
