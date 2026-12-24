@@ -40,6 +40,8 @@
 .toc .here > a.part { color: var(--ink); font-weight: 700; }
 .toc .toc-parts ul { margin: 2px 0 12px; }
 .toc .sub a { padding-left: 24px; font-size: 0.82rem; }
+.toc .sub2 a { padding-left: 36px; font-size: 0.8rem; }
+.toc a[aria-current="page"]:not(.part) { color: var(--ink); font-weight: 600; }
 
 /* ---------- content ---------- */
 .doc { min-width: 0; max-width: 800px; }
@@ -95,6 +97,16 @@
 .next a:hover { border-color: var(--ink); text-decoration: none; }
 .next span { display: block; color: var(--soft); font-size: 0.86rem; margin-top: 4px; }
 .doc > .next { margin-top: 64px; }
+.doc .next a { text-decoration: none; }
+
+/* Integrations and its guides, in the docs' frame: a line of facts over the title, cards for the guides,
+   and the dark "try it" box at a guide's end */
+.doc .meta { font-size: 0.94rem; color: var(--soft); margin: 0 0 10px; }
+.doc.guide > h2 { margin-top: 56px; }
+.doc .cards { list-style: none; padding: 0; margin: 20px 0 0; display: grid; gap: 14px; }
+.doc .cards li { margin: 0; }
+.doc .try-it h2 { margin: 0; padding: 0; border: 0; }
+.doc .try-it p { color: #fff; }
 
 /* the start page's map of the parts */
 .doc .doc-map { list-style: none; padding: 0; margin: 20px 0 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
