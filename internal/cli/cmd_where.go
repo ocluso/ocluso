@@ -486,7 +486,9 @@ type whereView struct {
 	Uses     int        `json:"uses"`    // all of them, in every place, as far as the log goes back
 	Folders  int        `json:"folders"` // the places that are folders
 	Record   bool       `json:"record_hosts"`
-	SentTo   []hostView `json:"sent_to"` // with --record-hosts: the hosts its commands connected to
+	SentTo   []hostView `json:"sent_to"`             // with --record-hosts: the hosts its commands connected to
+	Ask      bool       `json:"ask_hosts"`           // --ask-new-hosts: a new host is asked about before a command connects
+	MayReach []string   `json:"may_reach,omitempty"` // with it: a host, or "owner:NAME" for a company's own services
 }
 
 // total is "used 5,259 times in 143 folders".
@@ -554,7 +556,7 @@ func (a *App) cmdWhere(in []string) error {
 		if len(p.pos) > 0 && !contains(p.pos, t.Name) {
 			continue
 		}
-		v := whereView{Name: t.Name, ID: t.ID, Version: t.Ver(), Commands: append([]string{}, t.Commands...), Places: u.of(t.Name), Copies: copiesView(t), Record: t.RecordHosts, SentTo: u.sentTo(t.Name)}
+		v := whereView{Name: t.Name, ID: t.ID, Version: t.Ver(), Commands: append([]string{}, t.Commands...), Places: u.of(t.Name), Copies: copiesView(t), Record: t.RecordHosts, SentTo: u.sentTo(t.Name), Ask: t.AskHosts, MayReach: t.Hosts}
 		for _, x := range v.Places {
 			v.Uses += x.Uses
 			if x.Folder != "" {
@@ -615,6 +617,9 @@ func (a *App) cmdWhere(in []string) error {
 			a.printf("  Connected to %s\n", strings.Join(parts, ", "))
 		} else if v.Record {
 			a.printf("  Connected to: nothing noted yet; it is noted from now on\n")
+		}
+		if t := f.Get(v.Name); v.Ask && t != nil {
+			a.printf("  Asks before a new host. Without a question: %s\n", firstNonEmpty(strings.Join(mayReachWords(t), ", "), "none yet"))
 		}
 		if in := copiesOf(f.Get(v.Name)); in != "" {
 			a.printf("  Copies in %s\n", in)

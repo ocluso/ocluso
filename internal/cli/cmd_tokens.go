@@ -33,6 +33,7 @@ var metaSpecs = []spec{
 	{"check-cmd", "", kString}, {"check-url", "", kString}, {"check-header", "", kMulti},
 	{"with", "", kMulti}, {"note", "", kString}, {"json", "", kBool},
 	{"command-env", "", kMulti}, {"stand-in", "", kBool}, {"no-stand-in", "", kBool}, {"record-hosts", "", kBool}, {"no-record-hosts", "", kBool},
+	{"ask-new-hosts", "", kBool}, {"no-ask-new-hosts", "", kBool}, {"allow-host", "", kMulti}, {"forget-host", "", kMulti},
 	{"base-url", "", kString}, {"ca-file", "", kString}, {"header", "", kString},
 	{"short-lived", "", kBool}, {"no-short-lived", "", kBool},
 	{"locked-agents", "", kBool}, {"no-locked-agents", "", kBool},
@@ -221,6 +222,11 @@ func (a *App) applyMeta(t *store.Token, p *args) error {
 			return usagef("choose --record-hosts or --no-record-hosts")
 		}
 		t.RecordHosts = p.has("record-hosts")
+	}
+	if p.has("ask-new-hosts") || p.has("no-ask-new-hosts") || p.has("allow-host") || p.has("forget-host") || p.has("no-record-hosts") {
+		if err := a.editHosts(t, p); err != nil {
+			return err
+		}
 	}
 	if t.BaseURL != "" && !t.StandIn {
 		return usagef("a key with a --base-url is only used through a stand-in, so that it goes nowhere else. To drop the address: --base-url ''")

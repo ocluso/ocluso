@@ -364,7 +364,7 @@ func (a *App) watchHosts(e *audit.Entry, secrets []redact.Secret) {
 	_ = alerts.Update(alertsFile(), a.firstAlerts, func(s *alerts.State) bool {
 		for _, t := range e.Tokens {
 			for _, h := range e.Hosts {
-				if s.LearnHost(t, h, now) && !allowedHost(s, t, programOf(e.Command), h) {
+				if s.LearnHost(t, h, now) && !a.hostsAsked[t] && !allowedHost(s, t, programOf(e.Command), h) {
 					it := alerts.Item{ID: audit.NewID(), At: now, Kind: "host", Host: h, Tokens: []string{t}, Who: e.Actor, Client: e.Client,
 						From: programOf(e.Command), Command: audit.MaskCommand(e.Command, secrets), Folder: folder,
 						Path: path, Chain: chain, Session: firstNonEmpty(e.Session, agentSession(e)), Use: e.ID}

@@ -73,6 +73,8 @@ type Token struct {
 	KeyFile       *KeyFile            `json:"key_file,omitempty"`       // the value opens a key file (see package keyfile)
 	StandIn       bool                `json:"stand_in,omitempty"`       // commands never get the value, only a stand-in (see package standin)
 	RecordHosts   bool                `json:"record_hosts,omitempty"`   // note which hosts commands connect to while they have it (see package hostlog)
+	AskHosts      bool                `json:"ask_hosts,omitempty"`      // a command that has it reaches a host not in Hosts only after the person said yes
+	Hosts         []string            `json:"hosts,omitempty"`          // with AskHosts: a host name, or "owner:NAME" for a company's own services (checks.HostOwner)
 	ShortLived    bool                `json:"short_lived,omitempty"`    // commands get a key made from it that ends within the hour
 	ReadOnly      bool                `json:"read_only,omitempty"`      // the user says it can't push or change anything (GitHub keys ocluso can't see the rights of)
 	AskToPush     bool                `json:"ask_to_push,omitempty"`    // a GitHub key: ocluso's own rules ask before it pushes or changes anything (see cli/ghrules.go)

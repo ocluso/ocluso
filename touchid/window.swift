@@ -17,6 +17,9 @@ struct Ask: Decodable {
     var path: String?    // where the program is, in full
     var before: String?  // where the program of that name was before
     var command, folder: String?
+    var host: String?    // a host a command wants to connect to
+    var covers: String?  // what else a yes for it covers
+    var adviser, advice: String? // what Claude or Gemini makes of it: an opinion, and labelled as one
     var from: Int32?     // the process that asks, if that isn't the program that started this one (the key holder)
     var offers: [Double]? // seconds an approval may last, to choose from; none: this once only
     var usual: Double?   // the one of them shown first
@@ -90,9 +93,13 @@ struct AskWindow: View {
             .accessibilityHidden(true)
             title.font(.system(size: 16)).foregroundColor(Look.ink).multilineTextAlignment(.center).lineSpacing(3).lineLimit(5)
                 .fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader)
-            if ask.command != nil || ask.folder != nil || ask.path != nil || listed {
+            if ask.command != nil || ask.folder != nil || ask.path != nil || ask.host != nil || listed {
                 VStack(alignment: .leading, spacing: 7) {
                     if listed { row(keys.count == 1 ? "Key" : "Keys", keys.joined(separator: ", "), mono: false) }
+                    if let h = ask.host { row("Host", h, mono: true) }
+                    if let c = ask.covers {
+                        Text(c).font(.system(size: 12)).foregroundColor(Look.soft).fixedSize(horizontal: false, vertical: true)
+                    }
                     if let p = ask.path { row(ask.before == nil ? "Program" : "Now", p, mono: true) }
                     if let b = ask.before { row("Before", b, mono: true) }
                     if let c = ask.command { row("Command", c, mono: true) }
@@ -101,6 +108,11 @@ struct AskWindow: View {
                             .font(.system(size: 12)).foregroundColor(Look.warn).fixedSize(horizontal: false, vertical: true)
                     }
                     if let f = ask.folder { row("Folder", f, mono: true) }
+                    if let a = ask.advice, let by = ask.adviser {
+                        row(by, a, mono: false)
+                        Text("An opinion, and it can be wrong. The answer is yours.")
+                            .font(.system(size: 12)).foregroundColor(Look.soft).fixedSize(horizontal: false, vertical: true)
+                    }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 12).padding(.vertical, 10)
                 .background(Look.field, in: corner(8)).overlay(corner(8).strokeBorder(Look.line))

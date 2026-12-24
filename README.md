@@ -561,6 +561,40 @@ The hostnames also appear in the audit log and command traces.
   you set a proxy yourself, Ocluso leaves it alone and notes nothing.
 - AI agents can't switch it off.
 
+#### Ask before a new host
+
+```sh
+ocluso edit STRIPE_KEY --ask-new-hosts          # off again: --no-ask-new-hosts
+ocluso edit STRIPE_KEY --allow-host api.example.com
+ocluso edit STRIPE_KEY --forget-host api.example.com
+ocluso where STRIPE_KEY                         # what it may reach without a question
+```
+
+With `--ask-new-hosts`, a command that has the key connects to a host that is new for the key only after you said yes, in
+Ocluso's own window, with Touch ID or your password. A yes is kept with the key, so each host asks once.
+
+- **What passes without a question:** the key's own provider and the address you set for it (`--api-url`, `--base-url`), the
+  hosts its commands connected to before you switched this on, and every host you said yes to. A yes for a company's own
+  service, such as `ec2.eu-west-1.amazonaws.com`, covers that company's services for this key, never a name a customer
+  picked there, such as a bucket.
+- **What it costs:** a host the key may reach passes with one look in a list in memory. Measured on an M-series Mac, a
+  connection through the proxy takes 0.2 ms with or without the question, and a command starts 3 to 4 ms later than with a
+  plain key. Only a new host waits, for your answer.
+- **Claude's opinion:** where Claude Code or Gemini CLI is installed, the window also says what it makes of the host
+  ("Looks expected", "Can't tell" or "Looks wrong", and why). It is asked as `ocluso alerts ask` asks it: no tool but a web
+  search, no key, and at most 15 seconds, during which the command waits. It is an opinion and can be wrong. Only your
+  answer counts.
+- **A no, or nobody to ask:** the command gets no connection to that host (HTTP 403 from the proxy), and Ocluso says so when
+  the command has ended, with the `--allow-host` line that would allow it. Nobody is asked in the background, through the
+  broker, or where Ocluso has no signed window to ask in (Linux, a build from source): there a new host is refused until
+  you allow it with `--allow-host`.
+- **AI agents** can't switch it off or allow a host. The list is one of the key's settings, so a host written into
+  `tokens.json` by another program doesn't count.
+- **Limits:** this sees what goes through Ocluso's proxy. A program that ignores or clears `HTTPS_PROXY`, opens its own
+  sockets, or runs behind a proxy you set yourself is not asked about, and Ocluso says so each time for a proxy of your
+  own. A host that passes can still be a way out: a key for GitHub can write a gist. For a key that must go to one place
+  only, use a [stand-in](#programs-that-never-get-the-real-key).
+
 ### Production and admin keys, and GitHub keys that can push
 
 When you type a key into `ocluso add` that is a live Stripe key, an OpenAI or Anthropic admin key, or has PROD, LIVE, ADMIN

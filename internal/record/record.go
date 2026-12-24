@@ -73,6 +73,8 @@ type Key struct {
 	AsksOut    bool      `json:"asks_elsewhere,omitempty"` // outside Only it asks, instead of refusing
 	Commands   []string  `json:"commands,omitempty"`
 	AskToPush  bool      `json:"ask_to_push,omitempty"`  // a GitHub key under ocluso's own rules
+	AskHosts   bool      `json:"ask_hosts,omitempty"`    // its commands reach a new host only after a yes
+	Hosts      []string  `json:"hosts,omitempty"`        // with AskHosts: where they may connect without a question
 	ReadOnly   bool      `json:"read_only,omitempty"`    // the user said it can't push
 	Remote     string    `json:"remote,omitempty"`       // over SSH: "allow", "" or "refuse"
 	ShortRight string    `json:"short_rights,omitempty"` // a Cloudflare parent: the rights of the keys it makes, as JSON

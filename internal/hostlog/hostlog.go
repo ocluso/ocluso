@@ -23,6 +23,35 @@ type Recorder struct {
 	mu    sync.Mutex
 	hosts map[string]int
 	conns sync.WaitGroup
+	gate  func(host string) error
+}
+
+// Gate makes r ask fn before it connects anywhere: fn gets the host as it is
+// noted (Name), and an error from it is the answer the command gets, with no
+// connection made. Set it before the command starts. fn is called for every
+// connection, from several goroutines at once, so it has to remember what it
+// was told.
+func (r *Recorder) Gate(fn func(host string) error) { r.gate = fn }
+
+// Name is a host as it is noted: lower case, without the usual port.
+func Name(hostport, defaultPort string) string {
+	h := strings.ToLower(hostport)
+	if host, port, err := net.SplitHostPort(h); err == nil && port == defaultPort {
+		h = host
+	}
+	return h
+}
+
+// may asks the gate, and answers the command itself when the gate says no.
+func (r *Recorder) may(w http.ResponseWriter, host string) bool {
+	if r.gate == nil || host == "" {
+		return true
+	}
+	if err := r.gate(host); err != nil {
+		http.Error(w, "ocluso: "+err.Error(), http.StatusForbidden)
+		return false
+	}
+	return true
 }
 
 // Start listens on a free port of 127.0.0.1.
@@ -93,10 +122,7 @@ func (r *Recorder) Stop() []string {
 }
 
 func (r *Recorder) note(hostport, defaultPort string) {
-	h := strings.ToLower(hostport)
-	if host, port, err := net.SplitHostPort(h); err == nil && port == defaultPort {
-		h = host
-	}
+	h := Name(hostport, defaultPort)
 	if h == "" {
 		return
 	}
@@ -112,12 +138,18 @@ func (r *Recorder) ServeHTTP(w http.ResponseWriter, req *http.Request) {
 	r.conns.Add(1)
 	defer r.conns.Done()
 	if req.Method == http.MethodConnect {
+		if !r.may(w, Name(req.Host, "443")) {
+			return
+		}
 		r.note(req.Host, "443")
 		r.tunnel(w, req)
 		return
 	}
 	if req.URL.Host == "" { // not a proxy request
 		http.Error(w, "ocluso: this is a proxy", http.StatusBadRequest)
+		return
+	}
+	if !r.may(w, Name(req.URL.Host, "80")) {
 		return
 	}
 	r.note(req.URL.Host, "80")

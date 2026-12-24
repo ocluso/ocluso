@@ -156,6 +156,14 @@ type Ask struct {
 	Before  string   `json:"before,omitempty"`  // where the program of that name was before
 	Command string   `json:"command,omitempty"`
 	Folder  string   `json:"folder,omitempty"`
+	// A question about a host a command wants to connect to (cli/hostask.go):
+	// the host, what else a yes covers, and what Adviser (Claude, Gemini) makes
+	// of it. An opinion, shown as one. A helper older than these fields leaves
+	// them out.
+	Host    string `json:"host,omitempty"`
+	Covers  string `json:"covers,omitempty"`
+	Adviser string `json:"adviser,omitempty"`
+	Advice  string `json:"advice,omitempty"`
 	// From is the process that asks, when that isn't this one: the key holder
 	// asks for whoever is at its socket. The window shows that process's app,
 	// or none if it finds none. 0: this process.
