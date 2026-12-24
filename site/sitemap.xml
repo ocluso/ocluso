@@ -2,6 +2,16 @@
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
   <url><loc>https://ocluso.example.com/</loc><lastmod>2026-12-24</lastmod></url>
   <url><loc>https://ocluso.example.com/docs.html</loc><lastmod>2026-12-24</lastmod></url>
+  <url><loc>https://ocluso.example.com/docs-start.html</loc><lastmod>2026-12-24</lastmod></url>
+  <url><loc>https://ocluso.example.com/docs-bring.html</loc><lastmod>2026-12-24</lastmod></url>
+  <url><loc>https://ocluso.example.com/docs-manage.html</loc><lastmod>2026-12-24</lastmod></url>
+  <url><loc>https://ocluso.example.com/docs-careful.html</loc><lastmod>2026-12-24</lastmod></url>
+  <url><loc>https://ocluso.example.com/docs-projects.html</loc><lastmod>2026-12-24</lastmod></url>
+  <url><loc>https://ocluso.example.com/docs-agents.html</loc><lastmod>2026-12-24</lastmod></url>
+  <url><loc>https://ocluso.example.com/docs-log.html</loc><lastmod>2026-12-24</lastmod></url>
+  <url><loc>https://ocluso.example.com/docs-trouble.html</loc><lastmod>2026-12-24</lastmod></url>
+  <url><loc>https://ocluso.example.com/docs-app.html</loc><lastmod>2026-12-24</lastmod></url>
+  <url><loc>https://ocluso.example.com/docs-reference.html</loc><lastmod>2026-12-24</lastmod></url>
   <url><loc>https://ocluso.example.com/articles.html</loc><lastmod>2026-12-07</lastmod></url>
   <url><loc>https://ocluso.example.com/claude-code-api-keys.html</loc><lastmod>2026-12-07</lastmod></url>
   <url><loc>https://ocluso.example.com/env-files-ai-agents.html</loc><lastmod>2026-12-07</lastmod></url>

@@ -16,12 +16,14 @@ no trackers."
 ```
 site/
 ├── index.html      # the page (placeholders documented in its top comment)
-├── docs.html       # developer docs (mirrors the repo's README.md and docs/; update both together)
+├── docs.html, docs-*.html  # developer docs, a page per part, written by docs.py from docs-src/ (see "The docs" below)
+├── docs-src/       # their source: one file per part, and _page.html, the page they share (not uploaded)
 ├── integrations.html, guide-*.html  # integration guides, written by guides.py from docs/integrations/*.md
 ├── diagram-*.svg   # their flow diagrams, drawn by diagrams.py
 ├── guides.py, diagrams.py  # run both after editing docs/integrations (not uploaded)
+├── docs.py         # run after editing docs-src (not uploaded)
 ├── styles.css
-├── docs.css        # layout for docs.html only
+├── docs.css        # layout for the docs pages, the guides and the articles
 ├── script.js       # optional: copy buttons, motion, the tabs and the walkthrough (page works without it)
 ├── docs.js         # optional: docs sidebar highlighting (page works without it)
 ├── favicon.svg
@@ -50,17 +52,32 @@ chrome --headless=new --window-size=1280,13250 --virtual-time-budget=2500 \
   --screenshot=page.png http://localhost:8080/index.html      # add --force-prefers-reduced-motion for the still page
 ```
 
+## The docs
+
+The docs are ten parts, a page each (`docs-start.html`, `docs-bring.html`, …), and `docs.html` is the start page:
+what Ocluso does, and a map of the parts. Every page has the same sidebar, which lists the parts and opens the
+one you are in. They mirror the repo's `README.md` and `docs/`; update both together.
+
+Edit `docs-src/NAME.html`, then run `python3 site/docs.py`. A part is a run of `<section id="…">` blocks, each
+with an `<h2>`; the parts, their order and their one-line descriptions are the `PARTS` list in `docs.py`. Write a
+link to another topic as `href="#its-id"` wherever that topic lives: the script finds its page, and stops if an id
+is missing or used twice. It also points every `docs.html#id` link in the other pages, `llms.txt` and `guides.py`
+at the right page, and lists the parts in `sitemap.xml`.
+
+The docs were one page until 24 December 2026. `docs.html` forwards an old `docs.html#id` address to the page
+that has the topic now, so links from outside still land.
+
 ## What is not released yet
 
 `<span class="ver">0.16</span>` marks a part that is on main and in no release. When 0.16 is out,
-take the marks out of `index.html` and `docs.html`, with the `.ver-note` line, the note under the
+take the marks out of `index.html` and `docs-src/*.html`, with the `.ver-note` line, the note under the
 home page's first picture and the "What is 0.16" question. The `app-*.webp` pictures already show
 0.16 and carry no mark.
 
 ## Before publishing
 
 Repository links already point to `https://github.com/DeeAjayi/ocluso`. Replace the
-remaining placeholder in `index.html`, `docs.html`, `404.html` and `robots.txt`:
+remaining placeholder in `index.html`, `docs-src/_page.html`, `404.html` and `robots.txt`:
 
 | Placeholder | Replace with |
 |---|---|

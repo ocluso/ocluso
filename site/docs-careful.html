@@ -1,0 +1,245 @@
+<!doctype html>
+<!--
+  ocluso developer docs. Written by site/docs.py from site/docs-src: edit those files, not this one.
+  Facts here mirror README.md and docs/*.md in the repository; update both together.
+  "?v=dev" on asset URLs is replaced with a content hash by site/deploy.sh.
+-->
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>How careful · ocluso docs</title>
+  <meta name="description" content="Touch ID, levels and rules: how much a key may do without you.">
+  <meta name="theme-color" content="#ffffff">
+  <meta name="color-scheme" content="light">
+  <link rel="canonical" href="https://ocluso.example.com/docs-careful.html">
+  <link rel="icon" href="favicon.svg?v=dev" type="image/svg+xml">
+  <link rel="icon" href="favicon-32.png?v=dev" sizes="32x32" type="image/png">
+  <link rel="apple-touch-icon" href="apple-touch-icon.png?v=dev">
+  <meta property="og:type" content="article">
+  <meta property="og:site_name" content="ocluso">
+  <meta property="og:title" content="How careful · ocluso docs">
+  <meta property="og:description" content="Touch ID, levels and rules: how much a key may do without you.">
+  <meta property="og:url" content="https://ocluso.example.com/docs-careful.html">
+  <meta property="og:image" content="https://ocluso.example.com/og.png">
+  <link rel="stylesheet" href="styles.css?v=dev">
+  <link rel="stylesheet" href="docs.css?v=dev">
+  <script>document.documentElement.classList.add('js')</script>
+  <script src="script.js?v=dev" defer></script>
+  <script src="docs.js?v=dev" defer></script>
+  <script data-goatcounter="https://ocluso.goatcounter.com/count" async src="https://gc.zgo.at/count.js"></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
+  <symbol id="i-logo" viewBox="3 3 26 26"><path d="M16 3A13 13 0 0 0 3.35 13H28.65A13 13 0 0 0 16 3zM3 16A13 13 0 0 0 4.22 21.5H27.78A13 13 0 0 0 29 16zM6.16 24.5A13 13 0 0 0 16 29 13 13 0 0 0 25.84 24.5z" fill="currentColor"/></symbol>
+  <symbol id="i-copy" viewBox="0 0 24 24"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19.5 7"/></symbol>
+  <symbol id="i-branch" viewBox="0 0 24 24"><path d="M6 3v12"/><circle cx="18" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M18 9a9 9 0 0 1-9 9"/></symbol>
+</svg>
+
+<header class="nav">
+  <div class="wrap nav-inner">
+    <a class="brand" href="index.html"><svg aria-hidden="true"><use href="#i-logo"/></svg>Ocluso</a>
+    <nav aria-label="Primary"><ul class="nav-links">
+      <li class="wide"><a href="index.html#features">Features</a></li>
+      <li class="wide"><a href="index.html#agents">Agents</a></li>
+      <li><a href="docs.html" aria-current="page">Docs</a></li>
+      <li class="wide"><a href="integrations.html">Integrations</a></li>
+      <li class="wide"><a href="articles.html">Articles</a></li>
+      <li><a href="https://github.com/DeeAjayi/ocluso">GitHub</a></li>
+    </ul></nav>
+    <a class="btn main" href="index.html#install">Install</a>
+  </div>
+</header>
+
+<div class="wrap doc-wrap">
+
+<details class="toc" aria-label="Docs">
+  <summary>Docs: How careful</summary>
+  <div class="toc-body">
+    <ul class="toc-parts">
+      <li><a class="part" href="docs.html">Overview</a></li>
+      <li><a class="part" href="docs-start.html">Get started</a></li>
+      <li><a class="part" href="docs-bring.html">Bring your keys in</a></li>
+      <li><a class="part" href="docs-manage.html">Manage a key</a></li>
+      <li class="here"><a class="part" href="docs-careful.html" aria-current="page">How careful</a>
+        <ul>
+          <li><a href="#touch-id">Touch ID</a></li>
+          <li class="sub"><a href="#touch-id-window">Once an hour instead of every time</a></li>
+          <li class="sub"><a href="#protect">Production and admin keys</a></li>
+          <li><a href="#levels">Levels: Standard, Sealed and Vault <span class="ver">0.16</span></a></li>
+          <li class="sub"><a href="#sealed">Sealed: the app keeps the key</a></li>
+          <li class="sub"><a href="#vault">Vault: a separate macOS user</a></li>
+          <li><a href="#rules">Rules: what a key may do <span class="ver">0.16</span></a></li>
+          <li class="sub"><a href="#push-keys">GitHub keys that can push <span class="ver">0.16</span></a></li>
+          <li><a href="#programs">Is it still the same program? <span class="ver">0.16</span></a></li>
+        </ul>
+      </li>
+      <li><a class="part" href="docs-projects.html">Projects and teams</a></li>
+      <li><a class="part" href="docs-agents.html">AI agents</a></li>
+      <li><a class="part" href="docs-log.html">See what happened</a></li>
+      <li><a class="part" href="docs-trouble.html">When something goes wrong</a></li>
+      <li><a class="part" href="docs-app.html">The Mac app</a></li>
+      <li><a class="part" href="docs-reference.html">Reference</a></li>
+    </ul>
+  </div>
+</details>
+
+<main id="main" class="doc">
+  <h1 class="doc-title">How careful</h1>
+  <p class="doc-lede">Touch ID, levels and rules: how much a key may do without you.</p>
+
+  <section id="touch-id" aria-labelledby="h-touch-id">
+    <h2 id="h-touch-id">Touch ID for dangerous keys</h2>
+    <figure class="code">
+<pre><code><span class="p">$ </span>ocluso edit PROD_KEY --touch-id      <span class="cm"># undo: --no-touch-id</span></code></pre>
+    </figure>
+    <p>On a Mac, every use of that key then opens Ocluso's own window. It says who wants the key (you or an AI agent), for which command and in which folder, and asks for your finger or Mac password. You choose: just this once, or for 15 minutes to 8 hours. The value is locked by the Mac's security chip, so a script that asks the keychain gets only scrambled text.</p>
+    <ul>
+      <li>Use it for the few keys that matter most. Being asked for every <code>gh</code> command gets old fast.</li>
+      <li>Read the prompt before you approve. A command you approve has the key and can leak it, and malware can show a prompt of its own.</li>
+      <li>The key works only on that Mac. If the Mac is lost, make a new key, or keep a spare with <code>--keep-in 1password</code>.</li>
+      <li>It is refused over SSH, with the screen locked and when nobody is there.</li>
+      <li>After a no, an agent can't ask again for 2 minutes.</li>
+    </ul>
+    <h3 id="touch-id-window">Once an hour instead of every time</h3>
+    <figure class="code">
+<pre><code><span class="p">$ </span>ocluso lock ~/client-repo --every 1h         <span class="cm"># every key used in this folder</span>
+<span class="p">$ </span>ocluso edit PROD_KEY --touch-id --every 15m  <span class="cm"># one key, anywhere</span>
+<span class="p">$ </span>ocluso lock                                  <span class="cm"># close everything now</span>
+<span class="p">$ </span>ocluso lock --list                           <span class="cm"># what asks, and what is open</span></code></pre>
+    </figure>
+    <p>One approval then covers the terminal or AI agent conversation that asked, and nobody else, until the time is up, the screen locks or the Mac sleeps. In a folder, every key used there asks, also the ones in the plain keychain. While a window is open, a program running as you that passes for that terminal or agent can get those keys, so leave the most dangerous keys asking every time.</p>
+    <p><span class="ver">0.16</span> An agent conversation's approvals also end when the conversation does (Claude Code says when; for other agents, when the agent quits). <code>ocluso lock --session ID</code> closes one conversation's only. To make agents ask at every use in some folders, see <a href="docs-agents.html#agents-each">Agents ask each time</a>.</p>
+    <h3 id="protect">Production and admin keys</h3>
+    <p>When you type a live Stripe key, an OpenAI or Anthropic admin key, or a key with PROD, LIVE, ADMIN or ROOT in its name into <code>ocluso add</code>, it gets Touch ID by itself. Without Touch ID it gets a <a href="docs-manage.html#stand-in">stand-in</a>, or is off-limits to AI agents. For the keys you already have, <code>ocluso protect</code> lists them and asks. Such a key doesn't work in jobs that run while you are away.</p>
+  </section>
+
+  <section id="levels" aria-labelledby="h-levels">
+    <h2 id="h-levels">Levels: Standard, Sealed and Vault <span class="ver">0.16</span></h2>
+    <p>Instead of choosing between flags, choose one level per key. Each level up protects more and costs more.</p>
+    <div class="table-wrap">
+      <table>
+        <caption class="sr-only">The five levels, what each does and what it costs</caption>
+        <thead><tr><th scope="col">Level</th><th scope="col">What happens</th><th scope="col">What it costs</th></tr></thead>
+        <tbody>
+          <tr><td class="nw"><strong>Standard</strong></td><td>Shims hand the key to the commands it is for, and output is masked. A program running as you can still read it from the keychain.</td><td>Nothing.</td></tr>
+          <tr><td class="nw"><strong>Ask</strong></td><td><a href="#touch-id">Touch ID</a> before use, every time or once for a while.</td><td>A touch per use or per window.</td></tr>
+          <tr><td class="nw"><strong>Never handed out</strong></td><td>Programs get a <a href="docs-manage.html#stand-in">stand-in</a> or a <a href="docs-manage.html#short-lived">key that ends within the hour</a>, never the key.</td><td>Works only where the provider has one.</td></tr>
+          <tr><td class="nw"><strong>Sealed</strong></td><td>The signed Mac app keeps the key in a keychain of its own and adds it to requests for the hosts you allow. <a href="#sealed">More</a></td><td>Tools that need the key itself are refused, unless you name them.</td></tr>
+          <tr><td class="nw"><strong>Vault</strong></td><td>A broker holds the key under its own macOS user. <a href="#vault">More</a></td><td>Your admin password to install it, and again after updates.</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <figure class="code">
+<pre><code><span class="p">$ </span>ocluso level                        <span class="cm"># each key, and what it could be</span>
+<span class="p">$ </span>ocluso edit STRIPE_KEY --level ask  <span class="cm"># one key</span>
+<span class="p">$ </span>ocluso level --floor ask            <span class="cm"># every key at least this</span></code></pre>
+    </figure>
+    <ul>
+      <li>The flags you know are levels. <code>--touch-id</code>, <code>--every</code> and <code>protect</code> are Ask. <code>--stand-in</code>, <code>--short-lived</code>, SSH keys and AWS logins are Never handed out.</li>
+      <li>Where a level can't work for a key (a GitHub token has no stand-in, or the broker isn't installed), the key falls back to Ask, and <code>ocluso level</code> says why.</li>
+      <li><code>ocluso level</code> also says why a key can't go higher, and new keys start at the floor.</li>
+      <li>Anyone may raise a level, AI agents too. Lowering one is for people, takes Touch ID from Ask up, and is logged.</li>
+      <li>Ask needs Touch ID, so it can't be chosen on Linux. Versions before 0.16 don't know levels.</li>
+    </ul>
+    <h3 id="sealed">Sealed: the app keeps the key</h3>
+    <p>Any program running as you can ask macOS for a key in your login keychain. A Sealed key is in a keychain file that only Ocluso's signed app can open. <code>gh</code>, <code>git</code> and AI SDKs still work: the app adds the key to their requests, only for the hosts you allow, and never hands it out.</p>
+    <figure class="code">
+<pre><code><span class="p">$ </span>ocluso holder move GITHUB_TOKEN --host api.github.com,github.com
+<span class="p">$ </span>ocluso holder policy GITHUB_TOKEN --method GET,HEAD  <span class="cm"># read-only</span>
+<span class="p">$ </span>ocluso holder back GITHUB_TOKEN                      <span class="cm"># undo</span></code></pre>
+    </figure>
+    <ul>
+      <li><code>holder back</code> puts the key into your keychain again, after Touch ID.</li>
+      <li>Turn it on in the app, under Settings &gt; Access. A key's page there sets its hosts, HTTP methods and paths, and sends a test request before the key moves.</li>
+      <li>A tool that needs the key itself, such as <code>terraform</code>, is refused. You can name it for that key (<code>--raw terraform</code>): it then gets the key, with Touch ID each time. That is weaker, and the app says so.</li>
+      <li>If macOS asks whether another program may use an item of this keychain, click <strong>Deny</strong>. Ocluso never needs you to allow that.</li>
+      <li>A preview. It was tested with throwaway keychains, and not yet in a released app. <a href="https://github.com/DeeAjayi/ocluso/blob/main/docs/HOLDER.md">How it works</a></li>
+    </ul>
+    <h3 id="vault">Vault: a separate macOS user</h3>
+    <p>The broker runs as its own macOS user and holds the key there, so a program running as you can't read it at all. It makes web and git requests with the key, only to the hosts you list, with the methods and paths you allow. <code>ocluso broker install</code> prints the install script, which you review and run with your admin password. <code>ocluso broker status</code> says whether it is up to date. Setting it up from the app isn't there yet. <a href="https://github.com/DeeAjayi/ocluso/blob/main/docs/BROKER.md">How it works</a></p>
+  </section>
+
+  <section id="rules" aria-labelledby="h-rules">
+    <h2 id="h-rules">Rules: what a key may do <span class="ver">0.16</span></h2>
+    <p>A command either gets a key or it doesn't. Rules, in <code>~/.config/ocluso/rules.toml</code>, go further: <code>gh pr list</code> goes through, <code>gh secret set</code> asks for Touch ID, and an AI agent may read but not push.</p>
+    <figure class="code">
+<pre><code><span class="p">$ </span>ocluso rules init                 <span class="cm"># writes rules.toml, in watch mode</span>
+<span class="p">$ </span>ocluso rules test -- gh secret set DEPLOY_KEY   <span class="cm"># what would happen?</span>
+<span class="p">$ </span>ocluso rules report               <span class="cm"># how often the rules would have asked</span>
+<span class="p">$ </span>ocluso rules apply                <span class="cm"># show the changes, sign with Touch ID</span></code></pre>
+    </figure>
+    <figure class="code">
+<pre><code>watch = true                     <span class="cm"># only record what would happen</span>
+
+[key.GITHUB_TOKEN]
+read    = "allow"                <span class="cm"># gh pr list, git fetch</span>
+write   = "touch-id 15m"         <span class="cm"># gh pr create, git push</span>
+admin   = "touch-id each"        <span class="cm"># gh secret set, gh release, deletes</span>
+unknown = "touch-id each"        <span class="cm"># what ocluso can't sort</span>
+
+[key.GITHUB_TOKEN.agents]        <span class="cm"># stricter for AI agents</span>
+write = "deny"
+
+[[rule]]                         <span class="cm"># agents at weekends: no live key</span>
+keys = ["STRIPE_LIVE_KEY"]
+who = "agents"
+when = "weekends"
+decision = "deny"</code></pre>
+    </figure>
+    <ul>
+      <li><strong>Watch first.</strong> With <code>watch = true</code> nothing is asked or refused; each decision only goes to the log. <code>rules report</code> says how many prompts a day the rules would cost, and <code>rules suggest</code> drafts rules from what your keys did in the last 30 days.</li>
+      <li><strong>Then act.</strong> Set <code>watch = false</code> and run <code>rules apply</code>. <code>deny</code> refuses and names the rule. <code>touch-id each</code> asks every time. <code>touch-id 15m</code> asks once for that terminal or agent conversation. <code>notify</code> lets it through with an alert.</li>
+      <li><strong>Conditions.</strong> A <code>[[rule]]</code> can name keys, a class, a command, who (<code>agents</code>, one agent such as <code>codex</code>, <code>ssh</code>, or <code>nobody</code> for cron and launchd), a folder, when (<code>"weekends"</code>, <code>"Mon-Fri 08:00-19:00"</code>, a date range) and a rate (<code>"5 repos / 10m"</code>, with <code>then = "pause"</code> to <a href="docs-agents.html#pause">pause</a> that conversation).</li>
+      <li><strong>The strictest rule wins.</strong> Rules for agents, SSH and commands with nobody at the Mac can only make things stricter.</li>
+      <li><strong>A conversation keeps to its project.</strong> An agent that goes into another project asks for Touch ID before it gets that project's keys.</li>
+      <li><strong>Agents propose, they don't edit.</strong> Say it in words to your agent. It proposes with <code>ocluso rules propose</code> or the MCP tool <code>propose_rule</code>. A rule that only limits agents on named keys is added at once, with an alert and <code>ocluso rules undo ID</code>. Anything else waits for <code>ocluso rules accept ID</code> and your Touch ID.</li>
+      <li><strong>Signed.</strong> After <code>rules apply</code>, a change to the file counts only where it is stricter, until you apply it again. Any program running as you can edit the file, so an unsigned loosening decides nothing.</li>
+      <li><strong>In the app.</strong> Settings &gt; Rules has ready-made rules, each with a switch, and your own.</li>
+    </ul>
+    <div class="note">
+      <p>Ocluso sorts <code>gh</code> and <code>git</code> commands into read, write and admin. Every other program is "unknown" for now. Sorting a command line is a guess, and a program that has a key can do whatever the key allows. Times follow the Mac's own time zone, never <code>TZ</code>. <a href="https://github.com/DeeAjayi/ocluso#rules-what-a-key-may-do">Every setting</a></p>
+    </div>
+    <h3 id="push-keys">GitHub keys that can push <span class="ver">0.16</span></h3>
+    <p>Someone who takes a GitHub key that can push code or change workflows can have a workflow print your repositories' secrets. So for such a key Ocluso has rules of its own, where yours say nothing about it: reads go through, a push or a pull request asks for Touch ID once an hour, and admin actions such as <code>gh secret set</code>, a release or a force push ask every time.</p>
+    <ul>
+      <li>It counts for a classic or OAuth key whose last check showed it can write, and for fine-grained keys, which don't say what they may do. Mark one that can't push with <code>ocluso edit NAME --read-only</code>.</li>
+      <li>Rules you signed that name the key take the place of Ocluso's. Off for one key: <code>--no-ask-to-push</code>. AI agents can't switch it off.</li>
+      <li><code>gh</code>'s own login, once <code>ocluso logins move gh</code> has it, goes behind Touch ID and asks once an hour for any use.</li>
+      <li>Over SSH nothing can ask: reads go through, and a push is refused until you make it at the Mac.</li>
+      <li>The rules hold for use through Ocluso. A program that reads your keychain itself still gets a key that only has rules.</li>
+    </ul>
+  </section>
+
+  <section id="programs" aria-labelledby="h-programs">
+    <h2 id="h-programs">Is it still the same program? <span class="ver">0.16</span></h2>
+    <p>A key is linked to a name such as <code>gh</code>, and your PATH decides which program that is. When you link the key, Ocluso remembers the program by its place and checksum. Another program with that name asks for Touch ID once, and shows where it is and where the old one was. In a temporary folder or the current repository it gets no key.</p>
+    <ul>
+      <li>You are not asked about updates by Homebrew or a version manager, new versions signed by the same developer, scripts you edit, or programs only an administrator can change.</li>
+      <li><code>ocluso programs</code> lists what is known. For a project's own tool: <code>ocluso programs allow terraform ./bin/terraform</code>.</li>
+      <li><code>ocluso run -t KEY -- PROGRAM</code> isn't checked, since you name both.</li>
+    </ul>
+  </section>
+
+  <nav class="next" aria-label="More of the docs">
+    <a href="docs-manage.html">Manage a key<span>Before this</span></a>
+    <a href="docs-projects.html">Projects and teams<span>Next</span></a>
+  </nav>
+</main>
+</div>
+
+<footer>
+  <div class="wrap foot">
+    <div><a class="brand" href="index.html"><svg aria-hidden="true"><use href="#i-logo"/></svg>Ocluso</a><p>Open source under Apache 2.0. This site counts visits with <a href="https://www.goatcounter.com">GoatCounter</a>: no cookies, nothing about you.</p></div>
+    <div><h3>Product</h3><ul><li><a href="index.html#features">Features</a></li><li><a href="index.html#install">Install</a></li><li><a href="https://github.com/DeeAjayi/ocluso/releases">Releases</a></li></ul></div>
+    <div><h3>Docs</h3><ul><li><a href="docs-start.html#quickstart">Quick start</a></li><li><a href="docs-reference.html#commands">Commands</a></li><li><a href="integrations.html">Integrations</a></li><li><a href="docs-reference.html#security">Security model</a></li><li><a href="articles.html">Articles</a></li></ul></div>
+    <div><h3>Project</h3><ul><li><a href="https://github.com/DeeAjayi/ocluso">GitHub</a></li><li><a href="https://github.com/DeeAjayi/ocluso/issues">Issues</a></li><li><a href="https://github.com/DeeAjayi/ocluso/blob/main/SECURITY.md">Report a vulnerability</a></li></ul></div>
+  </div>
+</footer>
+
+<div id="copy-status" class="sr-only" aria-live="polite"></div>
+</body>
+</html>

@@ -1,5 +1,6 @@
-/* ocluso docs: highlight the current section in the sidebar, and keep the
-   sidebar open on wide screens (it is a <details> so it can collapse on phones). */
+/* ocluso docs: highlight the current topic in the sidebar, and keep the
+   sidebar open on wide screens (it is a <details> so it can collapse on phones).
+   The sidebar's other parts are links to their own pages, and are left alone. */
 (function () {
   'use strict';
   var toc = document.querySelector('details.toc');

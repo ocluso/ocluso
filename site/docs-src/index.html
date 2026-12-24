@@ -1,0 +1,11 @@
+  <section id="overview" aria-labelledby="h-overview">
+    <h2 id="h-overview">Overview</h2>
+    <p>ocluso is a single command-line program, with an optional macOS menu-bar app. It does four things:</p>
+    <ul>
+      <li><strong>Stores values only in a secure store.</strong> macOS Keychain, the Linux Secret Service, or 1Password. The metadata file holds names, dates and policy, never a value.</li>
+      <li><strong>Supplies credentials to commands.</strong> Use <code>ocluso run -t NAME -- COMMAND</code> for a single run. A command you linked to a token runs through a small wrapper called a <em>shim</em>. The credential goes into the command's environment and is available to its child processes.</li>
+      <li><strong>Masks recognized credential values in standard output and standard error.</strong> Ocluso replaces them with <code>[REDACTED:NAME]</code>. Files the command writes, including debug logs and saved plans, can still contain credentials. See <a href="#masking">what masking covers</a>.</li>
+      <li><strong>Tracks health.</strong> Expiry (read from GitHub, GitLab and JWTs where possible), rotation policy and live validity checks, with exit codes suited to cron.</li>
+    </ul>
+    <p>AI coding agents (Claude Code, Codex, Cursor) can run the same commands and get the same injection, but the obvious ways of reading a value are blocked. See <a href="#security">Security model</a> for how far that protection goes.</p>
+  </section>
