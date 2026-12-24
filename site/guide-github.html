@@ -1,4 +1,9 @@
 <!doctype html>
+<!--
+  ocluso developer docs. Written by site/docs.py from site/docs-src: edit those files, not this one.
+  Facts here mirror README.md and docs/*.md in the repository; update both together.
+  "?v=dev" on asset URLs is replaced with a content hash by site/deploy.sh.
+-->
 <html lang="en">
 <head>
   <meta charset="utf-8">
@@ -12,21 +17,28 @@
   <link rel="icon" href="favicon-32.png?v=dev" sizes="32x32" type="image/png">
   <link rel="apple-touch-icon" href="apple-touch-icon.png?v=dev">
   <meta property="og:type" content="article">
-  <meta property="og:site_name" content="Ocluso">
+  <meta property="og:site_name" content="ocluso">
   <meta property="og:title" content="GitHub CLI, git and GitHub Actions with ocluso">
   <meta property="og:description" content="Keep your GitHub token out of gh&#x27;s config, your shell and the remote URL. One token per client repository, Actions secrets that follow a rotation, and GitHub App tokens for one repository.">
   <meta property="og:url" content="https://ocluso.example.com/guide-github.html">
   <meta property="og:image" content="https://ocluso.example.com/og.png">
-  <meta name="twitter:card" content="summary_large_image">
   <link rel="stylesheet" href="styles.css?v=dev">
   <link rel="stylesheet" href="docs.css?v=dev">
+  <script>document.documentElement.classList.add('js')</script>
+  <script src="script.js?v=dev" defer></script>
+  <script src="docs.js?v=dev" defer></script>
+  <meta name="twitter:card" content="summary_large_image">
   <script type="application/ld+json">{"@context": "https://schema.org", "@type": "TechArticle", "headline": "GitHub CLI, git and GitHub Actions with ocluso", "description": "Keep your GitHub token out of gh's config, your shell and the remote URL. One token per client repository, Actions secrets that follow a rotation, and GitHub App tokens for one repository.", "url": "https://ocluso.example.com/guide-github.html", "datePublished": "2026-12-10", "dateModified": "2026-12-10", "author": {"@type": "Organization", "name": "Ocluso", "url": "https://ocluso.example.com/"}, "mainEntityOfPage": "https://ocluso.example.com/guide-github.html", "image": "https://ocluso.example.com/og.png"}</script>
   <script data-goatcounter="https://ocluso.goatcounter.com/count" async src="https://gc.zgo.at/count.js"></script>
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
+
 <svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
   <symbol id="i-logo" viewBox="3 3 26 26"><path d="M16 3A13 13 0 0 0 3.35 13H28.65A13 13 0 0 0 16 3zM3 16A13 13 0 0 0 4.22 21.5H27.78A13 13 0 0 0 29 16zM6.16 24.5A13 13 0 0 0 16 29 13 13 0 0 0 25.84 24.5z" fill="currentColor"/></symbol>
+  <symbol id="i-copy" viewBox="0 0 24 24"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19.5 7"/></symbol>
+  <symbol id="i-branch" viewBox="0 0 24 24"><path d="M6 3v12"/><circle cx="18" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M18 9a9 9 0 0 1-9 9"/></symbol>
 </svg>
 
 <header class="nav">
@@ -43,11 +55,62 @@
     <a class="btn main" href="index.html#install">Install</a>
   </div>
 </header>
-<main id="main" class="wrap article"><article class="doc">
-<p class="meta"><a href="integrations.html">Integrations</a></p>
-<h1 class="doc-title">GitHub CLI, git and GitHub Actions with ocluso</h1>
-<p class="meta"><time datetime="2026-12-10">10 December 2026</time> · 6 min read</p>
-<p class="doc-lede">A GitHub token can push code, read private repositories and change workflow files. <code>gh auth token</code> hands it to any program that asks. Ocluso keeps it in your keychain, gives it to <code>gh</code> and git when they talk to GitHub, and keeps copies in Actions in step.</p>
+
+<div class="wrap doc-wrap">
+
+<details class="toc" aria-label="Docs">
+  <summary>Docs: GitHub CLI, git and GitHub Actions with ocluso</summary>
+  <div class="toc-body">
+    <ul class="toc-parts">
+      <li><a class="part" href="docs.html">Overview</a></li>
+      <li><a class="part" href="docs-start.html">Get started</a></li>
+      <li class="here"><a class="part" href="integrations.html">Integrations</a>
+        <ul>
+          <li><a href="integrations.html#tools">Common tools</a></li>
+          <li><a href="integrations.html#how-ocluso-reaches-a-tool">How ocluso reaches a tool</a></li>
+          <li><a href="integrations.html#cloud-and-infrastructure">Cloud and infrastructure</a></li>
+          <li><a href="integrations.html#code-hosting">Code hosting</a></li>
+          <li class="sub"><a href="guide-github.html" aria-current="page">GitHub CLI, git and Actions</a></li>
+          <li class="sub2"><a href="#at-a-glance">At a glance</a></li>
+          <li class="sub2"><a href="#if-you-keep-the-default">If you keep the default</a></li>
+          <li class="sub2"><a href="#option-1-gh-s-own-login">Option 1: gh's own login</a></li>
+          <li class="sub2"><a href="#option-2-a-token-you-made-yourself">Option 2: a token you made yourself</a></li>
+          <li class="sub2"><a href="#git-over-https">git over HTTPS</a></li>
+          <li class="sub2"><a href="#a-different-token-in-one-repository">A different token in one repository</a></li>
+          <li class="sub2"><a href="#github-actions-secrets-that-follow-a-rotation">GitHub Actions secrets that follow a rotation</a></li>
+          <li class="sub2"><a href="#tokens-that-last-an-hour-github-apps">Tokens that last an hour: GitHub Apps</a></li>
+          <li class="sub2"><a href="#after-a-break-in">After a break-in</a></li>
+          <li class="sub2"><a href="#stop-a-token-from-being-committed">Stop a token from being committed</a></li>
+          <li class="sub2"><a href="#check-it-works">Check it works</a></li>
+          <li class="sub2"><a href="#ocluso-s-defaults-and-when-to-tighten-them">Ocluso's defaults, and when to tighten them</a></li>
+          <li class="sub2"><a href="#what-ocluso-doesn-t-do">What ocluso doesn't do</a></li>
+          <li class="sub2"><a href="#in-the-docs">In the docs</a></li>
+          <li class="sub"><a href="guide-gitlab.html">GitLab and glab</a></li>
+          <li><a href="integrations.html#building-apps">Building apps</a></li>
+          <li><a href="integrations.html#ai-agents">AI agents</a></li>
+          <li><a href="integrations.html#secret-managers">Secret managers</a></li>
+          <li><a href="integrations.html#keys-that-are-files">Keys that are files</a></li>
+          <li><a href="integrations.html#your-shell-and-scripts">Your shell and scripts</a></li>
+          <li><a href="integrations.html#your-company-s-log-tools">Your company&#x27;s log tools</a></li>
+        </ul>
+      </li>
+      <li><a class="part" href="docs-bring.html">Bring your keys in</a></li>
+      <li><a class="part" href="docs-manage.html">Manage a key</a></li>
+      <li><a class="part" href="docs-careful.html">How careful</a></li>
+      <li><a class="part" href="docs-projects.html">Projects and teams</a></li>
+      <li><a class="part" href="docs-agents.html">AI agents</a></li>
+      <li><a class="part" href="docs-log.html">See what happened</a></li>
+      <li><a class="part" href="docs-trouble.html">When something goes wrong</a></li>
+      <li><a class="part" href="docs-app.html">The Mac app</a></li>
+      <li><a class="part" href="docs-reference.html">Reference</a></li>
+    </ul>
+  </div>
+</details>
+
+<main id="main" class="doc guide">
+  <p class="meta"><a href="integrations.html">Integrations</a> · <time datetime="2026-12-10">10 December 2026</time> · 6 min read</p>
+  <h1 class="doc-title">GitHub CLI, git and GitHub Actions with ocluso</h1>
+  <p class="doc-lede">A GitHub token can push code, read private repositories and change workflow files. <code>gh auth token</code> hands it to any program that asks. Ocluso keeps it in your keychain, gives it to <code>gh</code> and git when they talk to GitHub, and keeps copies in Actions in step.</p>
 <figure class="diagram"><img src="diagram-github.svg?v=dev" alt="You rotate a key once. Ocluso checks and stores it, then gh replaces every copy it sent to GitHub: Actions, Dependabot and environment secrets. A copy that someone changed on GitHub is left alone." width="460" height="412" loading="lazy"></figure>
 <h2 id="at-a-glance">At a glance</h2>
 <div class="table-wrap"><table><tbody><tr><th scope="row">Works with</th><td><code>gh</code>, git over HTTPS, GitHub Actions secrets, Dependabot and Codespaces secrets, GitHub Enterprise, the Terraform GitHub provider</td></tr><tr><th scope="row">What ocluso keeps</th><td>a personal access token, gh's own login, or a GitHub App's private key</td></tr><tr><th scope="row">What a command gets</th><td>the token, only in <code>gh</code>'s environment or as git's answer for github.com</td></tr><tr><th scope="row">Set up in</th><td>1 minute</td></tr></tbody></table></div>
@@ -105,17 +168,26 @@ ocluso log GITHUB_TOKEN        # who used it, when, from which folder</code></pr
 <div class="table-wrap"><table><thead><tr><th scope="col">By default</th><th scope="col">What that leaves open</th><th scope="col">Tighten it</th></tr></thead><tbody><tr><th scope="row"><code>logins move gh</code> keeps gh's own login, with all its scopes</th><td>gh can still do everything that login could</td><td>a fine-grained token for only the repositories you work on</td></tr><tr><th scope="row">Every gh command gets the token, <code>gh api</code> and <code>gh repo delete</code> included</th><td>an AI agent that may run <code>gh pr list</code> may run those too</td><td><code>--no-agents</code>; <code>ocluso protect</code> lists tokens with <code>delete_repo</code> or admin rights and protects them</td></tr><tr><th scope="row"><code>ocluso send</code> makes a repository-wide Actions secret</th><td>every workflow in the repository can read it</td><td><code>--env production</code>, with GitHub's environment protection rules</td></tr><tr><th scope="row">Ocluso sets no end date for a personal token</th><td>it lasts as long as GitHub lets it</td><td>an end date at GitHub, and <code>--rotate-every 90d</code></td></tr></tbody></table></div>
 <h2 id="what-ocluso-doesn-t-do">What ocluso doesn't do</h2>
 <ul><li>It can't limit what <code>gh</code> does with the token once it runs. Use fine-grained tokens with few rights.</li><li>A secret in Actions is out of ocluso's hands: code in a workflow can read it, and ocluso's log doesn't see it being used. In CI, prefer OIDC and GitHub's own <code>GITHUB_TOKEN</code>.</li><li>Several gh accounts and GitHub Enterprise logins are left alone by <code>logins move</code>. Use <code>ocluso use</code> per folder instead.</li></ul>
+<h2 id="in-the-docs">In the docs</h2>
+<ul><li><a href="docs-manage.html#short-lived">Short-lived credentials</a></li><li><a href="docs-careful.html#push-keys">GitHub keys that can push <span class="ver">0.16</span></a></li><li><a href="docs-manage.html#send">Copies in GitHub, Kubernetes…</a></li><li><a href="docs-bring.html#logins">Logins of gh, npm, docker…</a></li></ul>
 <aside class="try-it"><h2>See what's lying around on your computer</h2><p>Free and open source. It changes nothing and sends nothing.</p><pre><code>brew install deeajayi/tap/ocluso
 ocluso report</code></pre></aside>
-<h2>More integration guides</h2><ul><li><a href="guide-aws.html">AWS CLI, SDKs and ~/.aws with ocluso</a></li><li><a href="guide-google-cloud.html">Google Cloud, gcloud and GKE with ocluso</a></li><li><a href="guide-terraform.html">Terraform and OpenTofu with ocluso</a></li><li><a href="guide-pulumi.html">Pulumi with ocluso</a></li><li><a href="guide-kubernetes.html">kubectl, Helm and kubeconfig with ocluso</a></li><li><a href="guide-docker.html">Docker, Compose and container registries with ocluso</a></li><li><a href="guide-gitlab.html">GitLab, glab and self-hosted GitLab with ocluso</a></li><li><a href="guide-node.html">Node.js, npm and .env files with ocluso</a></li><li><a href="guide-python-ai.html">Python, OpenAI, Anthropic and Gemini SDKs with ocluso</a></li><li><a href="guide-databases.html">Postgres, MySQL, Redis and MongoDB passwords with ocluso</a></li><li><a href="guide-stripe.html">Stripe keys, the Stripe CLI and webhooks with ocluso</a></li><li><a href="guide-deploy-platforms.html">Vercel, Cloudflare, Netlify, Fly.io, Railway and Supabase with ocluso</a></li><li><a href="guide-heroku-digitalocean-render.html">Heroku, DigitalOcean and Render CLIs with ocluso</a></li><li><a href="guide-ai-agents.html">Claude Code, Codex, Cursor and other AI agents with ocluso</a></li><li><a href="guide-ides.html">VS Code and JetBrains run configurations with ocluso</a></li><li><a href="guide-1password.html">1Password with ocluso</a></li><li><a href="guide-secret-managers.html">Vault, AWS, Google, Azure, Doppler and other secret managers with ocluso</a></li><li><a href="guide-ssh-keys.html">SSH keys, Apple .p8 keys and other key files with ocluso</a></li><li><a href="guide-version-managers.html">mise, asdf, nvm, pyenv, tfenv and direnv with ocluso</a></li><li><a href="guide-scripts-cron.html">Shell scripts, curl, Make and cron with ocluso</a></li><li><a href="guide-log-tools.html">Splunk, Datadog, Grafana Loki, Elasticsearch and OpenTelemetry with ocluso</a></li></ul>
-</article></main>
+  <nav class="next" aria-label="More guides">
+    <a href="guide-docker.html">Docker, Compose and container registries with ocluso<span>Before this</span></a>
+    <a href="guide-gitlab.html">GitLab, glab and self-hosted GitLab with ocluso<span>Next</span></a>
+  </nav>
+</main>
+</div>
+
 <footer>
   <div class="wrap foot">
-    <div><a class="brand" href="index.html"><svg aria-hidden="true"><use href="index.html#i-logo"/></svg>Ocluso</a><p>Open source under Apache 2.0. This site counts visits with <a href="https://www.goatcounter.com">GoatCounter</a>: no cookies, nothing about you.</p></div>
+    <div><a class="brand" href="index.html"><svg aria-hidden="true"><use href="#i-logo"/></svg>Ocluso</a><p>Open source under Apache 2.0. This site counts visits with <a href="https://www.goatcounter.com">GoatCounter</a>: no cookies, nothing about you.</p></div>
     <div><h3>Product</h3><ul><li><a href="index.html#features">Features</a></li><li><a href="index.html#install">Install</a></li><li><a href="https://github.com/DeeAjayi/ocluso/releases">Releases</a></li></ul></div>
-    <div><h3>Docs</h3><ul><li><a href="docs.html#quickstart">Quick start</a></li><li><a href="docs.html#commands">Commands</a></li><li><a href="integrations.html">Integrations</a></li><li><a href="docs.html#security">Security model</a></li></ul></div>
+    <div><h3>Docs</h3><ul><li><a href="docs-start.html#quickstart">Quick start</a></li><li><a href="docs-reference.html#commands">Commands</a></li><li><a href="integrations.html">Integrations</a></li><li><a href="docs-reference.html#security">Security model</a></li><li><a href="articles.html">Articles</a></li></ul></div>
     <div><h3>Project</h3><ul><li><a href="https://github.com/DeeAjayi/ocluso">GitHub</a></li><li><a href="https://github.com/DeeAjayi/ocluso/issues">Issues</a></li><li><a href="https://github.com/DeeAjayi/ocluso/blob/main/SECURITY.md">Report a vulnerability</a></li></ul></div>
   </div>
 </footer>
+
+<div id="copy-status" class="sr-only" aria-live="polite"></div>
 </body>
 </html>

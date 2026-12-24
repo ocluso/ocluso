@@ -1,0 +1,234 @@
+<!doctype html>
+<!--
+  ocluso developer docs. Written by site/docs.py from site/docs-src: edit those files, not this one.
+  Facts here mirror README.md and docs/*.md in the repository; update both together.
+  "?v=dev" on asset URLs is replaced with a content hash by site/deploy.sh.
+-->
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>See what happened · ocluso docs</title>
+  <meta name="description" content="The log of every use, what Ocluso alerts you to, and how to ask why.">
+  <meta name="theme-color" content="#ffffff">
+  <meta name="color-scheme" content="light">
+  <link rel="canonical" href="https://ocluso.example.com/docs-log.html">
+  <link rel="icon" href="favicon.svg?v=dev" type="image/svg+xml">
+  <link rel="icon" href="favicon-32.png?v=dev" sizes="32x32" type="image/png">
+  <link rel="apple-touch-icon" href="apple-touch-icon.png?v=dev">
+  <meta property="og:type" content="article">
+  <meta property="og:site_name" content="ocluso">
+  <meta property="og:title" content="See what happened · ocluso docs">
+  <meta property="og:description" content="The log of every use, what Ocluso alerts you to, and how to ask why.">
+  <meta property="og:url" content="https://ocluso.example.com/docs-log.html">
+  <meta property="og:image" content="https://ocluso.example.com/og.png">
+  <link rel="stylesheet" href="styles.css?v=dev">
+  <link rel="stylesheet" href="docs.css?v=dev">
+  <script>document.documentElement.classList.add('js')</script>
+  <script src="script.js?v=dev" defer></script>
+  <script src="docs.js?v=dev" defer></script>
+  <script data-goatcounter="https://ocluso.goatcounter.com/count" async src="https://gc.zgo.at/count.js"></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
+  <symbol id="i-logo" viewBox="3 3 26 26"><path d="M16 3A13 13 0 0 0 3.35 13H28.65A13 13 0 0 0 16 3zM3 16A13 13 0 0 0 4.22 21.5H27.78A13 13 0 0 0 29 16zM6.16 24.5A13 13 0 0 0 16 29 13 13 0 0 0 25.84 24.5z" fill="currentColor"/></symbol>
+  <symbol id="i-copy" viewBox="0 0 24 24"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19.5 7"/></symbol>
+  <symbol id="i-branch" viewBox="0 0 24 24"><path d="M6 3v12"/><circle cx="18" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M18 9a9 9 0 0 1-9 9"/></symbol>
+</svg>
+
+<header class="nav">
+  <div class="wrap nav-inner">
+    <a class="brand" href="index.html"><svg aria-hidden="true"><use href="#i-logo"/></svg>Ocluso</a>
+    <nav aria-label="Primary"><ul class="nav-links">
+      <li class="wide"><a href="index.html#features">Features</a></li>
+      <li class="wide"><a href="index.html#agents">Agents</a></li>
+      <li><a href="docs.html" aria-current="page">Docs</a></li>
+      <li class="wide"><a href="integrations.html">Integrations</a></li>
+      <li class="wide"><a href="articles.html">Articles</a></li>
+      <li><a href="https://github.com/DeeAjayi/ocluso">GitHub</a></li>
+    </ul></nav>
+    <a class="btn main" href="index.html#install">Install</a>
+  </div>
+</header>
+
+<div class="wrap doc-wrap">
+
+<details class="toc" aria-label="Docs">
+  <summary>Docs: See what happened</summary>
+  <div class="toc-body">
+    <ul class="toc-parts">
+      <li><a class="part" href="docs.html">Overview</a></li>
+      <li><a class="part" href="docs-start.html">Get started</a></li>
+      <li><a class="part" href="integrations.html">Integrations</a></li>
+      <li><a class="part" href="docs-bring.html">Bring your keys in</a></li>
+      <li><a class="part" href="docs-manage.html">Manage a key</a></li>
+      <li><a class="part" href="docs-careful.html">How careful</a></li>
+      <li><a class="part" href="docs-projects.html">Projects and teams</a></li>
+      <li><a class="part" href="docs-agents.html">AI agents</a></li>
+      <li class="here"><a class="part" href="docs-log.html" aria-current="page">See what happened</a>
+        <ul>
+          <li><a href="#audit">The log</a></li>
+          <li><a href="#alerts">Alerts</a></li>
+          <li class="sub"><a href="#alert-groups">Many new hosts at once <span class="ver">0.16</span></a></li>
+          <li><a href="#where-it-goes">Hosts contacted while using a key</a></li>
+          <li><a href="#trace">Why was it blocked?</a></li>
+          <li><a href="#running">What holds a key now?</a></li>
+          <li><a href="#remote">Keys used over SSH <span class="ver">0.16</span></a></li>
+          <li><a href="#decoys">Decoy keys <span class="ver">0.16</span></a></li>
+          <li><a href="#log-to">Send the log elsewhere</a></li>
+        </ul>
+      </li>
+      <li><a class="part" href="docs-trouble.html">When something goes wrong</a></li>
+      <li><a class="part" href="docs-app.html">The Mac app</a></li>
+      <li><a class="part" href="docs-reference.html">Reference</a></li>
+    </ul>
+  </div>
+</details>
+
+<main id="main" class="doc">
+  <h1 class="doc-title">See what happened</h1>
+  <p class="doc-lede">The log of every use, what Ocluso alerts you to, and how to ask why.</p>
+
+  <section id="audit" aria-labelledby="h-audit">
+    <h2 id="h-audit">The log</h2>
+    <p>Every time a value leaves the store, ocluso appends one line to <code>~/.config/ocluso/audit.log</code>. Values are never written. Each entry records the time, the token names, who acted (<code>human</code> or the detected agent), how (<code>run</code>, <code>shim</code>, <code>mcp</code>, <code>check</code>), the masked command, the working directory, the parent process, and in a matching <code>end</code> entry the exit code and duration.</p>
+    <p>Blocked attempts, checks, copies, adds, rotations, edits, removals, setup, teardown, and trust decisions are logged too.</p>
+    <figure class="code">
+<pre><code><span class="p">$ </span>ocluso log                          <span class="cm"># the last 50 events</span>
+<span class="p">$ </span>ocluso log GITHUB_TOKEN --since 7d  <span class="cm"># one token</span>
+<span class="p">$ </span>ocluso log --agents --event denied  <span class="cm"># what agents tried that was blocked</span>
+<span class="p">$ </span>ocluso log -f                       <span class="cm"># follow live</span></code></pre>
+    </figure>
+    <p>The file is readable only by you. It keeps 10 files of 10 MB, about 130,000 uses. Each event is also mirrored to the system log, where it is harder to rewrite quietly; on macOS:</p>
+    <figure class="code">
+<pre><code><span class="p">$ </span>log show --last 1d --predicate 'eventMessage CONTAINS "ocluso audit"'
+<span class="p">$ </span>ocluso log --verify     <span class="cm"># was anything removed or changed?</span></code></pre>
+    </figure>
+  </section>
+
+  <section id="alerts" aria-labelledby="h-alerts">
+    <h2 id="h-alerts">Alerts</h2>
+    <p>The Mac app tells you when a program or an AI agent uses a key for the first time, and when one is refused. <code>ocluso alerts</code> shows the same in a terminal, with the command and what started it. <code>ocluso alerts ok</code> says it was you.</p>
+    <p>Ocluso learns for three days first. What a package install or a program in a temporary folder starts is always news. An alert comes after the key was used, and only for what goes through ocluso.</p>
+    <p>An alert names the key, the command, the folder it ran in and what started it, such as <code>sh &lt; npm install &lt; zsh &lt; Terminal</code>. The app also names the project and Claude Code's conversation, with a link to the trace. About a host, it says whether it is the provider's own, one you set for the key (<code>--api-url</code>), another provider's, or none Ocluso knows; it compares names with a built-in list and looks nothing up. For a Kubernetes login it names the cluster, which Ocluso checked before it gave the login.</p>
+    <figure class="code">
+<pre><code><span class="p">$ </span>ocluso alerts cloud      <span class="cm"># is the cluster in my own cloud account?</span>
+<span class="p">$ </span>ocluso alerts ask        <span class="cm"># Claude Code's opinion on the newest open alert</span>
+<span class="p">$ </span>ocluso alerts ask --show <span class="cm"># what Claude would get; sends nothing</span></code></pre>
+    </figure>
+    <ul>
+      <li><strong>Look in My Azure Account</strong> (or AWS, or Google Cloud), or <code>ocluso alerts cloud</code>, needs no AI. It runs <code>az</code>, <code>aws</code> or <code>gcloud</code> as you are signed in there, with commands that only list. "Not in" means not in the subscription, account or project that program uses now.</li>
+      <li><strong>Ask Claude</strong>, or <code>ocluso alerts ask</code>, gives Claude Code the address, the command, the folder, what started it and what else used keys around then. It gets names of keys, never a key, and can search the web and nothing else. It is an opinion: the command in an alert was written by the program in question, and can try to mislead Claude.</li>
+      <li>Everything else stays on your computer.</li>
+    </ul>
+    <p><span class="ver">0.16</span> The app's alert switches are kept in Ocluso's own settings. <code>ocluso notify</code> shows them, AI agents can't change them, and turning one off takes Touch ID.</p>
+    <h3 id="alert-groups">Many new hosts at once <span class="ver">0.16</span></h3>
+    <p>One <code>tofu plan</code> over three regions can reach a dozen AWS addresses. New hosts of one program with one key at one company are one alert: <em>tofu with GITHUB_TOKEN reached 13 AWS addresses</em>.</p>
+    <figure class="code">
+<pre><code><span class="p">$ </span>ocluso alerts ok --group ID   <span class="cm"># answer all of them</span>
+<span class="p">$ </span>ocluso alerts allowed         <span class="cm"># what you allowed; --remove ID undoes one</span></code></pre>
+    </figure>
+    <ul>
+      <li>For a company Ocluso knows (AWS, Google, Azure and the providers in <code>ocluso providers</code>), the answer also covers its services from then on, for that program with that key only.</li>
+      <li>Names a customer picks, such as an S3 bucket, are never covered: a new bucket is an alert again.</li>
+      <li>Ocluso sees host names only, not which account or bucket a request goes to.</li>
+      <li>In the app, tick hosts and answer only those. <strong>Ask Claude</strong> ticks the ones it calls expected; nothing is answered until you click.</li>
+    </ul>
+  </section>
+
+  <section id="where-it-goes" aria-labelledby="h-where-it-goes">
+    <h2 id="h-where-it-goes">Hosts contacted while using a key</h2>
+    <p>With <code>--record-hosts</code>, Ocluso records the hostnames that a command connects to through its local proxy while the command has the credential. HTTPS traffic stays encrypted.</p>
+    <figure class="code">
+<pre><code><span class="p">$ </span>ocluso edit STRIPE_KEY --record-hosts   <span class="cm"># off again: --no-record-hosts</span>
+<span class="p">$ </span>ocluso where STRIPE_KEY                 <span class="cm"># show the observed hosts</span></code></pre>
+    </figure>
+    <p>The <strong>Connected to</strong> label in the CLI and app (<strong>Sent to</strong> before 0.15) lists these connections. Whether the key itself went there is not known. You can also see them in the audit log and command traces. After three days of learning, a newly observed host triggers an alert. Recording covers only connections through Ocluso's proxy. Programs that ignore the proxy variables and connections through your own proxy are outside this record. Only a person can turn recording off.</p>
+  </section>
+
+  <section id="trace" aria-labelledby="h-trace">
+    <h2 id="h-trace">Why was it blocked, and was it let through later?</h2>
+    <p><code>ocluso log --trace REF</code> answers that for any line of the log: a blocked command, a use of a key, a check or a change. It says why Ocluso stopped it or let it through, then what came of it. For a block: whether the agent got the key later, and what changed in between (you let it use the key, approved the folder, answered its request, or it used the key in a command instead of reading it). For a use: how it ended, and whether the key was hidden in the output. Every line of <code>ocluso log</code> ends with its <code>ref</code>, and <code>--json</code> has it too.</p>
+    <img class="app-shot" src="app-trace.webp?v=dev" width="1840" height="1800" loading="lazy" alt="History in the app, with a Claude Code conversation in shop-api open. The guard stopped two commands that would have shown STRIPE_KEY. Under the first one: why it was stopped (rule print-token), and what came of it: blocked, then allowed 3 minutes later, because the next command only used the key. That command is marked new place.">
+    <p>The trace flags activity worth reviewing, such as a command with a credential contacting an unfamiliar host, repeated attempts to see or copy keys, a key used in a new folder, four or more keys used in one session, or a key masked in command output. These signals describe activity Ocluso observed.</p>
+    <p>In the app, each line in Activity has <strong>Trace</strong> (<strong>Why?</strong> on a block): what happened, and the whole session on a line of time, with a dashed line from a block to the use that got the key later. With <code>--level trace</code>, OpenTelemetry records also carry a trace id per AI session and a span id per use, so Grafana or Datadog can show a session as one trace.</p>
+  </section>
+
+  <section id="running" aria-labelledby="h-running">
+    <h2 id="h-running">What holds a key right now? <span class="ver">0.16</span></h2>
+    <p><code>ocluso running</code> lists your programs and Docker containers that were started with a variable named like a key, and that Ocluso didn't give it to, with the fix for each. It changes nothing and never reads a key, so AI agents may run it too. <code>ocluso report</code> shows the number.</p>
+    <p>Not seen: keys a program read from a file, other users' programs and macOS's own, and containers while Docker isn't running.</p>
+  </section>
+
+  <section id="remote" aria-labelledby="h-remote">
+    <h2 id="h-remote">Keys used over SSH <span class="ver">0.16</span></h2>
+    <p>Someone who gets into your Mac over SSH can run <code>gh</code> there as you. Ocluso looks at the programs that led to each command: one typed in an SSH session counts as over SSH, and so does one in mosh, or in a tmux or screen session with a client attached over SSH.</p>
+    <figure class="code">
+<pre><code><span class="p">$ </span>ocluso remote                       <span class="cm"># what each key gets over SSH, and how this terminal came in</span>
+<span class="p">$ </span>ocluso edit GITHUB_TOKEN --remote   <span class="cm"># your own ssh: no alert for this key</span>
+<span class="p">$ </span>ocluso edit PROD_DB --no-remote     <span class="cm"># refused over SSH</span>
+<span class="p">$ </span>ocluso remote refuse                <span class="cm"># refused over SSH: every key without a mark of its own</span></code></pre>
+    </figure>
+    <ul>
+      <li>Touch ID keys are refused there, before anything asks: nobody can answer over SSH.</li>
+      <li>Every other key is handed out, with an alert that names the address, at most one a day for each key and address.</li>
+      <li>Allowing a key over SSH is done in a terminal at the Mac. From an SSH session it is refused.</li>
+      <li>Not seen: a program started over SSH that cuts itself loose from the session, and Screen Sharing, which is the Mac's own screen.</li>
+    </ul>
+  </section>
+
+  <section id="decoys" aria-labelledby="h-decoys">
+    <h2 id="h-decoys">Decoy keys <span class="ver">0.16</span></h2>
+    <p>Ocluso can't see a program read a file. Decoys turn that blind spot into a signal: fake keys that look real and work nowhere, put where malware and nosy agents look first. Nothing legitimate uses them, so any use is worth telling you about. They are off until you plant them.</p>
+    <figure class="code">
+<pre><code><span class="p">$ </span>ocluso decoy plant --dry-run   <span class="cm"># every file and line first</span>
+<span class="p">$ </span>ocluso decoy plant             <span class="cm"># this project and your shell history</span>
+<span class="p">$ </span>ocluso decoy list              <span class="cm"># 4 planted · none touched</span>
+<span class="p">$ </span>ocluso decoy test              <span class="cm"># what an alert looks like</span>
+<span class="p">$ </span>ocluso decoy remove --all</code></pre>
+    </figure>
+    <ul>
+      <li>By default: a <code>.env.backup</code> in the project and one line at the end of your shell history. A project's decoy goes only in a file git ignores, never under a name a framework loads, and never in a file that is there already. <code>plant aws</code>, <code>plant files</code> and <code>plant keychain</code> add an old-looking AWS profile, a file on the Desktop and two keychain items, each only when you name it.</li>
+      <li>A decoy used in a command, a request to an AI provider, a commit or a command's output is refused, logged as <code>decoy</code> and alerted, and an agent's conversation is <a href="docs-agents.html#pause">paused</a>.</li>
+      <li>Your own terminal is not watched, and a program that only takes the value away isn't noticed. Malware that knows Ocluso can tell decoys apart; decoys catch what doesn't.</li>
+      <li><code>decoy remove</code> takes out exactly what was put in. A file that changed since is left alone and named.</li>
+    </ul>
+  </section>
+
+  <section id="log-to" aria-labelledby="h-log-to">
+    <h2 id="h-log-to">Send a copy somewhere else</h2>
+    <p>New in 0.5. To keep a copy where this machine can't change it, send the log to your own collector. It is off unless you, or your company's policy, turn it on.</p>
+    <figure class="code">
+<pre><code><span class="p">$ </span>ocluso log --to --preview                        <span class="cm"># exactly what would be sent</span>
+<span class="p">$ </span>ocluso log --to https://logs.example.com/ocluso  <span class="cm"># or syslog+tls://logs.example.com:6514</span>
+<span class="p">$ </span>ocluso log --to                                  <span class="cm"># where it goes and what is waiting</span>
+<span class="p">$ </span>ocluso log --to off</code></pre>
+    </figure>
+    <p>Only the time, the key's name, who used it and the result are sent, never a key. <code>--level full</code> adds the program's name and the folder, not what was typed after it. Entries wait on this machine while the receiver is down. Each one is numbered, so the receiver can see when one is missing. <a href="https://github.com/DeeAjayi/ocluso/blob/main/docs/LOGS.md">An example receiver and the details</a>.</p>
+    <p><code>--level trace</code> also sends the person, computer, AI session, recorded hostnames, and a fingerprint of long random keys. It is off until you or your company switch it on. Let people know before enabling it because it records who used which keys.</p>
+    <p>Ocluso also sends to Splunk, Datadog, Grafana Loki, Elasticsearch and anything that takes OpenTelemetry: <code>splunk+https://…</code>, <code>datadog+https://…</code>, <code>loki+https://…</code>, <code>elastic+https://…</code>, <code>otlp+https://…</code>. From 0.15, Splunk, Loki, Elasticsearch and the OpenTelemetry Collector are tested against the products themselves, in Docker. Datadog needs an account, so it is still tested with a stand-in made from its documentation. <a href="guide-log-tools.html">Addresses and tokens for each</a>.</p>
+    <p>New in 0.15: set it up in the Mac app. On the Activity page, <strong>Send to…</strong> takes the address and token, shows your last use of a key as it would arrive, and sends a test line before it switches on. Your company's address and one of your own can both get a copy, each at its own level.</p>
+  </section>
+
+  <nav class="next" aria-label="More of the docs">
+    <a href="docs-agents.html">AI agents<span>Before this</span></a>
+    <a href="docs-trouble.html">When something goes wrong<span>Next</span></a>
+  </nav>
+</main>
+</div>
+
+<footer>
+  <div class="wrap foot">
+    <div><a class="brand" href="index.html"><svg aria-hidden="true"><use href="#i-logo"/></svg>Ocluso</a><p>Open source under Apache 2.0. This site counts visits with <a href="https://www.goatcounter.com">GoatCounter</a>: no cookies, nothing about you.</p></div>
+    <div><h3>Product</h3><ul><li><a href="index.html#features">Features</a></li><li><a href="index.html#install">Install</a></li><li><a href="https://github.com/DeeAjayi/ocluso/releases">Releases</a></li></ul></div>
+    <div><h3>Docs</h3><ul><li><a href="docs-start.html#quickstart">Quick start</a></li><li><a href="docs-reference.html#commands">Commands</a></li><li><a href="integrations.html">Integrations</a></li><li><a href="docs-reference.html#security">Security model</a></li><li><a href="articles.html">Articles</a></li></ul></div>
+    <div><h3>Project</h3><ul><li><a href="https://github.com/DeeAjayi/ocluso">GitHub</a></li><li><a href="https://github.com/DeeAjayi/ocluso/issues">Issues</a></li><li><a href="https://github.com/DeeAjayi/ocluso/blob/main/SECURITY.md">Report a vulnerability</a></li></ul></div>
+  </div>
+</footer>
+
+<div id="copy-status" class="sr-only" aria-live="polite"></div>
+</body>
+</html>

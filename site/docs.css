@@ -1,4 +1,4 @@
-/* ocluso docs page. Loaded after styles.css; reuses its variables and components. */
+/* ocluso docs pages. Loaded after styles.css; reuses its variables and components. */
 
 .nav-links a[aria-current="page"] { color: var(--ink); }
 
@@ -34,6 +34,14 @@
 }
 .toc a:hover { color: var(--ink); text-decoration: none; }
 .toc a.on { color: var(--link); border-left-color: var(--link); }
+/* the parts of the docs, a page each: the one you are in is open, with its topics under it */
+.toc .toc-parts { border-left: 0; }
+.toc a.part { padding: 6px 0; margin: 0; border-left: 0; font-weight: 600; }
+.toc .here > a.part { color: var(--ink); font-weight: 700; }
+.toc .toc-parts ul { margin: 2px 0 12px; }
+.toc .sub a { padding-left: 24px; font-size: 0.82rem; }
+.toc .sub2 a { padding-left: 36px; font-size: 0.8rem; }
+.toc a[aria-current="page"]:not(.part) { color: var(--ink); font-weight: 600; }
 
 /* ---------- content ---------- */
 .doc { min-width: 0; max-width: 800px; }
@@ -88,6 +96,29 @@
 }
 .next a:hover { border-color: var(--ink); text-decoration: none; }
 .next span { display: block; color: var(--soft); font-size: 0.86rem; margin-top: 4px; }
+.doc > .next { margin-top: 64px; }
+.doc .next a { text-decoration: none; }
+
+/* Integrations and its guides, in the docs' frame: a line of facts over the title, cards for the guides,
+   and the dark "try it" box at a guide's end */
+.doc .meta { font-size: 0.94rem; color: var(--soft); margin: 0 0 10px; }
+.doc.guide > h2 { margin-top: 56px; }
+.doc .cards { list-style: none; padding: 0; margin: 20px 0 0; display: grid; gap: 14px; }
+.doc .cards li { margin: 0; }
+.doc .try-it h2 { margin: 0; padding: 0; border: 0; }
+.doc .try-it p { color: #fff; }
+
+/* the start page's map of the parts */
+.doc .doc-map { list-style: none; padding: 0; margin: 20px 0 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+.doc-map li { margin: 0; padding: 18px 20px; border: 1px solid var(--line); border-radius: var(--r); }
+.doc-map a { text-decoration: none; }
+.doc-map a:hover { text-decoration: underline; }
+.doc-map a.part { color: var(--ink); font-weight: 700; font-size: 1.08rem; }
+.doc-map p { margin: 6px 0 0; font-size: 0.94rem; }
+.doc-map .topics { font-size: 0.86rem; line-height: 1.7; }
+.doc-map .topics a { color: var(--soft); }
+.doc-map .topics a:hover { color: var(--link); }
+.doc-map .ver { margin-left: 4px; padding: 0 6px; font-size: 0.66rem; }
 
 @media (max-width: 960px) {
   .doc-wrap { grid-template-columns: minmax(0, 1fr); gap: 0; padding-top: 24px; }
@@ -104,6 +135,7 @@
   .kv { grid-template-columns: minmax(0, 1fr); gap: 2px; }
   .kv dd { margin-bottom: 10px; }
   .next { grid-template-columns: minmax(0, 1fr); }
+  .doc .doc-map { grid-template-columns: minmax(0, 1fr); }
 }
 
 /* Narrow screens: let wide tables scroll sideways instead of breaking code mid-word. */
@@ -132,30 +164,29 @@
 .article { padding-top: 56px; padding-bottom: 88px; }
 .article .doc { max-width: 740px; margin-inline: auto; font-size: 1.05rem; }
 .article .doc-title { text-wrap: balance; }
-.article .doc p, .article .doc ul, .article .doc ol { color: #3f3753; line-height: 1.65; }
+.article .doc p, .article .doc ul, .article .doc ol { color: #37423f; line-height: 1.65; }
 .article .doc h2 { border: 0; padding: 0; margin: 44px 0 10px; }
 .article .meta { font-size: 0.94rem; color: var(--soft) !important; }
 .article .doc-lede { font-size: 1.2rem; }
-.try-it { margin-top: 56px; padding: 26px 28px; border-radius: 20px; color: #fff; background: linear-gradient(120deg, #3a2bd1, #8a3ee6 55%, #c8429d); }
+.try-it { margin-top: 56px; padding: 26px 28px; border-radius: 16px; color: #fff; background: radial-gradient(520px 220px at 100% 0, rgb(94 234 212 / 0.2), transparent 70%), var(--deep); }
 .article .doc .try-it h2 { margin: 0; }
 .article .doc .try-it p { color: #fff; }
-.try-it pre { background: #1c1433; border-radius: 12px; padding: 14px 18px; overflow-x: auto; }
+.try-it pre { background: rgb(255 255 255 / 0.07); box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.14); border-radius: 10px; padding: 14px 18px; overflow-x: auto; }
 .try-it pre code { background: none; color: inherit; padding: 0; }
 .article .cards { list-style: none; padding: 0; margin-top: 28px; display: grid; gap: 14px; }
-.cards a { display: block; padding: 20px 22px; border: 1px solid var(--line); border-radius: 16px; text-decoration: none; color: var(--ink); }
-.cards a:hover { border-color: var(--link); }
+.cards a { display: block; padding: 20px 22px; border: 1px solid var(--line); border-radius: 14px; text-decoration: none; color: var(--ink); transition: border-color 0.15s, transform 0.2s; }
+.cards a:hover { border-color: var(--ink); transform: translateY(-2px); }
 .cards b { display: block; font-size: 1.16rem; margin-bottom: 4px; }
 .cards span { color: var(--soft); }
 
 /* a picture of the app, with the window's own round corners */
-.app-shot { display: block; width: 100%; max-width: 780px; height: auto; margin: 22px 0 26px; border-radius: 1.29% / 2.01%; box-shadow: 0 0 0 1px rgb(28 20 51 / 0.14), 0 24px 60px -24px rgb(40 8 60 / 0.5); }
+.app-shot { display: block; width: 100%; max-width: 780px; height: auto; margin: 22px 0 26px; border-radius: 1.29% / 2.01%; box-shadow: 0 0 0 1px rgb(12 20 19 / 0.14), 0 24px 60px -24px rgb(12 20 19 / 0.5); }
 
 /* integration guides: a flow diagram, one column so it reads on a phone */
 .doc figure.diagram { margin: 28px 0; padding: 24px 16px; background: var(--tint); border-radius: 16px; text-align: center; }
 .doc figure.diagram img { display: block; margin: 0 auto; max-width: 100%; height: auto; }
 
-/* a part that comes with a release not out yet */
-.ver { display: inline-block; vertical-align: 0.18em; margin-left: 6px; padding: 2px 8px; border-radius: 999px; background: var(--tint); box-shadow: inset 0 0 0 1px var(--line); color: var(--soft); font: 600 0.72rem/1.4 var(--sans); letter-spacing: 0; white-space: nowrap; }
+/* a part that comes with a release not out yet (.ver is in styles.css) */
 .toc .ver { margin-left: 4px; padding: 0 6px; font-size: 0.66rem; }
 
 /* the command table, in the groups `ocluso help all` uses */

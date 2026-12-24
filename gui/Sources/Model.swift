@@ -616,7 +616,8 @@ struct Notice: Identifiable, Equatable {
 
 @MainActor
 final class TokenStore: ObservableObject {
-    static let shared = TokenStore()
+    /// For pictures (CLI.canned), the one store is a still one: it starts no watcher, listener or timer.
+    static let shared = CLI.canned == nil ? TokenStore() : TokenStore(still: true)
 
     @Published var tokens: [Token] = []
     @Published var removedKeys = 0 // taken out of plain-text files so far

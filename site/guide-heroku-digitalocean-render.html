@@ -1,4 +1,9 @@
 <!doctype html>
+<!--
+  ocluso developer docs. Written by site/docs.py from site/docs-src: edit those files, not this one.
+  Facts here mirror README.md and docs/*.md in the repository; update both together.
+  "?v=dev" on asset URLs is replaced with a content hash by site/deploy.sh.
+-->
 <html lang="en">
 <head>
   <meta charset="utf-8">
@@ -12,21 +17,28 @@
   <link rel="icon" href="favicon-32.png?v=dev" sizes="32x32" type="image/png">
   <link rel="apple-touch-icon" href="apple-touch-icon.png?v=dev">
   <meta property="og:type" content="article">
-  <meta property="og:site_name" content="Ocluso">
+  <meta property="og:site_name" content="ocluso">
   <meta property="og:title" content="Heroku, DigitalOcean and Render CLIs with ocluso">
   <meta property="og:description" content="Replace the login files of the heroku, doctl and render CLIs with a token from your keychain, give each CLI only its own token, and keep AI agents from deploying or deleting apps.">
   <meta property="og:url" content="https://ocluso.example.com/guide-heroku-digitalocean-render.html">
   <meta property="og:image" content="https://ocluso.example.com/og.png">
-  <meta name="twitter:card" content="summary_large_image">
   <link rel="stylesheet" href="styles.css?v=dev">
   <link rel="stylesheet" href="docs.css?v=dev">
+  <script>document.documentElement.classList.add('js')</script>
+  <script src="script.js?v=dev" defer></script>
+  <script src="docs.js?v=dev" defer></script>
+  <meta name="twitter:card" content="summary_large_image">
   <script type="application/ld+json">{"@context": "https://schema.org", "@type": "TechArticle", "headline": "Heroku, DigitalOcean and Render CLIs with ocluso", "description": "Replace the login files of the heroku, doctl and render CLIs with a token from your keychain, give each CLI only its own token, and keep AI agents from deploying or deleting apps.", "url": "https://ocluso.example.com/guide-heroku-digitalocean-render.html", "datePublished": "2026-12-10", "dateModified": "2026-12-10", "author": {"@type": "Organization", "name": "Ocluso", "url": "https://ocluso.example.com/"}, "mainEntityOfPage": "https://ocluso.example.com/guide-heroku-digitalocean-render.html", "image": "https://ocluso.example.com/og.png"}</script>
   <script data-goatcounter="https://ocluso.goatcounter.com/count" async src="https://gc.zgo.at/count.js"></script>
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
+
 <svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
   <symbol id="i-logo" viewBox="3 3 26 26"><path d="M16 3A13 13 0 0 0 3.35 13H28.65A13 13 0 0 0 16 3zM3 16A13 13 0 0 0 4.22 21.5H27.78A13 13 0 0 0 29 16zM6.16 24.5A13 13 0 0 0 16 29 13 13 0 0 0 25.84 24.5z" fill="currentColor"/></symbol>
+  <symbol id="i-copy" viewBox="0 0 24 24"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19.5 7"/></symbol>
+  <symbol id="i-branch" viewBox="0 0 24 24"><path d="M6 3v12"/><circle cx="18" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M18 9a9 9 0 0 1-9 9"/></symbol>
 </svg>
 
 <header class="nav">
@@ -43,11 +55,60 @@
     <a class="btn main" href="index.html#install">Install</a>
   </div>
 </header>
-<main id="main" class="wrap article"><article class="doc">
-<p class="meta"><a href="integrations.html">Integrations</a></p>
-<h1 class="doc-title">Heroku, DigitalOcean and Render CLIs with ocluso</h1>
-<p class="meta"><time datetime="2026-12-10">10 December 2026</time> · 3 min read</p>
-<p class="doc-lede">Each of these CLIs signs in once and keeps a token on disk that can do anything your account can: deploy, scale, read config vars, delete apps. Ocluso keeps the token in your keychain and hands it to that one CLI.</p>
+
+<div class="wrap doc-wrap">
+
+<details class="toc" aria-label="Docs">
+  <summary>Docs: Heroku, DigitalOcean and Render CLIs with ocluso</summary>
+  <div class="toc-body">
+    <ul class="toc-parts">
+      <li><a class="part" href="docs.html">Overview</a></li>
+      <li><a class="part" href="docs-start.html">Get started</a></li>
+      <li class="here"><a class="part" href="integrations.html">Integrations</a>
+        <ul>
+          <li><a href="integrations.html#tools">Common tools</a></li>
+          <li><a href="integrations.html#how-ocluso-reaches-a-tool">How ocluso reaches a tool</a></li>
+          <li><a href="integrations.html#cloud-and-infrastructure">Cloud and infrastructure</a></li>
+          <li><a href="integrations.html#code-hosting">Code hosting</a></li>
+          <li><a href="integrations.html#building-apps">Building apps</a></li>
+          <li class="sub"><a href="guide-node.html">Node.js, npm and .env files</a></li>
+          <li class="sub"><a href="guide-python-ai.html">Python and AI SDKs</a></li>
+          <li class="sub"><a href="guide-databases.html">Postgres, MySQL, Redis and MongoDB</a></li>
+          <li class="sub"><a href="guide-stripe.html">Stripe</a></li>
+          <li class="sub"><a href="guide-deploy-platforms.html">Vercel, Cloudflare, Netlify and others</a></li>
+          <li class="sub"><a href="guide-heroku-digitalocean-render.html" aria-current="page">Heroku, DigitalOcean and Render</a></li>
+          <li class="sub2"><a href="#at-a-glance">At a glance</a></li>
+          <li class="sub2"><a href="#if-you-keep-the-default">If you keep the default</a></li>
+          <li class="sub2"><a href="#set-it-up">Set it up</a></li>
+          <li class="sub2"><a href="#config-vars">Config vars</a></li>
+          <li class="sub2"><a href="#ocluso-s-defaults-and-when-to-tighten-them">Ocluso's defaults, and when to tighten them</a></li>
+          <li class="sub2"><a href="#check-it-works">Check it works</a></li>
+          <li class="sub2"><a href="#what-ocluso-doesn-t-do">What ocluso doesn't do</a></li>
+          <li class="sub2"><a href="#in-the-docs">In the docs</a></li>
+          <li><a href="integrations.html#ai-agents">AI agents</a></li>
+          <li><a href="integrations.html#secret-managers">Secret managers</a></li>
+          <li><a href="integrations.html#keys-that-are-files">Keys that are files</a></li>
+          <li><a href="integrations.html#your-shell-and-scripts">Your shell and scripts</a></li>
+          <li><a href="integrations.html#your-company-s-log-tools">Your company&#x27;s log tools</a></li>
+        </ul>
+      </li>
+      <li><a class="part" href="docs-bring.html">Bring your keys in</a></li>
+      <li><a class="part" href="docs-manage.html">Manage a key</a></li>
+      <li><a class="part" href="docs-careful.html">How careful</a></li>
+      <li><a class="part" href="docs-projects.html">Projects and teams</a></li>
+      <li><a class="part" href="docs-agents.html">AI agents</a></li>
+      <li><a class="part" href="docs-log.html">See what happened</a></li>
+      <li><a class="part" href="docs-trouble.html">When something goes wrong</a></li>
+      <li><a class="part" href="docs-app.html">The Mac app</a></li>
+      <li><a class="part" href="docs-reference.html">Reference</a></li>
+    </ul>
+  </div>
+</details>
+
+<main id="main" class="doc guide">
+  <p class="meta"><a href="integrations.html">Integrations</a> · <time datetime="2026-12-10">10 December 2026</time> · 3 min read</p>
+  <h1 class="doc-title">Heroku, DigitalOcean and Render CLIs with ocluso</h1>
+  <p class="doc-lede">Each of these CLIs signs in once and keeps a token on disk that can do anything your account can: deploy, scale, read config vars, delete apps. Ocluso keeps the token in your keychain and hands it to that one CLI.</p>
 <figure class="diagram"><img src="diagram-heroku-digitalocean-render.svg?v=dev" alt="You type heroku. Ocluso&#x27;s shim reads HEROKU_API_KEY from the keychain and starts the real heroku CLI with it, so no token sits in ~/.netrc. doctl and render work the same way with their own variables." width="460" height="544" loading="lazy"></figure>
 <h2 id="at-a-glance">At a glance</h2>
 <div class="table-wrap"><table><tbody><tr><th scope="row">Works with</th><td><code>heroku</code>, <code>doctl</code>, <code>render</code>, the Terraform providers for all three</td></tr><tr><th scope="row">What ocluso keeps</th><td><code>HEROKU_API_KEY</code>, <code>DIGITALOCEAN_ACCESS_TOKEN</code>, <code>RENDER_API_KEY</code></td></tr><tr><th scope="row">What a command gets</th><td>its own token, in its environment only; ocluso checks each with its provider</td></tr><tr><th scope="row">Set up in</th><td>1 minute per CLI</td></tr></tbody></table></div>
@@ -79,17 +140,26 @@ ocluso log --since 1d
 grep -c heroku ~/.netrc     # 0 once the old login is gone</code></pre></figure>
 <h2 id="what-ocluso-doesn-t-do">What ocluso doesn't do</h2>
 <ul><li>It doesn't take over these CLIs' login files for you, as it does for gh or npm. Log out of each CLI yourself.</li><li>Config vars on the platform are out of ocluso's hands: anyone with access to the app can read them.</li></ul>
+<h2 id="in-the-docs">In the docs</h2>
+<ul><li><a href="docs-bring.html#logins">Logins of gh, npm, docker…</a></li><li><a href="docs-manage.html#add">Add a key</a></li></ul>
 <aside class="try-it"><h2>See what's lying around on your computer</h2><p>Free and open source. It changes nothing and sends nothing.</p><pre><code>brew install deeajayi/tap/ocluso
 ocluso report</code></pre></aside>
-<h2>More integration guides</h2><ul><li><a href="guide-aws.html">AWS CLI, SDKs and ~/.aws with ocluso</a></li><li><a href="guide-google-cloud.html">Google Cloud, gcloud and GKE with ocluso</a></li><li><a href="guide-terraform.html">Terraform and OpenTofu with ocluso</a></li><li><a href="guide-pulumi.html">Pulumi with ocluso</a></li><li><a href="guide-kubernetes.html">kubectl, Helm and kubeconfig with ocluso</a></li><li><a href="guide-docker.html">Docker, Compose and container registries with ocluso</a></li><li><a href="guide-github.html">GitHub CLI, git and GitHub Actions with ocluso</a></li><li><a href="guide-gitlab.html">GitLab, glab and self-hosted GitLab with ocluso</a></li><li><a href="guide-node.html">Node.js, npm and .env files with ocluso</a></li><li><a href="guide-python-ai.html">Python, OpenAI, Anthropic and Gemini SDKs with ocluso</a></li><li><a href="guide-databases.html">Postgres, MySQL, Redis and MongoDB passwords with ocluso</a></li><li><a href="guide-stripe.html">Stripe keys, the Stripe CLI and webhooks with ocluso</a></li><li><a href="guide-deploy-platforms.html">Vercel, Cloudflare, Netlify, Fly.io, Railway and Supabase with ocluso</a></li><li><a href="guide-ai-agents.html">Claude Code, Codex, Cursor and other AI agents with ocluso</a></li><li><a href="guide-ides.html">VS Code and JetBrains run configurations with ocluso</a></li><li><a href="guide-1password.html">1Password with ocluso</a></li><li><a href="guide-secret-managers.html">Vault, AWS, Google, Azure, Doppler and other secret managers with ocluso</a></li><li><a href="guide-ssh-keys.html">SSH keys, Apple .p8 keys and other key files with ocluso</a></li><li><a href="guide-version-managers.html">mise, asdf, nvm, pyenv, tfenv and direnv with ocluso</a></li><li><a href="guide-scripts-cron.html">Shell scripts, curl, Make and cron with ocluso</a></li><li><a href="guide-log-tools.html">Splunk, Datadog, Grafana Loki, Elasticsearch and OpenTelemetry with ocluso</a></li></ul>
-</article></main>
+  <nav class="next" aria-label="More guides">
+    <a href="guide-deploy-platforms.html">Vercel, Cloudflare, Netlify, Fly.io, Railway and Supabase with ocluso<span>Before this</span></a>
+    <a href="guide-ai-agents.html">Claude Code, Codex, Cursor and other AI agents with ocluso<span>Next</span></a>
+  </nav>
+</main>
+</div>
+
 <footer>
   <div class="wrap foot">
-    <div><a class="brand" href="index.html"><svg aria-hidden="true"><use href="index.html#i-logo"/></svg>Ocluso</a><p>Open source under Apache 2.0. This site counts visits with <a href="https://www.goatcounter.com">GoatCounter</a>: no cookies, nothing about you.</p></div>
+    <div><a class="brand" href="index.html"><svg aria-hidden="true"><use href="#i-logo"/></svg>Ocluso</a><p>Open source under Apache 2.0. This site counts visits with <a href="https://www.goatcounter.com">GoatCounter</a>: no cookies, nothing about you.</p></div>
     <div><h3>Product</h3><ul><li><a href="index.html#features">Features</a></li><li><a href="index.html#install">Install</a></li><li><a href="https://github.com/DeeAjayi/ocluso/releases">Releases</a></li></ul></div>
-    <div><h3>Docs</h3><ul><li><a href="docs.html#quickstart">Quick start</a></li><li><a href="docs.html#commands">Commands</a></li><li><a href="integrations.html">Integrations</a></li><li><a href="docs.html#security">Security model</a></li></ul></div>
+    <div><h3>Docs</h3><ul><li><a href="docs-start.html#quickstart">Quick start</a></li><li><a href="docs-reference.html#commands">Commands</a></li><li><a href="integrations.html">Integrations</a></li><li><a href="docs-reference.html#security">Security model</a></li><li><a href="articles.html">Articles</a></li></ul></div>
     <div><h3>Project</h3><ul><li><a href="https://github.com/DeeAjayi/ocluso">GitHub</a></li><li><a href="https://github.com/DeeAjayi/ocluso/issues">Issues</a></li><li><a href="https://github.com/DeeAjayi/ocluso/blob/main/SECURITY.md">Report a vulnerability</a></li></ul></div>
   </div>
 </footer>
+
+<div id="copy-status" class="sr-only" aria-live="polite"></div>
 </body>
 </html>

@@ -21,7 +21,7 @@ IDEs start your program themselves, not through your shell, so ocluso's shims ma
 ## If you keep the default
 
 - **Run configurations store environment variables in project files.** VS Code keeps them in `.vscode/launch.json`, JetBrains in `.idea/workspace.xml` or a shared `.run/*.xml`. These get committed, synced and read by AI agents.
-- **`envFile` reads `.env` itself.** VS Code's `envFile` and JetBrains' EnvFile plugin load the file directly, so after `ocluso convert` the program gets the reference text, and before it the keys are in a plain file.
+- **`envFile` reads `.env` itself.** VS Code's `envFile` and JetBrains' EnvFile plugin load the file directly, so after `ocluso convert` the program gets the reference text, and before it the keys are in a plain file. Nothing warns you when the run button starts it: you see the provider's error. `ocluso running` then lists the program under "Started without ocluso" (releases after 0.15.0).
 - **IDE terminals inherit everything.** Keys you export in your shell file are in every IDE terminal and every task, and AI assistants inside the IDE can run commands there.
 - **Debug consoles show values.** Inspecting `process.env` or `os.environ` in a breakpoint shows every key, in a panel that gets screenshotted and shared.
 
@@ -33,6 +33,8 @@ The IDE's terminal runs your shell file, so ocluso's shims work there as in any 
 npm run dev            # the shim convert linked fills in the keys
 ocluso run -- python app.py
 ```
+
+If you type `python app.py` there without the prefix, the terminal says what to type instead, as in any zsh or bash terminal (releases after 0.15.0). A run button and a task don't go through your shell's prompt, so they get no such hint.
 
 This is also the simplest way to debug: start the program through ocluso with its debug flag, then attach.
 
@@ -103,4 +105,4 @@ ocluso commit-check            # no key in what you are about to commit
 ## What ocluso doesn't do
 
 - It doesn't edit `launch.json`, run configurations or IDE settings for you.
-- A program the IDE starts without ocluso gets no keys, and with `envFile` it gets the reference text.
+- A program the IDE starts without ocluso gets no keys, and with `envFile` it gets the reference text. Ocluso can't say so in the IDE's own console. `ocluso running` shows it afterwards.
