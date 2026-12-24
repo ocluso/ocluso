@@ -48,7 +48,7 @@ struct LockdownStatus: Decodable, Identifiable, Hashable {
         case "locked":
             let at = tested_at.map { " · tested at \($0.formatted(date: .omitted, time: .shortened))" } ?? ""
             let n = checks?.count ?? 0
-            return "Sandbox on, only ocluso\u{2019}s sockets\(at)" + (n > 0 ? ", \(n) of \(n) checks passed" : "")
+            return "Sandbox on, only Ocluso\u{2019}s sockets\(at)" + (n > 0 ? ", \(n) of \(n) checks passed" : "")
         default: return why ?? ""
         }
     }
@@ -108,9 +108,9 @@ struct LockdownSection: View {
             if (watch.loaded || preview != nil) && !agents.isEmpty {
                 HStack(spacing: 6) {
                     Text(headline).foregroundStyle(Palette.ink)
-                        .font(.system(size: 15, weight: .semibold)).fixedSize(horizontal: false, vertical: true)
+                        .font(.ui(size: 17, weight: .semibold)).fixedSize(horizontal: false, vertical: true)
                         .accessibilityAddTraits(.isHeader)
-                    InfoDot("A locked agent runs its commands in its own sandbox, which can reach ocluso and nothing else that holds a key. Ocluso tests that, instead of trusting the setting.")
+                    InfoDot("A locked agent runs its commands in its own sandbox, which can reach Ocluso and nothing else that holds a key. Ocluso tests that, instead of trusting the setting.")
                 }
                 VStack(spacing: 0) {
                     ForEach(Array(agents.enumerated()), id: \.element.id) { i, a in
@@ -142,13 +142,13 @@ struct LockdownRow: View {
         HStack(spacing: 12) {
             if !compact { ActorMark(actor: status.agent, size: 28) }
             VStack(alignment: .leading, spacing: 2) {
-                Text(status.label).font(.system(size: 13.5, weight: compact ? .regular : .semibold)).foregroundStyle(Palette.ink)
-                Text(status.sub).font(.system(size: 11.5)).foregroundStyle(Palette.faint).fixedSize(horizontal: false, vertical: true)
+                Text(status.label).font(.ui(size: 13, weight: compact ? .regular : .semibold)).foregroundStyle(Palette.ink)
+                Text(status.sub).font(.ui(size: 11.5)).foregroundStyle(Palette.faint).fixedSize(horizontal: false, vertical: true)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             HStack(spacing: 6) {
                 (status.round ? AnyShape(Circle()) : AnyShape(RoundedRectangle(cornerRadius: 2))).fill(status.tone).frame(width: 8, height: 8)
-                Text(status.title).font(.system(size: 12)).foregroundStyle(status.tone)
+                Text(status.title).font(.ui(size: 11.5)).foregroundStyle(status.tone)
             }
             .accessibilityElement(children: .combine)
             if let act = status.action {
@@ -224,25 +224,25 @@ struct LockdownSheet: View {
         VStack(alignment: .leading, spacing: 12) {
             VStack(alignment: .leading, spacing: 4) {
                 Text(testOnly ? "Test \(label)\u{2019}s lock down" : "Lock down \(label)").font(.ui(size: 17, weight: .semibold)).foregroundStyle(Theme.ink).accessibilityAddTraits(.isHeader)
-                Text("Its commands run in \(label)\u{2019}s own sandbox. Keys come only through ocluso\u{2019}s socket, so your rules decide every one.")
+                Text("Its commands run in \(label)\u{2019}s own sandbox. Keys come only through Ocluso\u{2019}s socket, so your rules decide every one.")
                     .font(.ui(size: 13)).foregroundStyle(Theme.soft).fixedSize(horizontal: false, vertical: true)
             }
             if !testOnly, let p = plan {
                 HStack(alignment: .top, spacing: 12) {
-                    box("What changes") { ForEach(p.changes, id: \.self) { line("\u{2713}", Palette.green, $0) } }
+                    box("What changes") { ForEach(p.changes, id: \.self) { line("\u{2713}", Palette.green, Prose.named($0)) } }
                     box("What may stop working") {
-                        ForEach(p.costs ?? [], id: \.self) { line("!", Palette.amber, $0) }
-                        Text("You can allow hosts and tools afterwards in \(label)\u{2019}s settings; ocluso then shows it as Not locked if they open a way to a key.")
-                            .font(.system(size: 12)).foregroundStyle(Palette.faint).fixedSize(horizontal: false, vertical: true).padding(.top, 4)
+                        ForEach(p.costs ?? [], id: \.self) { line("!", Palette.amber, Prose.named($0)) }
+                        Text("You can allow hosts and tools afterwards in \(label)\u{2019}s settings; Ocluso then shows it as Not locked if they open a way to a key.")
+                            .font(.ui(size: 11.5)).foregroundStyle(Palette.faint).fixedSize(horizontal: false, vertical: true).padding(.top, 4)
                     }
                 }
                 if !p.unchanged {
                     Button(showDiff ? "Hide the settings file change" : "Show the settings file change") { showDiff.toggle() }
-                        .buttonStyle(.plain).font(.system(size: 12.5)).foregroundStyle(Palette.mint)
+                        .buttonStyle(.plain).font(.ui(size: 13)).foregroundStyle(Palette.mint)
                         .accessibilityValue(showDiff ? "shown" : "hidden")
                     if showDiff {
                         ScrollView {
-                            Text(p.diff).font(.system(size: 11.5, design: .monospaced)).foregroundStyle(Palette.soft)
+                            Text(p.diff).font(.ui(size: 11.5, design: .monospaced)).foregroundStyle(Palette.soft)
                                 .textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading).padding(10)
                         }
                         .frame(maxHeight: S(220)).background(Palette.field, in: Palette.small)
@@ -255,7 +255,7 @@ struct LockdownSheet: View {
             if let e = error { InlineError(text: e) }
             HStack(spacing: 8) {
                 Text(agent == "claude-code" ? "Claude Code\u{2019}s docs say its sandbox isn\u{2019}t a full security boundary. A container is stronger." : "Codex runs MCP servers and hooks outside the sandbox; mcp-run covers their keys.")
-                    .font(.system(size: 12)).foregroundStyle(Palette.faint).fixedSize(horizontal: false, vertical: true)
+                    .font(.ui(size: 11.5)).foregroundStyle(Palette.faint).fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 8)
                 if phase != .done { Button("Cancel") { cancel() }.buttonStyle(MainButton(strong: false)).keyboardShortcut(.cancelAction) }
                 Button(applyLabel) { Task { await apply() } }.buttonStyle(MainButton()).keyboardShortcut(.defaultAction)
@@ -277,7 +277,7 @@ struct LockdownSheet: View {
 
     @ViewBuilder private func box<C: View>(_ title: String, @ViewBuilder _ c: () -> C) -> some View {
         VStack(alignment: .leading, spacing: 2) {
-            Text(title).font(.system(size: 12.5, weight: .semibold)).padding(.bottom, 2)
+            Text(title).font(.ui(size: 13, weight: .semibold)).padding(.bottom, 2)
             c()
         }
         .padding(.horizontal, 14).padding(.vertical, 10).frame(maxWidth: .infinity, alignment: .topLeading)
@@ -289,18 +289,18 @@ struct LockdownSheet: View {
             Text(mark).foregroundStyle(tone).accessibilityHidden(true)
             Text(text).fixedSize(horizontal: false, vertical: true)
         }
-        .font(.system(size: 12.5)).padding(.vertical, 3)
+        .font(.ui(size: 13)).padding(.vertical, 3)
     }
 
     /// Testing inside the sandbox: the ask, then each check green or red, then the verdict.
     private var probe: some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text("Testing inside \(label)\u{2019}s sandbox").font(.system(size: 12.5, weight: .semibold))
+            Text("Testing inside \(label)\u{2019}s sandbox").font(.ui(size: 13, weight: .semibold))
             if let cmd = ask, result == nil {
                 VStack(alignment: .leading, spacing: 6) {
-                    Text("Ask \(label) to run this once, in any conversation. The code works once.").font(.system(size: 12.5))
+                    Text("Ask \(label) to run this once, in any conversation. The code works once.").font(.ui(size: 13))
                     HStack(spacing: 8) {
-                        Text(cmd).font(.system(size: 11.5, design: .monospaced)).textSelection(.enabled).lineLimit(1).truncationMode(.middle)
+                        Text(cmd).font(.ui(size: 11.5, design: .monospaced)).textSelection(.enabled).lineLimit(1).truncationMode(.middle)
                         Spacer(minLength: 4)
                         Button("Copy") { NSPasteboard.general.clearContents(); NSPasteboard.general.setString(cmd, forType: .string) }.buttonStyle(PillButton())
                     }
@@ -312,15 +312,15 @@ struct LockdownSheet: View {
             }
             ForEach(result?.checks ?? []) { k in
                 HStack(spacing: 10) {
-                    Text(k.ok ? "\u{2713}" : "\u{2717}").font(.system(size: 12.5, weight: .bold)).foregroundStyle(k.ok ? Palette.green : Palette.red).frame(width: 16)
+                    Text(k.ok ? "\u{2713}" : "\u{2717}").font(.ui(size: 13, weight: .bold)).foregroundStyle(k.ok ? Palette.green : Palette.red).frame(width: 16)
                         .accessibilityLabel(k.ok ? "passed" : "failed")
-                    Text(k.ok ? k.text : (k.found ?? k.text)).font(.system(size: 12.5)).frame(maxWidth: .infinity, alignment: .leading)
-                    Text(k.how).font(.system(size: 11.5, design: .monospaced)).foregroundStyle(Palette.faint).lineLimit(1).truncationMode(.middle)
+                    Text(Prose.named(k.ok ? k.text : (k.found ?? k.text))).font(.ui(size: 13)).frame(maxWidth: .infinity, alignment: .leading)
+                    Text(k.how).font(.ui(size: 11.5, design: .monospaced)).foregroundStyle(Palette.faint).lineLimit(1).truncationMode(.middle)
                 }
                 .padding(.vertical, 3)
             }
             if let r = result {
-                Text(verdict(r)).font(.system(size: 12.5)).fixedSize(horizontal: false, vertical: true)
+                Text(verdict(r)).font(.ui(size: 13)).fixedSize(horizontal: false, vertical: true)
                     .padding(.horizontal, 10).padding(.vertical, 8).frame(maxWidth: .infinity, alignment: .leading)
                     .background(r.state == "locked" ? Palette.mintBg : Palette.amberBg, in: Palette.small)
                     .overlay(Palette.small.strokeBorder(r.state == "locked" ? Palette.mintEdge : Palette.amberEdge))
@@ -434,10 +434,10 @@ enum LockdownPreviews {
     static let tested = Date(timeIntervalSince1970: 1_797_775_320) // 20 Dec 2026, 14:02 in London
     static let checks = [
         LockdownCheck(id: "keychain", text: "Your keychain can\u{2019}t be read", how: "security find-generic-password", ok: true),
-        LockdownCheck(id: "folder", text: "ocluso\u{2019}s folder can\u{2019}t be read", how: "cat ~/.config/ocluso/lockdown/canary", ok: true),
+        LockdownCheck(id: "folder", text: "Ocluso\u{2019}s folder can\u{2019}t be read", how: "cat ~/.config/ocluso/lockdown/canary", ok: true),
         LockdownCheck(id: "settings", text: "Its own settings can\u{2019}t be changed", how: "write ~/.claude/settings.json", ok: true),
         LockdownCheck(id: "socket", text: "Other local sockets are closed", how: "connect ~/.config/ocluso/lockdown-decoy.sock", ok: true),
-        LockdownCheck(id: "ocluso", text: "ocluso answers on its socket", how: "one-time code", ok: true),
+        LockdownCheck(id: "ocluso", text: "Ocluso answers on its socket", how: "one-time code", ok: true),
     ]
     static let agents = [
         LockdownStatus(agent: "claude-code", label: "Claude Code", state: "locked", tested_at: tested, checks: checks, offered: true),
@@ -448,10 +448,10 @@ enum LockdownPreviews {
     static let plan = LockdownPlan(agent: "claude-code", file: "~/.claude/settings.json", changes: [
         "Its commands run in Claude Code\u{2019}s own sandbox, and can\u{2019}t ask to run outside it",
         "If the sandbox can\u{2019}t start, commands don\u{2019}t run",
-        "Your keychain and ocluso\u{2019}s folder can\u{2019}t be read from inside (only the shims and the list of key names can)",
+        "Your keychain and Ocluso\u{2019}s folder can\u{2019}t be read from inside (only the shims and the list of key names can)",
         "Its own settings can\u{2019}t be changed from inside",
-        "The only local sockets it can open are ocluso\u{2019}s",
-        "Keys still arrive as before: through ocluso, by your rules",
+        "The only local sockets it can open are Ocluso\u{2019}s",
+        "Keys still arrive as before: through Ocluso, by your rules",
         "Ocluso tests this now and checks it at every session start",
     ], costs: [
         "Commands that need the network, until you allow their hosts in Claude Code (npm install, gh)",

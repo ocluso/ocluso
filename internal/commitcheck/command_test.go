@@ -146,3 +146,16 @@ func TestCommandFile(t *testing.T) {
 		}
 	}
 }
+
+func TestCI(t *testing.T) {
+	for path, want := range map[string]string{
+		".github/workflows/ci.yml": "github", "sub/.github/workflows/a.yaml": "github", "action.yml": "github",
+		".gitlab-ci.yml": "gitlab", ".circleci/config.yml": "circleci", ".buildkite/pipeline.yml": "buildkite",
+		"Jenkinsfile": "other", "bitbucket-pipelines.yml": "other",
+		"Makefile": "", "config/app.yaml": "", ".github/dependabot.yml": "",
+	} {
+		if got := CI(path); got != want {
+			t.Errorf("%s: %q, want %q", path, got, want)
+		}
+	}
+}

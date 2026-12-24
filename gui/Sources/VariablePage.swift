@@ -66,16 +66,16 @@ struct VariablePage: View {
         Scroll {
             VStack(alignment: .leading, spacing: 14) {
                 VStack(alignment: .leading, spacing: 4) {
-                    if let w = which { Text(w.keys.count == 1 ? "1 key gives this variable" : "\(w.keys.count) keys give this variable").font(.ui(size: 12.5)).foregroundStyle(Palette.faint) }
+                    if let w = which { Text(w.keys.count == 1 ? "1 key gives this variable" : "\(w.keys.count) keys give this variable").font(.ui(size: 13)).foregroundStyle(Palette.faint) }
                     HStack(spacing: 8) {
-                        Text("$" + variable).font(.mono(size: 23, weight: .semibold)).foregroundStyle(Palette.ink).textSelection(.enabled).accessibilityAddTraits(.isHeader)
+                        Text("$" + variable).font(.mono(size: 24, weight: .semibold)).foregroundStyle(Palette.ink).textSelection(.enabled).accessibilityAddTraits(.isHeader)
                         InfoDot("In order: your choice on this Mac (ocluso use), an approved .env, a key kept to the folder, the approved .ocluso.toml, then your key for every project. A key kept to some projects is refused everywhere else and never falls back to another.")
                     }
                 }
                 if let w = which {
                     LazyVGrid(columns: [GridItem(.adaptive(minimum: 280), spacing: 10, alignment: .top)], spacing: 10) { ForEach(w.keys, id: \.self) { card($0) } }
                     table(w)
-                    if !note.isEmpty { Text(note).font(.ui(size: 12.5, weight: .semibold)).foregroundStyle(Palette.green).textSelection(.enabled) }
+                    if !note.isEmpty { Text(note).font(.ui(size: 13, weight: .semibold)).foregroundStyle(Palette.green).textSelection(.enabled) }
                     if let e = error { InlineError(text: e) }
                 } else if let e = error { InlineError(text: e) } else { ProgressView().controlSize(.small) }
             }
@@ -97,7 +97,7 @@ struct VariablePage: View {
                         .padding(.horizontal, 8).padding(.vertical, 2).background(Palette.field, in: Capsule())
                 }
                 Text(((k.commands ?? []).isEmpty ? "Only with ocluso run" : AgentPage.names(k.commands ?? [])) + (only.isEmpty ? "" : k.elsewhere == "touch-id" ? " \u{00B7} asks elsewhere" : " \u{00B7} refused elsewhere"))
-                    .font(.ui(size: 12.5)).foregroundStyle(Palette.soft).lineLimit(1)
+                    .font(.ui(size: 13)).foregroundStyle(Palette.soft).lineLimit(1)
             }
             .padding(.horizontal, 14).padding(.vertical, 12).frame(maxWidth: .infinity, alignment: .leading)
             .background(Palette.box, in: Palette.card).overlay(Palette.card.strokeBorder(Palette.separator)).contentShape(Rectangle())
@@ -119,16 +119,16 @@ struct VariablePage: View {
     private func row(_ f: WhichResponse.Folder, _ w: WhichResponse) -> some View {
         HStack(alignment: .center, spacing: 12) {
             Group {
-                if let p = f.folder { Text(Folder.short(p)).font(.mono(size: 12, weight: .medium)).truncationMode(.middle).help(p) } else { Text("Any other folder").font(.ui(size: 13, weight: .medium)) }
+                if let p = f.folder { Text(Folder.short(p)).font(.mono(size: 13, weight: .medium)).truncationMode(.middle).help(p) } else { Text("Any other folder").font(.ui(size: 13, weight: .medium)) }
             }
             .lineLimit(1).foregroundStyle(Palette.ink).frame(width: S(230), alignment: .leading)
             Group {
                 if let p = f.folder, w.keys.count > 1, let g = f.gets.first { choose(g, in: p, f, w) }
-                else if f.gets.isEmpty { Text("Nothing").font(.ui(size: 12.5)).foregroundStyle(Palette.faint) }
-                else { VStack(alignment: .leading, spacing: 2) { ForEach(f.gets, id: \.self) { g in Text(g.key).font(.mono(size: 12, weight: .semibold)).foregroundStyle(Palette.ink).lineLimit(1).truncationMode(.middle) } } }
+                else if f.gets.isEmpty { Text("Nothing").font(.ui(size: 13)).foregroundStyle(Palette.faint) }
+                else { VStack(alignment: .leading, spacing: 2) { ForEach(f.gets, id: \.self) { g in Text(g.key).font(.mono(size: 13, weight: .semibold)).foregroundStyle(Palette.ink).lineLimit(1).truncationMode(.middle) } } }
             }
             .frame(width: S(210), alignment: .leading)
-            Text(because(f)).font(.ui(size: 12.5)).foregroundStyle(f.gets.contains { $0.status != "given" } ? Palette.amber : Palette.soft)
+            Text(because(f)).font(.ui(size: 13)).foregroundStyle(f.gets.contains { $0.status != "given" } ? Palette.amber : Palette.soft)
                 .fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity, alignment: .leading)
         }
         .padding(.vertical, 9)
@@ -148,7 +148,7 @@ struct VariablePage: View {
             }
             if let made = f.gets.first(where: { $0.why == "use" }) { Divider(); Button(made.at == nil || made.at == folder ? "Back to the Usual Key" : "Take Back the Choice in \(Folder.short(made.at!))") { Task { await use(nil, usual: usual(w), in: folder) } } }
         } label: {
-            Text(one ? g.key : f.gets.map(\.key).joined(separator: ", ")).font(.mono(size: 12, weight: .semibold)).lineLimit(1).truncationMode(.middle)
+            Text(one ? g.key : f.gets.map(\.key).joined(separator: ", ")).font(.mono(size: 13, weight: .semibold)).lineLimit(1).truncationMode(.middle)
         }
         .menuStyle(.borderlessButton).fixedSize(horizontal: false, vertical: true).disabled(working)
         .accessibilityLabel("\(g.key) for \(Folder.name(folder)). Change it")

@@ -55,7 +55,7 @@ struct ConvertView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            SheetTop(title: done ? "\(name) is converted" : "Convert \(Folder.short(url.path))", same: "ocluso convert \(name)", intro: done ? nil : "Keys move into ocluso; the file keeps only names. Values that aren't secrets stay as they are.")
+            SheetTop(title: done ? "\(name) is converted" : "Convert \(Folder.short(url.path))", same: "Ocluso convert \(name)", intro: done ? nil : "Keys move into Ocluso; the file keeps only names. Values that aren't secrets stay as they are.")
             if plan != nil {
                 if done { finished } else {
                     Text(changes.contains(where: \.ready) ? "Each key moves into Ocluso, and its line keeps only the name. Everything else in the file stays the same."
@@ -69,7 +69,7 @@ struct ConvertView: View {
                     Toggle(isOn: $link) {
                         VStack(alignment: .leading, spacing: 1) {
                             Text("Let \(Outside.name(s)) get these keys by itself")
-                            Text("Ocluso then starts \(Outside.name(s)) for you, and hands over keys only in folders you approved.").font(.ui(size: 12)).foregroundStyle(Theme.soft).fixedSize(horizontal: false, vertical: true)
+                            Text("Ocluso then starts \(Outside.name(s)) for you, and hands over keys only in folders you approved.").font(.ui(size: 11.5)).foregroundStyle(Theme.soft).fixedSize(horizontal: false, vertical: true)
                         }
                     }
                     .toggleStyle(.checkbox).disabled(working)
@@ -145,8 +145,8 @@ struct ConvertView: View {
                 Image(systemName: moved ? "checkmark" : (c.action == "add" ? "plus" : "minus")).font(.ui(size: 11, weight: .bold)).foregroundStyle(moved ? Theme.good : (c.action == "add" ? Theme.warn : Theme.soft)).frame(width: 16).accessibilityHidden(true)
             }
             VStack(alignment: .leading, spacing: 1) {
-                Text(c.var).font(.ui(size: 12.5, weight: .semibold, design: .monospaced)).lineLimit(1).truncationMode(.middle)
-                Text(words(c)).font(.ui(size: 12)).foregroundStyle((c.grant == true || c.risky) && !done ? Theme.warn : Theme.soft).lineLimit(2).help(words(c))
+                Text(c.var).font(.ui(size: 13, weight: .semibold, design: .monospaced)).lineLimit(1).truncationMode(.middle)
+                Text(words(c)).font(.ui(size: 11.5)).foregroundStyle((c.grant == true || c.risky) && !done ? Theme.warn : Theme.soft).lineLimit(2).help(words(c))
             }
             Spacer(minLength: 6)
             if c.action == "add" { Button("Add key…") { store.sheet = .addFor(name: c.token.flatMap { $0.isEmpty ? nil : $0 } ?? c.var, file: url) }.buttonStyle(PillButton()).disabled(working) }

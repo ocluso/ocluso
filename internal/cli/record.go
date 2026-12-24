@@ -80,7 +80,16 @@ func samePath(a, b string) bool { return filepath.Clean(a) == filepath.Clean(b) 
 func keySnap(t *store.Token) record.Key {
 	return record.Key{Created: t.CreatedAt, NoAgents: t.AgentDenied, Agents: t.AgentsAllowed, Level: store.LevelRank(t.Level),
 		StandIn: t.StandIn, ShortLived: t.ShortLived, LockedOnly: t.LockedOnly, Only: t.Only, AsksOut: t.Elsewhere != "", Commands: t.Commands,
-		AskToPush: t.AskToPush, ReadOnly: t.ReadOnly, Remote: t.Remote, ShortRight: compactJSON(t.ShortPolicies)}
+		AskToPush: t.AskToPush, ReadOnly: t.ReadOnly, Remote: t.Remote, ShortRight: compactJSON(t.ShortPolicies), ShortAt: shortAt(t)}
+}
+
+// shortAt is where a short-lived key's parent is sent to make keys, for the
+// record: a hand-made change there would send it elsewhere.
+func shortAt(t *store.Token) string {
+	if !t.ShortLived || t.SignIn != "" || t.Provider != "vault" && t.Provider != "jfrog" && t.Provider != "cloudflare" && !tsName(t) {
+		return ""
+	}
+	return firstNonEmpty(t.APIURL, "-")
 }
 
 func settingsSnap(s *store.Settings) record.Settings {
@@ -111,7 +120,14 @@ func settingsSnap(s *store.Settings) record.Settings {
 			r.Repos = append(r.Repos, dir+"\x00"+k+"\x00"+v)
 		}
 	}
+	for web, a := range s.SignInApps {
+		r.SignIn = append(r.SignIn, signInAppSnap(web, a))
+	}
 	return r
+}
+
+func signInAppSnap(web string, a store.SignInApp) string {
+	return web + "\x00" + a.Kind + "\x00" + a.ClientID + "\x00" + a.Name
 }
 
 func tokensSnap(f *store.File, s *record.Snapshot) {
@@ -169,6 +185,9 @@ func applyKey(t *store.Token, k record.Key) {
 	if k.ShortRight != "" {
 		t.ShortPolicies = json.RawMessage(k.ShortRight)
 	}
+	if k.ShortAt != "" {
+		t.APIURL = strings.TrimPrefix(k.ShortAt, "-")
+	}
 }
 
 // applySettings makes s what counts: eff, with what only the record has.
@@ -215,6 +234,11 @@ func applySettings(s *store.Settings, eff record.Settings, since time.Time) {
 		}
 	}
 	s.MCP = keepMCP
+	for web, a := range s.SignInApps {
+		if !contains(eff.SignIn, signInAppSnap(web, a)) {
+			delete(s.SignInApps, web)
+		}
+	}
 	for dir, m := range s.Repos {
 		for k, v := range m {
 			if !contains(eff.Repos, dir+"\x00"+k+"\x00"+v) {

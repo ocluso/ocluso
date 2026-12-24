@@ -34,6 +34,13 @@ func init() {
 	if d := os.Getenv("OCLUSO_TEST_WATCH_DIR"); d != "" { // the keychain watch's root folder, made up
 		keychainWatchDir = func() string { return d }
 	}
+	if u := os.Getenv("OCLUSO_TEST_GITHUB_WEB"); u != "" {
+		githubWeb = func() string { return u }
+	}
+	if u := os.Getenv("OCLUSO_TEST_GITLAB"); u != "" {
+		gitlabWeb = func() string { return u }
+	}
+	signInPoll = 20 * time.Millisecond
 	// Only what the test started, never this machine's programs.
 	testProcRoot = func() int {
 		n, err := strconv.Atoi(os.Getenv("OCLUSO_TEST_PROCS_UNDER"))

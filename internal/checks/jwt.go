@@ -15,6 +15,7 @@ type JWTClaims struct {
 	Iat *time.Time
 	Sub string
 	Iss string
+	Scp string // JFrog's scope claim
 }
 
 // LooksLikeJWT reports whether v is a compact JWS with a JSON header.
@@ -65,6 +66,7 @@ func ParseJWT(v string) (*JWTClaims, error) {
 	c.Exp, c.Nbf, c.Iat = num("exp"), num("nbf"), num("iat")
 	c.Sub, _ = claims["sub"].(string)
 	c.Iss, _ = claims["iss"].(string)
+	c.Scp, _ = claims["scp"].(string)
 	return c, nil
 }
 

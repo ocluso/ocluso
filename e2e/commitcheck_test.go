@@ -12,6 +12,8 @@ import (
 	"testing"
 	"time"
 	"unicode/utf16"
+
+	"github.com/creack/pty"
 )
 
 // gitRepo is a throwaway repository inside a sandbox.
@@ -593,4 +595,136 @@ func TestCommitCheckSureOrPossible(t *testing.T) {
 	r.git("add", "-A")
 	out, code = r.try("commit", "-qm", "sure")
 	must(t, code != 0 && strings.Contains(out, "deploy.sh:1  GitHub token") && !strings.Contains(out, gh), "sure: %d %s", code, out)
+}
+
+// Each key found comes with a fix that keeps it in ocluso: convert for an env
+// file and a config file, the CI's own secrets in a CI file, and the stdin
+// form for a password in a command. Nothing is changed unasked, no value is
+// printed, and the convert fix it offers does take the key out.
+func TestCommitCheckFixes(t *testing.T) {
+	s := newSandbox(t)
+	r := s.newRepo("repo")
+	envKey, confKey, ciKey := randomToken("ghp_", 36), randomToken("ghp_", 36), randomToken("ghp_", 36)
+	pw := randomToken("Pw7", 17)
+	files := map[string]string{
+		".env":                     "GITHUB_TOKEN=" + envKey + "\n",
+		"config/app.yaml":          "github:\n  token: " + confKey + "\n",
+		".gitlab-ci.yml":           "variables:\n  POSTGRES_PASSWORD: " + pw + "\n",
+		".github/workflows/ci.yml": "jobs:\n  t:\n    env:\n      GH_TOKEN: " + ciKey + "\n",
+		"Makefile":                 "push:\n\tdocker login -u ci -p " + pw + " ghcr.io\n",
+		"docs/notes.md":            "A token: " + randomToken("ghp_", 36) + "\n",
+	}
+	for p, c := range files {
+		r.write(p, c)
+	}
+	r.git("add", "-A")
+	out, errb, code := r.run(r.dir, "", r.env, twBin, "commit-check", "--json")
+	var res struct {
+		Hits, Possible []struct {
+			File, Kind, Fix string
+			Line            int
+			FixCommand      string `json:"fix_command"`
+		}
+	}
+	must(t, code != 0 && json.Unmarshal([]byte(out), &res) == nil, "%d %s %s", code, out, errb)
+	got := map[string][2]string{}
+	for _, h := range append(res.Hits, res.Possible...) {
+		got[h.File] = [2]string{h.FixCommand, h.Fix}
+	}
+	for file, want := range map[string]string{
+		".env":                     "ocluso convert .env",
+		"config/app.yaml":          "ocluso convert config/app.yaml",
+		".github/workflows/ci.yml": "gh secret set GH_TOKEN",
+		".gitlab-ci.yml":           "",
+		"Makefile":                 "ocluso add REGISTRY_PASSWORD",
+		"docs/notes.md":            "",
+	} {
+		g, ok := got[file]
+		must(t, ok && g[0] == want, "%s: fix command %q, want %q (%s)", file, g[0], want, out)
+	}
+	must(t, strings.Contains(got[".gitlab-ci.yml"][1], "Settings > CI/CD > Variables") && strings.Contains(got[".gitlab-ci.yml"][1], "runs without ocluso"), "%s", got[".gitlab-ci.yml"][1])
+	must(t, strings.Contains(got[".github/workflows/ci.yml"][1], "${{ secrets.GH_TOKEN }}"), "%s", got[".github/workflows/ci.yml"][1])
+	must(t, strings.Contains(got["Makefile"][1], "--password-stdin") && strings.Contains(got["Makefile"][1], `"$$REGISTRY_PASSWORD"`), "%s", got["Makefile"][1])
+	must(t, got["docs/notes.md"][1] == "", "a note gets no fix: %s", got["docs/notes.md"][1])
+
+	// The hook's output names the fix under each key.
+	_, errb, code = r.run(r.dir, "", r.env, twBin, "commit-check")
+	must(t, code != 0 && strings.Contains(errb, "fix: ocluso convert .env keeps it in ocluso") && strings.Contains(errb, "fix: Keep it in ocluso with ocluso add REGISTRY_PASSWORD"), "%d %s", code, errb)
+	for p, c := range files {
+		got, err := os.ReadFile(filepath.Join(r.dir, p))
+		must(t, err == nil && string(got) == c, "%s was changed", p)
+	}
+
+	// The fix it offers works: the key goes into ocluso and out of the file.
+	_, errb, code = r.run(r.dir, "", r.env, twBin, "convert", ".env", "--yes")
+	must(t, code == 0, "convert: %d %s", code, errb)
+	env, _ := os.ReadFile(filepath.Join(r.dir, ".env"))
+	must(t, !strings.Contains(string(env), envKey) && strings.Contains(string(env), "ocluso://"), "%s", env)
+	r.git("add", ".env")
+	res2 := r.check()
+	for _, h := range res2.Hits {
+		must(t, h.File != ".env", "still found in .env: %+v", res2)
+	}
+	r.silent(envKey, confKey, ciKey, pw)
+}
+
+// Run by hand in a terminal, commit-check offers to run convert, and convert
+// asks again before it writes. No is no change.
+func TestCommitCheckOffersConvert(t *testing.T) {
+	s := newSandbox(t)
+	r := s.newRepo("repo")
+	key := randomToken("ghp_", 36)
+	r.write(".env", "GITHUB_TOKEN="+key+"\n")
+	r.git("add", "-A")
+	run := func(answers ...[2]string) (string, int) {
+		cmd := exec.Command(twBin, "commit-check")
+		cmd.Dir, cmd.Env = r.dir, append(append([]string{}, r.env...), "TERM=dumb")
+		tty, err := pty.Start(cmd)
+		must(t, err == nil, "pty: %v", err)
+		defer tty.Close()
+		var mu sync.Mutex
+		out := ""
+		done := make(chan bool)
+		go func() {
+			buf := make([]byte, 4096)
+			for {
+				n, err := tty.Read(buf)
+				mu.Lock()
+				out += string(buf[:n])
+				mu.Unlock()
+				if err != nil {
+					close(done)
+					return
+				}
+			}
+		}()
+		for _, a := range answers {
+			for i := 0; ; i++ {
+				mu.Lock()
+				ready := strings.Contains(out, a[0])
+				mu.Unlock()
+				if ready {
+					break
+				}
+				must(t, i < 500, "never asked %q: %s", a[0], out)
+				time.Sleep(10 * time.Millisecond)
+			}
+			time.Sleep(50 * time.Millisecond)
+			tty.WriteString(a[1] + "\n")
+		}
+		cmd.Wait()
+		<-done
+		r.outputs = append(r.outputs, out)
+		return out, cmd.ProcessState.ExitCode()
+	}
+	const offer = "Move the keys in .env into ocluso now?"
+	out, code := run([2]string{offer, "n"})
+	got, _ := os.ReadFile(filepath.Join(r.dir, ".env"))
+	must(t, code != 0 && string(got) == "GITHUB_TOKEN="+key+"\n", "no: %d %s", code, out)
+
+	out, code = run([2]string{offer, "y"}, [2]string{"Go ahead?", "y"})
+	got, _ = os.ReadFile(filepath.Join(r.dir, ".env"))
+	must(t, code != 0 && !strings.Contains(string(got), key) && strings.Contains(string(got), "ocluso://"), "yes: %d %s %s", code, out, got)
+	must(t, strings.Contains(out, "Then: git add .env, and commit again."), "%s", out)
+	r.silent(key)
 }

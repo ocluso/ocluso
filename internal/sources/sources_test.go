@@ -295,3 +295,26 @@ func TestReadOnly(t *testing.T) {
 		}
 	}
 }
+
+func TestParseAzureToken(t *testing.T) {
+	for ref, want := range map[string]string{
+		"arm":                           "account get-access-token --resource-type arm --output json --only-show-errors",
+		"storage?tenant=t1":             "account get-access-token --scope https://storage.azure.com/.default --tenant t1 --output json --only-show-errors",
+		"management.azure.com":          "account get-access-token --scope https://management.azure.com/.default --output json --only-show-errors",
+		"graph?subscription=s&tenant=t": "account get-access-token --resource-type ms-graph --subscription s --tenant t --output json --only-show-errors",
+	} {
+		c, err := parseAzureToken(ref)
+		if err != nil || strings.Join(c.args, " ") != want {
+			t.Errorf("%s: %v %v", ref, c, err)
+			continue
+		}
+		if v, err := c.value([]byte(`{"accessToken":"eyJx","expires_on":1}`)); v != "eyJx" || err != nil {
+			t.Errorf("%s: %q %v", ref, v, err)
+		}
+	}
+	for _, bad := range []string{"", "nothing", "arm?region=x", "arm?tenant=a&tenant=b", "arm?tenant=a b", "https://x.example", "../x"} {
+		if _, err := parseAzureToken(bad); err == nil {
+			t.Errorf("%q was taken", bad)
+		}
+	}
+}

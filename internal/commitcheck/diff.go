@@ -21,6 +21,10 @@ type Hit struct {
 	// Possible says why it is only a possible key, which warns and lets the
 	// commit through; "" for a sure one, which stops it.
 	Possible string `json:"possible,omitempty"`
+	// Fix says how to take the key out and keep it, and FixCommand is the
+	// command that starts it, if there is one. Neither holds a value.
+	Fix        string `json:"fix,omitempty"`
+	FixCommand string `json:"fix_command,omitempty"`
 	// Decoy: one of ocluso's decoys. Not in the JSON, which agents read: to
 	// them it is a key like any other.
 	Decoy     bool   `json:"-"`

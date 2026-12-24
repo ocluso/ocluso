@@ -116,3 +116,30 @@ func TestShortLivedGoogle(t *testing.T) {
 	_, _, code = s.tw("", nil, "add", "Y", "--from", "gcloud://--help")
 	must(t, code != 0, "an option is not an account")
 }
+
+// az's sign-in makes a token for the hour each time a command needs one.
+func TestShortLivedAzure(t *testing.T) {
+	s := newSandbox(t)
+	calls := filepath.Join(s.root, "az-calls")
+	n := filepath.Join(s.root, "az-n")
+	script := `echo "$*" >> '` + calls + `'
+[ "$1 $2" = "account get-access-token" ] || exit 2
+echo x >> '` + n + `'
+printf '{"accessToken":"eyJ0eXAiOiJKV1QiLCJhbGciOiJSUzI1NiJ9.%s.sig%s","expires_on":1900000000,"tokenType":"Bearer"}\n' "$(wc -l < '` + n + `' | tr -d ' ')" "` + randomToken("", 20) + `"
+`
+	os.WriteFile(filepath.Join(s.fakebin, "az"), []byte("#!/bin/sh\n"+script), 0o755)
+	out, errb, code := s.tw("", nil, "add", "AZURE_ACCESS_TOKEN", "--from", "azure://arm?tenant=contoso.onmicrosoft.com")
+	must(t, code == 0, "add: %s%s", out, errb)
+	for i := 0; i < 2; i++ {
+		out, _, _ = s.tw("", nil, "run", "-t", "AZURE_ACCESS_TOKEN", "--", "sh", "-c", `echo "t=$AZURE_ACCESS_TOKEN"`)
+		must(t, strings.Contains(out, "t=[REDACTED:AZURE_ACCESS_TOKEN]"), "run: %s", out)
+	}
+	b, _ := os.ReadFile(calls)
+	must(t, strings.Count(string(b), "account get-access-token --resource-type arm --tenant contoso.onmicrosoft.com --output json --only-show-errors") >= 2, "az was not asked each time: %s", b)
+	out, _, _ = s.tw("", nil, "sources")
+	must(t, strings.Contains(out, "azure://arm") && strings.Contains(out, "azurerm and az itself can't use"), "sources: %s", out)
+	for _, bad := range []string{"azure://--help", "azure://arm?tenant=a;b", "azure://anything"} {
+		_, _, code = s.tw("", nil, "add", "Y", "--from", bad)
+		must(t, code != 0, "%s was taken", bad)
+	}
+}

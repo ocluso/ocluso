@@ -91,6 +91,10 @@ type Token struct {
 	// turned on. MakesKeys: Cloudflare said the token may create tokens.
 	ShortPolicies json.RawMessage `json:"short_policies,omitempty"`
 	MakesKeys     bool            `json:"makes_keys,omitempty"`
+	// SignIn: with ShortLived, the value only opens a sign-in kept by ocluso
+	// ("github": the Ocluso GitHub App, "gitlab": GitLab's OAuth), from which
+	// commands get keys that end by themselves (cli/shortsignin.go).
+	SignIn string `json:"sign_in,omitempty"`
 	// Remote: what the key gets in an SSH session. RemoteAllow hands it out
 	// without an alert, RemoteRefuse refuses it; "" follows Settings.Remote.
 	Remote string `json:"remote,omitempty"`
@@ -204,6 +208,9 @@ type KubeLogin struct {
 	Box      string        `json:"box,omitempty"`      // set if the login is in a box, as key files are; the value is then the key to that
 	Clusters []KubeCluster `json:"clusters"`           // where it may be sent
 	Files    []string      `json:"files"`              // kubeconfig files it was taken out of
+	// SA: "NAMESPACE/NAME" if the login is a service account's token, from
+	// which kubectl can get one for the hour (cli/shortkube.go).
+	SA string `json:"service_account,omitempty"`
 
 	rest jsonkeep.Rest
 }
@@ -466,9 +473,20 @@ type Settings struct {
 	Paused *Paused `json:"paused,omitempty"`
 	// Review: the monthly review, when it was last finished and what was kept.
 	Review *Review `json:"review,omitempty"`
+	// SignInApps: the apps that sign-ins for short-lived keys go through, by
+	// the address people sign in at, where they are not ocluso's own.
+	SignInApps map[string]SignInApp `json:"sign_in_apps,omitempty"`
 	// Recorded: ocluso keeps a record of these settings (internal/record).
 	// Without one, a later ocluso knows that it went.
 	Recorded bool `json:"recorded,omitempty"`
+}
+
+// SignInApp is a GitHub App or GitLab OAuth application that ocluso signs in
+// through. Its client ID is no secret: the device flow needs none.
+type SignInApp struct {
+	Kind     string `json:"kind"`           // "github" or "gitlab"
+	ClientID string `json:"client_id"`      // the app's client ID (GitHub) or application ID (GitLab)
+	Name     string `json:"name,omitempty"` // a GitHub App's name in its address, github.com/apps/NAME
 }
 
 // What a key gets in an SSH session (Token.Remote, Settings.Remote).

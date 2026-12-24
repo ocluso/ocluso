@@ -40,7 +40,7 @@ var clouds = []cloud{
 }
 
 // HostOwner says who runs host. A host Ocluso can't place is owned by its
-// domain: api.tailscale.com by tailscale.com.
+// domain: api.linode.com by linode.com.
 func HostOwner(host string) Owner {
 	host = strings.TrimSuffix(strings.ToLower(host), ".")
 	if h, _, err := net.SplitHostPort(host); err == nil {

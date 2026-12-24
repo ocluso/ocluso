@@ -50,6 +50,7 @@ struct Token: Codable, Identifiable, Hashable {
     var agent_denied: Bool?
     var agents_allowed: [String]? // if set, only these agents (with agent_denied)
     var only: [String]? // the folders it is given in (`add --only`); nil: every folder
+    var packs: [String]? // its programs that ocluso's rules sort into read, write and admin; the rest is "unknown"
     var elsewhere: String? // outside `only`: "" refuses, "touch-id" asks each time
     var record_hosts: Bool? // note which hosts its commands connect to
     var locked_only: Bool? // AI agents get it only while locked down (ocluso lockdown)
@@ -459,7 +460,7 @@ struct ImportResponse: Codable {
 struct BackendResponse: Codable { var `default`: String }
 
 enum SheetKind: Identifiable {
-    case add, addNamed(String), setUpProject(URL), edit(Token), rotate(Token), agents, connect(IntegrationsResponse.Tool), disconnect(IntegrationsResponse.Tool), importRC, awsProfile, importFile(URL), moveMCP(IntegrationsResponse.Server), convert(URL), addFor(name: String, file: URL), keep(path: String, replacing: Token?), cleanUp(trash: Bool), newSSH(old: String?, name: String?, resume: String?), sendKube(Token), file(path: String, server: String?), sendLog, seal(Token), vault(Token?), lockdown(String)
+    case add, addNamed(String), setUpProject(URL), edit(Token), rotate(Token), agents, connect(IntegrationsResponse.Tool), disconnect(IntegrationsResponse.Tool), importRC, awsProfile, importFile(URL), moveMCP(IntegrationsResponse.Server), convert(URL), addFor(name: String, file: URL), keep(path: String, replacing: Token?), cleanUp(trash: Bool), newSSH(old: String?, name: String?, resume: String?), sendKube(Token), file(path: String, server: String?), sendLog, seal(Token), vault(Token?), lockdown(String), approve(ProjectInfo)
     var id: String {
         switch self {
         case .add: return "add"
@@ -482,6 +483,7 @@ enum SheetKind: Identifiable {
         case .seal(let t): return "seal-\(t.name)"
         case .vault(let t): return "vault-\(t?.name ?? "")"
         case .lockdown(let a): return "lockdown-\(a)"
+        case .approve(let p): return "approve-\(p.file ?? p.path)"
         case .newSSH(let o, _, let r): return "ssh-\(o ?? r ?? "new")"
         case .cleanUp(let trash): return trash ? "clean-trash" : "clean-keep"
         case .file(let p, let s): return "file-\(p)-\(s ?? "")"
@@ -804,6 +806,9 @@ final class TokenStore: ObservableObject {
         get { UserDefaults.standard.dictionary(forKey: "notifiedStatus") as? [String: String] ?? [:] }
         set { UserDefaults.standard.set(newValue, forKey: "notifiedStatus") }
     }
+
+    /// For pictures of a view: asks the CLI nothing and starts no watcher, listener or timer.
+    init(still: Bool) {}
 
     init() {
         Notifier.requestAuthorization()
@@ -1170,7 +1175,7 @@ final class TokenStore: ObservableObject {
 
     func copy(_ t: Token) async {
         notice = nil
-        guard await loadPolicy() else { return failed("Not copied, because ocluso could not say whether your company allows it. Try again.") }
+        guard await loadPolicy() else { return failed("Not copied, because Ocluso could not say whether your company allows it. Try again.") }
         guard !noCopy.contains(t.name) else { return failed("Your company's policy doesn't allow copying \(t.name). Programs can still use it. For details, type: ocluso policy") }
         // 1Password asks by itself.
         if authBeforeCopy, !t.inOnePassword, await !Self.authenticate("copy \(t.name) to the clipboard") { return }

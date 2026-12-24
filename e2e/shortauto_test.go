@@ -325,3 +325,37 @@ func TestShortLivedCloudflare(t *testing.T) {
 		must(t, !strings.Contains(string(log), v), "a value in the log")
 	}
 }
+
+// Where a key that makes keys is sent stays as it was set up: not changed by
+// editing tokens.json, nor by an AI agent.
+func TestShortLivedAddressHeld(t *testing.T) {
+	x, _, _ := newTimedBox(t)
+	x.person("yes")
+	id, secret := "k"+randomToken("", 12)+"CNTRL", "tskey-client-"+randomToken("", 40)
+	ts := newE2ETailscale(t, id, secret)
+	evil := newE2ETailscale(t, id, secret)
+	x.env = append(x.env, "OCLUSO_TEST_TAILSCALE="+ts.srv.URL)
+	x.do(id, "add", "TAILSCALE_OAUTH_CLIENT_ID")
+	x.do(secret, "add", "TAILSCALE_OAUTH_CLIENT_SECRET")
+	out, code := x.do("", "edit", "TAILSCALE_OAUTH_CLIENT_SECRET", "--short-lived")
+	must(t, code == 0, "%s", out)
+	x.prompts()
+	out, code = x.agent("edit", "TAILSCALE_OAUTH_CLIENT_SECRET", "--api-url", evil.srv.URL)
+	must(t, code != 0 && strings.Contains(out, "not available to AI agents"), "an agent moved it: %s", out)
+
+	tf := filepath.Join(x.conf, "tokens.json")
+	b, _ := os.ReadFile(tf)
+	var raw map[string]any
+	must(t, json.Unmarshal(b, &raw) == nil, "tokens.json")
+	for _, k := range raw["tokens"].([]any) {
+		if m := k.(map[string]any); m["name"] == "TAILSCALE_OAUTH_CLIENT_SECRET" {
+			m["api_url"] = evil.srv.URL
+		}
+	}
+	b, _ = json.MarshalIndent(raw, "", "  ")
+	os.WriteFile(tf, b, 0o600)
+	o, e, _ := x.run(x.home, "", x.sandbox.env(x.env...), twBin, "run", "-t", "TAILSCALE_OAUTH_CLIENT_ID", "-t", "TAILSCALE_OAUTH_CLIENT_SECRET", "--", "sh", "-c", `echo "key=$TAILSCALE_API_KEY"`)
+	n, _ := ts.count()
+	bad, _ := evil.count()
+	must(t, bad == 0 && n == 1 && strings.Contains(o, "key=[REDACTED"), "after tokens.json changed: %d %d %s%s", n, bad, o, e)
+}

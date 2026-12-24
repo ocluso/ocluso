@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
+	"time"
 
 	"github.com/DeeAjayi/ocluso/internal/alerts"
 	"github.com/DeeAjayi/ocluso/internal/audit"
@@ -205,6 +206,13 @@ func (a *App) cmdKubeLogin(in []string) error {
 	status := map[string]string{}
 	if s.Token != "" {
 		status["token"] = s.Token
+	}
+	if t.ShortLived && s.Token != "" { // never the token that doesn't end
+		tok, until, err := a.kubeShort(t, s.Token, c.Server, c.ServerName, c.CAData, c.Insecure, c.Proxy)
+		if err != nil {
+			return deny("no token for the hour: " + err.Error())
+		}
+		status["token"], status["expirationTimestamp"] = tok, until.UTC().Format(time.RFC3339)
 	}
 	if s.Key != "" {
 		status["clientCertificateData"], status["clientKeyData"] = string(decode64(t.Kube.Cert)), string(s.keyPEM(t.Kube))

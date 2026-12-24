@@ -61,8 +61,8 @@ struct SheetRow<Trailing: View>: View {
     var body: some View {
         HStack(alignment: .center, spacing: 12) {
             if let on { Toggle(label, isOn: on).toggleStyle(.checkbox).labelsHidden().accessibilityLabel("\(label), \(value)") } else if inset { Color.clear.frame(width: 16, height: 1) }
-            Text(label).font(.ui(size: 12.5)).foregroundStyle(Palette.faint).lineLimit(1).truncationMode(.middle).frame(width: S(labelWidth * 0.9), alignment: .leading).help(label)
-            Text(value).font(mono ? .mono(size: 12) : .ui(size: 13)).foregroundStyle(tone).fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
+            Text(label).font(.ui(size: 13)).foregroundStyle(Palette.faint).lineLimit(1).truncationMode(.middle).frame(width: S(labelWidth * 0.9), alignment: .leading).help(label)
+            Text(value).font(mono ? .mono(size: 13) : .ui(size: 13)).foregroundStyle(tone).fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
                 .frame(maxWidth: .infinity, alignment: .leading)
             trailing
         }
@@ -130,7 +130,7 @@ struct AgentSetupView: View {
                     SetupChanges(text: diff).frame(height: 240).background(Palette.box, in: Palette.card).overlay(Palette.card.strokeBorder(Palette.separator))
                 }
                 Text(disconnect ? "Files you haven\u{2019}t touched since are restored exactly." : "Your own settings stay. Disconnect undoes all of it. Agents can still read files they reach: Lock down closes that.")
-                    .font(.ui(size: 12.5)).foregroundStyle(Palette.faint).fixedSize(horizontal: false, vertical: true)
+                    .font(.ui(size: 13)).foregroundStyle(Palette.faint).fixedSize(horizontal: false, vertical: true)
             }
         } buttons: {
             if working { ProgressView().controlSize(.small) }
@@ -288,7 +288,7 @@ struct ImportFileView: View {
                             ForEach(items) { row($0) }
                             if canClean, done.isEmpty {
                                 SheetRow(label: "Then", value: "Take them out of \(file)", mono: false, on: $clean) {
-                                    InfoDot("Its programs get the key from Ocluso instead. What changed is recorded without the keys, and ocluso says how to put it back.")
+                                    InfoDot("Its programs get the key from Ocluso instead. What changed is recorded without the keys, and Ocluso says how to put it back.")
                                 }
                             }
                         }
@@ -298,7 +298,7 @@ struct ImportFileView: View {
             } else if error == nil { ProgressView().controlSize(.small).frame(maxWidth: .infinity).padding(.vertical, 24) }
             if isHomeNPM, canClean, clean, done.isEmpty, let key = items?.first(where: { $0.action == "import" && $0.kept == nil && chosen.contains($0.name) })?.name {
                 Text("npm stays signed in to publish. pnpm, yarn and bun are signed out of npmjs, and installing a private package takes: ocluso run -t \(key) -- npm install")
-                    .font(.ui(size: 12.5)).foregroundStyle(Palette.amber).fixedSize(horizontal: false, vertical: true)
+                    .font(.ui(size: 13)).foregroundStyle(Palette.amber).fixedSize(horizontal: false, vertical: true)
             }
             if let e = error { InlineError(text: e) }
         } buttons: {

@@ -1,9 +1,11 @@
 package e2e
 
 import (
+	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -97,6 +99,15 @@ func TestProjectTrustGate(t *testing.T) {
 	os.WriteFile(decl, []byte("tokens = [\"GITHUB_TOKEN\", \"PROD_KEY\", \"BOUND\"]\n[env]\nGH_ALIAS = \"PROD_KEY\"\n"), 0o644)
 	out, errb, _ = in(repo, nil, "shim-exec", "probe")
 	must(t, strings.Contains(out, onlyBound) && strings.Contains(errb, "has changed since you trusted it"), "changed file must be ignored: %s | %s", out, errb)
+	// The app reads what a changed file asks for now, before it is approved again.
+	out, _, _ = in(s.home, nil, "trust", "--list", "--json")
+	var listed []struct {
+		Path, State string
+		Tokens      []string `json:"tokens"`
+		NowTokens   []string `json:"now_tokens"`
+	}
+	must(t, json.Unmarshal([]byte(out), &listed) == nil && len(listed) == 1 && listed[0].State == "changed" &&
+		slices.Contains(listed[0].NowTokens, "BOUND") && !slices.Contains(listed[0].Tokens, "BOUND"), "trust --list --json for a changed file: %s", out)
 	out, _, code = in(repo, nil, "trust", "--yes")
 	must(t, code == 0 && strings.Contains(out, "has changed since you trusted it on"), "re-trust shows what changed: %s", out)
 

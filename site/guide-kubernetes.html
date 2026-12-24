@@ -46,7 +46,7 @@
 <main id="main" class="wrap article"><article class="doc">
 <p class="meta"><a href="integrations.html">Integrations</a></p>
 <h1 class="doc-title">kubectl, Helm and kubeconfig with ocluso</h1>
-<p class="meta"><time datetime="2026-12-10">10 December 2026</time> · 7 min read</p>
+<p class="meta"><time datetime="2026-12-10">10 December 2026</time> · 8 min read</p>
 <p class="doc-lede">A kubeconfig often holds a bearer token or a client private key in plain text, readable by every program you run. Ocluso moves the login into your keychain, gives it only to Kubernetes clients talking to the right cluster, and can keep AI agents away from a context.</p>
 <figure class="diagram"><img src="diagram-kubernetes.svg?v=dev" alt="kubectl reads the context in ~/.kube/config, whose login is now an exec entry that runs ocluso. Ocluso checks that a Kubernetes client is about to talk to the right cluster, refuses agents in a protected context, and otherwise reads the login from the keychain for kubectl to sign in with." width="460" height="658" loading="lazy"></figure>
 <h2 id="at-a-glance">At a glance</h2>
@@ -57,6 +57,8 @@
 <h2 id="see-what-is-in-plain-text">See what is in plain text</h2>
 <figure class="code"><pre><code>ocluso kube</code></pre></figure>
 <p>It lists every context in <code>~/.kube/config</code> and the files in <code>KUBECONFIG</code>, and says which logins are a plain token or key, which already use a command (EKS, GKE, AKS), and which it would leave alone.</p>
+<p>It also names other kubeconfig files in <code>~/.kube</code> that kubectl doesn't use, such as an old <code>config.bak</code> or a copy in a folder there (not kubectl's <code>cache</code> and <code>http-cache</code>), with how many logins each holds in plain text and whether other users of the Mac can read it. A forgotten copy keeps its logins long after you have moved the ones in use. Ocluso leaves these files as they are: delete an old copy, or <code>chmod 600</code> one you keep.</p>
+<p><strong>Tailscale:</strong> <code>tailscale configure kubeconfig</code> writes a user called <code>tailscale-auth</code> whose token is the stand-in <code>unused</code>. The token is never used: Tailscale's API server proxy knows who you are from your Tailscale identity. So there is nothing to protect, and ocluso leaves it out of <code>move</code>.</p>
 <h2 id="move-the-logins">Move the logins</h2>
 <figure class="code"><pre><code>ocluso kube move --dry-run
 ocluso kube move                  # or: --context staging for just one</code></pre></figure>
@@ -66,6 +68,7 @@ ocluso kube move                  # or: --context staging for just one</code></p
 helm upgrade shop ./chart
 k9s</code></pre></figure>
 <p><strong>When a cluster changes.</strong> If a cluster gets a new address or certificate, ocluso stops answering for it until you confirm with <code>ocluso kube approve</code>. A client ocluso doesn't recognise, such as Lens or a Terraform provider, needs <code>ocluso kube allow /path/of/program</code> once.</p>
+<p><strong>Test clusters.</strong> kind, Docker Desktop and similar tools add a context, a cluster and a login for each cluster on your computer, and they often stay after the cluster is deleted. The plan shows them on one line. If one is gone (its server is at an address on this computer, and nothing answers there now), <code>ocluso kube move</code> offers to take its context out of kubeconfig, with the cluster and login no other context uses. It asks first, in a terminal, and keeps a copy of the file as it was (<code>config.before-ocluso-DATE</code>). It never tries an address that is not on this computer, never takes out the current context, and leaves a cluster at 127.0.0.1 alone unless its context name is a test tool's, since that may be a real cluster through a tunnel.</p>
 <p><strong>Left alone, with the reason:</strong> user name and password logins (kubectl can't get those from a command), kubeconfigs inside a git repository, unusual layouts, and logins that already use a command.</p>
 <p><strong>Undo:</strong> <code>ocluso kube restore NAME</code> writes one login back. It asks first, in a terminal.</p>
 <h2 id="keep-ai-agents-out-of-production">Keep AI agents out of production</h2>

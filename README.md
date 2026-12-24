@@ -154,7 +154,7 @@ secret managers, SSH keys, version managers, scripts and cron, and log tools:
 | `hacked` / `hacked --cancel [NAME…]` | A break-in? Every key, the worst first, and cancel them at once. Humans only. See [below](#after-a-break-in) |
 | `alerts` / `alerts ok` | Did something new use a key, or was anything refused? Humans only. See [below](#when-something-new-uses-a-key) |
 | `logins` / `logins move [gh\|npm\|aws\|docker\|terraform]` | Take over the logins those programs keep themselves. Humans only. See [below](#logins-of-gh-npm-aws-docker-and-terraform) |
-| `rules` / `rules --json` / `rules init` / `rules test -- CMD` / `rules apply` / `rules lock` / `rules report` / `rules suggest` | What a key may do: reads go through, secrets and releases ask, at set times or how often. See [below](#rules-what-a-key-may-do) |
+| `rules` / `rules --json` / `rules init` / `rules test -- CMD` / `rules test --replay 7d` / `rules apply` / `rules lock` / `rules report` / `rules suggest` | What a key may do: reads go through, secrets and releases ask, at set times or how often. See [below](#rules-what-a-key-may-do) |
 | `remote` / `remote refuse` | What keys get in a session that came in over SSH: handed out with an alert, or refused. See [below](#keys-used-over-ssh) |
 | `lock` / `lock DIR --every 1h` / `lock DIR --off` / `lock --list` | Every key used in a folder asks for Touch ID, once per window. Alone: close every open window now. See [below](#touch-id-once-an-hour) |
 | `pause --session ID` / `pause --agents` / `pause --list` | Stop giving keys to one agent conversation (its `session` in `ocluso log --json`), or to all agents, new conversations too. Terminals keep working; refusals are logged as `paused` |
@@ -611,8 +611,8 @@ What it doesn't cover, a seatbelt, not a wall:
 
 - The rules hold for use through ocluso: shims, `ocluso run`, the MCP server. Until the keys that don't ask are sealed, a
   program that reads your keychain itself gets a GitHub key that only has rules. gh's login, sealed, isn't readable that way.
-- ocluso sorts gh and git commands. Other programs linked to the key (`--for tofu`) are "unknown": they ask once an hour like
-  a push, whatever they do with the key, reads too.
+- ocluso sorts gh, git, aws and kubectl commands. Other programs linked to the key (`--for tofu`) are "unknown": they ask once
+  an hour like a push, whatever they do with the key, reads too.
 - While a window is open, a program running as you that passes for that terminal or agent can use the key for writes too.
 - ocluso doesn't look the rights of a fine-grained key up anywhere, so one that is read-only asks for pushes it can't make
   until you mark it.
@@ -703,7 +703,7 @@ Some logins can't be moved without breaking the program, so `ocluso logins` only
 | Wrangler | wrangler renews it and writes the new one back | `wrangler logout`, then `ocluso add CLOUDFLARE_API_TOKEN --for wrangler`; or `wrangler login --use-keyring` |
 | gcloud | gcloud keeps and renews it itself | give other programs [a key for an hour](#keys-that-end-by-themselves). The gcloud login stays where it is |
 | az, sign-ins (`~/.azure/msal_token_cache.json`) | az renews them and writes them back. On a Mac and on Linux this file is plain text | a Mac with Company Portal: `az config set core.enable_broker_on_mac=true` (az 2.91 or later, a preview), `az account clear`, `az login`, and the broker keeps them. Otherwise `az logout` where you don't need it |
-| az, service principals (`~/.azure/service_principal_entries.json`) | az reads the secret from the file itself, and can't ask another program | `az logout --username APP_ID`. Azure's SDKs and terraform can get the secret from ocluso as `AZURE_CLIENT_SECRET` or `ARM_CLIENT_SECRET` with `ocluso run` |
+| az, service principals (`~/.azure/service_principal_entries.json`) | az reads the secret from the file itself, and can't ask another program | `az logout --username APP_ID`. Azure's SDKs and terraform can get the secret from ocluso, with its client ID and tenant ID: `ocluso add AZURE_CLIENT_ID --pair` (terraform: `ARM_CLIENT_ID`) |
 | az, `~/.azure/accessTokens.json` | left over from az before 2.30, which no newer az reads | delete it |
 | Claude Code | it renews it and writes the new one back | Mac: it uses the keychain, unless that was locked, as over SSH. Then `/logout`, and `/login` in a terminal on the Mac itself. Linux: it has no other place, so `/logout` where you don't need it |
 | Codex | it renews it and writes the new one back | `cli_auth_credentials_store = "keyring"` at the top of `~/.codex/config.toml`, then `codex login`. That deletes the file |
@@ -736,13 +736,19 @@ A stolen key that lasts an hour is worth little. Commands can get such a key whi
 
 ```bash
 ocluso edit AWS_SECRET_ACCESS_KEY --short-lived                       # a temporary AWS key for every command
+ocluso add AWS_ACCESS_KEY_ID --pair --short-lived --for aws          # a new AWS key: asks for both halves, stores both or neither
+ocluso add AZURE_CLIENT_ID --pair                                     # an Azure service principal: client ID, secret and tenant ID
 ocluso add GOOGLE_OAUTH_ACCESS_TOKEN --from gcloud://active --for tofu    # your gcloud sign-in
+ocluso add AZURE_ACCESS_TOKEN --from azure://arm                      # your az sign-in, for scripts and REST calls
 ocluso keep ~/Downloads/my-app.private-key.pem --name MY_APP          # a GitHub App's key…
 ocluso add GITHUB_TOKEN --from github-app://APP-ID/MY_APP/OWNER/REPO --for gh   # …and tokens for one repository
 ```
 
 `--short-lived` covers both halves of an AWS key. For AWS single sign-on, use `--aws-profile`. If no temporary key can be made, the command doesn't get the real one
-instead. Temporary AWS keys can't use IAM. Leave out `/REPO` for everything the GitHub App is installed on. AI agents may
+instead. `azure://` gives an Azure access token from `az account get-access-token` (at most 60 minutes): for `arm`,
+`graph`, `storage`, `keyvault`, `sql`, `devops` and a few more, or a host's `.default` scope, with `?tenant=` and
+`?subscription=` if you like. Only scripts and REST calls can use it: Terraform's azurerm provider and az itself take no
+access token, and sign in themselves (azurerm with `ARM_USE_CLI`). az's own sign-in stays in its plain-text file. Temporary AWS keys can't use IAM. Leave out `/REPO` for everything the GitHub App is installed on. AI agents may
 use the token an app's key makes, not the key itself. A repository can't ask for keys of this kind.
 
 **Tailscale and Cloudflare.** When `ocluso add` gets a Tailscale OAuth client (both halves) or a Cloudflare token that may
@@ -770,6 +776,82 @@ ocluso edit CF_MAKER --short-lived --like CLOUDFLARE_API_TOKEN         # tokens 
 - Limits: the key they are made from is still on this Mac. During an approval, a program running as you can have keys
   made, as it can use any key you opened. A key made for the hour works anywhere until it ends. An ocluso older than 0.16
   that is still running (an MCP server started before the update) can't read the key at all, rather than hand it out.
+
+**HashiCorp Vault.** A Vault token in ocluso (`VAULT_TOKEN`, `hvs.`) can give each command a token of its own, made
+from it, that ends within the hour. `ocluso add` offers it.
+
+```bash
+ocluso edit VAULT_TOKEN --short-lived --api-url https://vault.example:8200    # or with $VAULT_ADDR set
+```
+
+- The command's token is revoked as soon as the command ends, when ocluso waits for it (`ocluso run`, unless
+  `--no-mask`); otherwise it ends after the hour. Vault revokes what was read with a token along with it, so
+  credentials from `vault read database/creds/…` or `aws/creds/…` end with the command too.
+- The token in ocluso asks for Touch ID once an hour in each terminal or AI agent conversation, and is sent only to the
+  address it was set up with, never to the `$VAULT_ADDR` that a command finds. Changing that address takes a person
+  (not an AI agent); editing `tokens.json` doesn't count. `$VAULT_NAMESPACE` is passed on.
+- Its policies need `update` on `auth/token/create` and the child `update` on `auth/token/revoke-self`. Turning it on
+  makes one token and revokes it, to see that both work. The command's token has the same policies as the one in
+  ocluso; a batch token (`hvb.`) can't make tokens.
+
+**JFrog.** A JFrog access token in ocluso (`JFROG_ACCESS_TOKEN`, `JF_ACCESS_TOKEN`) can give commands one that ends
+after an hour, made from it for its own user. `ocluso add` offers it.
+
+```bash
+ocluso edit JFROG_ACCESS_TOKEN --short-lived --api-url https://acme.jfrog.io
+```
+
+- The tokens commands get have the user's permissions (`applied-permissions/user`, the only scope a user who isn't an
+  admin may ask for), so an admin's token gives commands no admin rights. JFrog keeps no record of a token that short
+  and can't revoke one; it ends after the hour. One is used again while the approval is open, as for Cloudflare.
+- The token in ocluso asks for Touch ID once an hour, and goes only to the platform address it was set up with.
+  Turning it on makes one token for 5 minutes, to see that JFrog allows it; an admin can forbid it or set a shorter
+  maximum.
+
+**Kubernetes.** A service account's token from a Secret never ends. Once `ocluso kube move` has it, kubectl (and the
+other clients) can get one for the same account that ends after an hour instead; `kube move` and `report` say which
+logins could.
+
+```bash
+ocluso edit kube-deployer --short-lived
+```
+
+- ocluso asks the cluster's TokenRequest API for it, with the token that doesn't end, which then asks for Touch ID once
+  an hour in each terminal or AI agent conversation. One is used again while the approval is open.
+- The account must be allowed to ask for its own tokens: `create` on `serviceaccounts/token`, for its own name. Without
+  it kubectl gets nothing, and the message has the Role and RoleBinding an admin can apply. A cluster that extends
+  tokens may make them last longer; kubectl asks again after the hour all the same.
+- Logins with a certificate, or that are a person's (OIDC, `aws eks get-token`), aren't offered: they end already, or
+  the cluster can't make tokens for them.
+
+**GitHub and GitLab, by signing in.** In place of a token, you sign in once in the browser through an app (the device
+flow: ocluso shows an address and a code). ocluso keeps what the sign-in gave, and commands get keys that end by themselves:
+after 8 hours from a GitHub App, after 2 hours from GitLab. Once ocluso knows an app for the address, `ocluso add`,
+`ocluso logins move` and `ocluso report` offer it for GitHub and GitLab tokens, gh's own sign-in included.
+
+```bash
+ocluso sign-in-app github Iv23abc... --name my-app                    # the GitHub App to sign in through
+ocluso sign-in-app gitlab 8f3c... --host https://gitlab.example.com   # a GitLab application, on your own GitLab
+ocluso edit GITHUB_TOKEN --short-lived                                # sign in; commands get keys for 8 hours
+```
+
+- **The app.** A GitHub App with *Enable Device Flow* ticked and expiring user tokens (the default), with the
+  permissions your commands need. A key from it only reaches repositories where the app is installed, and only what
+  both you and the app may do; an organization's owner installs or approves it. On GitLab, an application that is not
+  confidential, with the rights your tokens have; GitLab 17.3 or later. No client secret is needed or kept. Changing the
+  app can't be done by AI agents, and an app named by editing `tokens.json` doesn't count.
+- **What ocluso keeps.** A refresh token works once: each refresh gives a new one. It stays in a file sealed with the
+  key's value, and the value is behind what guarded the token: a GitHub key under ocluso's GitHub rules keeps them
+  (reads go through, pushes ask), gh's own sign-in keeps Touch ID, and anything else asks for Touch ID once an hour. All
+  terminals and agents use the one sign-in, one at a time, so no refresh token is used twice. Signing in, a person checks
+  the account: where GitHub or GitLab says whose the token is, ocluso refuses a sign-in as anyone else.
+- **After.** The old token still works at GitHub or GitLab until you delete it there. If the sign-in ends (GitHub's
+  refresh token after 6 months unused, or you take back the app's access), commands get nothing and are told to sign in
+  again: `ocluso edit NAME --short-lived`. `ocluso check NAME` refreshes it. `ocluso rm` forgets the sign-in; taking back
+  the app's access is at the provider.
+- Limits: a key from the sign-in works anywhere until it ends, with everything the app may do. GitLab gives a sign-in the
+  rights of the token it replaces, as far as an application can have them. `github-app://` (your own App's installation
+  tokens, for scripts and CI) works as before.
 
 ### Kubernetes
 
@@ -1163,6 +1245,19 @@ These passwords are possible keys: they warn and don't stop the commit.
 - Only a key Ocluso is sure of stops the commit: a stored key's value, a key format, a private key. A
   possible key, such as a password typed into a command, is printed as a warning and the commit goes
   ahead; `ocluso:allow` on the line quiets it. `--json` lists those under `possible`, apart from `hits`.
+- Each key comes with a fix (`fix`, and `fix_command` in `--json`) that keeps it in ocluso. Names and paths only,
+  never a value, and nothing is changed until you say yes:
+  - in an env or config file that `ocluso convert` can change, `ocluso convert FILE` stores the key and leaves a
+    placeholder in its place: the program's own `${VAR}` in a linked file, `ocluso://NAME` elsewhere;
+  - in CI settings (GitHub Actions, GitLab CI, CircleCI and others), the CI's own variable and where to set it,
+    such as `${{ secrets.NAME }}` and `gh secret set NAME` (which asks for Touch ID when gh's key is protected: it
+    changes the repository's secrets). A CI server runs without ocluso, so the CI keeps the key;
+    `ocluso add NAME` keeps a copy here too if you want one;
+  - a password in a command, such as `docker login -p` or `PGPASSWORD=`: `ocluso add NAME`, then the stdin or
+    environment form (`--password-stdin`, `sshpass -e`), run with `ocluso run -t NAME`.
+
+  A git hook has no terminal, so the fix is printed. Run `ocluso commit-check` yourself in a terminal and it offers
+  to run convert for you; convert shows the change and asks again before it writes.
 - Keys in 1Password are not compared, because each commit would ask for Touch ID. Neither are short or ordinary values.
 - If ocluso is deleted or can't run, commits go through. So do `git commit --no-verify` and programs that
   skip hooks, so this catches accidents, not intent.
@@ -1371,7 +1466,14 @@ ocluso rules test -- gh secret set DEPLOY_KEY      # what would happen, and whic
 ocluso rules test --agent claude-code -- git push origin main
 ocluso rules apply                                 # shows the changes, signs them with Touch ID
 ocluso rules report                                # how often the rules would have asked
+ocluso rules test --replay 7d                      # what rules.toml would have done with last week's log
+ocluso rules test --replay 7d --file draft.toml    # the same for a draft, or one [[rule]] (--file - reads it)
 ```
+
+A replay only reads. It sorts every use the log kept again and decides it by the rules given, as if they were in
+force and you had said yes to every Touch ID: what would have been refused, asked, paused or told you, grouped and
+counted (`--json` for the app). Rates and Touch ID windows count per conversation or terminal, as they do when a
+key is used. The log doesn't say whether anyone was at the Mac, so rules for `nobody` don't count in a replay.
 
 ```toml
 watch = true                     # record what would happen, change nothing
@@ -1459,6 +1561,19 @@ do      = "deny"
   project's keys. People at the keyboard are never held to a project. Honest limit: the conversation's id is what
   the agent says. The log records, for every use by an agent, the project its conversation started in and, when it
   differs, the project of the folder (`project`, `in_project` in `ocluso log --json`).
+- **aws and kubectl.** Their commands are sorted too, so a rule can say "agents may read but not change":
+  `who = "agents"`, `class = ["write", "admin"]`, `decision = "deny"`. For aws: `describe-`, `list-`, `get-` and
+  `aws s3 ls` or a copy from S3 read; `create-`, `put-`, `update-`, `start-`, `invoke` and a copy to S3 write; admin is
+  what reads or makes a credential (`get-secret-value`, a parameter `--with-decryption`, `sts assume-role`,
+  `ecr get-login-password`), changes who may do what (`iam`, `kms`, `organizations`, policies, ACLs, opening a security
+  group), runs commands on machines (`ssm send-command`, `start-session`, `ecs execute-command`) or deletes. For
+  kubectl: `get`, `describe`, `logs`, `top`, `diff`, `auth can-i` read; `apply`, `create`, `patch`, `scale`,
+  `rollout`, `label` write; `delete`, `drain`, `exec`, `cp`, `port-forward`, `proxy`, `attach`, `debug`, `get secret`,
+  changes to secrets and RBAC, `create token` and certificate approvals are admin. `--dry-run` reads. An operation or
+  plugin ocluso doesn't know is unknown. What a file given to `kubectl apply -f` holds isn't read: it is a write, even
+  when it changes RBAC. ocluso's own rules for GitHub keys have the same for an AWS key or a Kubernetes login, off
+  until you ask for them key by key: `ocluso edit NAME --ask-to-change` (reads pass, a change asks once an hour, admin
+  every time; off: `--no-ask-to-change`).
 - **Reading a key or a secret.** `action = "read-secret"` covers `gh auth token`, `aws secretsmanager
   get-secret-value`, `aws ssm get-parameter --with-decryption`, `kubectl get secret`, `op read`, `vault read`,
   `security … -w`. With `who = "agents"`: `decision = "deny"` blocks and tells you, `"notify"` only tells you. The
@@ -1710,14 +1825,16 @@ a copy of it; `ocluso providers --json` has the same for scripts.
 | `anthropic` | yes | - | - | - | - | - |  |
 | `asana` | yes | yes | - | - | - | - |  |
 | `aws` | yes* | yes | - | - | - | yes* | check: needs both halves in ocluso; cancel: switches it off (undo in the console); needs iam:UpdateAccessKey |
+| `azure` | yes* | - | - | - | - | - | check: a service principal's secret, with its client ID and tenant ID in ocluso |
 | `buildkite` | yes | yes | - | - | - | yes |  |
 | `circleci` | yes | yes | - | - | - | - |  |
 | `cloudflare` | yes* | yes* | - | yes | - | - | check: user tokens only, not account tokens; identity: only the token's id |
 | `cohere` | yes | - | - | - | - | - |  |
 | `custom` | yes* | - | - | - | - | - | check: runs your --check-cmd or --check-url |
-| `datadog` | yes | - | - | - | - | - |  |
+| `datadog` | yes* | - | - | - | - | - | check: an application key needs its API key in ocluso |
 | `deepseek` | yes | - | - | - | - | - |  |
 | `digitalocean` | yes | yes | - | - | - | - |  |
+| `docker` | yes* | - | - | - | - | - | check: needs the username and the token in ocluso |
 | `elevenlabs` | yes | - | - | - | - | - |  |
 | `figma` | yes | yes | - | - | - | - |  |
 | `gemini` | yes | - | - | - | - | - |  |
@@ -1726,6 +1843,7 @@ a copy of it; `ocluso providers --json` has the same for scripts.
 | `groq` | yes | - | - | - | - | - |  |
 | `heroku` | yes | yes | - | - | - | - |  |
 | `huggingface` | yes | yes | - | - | - | - |  |
+| `jfrog` | yes* | yes* | yes* | yes* | - | - | check: at the key's --api-url; identity: from the token itself; scopes: from the token itself; expiry: from the token itself |
 | `jwt` | yes* | yes* | - | yes* | - | - | check: reads it here, without verifying the signature; identity: from the token itself; expiry: from the token itself |
 | `linear` | yes | yes | - | - | - | - |  |
 | `mistral` | yes | - | - | - | - | - |  |
@@ -1747,8 +1865,10 @@ a copy of it; `ocluso providers --json` has the same for scripts.
 | `snyk` | yes | yes | - | - | - | - |  |
 | `stripe` | yes | - | - | - | - | - |  |
 | `supabase` | yes | - | - | - | - | - |  |
+| `tailscale` | yes* | - | - | - | - | - | check: API keys, and OAuth clients with both halves in ocluso |
 | `terraform` | yes | yes | - | - | - | - |  |
 | `typesafe` | yes | - | - | - | - | - |  |
+| `vault` | yes* | yes | yes* | yes | - | - | check: at the key's --api-url; scopes: its policies |
 | `vercel` | yes | yes* | - | yes | - | yes | identity: only the token's name |
 | `xai` | yes | yes* | - | - | - | - | identity: only the key's name |
 

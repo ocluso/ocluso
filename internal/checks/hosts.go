@@ -34,6 +34,7 @@ var hosts = map[string][]string{
 	"mistral":      {"codestral.mistral.ai"},
 	"cohere":       {"api.cohere.ai"},
 	"elevenlabs":   {"api.us.elevenlabs.io", "api.eu.residency.elevenlabs.io"},
+	"docker":       {"auth.docker.io", "registry-1.docker.io", "index.docker.io"},
 }
 
 // awsHost is a service of AWS itself, with or without a region. Not a name

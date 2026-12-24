@@ -18,6 +18,7 @@ struct HackedResponse: Codable {
         var renewed_at: Date? // replaced at any time
         var added_at: Date?
         var stamp: String? // changes with the value
+        var used: Int? // how often Ocluso gave it to a command since then
         var since: String { renewed_at.map { "Replaced \(Fmt.ago($0))" } ?? added_at.map { "Added \(Fmt.ago($0))" } ?? "" }
     }
     /// An AI tool on this computer: its logins can be taken like keys, and Ocluso doesn't hold them.
@@ -67,21 +68,33 @@ struct CancelResponse: Codable {
     /// Pages that were opened, and keys without a check that the user says are gone.
     @Published private(set) var visited: Set<String> = []
     @Published private var said: Set<String> = []
+    @Published private var checked: Set<String> = [] // of those, the ones the provider itself rejects now
     private var order: [String] = [] // rows don't jump when a key dies
+    /// For pictures: a made-up list in place of the CLI's, and whether the one question is open.
+    nonisolated(unsafe) static var preview: (list: HackedResponse, asking: Bool)?
 
     var busy: Bool { !working.isEmpty }
 
+    /// For pictures: the list never arrives, so the page stays as it is while it loads.
+    nonisolated(unsafe) static var previewLoading = false
+
     func load() async {
+        if Self.previewLoading { return }
+        if let p = Self.preview { loaded = true; take(p.list); asking = p.asking; return }
         let wanted = since
         let r = await CLI.run(["hacked", "--json", "--since", wanted])
         guard wanted == since else { return }
         loaded = true
         guard let d = r.json(HackedResponse.self) else { problem = r.message; return }
+        take(d)
+    }
+
+    private func take(_ d: HackedResponse) {
         problem = ""
         aiTools = d.ai_tools ?? []
         // One row for an AWS key: the half that is the secret.
         let rows = d.keys.filter { k in !(k.other_half != nil && k.name.hasPrefix("AWS_ACCESS_KEY_ID")) }
-        for k in rows { if let was = keys.first(where: { $0.name == k.name }), was.stamp != k.stamp { trouble[k.name] = nil; said.remove(k.name); visited.remove(k.name) } } // that was about the old one
+        for k in rows { if let was = keys.first(where: { $0.name == k.name }), was.stamp != k.stamp { trouble[k.name] = nil; said.remove(k.name); checked.remove(k.name); visited.remove(k.name) } } // that was about the old one
         order += rows.map(\.name).filter { !order.contains($0) }
         keys = rows.sorted { (order.firstIndex(of: $0.name) ?? 0) < (order.firstIndex(of: $1.name) ?? 0) }
     }
@@ -101,6 +114,16 @@ struct CancelResponse: Codable {
         if k.rejected == true { return .dead }
         if k.cancel == nil { return .byHand }
         return k.touch_id == true ? .locked : .live
+    }
+    /// Why a key counts as done, as a sentence: a new one is stored, it was revoked, its provider rejects it, or you said so.
+    func why(_ k: HackedResponse.Key) -> String {
+        if state(k) == .replaced { return "A new key was stored \(Fmt.ago(k.replaced_at))." }
+        if let d = k.cancelled_at { return "Revoked \(Fmt.ago(d))." }
+        if checked.contains(k.name) || (k.rejected == true && !said.contains(k.name)) {
+            let who = ProviderStyle.info(k.provider).label
+            return "\(who == "Key" ? "Its provider" : who) rejects it now."
+        }
+        return "You said it is gone."
     }
     func token(_ k: HackedResponse.Key) -> Token? { TokenStore.shared.tokens.first { $0.name == k.name } }
     func all(_ s: State...) -> [HackedResponse.Key] { keys.filter { s.contains(state($0)) } }
@@ -141,120 +164,149 @@ struct CancelResponse: Codable {
         working.remove(k.name)
         let first = r?.results.first
         switch first?.result.status {
-        case "invalid" where first?.dead == true: trouble[k.name] = nil; said.insert(k.name)
+        case "invalid" where first?.dead == true: trouble[k.name] = nil; said.insert(k.name); checked.insert(k.name)
         case "valid": trouble[k.name] = ("\(ProviderStyle.info(k.provider).label) still accepts it", true)
         default: trouble[k.name] = (first?.result.message.map(KeyWords.sentence) ?? error, false)
         }
     }
 }
 
+/// The break-in page, words first: where you stand, the one thing to do first, the keys Ocluso revokes, the keys
+/// you revoke yourself, what is done and why, then the sign-ins Ocluso doesn't hold and the way to History.
 struct BreakInPage: View {
     @EnvironmentObject var store: TokenStore
     @ObservedObject private var board = BreakIn.shared
+    @ObservedObject private var nav = Nav.shared
+    @ObservedObject private var alerts = AlertWatch.shared
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    /// The row of the last box that is open in place.
+    @State private var open: String? = BreakInPage.previewOpen
+    /// Ticks in the list of sign-ins. They are for you to keep track; they aren't saved.
+    @State private var signedOut: Set<String> = []
+    /// For pictures.
+    nonisolated(unsafe) static var previewOpen: String?
 
     var body: some View {
-        let live = board.all(.live), hand = board.keys.filter { [.byHand, .locked, .doubt].contains(board.state($0)) || isTrouble($0) }
-        let dead = board.all(.dead, .replaced).count, open = board.keys.count - dead
-        GeometryReader { g in
-            let width = min(g.size.width, S(1120)) - 56
-            Scroll {
-                VStack(alignment: .leading, spacing: 18) {
-                    HStack(alignment: .top, spacing: 16) {
-                        VStack(alignment: .leading, spacing: 6) {
-                            Text("Think someone got in?").font(.ui(size: 26, weight: .semibold)).foregroundStyle(Palette.ink).accessibilityAddTraits(.isHeader)
-                            Text("Four steps, in this order. Ocluso keeps your place if you stop. The same as ocluso hacked in a terminal.")
-                                .font(.ui(size: 13.5)).foregroundStyle(Palette.soft).fixedSize(horizontal: false, vertical: true)
-                        }
-                        Spacer(minLength: 10)
-                        HStack(spacing: 8) {
-                            Text("Since").font(.ui(size: 12)).foregroundStyle(Palette.faint)
-                            Segments(options: BreakIn.ranges.map { ($0.id, $0.name) }, selection: $board.since).disabled(board.busy).help("When it may have happened. Keys replaced since then are only revoked one by one")
-                        }
+        let done = board.keys.filter { [.dead, .replaced].contains(board.state($0)) }
+        let yours = board.keys.filter { k in !done.contains(k) && ([.byHand, .locked, .doubt].contains(board.state(k)) || isTrouble(k)) }
+        let ocluso = board.keys.filter { k in !done.contains(k) && !yours.contains(k) }
+        let live = board.all(.live), wide = nav.width >= 900
+        Scroll {
+            VStack(alignment: .leading, spacing: 16) {
+                top(left: board.keys.count - done.count, done: done.count, wide: wide)
+                StopEverything(wide: wide)
+                if !board.problem.isEmpty { InlineError(text: board.problem) }
+                if !board.loaded {
+                    // The list takes a while with many keys: the box the keys land in is there from the start.
+                    HStack(spacing: 10) {
+                        ProgressView().controlSize(.small)
+                        Text("Reading your keys and what used them. With many keys this can take 20 seconds.")
+                            .font(.ui(size: 13)).foregroundStyle(Palette.soft).fixedSize(horizontal: false, vertical: true)
                     }
-                    StopEverything()
-                    if !board.keys.isEmpty {
-                        StepTitle(n: 2, title: "Revoke and replace each key", note: "\(dead) of \(board.keys.count) done", text: "Most dangerous first. Revoke at the provider, then paste the new one; ocluso remembers what is left.")
-                        GeometryReader { g in
-                            let n = CGFloat(board.keys.count)
-                            HStack(spacing: 0) {
-                                Theme.good.frame(width: g.size.width * CGFloat(dead) / n)
-                                Theme.bad.frame(width: g.size.width * CGFloat(board.keys.count - dead - hand.count) / n)
-                                Theme.warn
-                            }
-                        }
-                        .frame(height: 4).accessibilityHidden(true)
-                    }
-                    if !board.problem.isEmpty { InlineError(text: board.problem) }
-                    if !board.keys.isEmpty {
-                        // A checklist: what Ocluso revokes, what you revoke on the provider's page, what is done, then signing out.
-                        let done = board.keys.filter { [.dead, .replaced].contains(board.state($0)) }
-                        let yours = board.keys.filter { k in !done.contains(k) && (hand.contains(k) || board.state(k) == .doubt) }
-                        let ocluso = board.keys.filter { k in !done.contains(k) && !yours.contains(k) }
-                        group(nil, "Ocluso revokes these", ocluso, width) { if !live.isEmpty || board.busy { main(live, wide: width > S(620)) } }
-                        group(nil, "You revoke these on the provider's page", yours, width) { EmptyView() }
-                        group(nil, "Done: revoked, or replaced \(BreakIn.words(board.since))", done, width) { EmptyView() }
-                        SignOutList(step: 3, tools: board.aiTools)
-                    } else if board.loaded, board.problem.isEmpty {
-                        StepTitle(n: 2, title: "Revoke and replace each key", note: nil, text: "There are no keys in Ocluso yet, so there is nothing to revoke here.")
-                        SignOutList(step: 3, tools: board.aiTools)
-                    }
-                    VStack(alignment: .leading, spacing: 10) {
-                        StepTitle(n: 4, title: "See what used your keys", note: nil, text: "History shows each command that got a key, who ran it and where it went.")
-                        Button("Open History") { Nav.shared.go(.activity) }.buttonStyle(MainButton(strong: false))
-                    }
-                    Text("Ocluso can't tell you a break-in happened or didn't; it shows what went through it.")
-                        .font(.ui(size: 12)).foregroundStyle(Palette.faint).fixedSize(horizontal: false, vertical: true)
+                    .padding(.horizontal, 16).frame(maxWidth: .infinity, minHeight: S(96), alignment: .leading)
+                    .background(Palette.box, in: HomeTiles.shape)
+                    .overlay(HomeTiles.shape.strokeBorder(Palette.separator))
+                    .accessibilityElement(children: .combine)
                 }
-                .page()
-                .animation(reduceMotion ? nil : .easeOut(duration: 0.25), value: dead)
+                if !ocluso.isEmpty {
+                    VStack(spacing: 0) {
+                        if !live.isEmpty || board.busy { main(live, wide: wide); Hairline() }
+                        rows(ocluso, wide: wide)
+                    }
+                    .background(Palette.box, in: HomeTiles.shape)
+                    .overlay(HomeTiles.shape.strokeBorder(Palette.separator))
+                }
+                if !yours.isEmpty {
+                    VStack(spacing: 0) {
+                        said("One at a time. Where Ocluso can\u{2019}t revoke a key, its button opens the page where it was made: revoke it there, make a new one, then say here that it is gone.")
+                        Hairline()
+                        rows(yours, wide: wide)
+                    }
+                    .background(Palette.box, in: HomeTiles.shape)
+                    .overlay(HomeTiles.shape.strokeBorder(Palette.separator))
+                }
+                if !done.isEmpty {
+                    VStack(spacing: 0) {
+                        said("Done: revoked, or a new key was stored \(BreakIn.words("24h")).")
+                        rows(done, wide: wide)
+                    }
+                    .overlay(HomeTiles.shape.strokeBorder(Palette.separator))
+                }
+                then(wide: wide)
+                Text("Ocluso can\u{2019}t tell you a break-in happened or didn\u{2019}t; it shows what went through it. The same list in a terminal: ocluso hacked.")
+                    .font(.ui(size: 11.5)).foregroundStyle(Palette.faint).fixedSize(horizontal: false, vertical: true)
+                if !board.keys.isEmpty {
+                    PageHint("breakin", "Not sure when it happened? Set Since to 7 or 30 days. A key you replaced in that time, but not in the last day, is then set apart and revoked only one by one.")
+                }
             }
+            .page()
+            .animation(reduceMotion ? nil : .easeOut(duration: 0.25), value: done.count)
         }
         .task { await board.start() }
     }
 
-    @ViewBuilder private func group(_ step: Int?, _ title: String, _ keys: [HackedResponse.Key], _ width: CGFloat, @ViewBuilder top: () -> some View) -> some View {
-        if !keys.isEmpty {
-            VStack(alignment: .leading, spacing: 6) {
-                Text(step.map { "\($0) · \(title)" } ?? title).font(.ui(size: 12, weight: .medium)).foregroundStyle(Theme.faint).accessibilityAddTraits(.isHeader)
-                top()
-                VStack(spacing: 0) {
-                    ForEach(Array(keys.enumerated()), id: \.element.id) { i, k in
-                        if i > 0 { Hairline() }
-                        BreakInRow(key: k, state: board.state(k), wide: width > S(640))
-                    }
-                }
-                .card()
-            }
+    private func isTrouble(_ k: HackedResponse.Key) -> Bool { if case .trouble = board.state(k) { return true }; return false }
+
+    // MARK: Where you stand
+
+    /// "4 keys to replace. 2 done.", one sentence of what to do, and when it may have happened.
+    private func top(left: Int, done: Int, wide: Bool) -> some View {
+        let words = VStack(alignment: .leading, spacing: 6) {
+            Self.headline(loaded: board.loaded, keys: board.keys.count, left: left, done: done)
+                .font(.ui(size: 24, weight: .bold)).tracking(-0.2).fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader)
+            Text(board.loaded && board.keys.isEmpty && board.problem.isEmpty
+                 ? "There are no keys in Ocluso yet, so there is nothing to revoke here. Stop the agents, then end the sign-ins below."
+                 : board.loaded && left == 0 && !board.keys.isEmpty ? "Each key is revoked or has a new one stored. End the sign-ins below, then see what used your keys."
+                 : "Stop the agents, then revoke and replace each key, the most dangerous first. Ocluso keeps your place if you stop.")
+                .font(.ui(size: 13)).foregroundStyle(Palette.soft).fixedSize(horizontal: false, vertical: true)
+        }
+        let since = HStack(spacing: 8) {
+            Text("Since").font(.ui(size: 11.5)).foregroundStyle(Palette.faint)
+            Segments(options: BreakIn.ranges.map { ($0.id, $0.name) }, selection: $board.since).disabled(board.busy).help("When it may have happened. Keys replaced since then are only revoked one by one")
+        }
+        return Group {
+            if wide { HStack(alignment: .top, spacing: 16) { words; Spacer(minLength: 10); since } } else { VStack(alignment: .leading, spacing: 10) { words; since } }
+        }
+    }
+
+    /// What is left in amber, because it needs you; what is done after it.
+    static func headline(loaded: Bool, keys: Int, left: Int, done: Int) -> Text {
+        if !loaded { return Text("Think someone got in?").foregroundColor(Palette.ink) }
+        if keys == 0 { return Text("No keys in Ocluso to replace.").foregroundColor(Palette.ink) }
+        if left == 0 { return Text("Nothing left to replace. \(done) done.").foregroundColor(Palette.ink) }
+        let todo = Text(left == 1 ? "1 key to replace." : "\(left) keys to replace.").foregroundColor(Palette.amber)
+        return done == 0 ? todo : todo + Text(" \(done) done.").foregroundColor(Palette.ink)
+    }
+
+    // MARK: The keys
+
+    /// The sentence a box starts with.
+    private func said(_ text: String) -> some View {
+        Text(text).font(.ui(size: 13)).foregroundStyle(Palette.soft).fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 16).padding(.vertical, 12)
+    }
+
+    private func rows(_ keys: [HackedResponse.Key], wide: Bool) -> some View {
+        ForEach(Array(keys.enumerated()), id: \.element.id) { i, k in
+            if i > 0 { Hairline() }
+            BreakInRow(key: k, state: board.state(k), wide: wide)
         }
     }
 
     private func keep(_ n: Int) -> some View {
-        Button { board.asking = false } label: { Text(n == 1 ? "Keep it" : "Keep them").frame(minWidth: S(84)) }.buttonStyle(MainButton(strong: false))
-    }
-
-    private func isTrouble(_ k: HackedResponse.Key) -> Bool { if case .trouble = board.state(k) { return true }; return false }
-
-    private func title(_ open: Int, _ dead: Int) -> String {
-        if board.keys.isEmpty || dead == 0 { return "Think someone got in? Revoke the most dangerous first" }
-        return open == 0 ? "No key is left to steal" : "\(open) of \(board.keys.count) keys may still work"
+        Button(n == 1 ? "Keep it" : "Keep them") { board.asking = false }.buttonStyle(HomeButton())
     }
 
     /// The one button, and the question it asks before it does anything.
     private func main(_ live: [HackedResponse.Key], wide: Bool) -> some View {
         let n = live.count
         let aws = live.contains { $0.provider == "aws" }
-        let layout = wide ? AnyLayout(HStackLayout(spacing: 20)) : AnyLayout(VStackLayout(alignment: .leading, spacing: 14))
+        let layout = wide ? AnyLayout(HStackLayout(spacing: 12)) : AnyLayout(VStackLayout(alignment: .leading, spacing: 10))
+        let lead = Text(board.busy ? "Revoking \(Fmt.count(board.all(.working).count, "key")). " : n == 1 ? "Ocluso can revoke this one right now. " : "Ocluso can revoke these right now. ").fontWeight(.semibold).foregroundColor(Palette.ink)
+        let rest = Text(board.busy ? "Each one is checked with its provider afterwards." : board.asking ? (aws ? "This can\u{2019}t be undone, except at AWS." : "This can\u{2019}t be undone.") : "Everything that uses \(n == 1 ? "it" : "them") stops.")
+            .foregroundColor(board.asking && !board.busy ? Palette.red : Palette.soft)
         return layout {
-            HStack(spacing: 20) {
-                Text("\(board.busy ? board.all(.working).count : n)").font(.ui(size: 40, weight: .semibold)).monospacedDigit().tracking(-1.2).foregroundStyle(Theme.ink).frame(minWidth: S(44), alignment: .leading)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(board.busy ? "Revoking" : (n == 1 ? "Ocluso can revoke this one right now" : "Ocluso can revoke these right now")).font(.ui(size: 15, weight: .semibold)).foregroundStyle(Theme.ink)
-                    Text(board.busy ? "Each one is checked with its provider afterwards." : (board.asking ? (aws ? "This can't be undone, except at AWS." : "This can't be undone.") : "Everything that uses \(n == 1 ? "it" : "them") stops.")).font(.ui(size: 13)).foregroundStyle(board.asking ? Theme.bad : Theme.soft)
-                }
-                .fixedSize(horizontal: false, vertical: true)
-            }
-            if wide { Spacer(minLength: 8) }
+            (lead + rest).font(.ui(size: 13)).fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity, alignment: .leading)
             HStack(spacing: 8) {
                 if board.busy { ProgressView().controlSize(.small).accessibilityLabel("Revoking") }
                 else if board.asking {
@@ -263,16 +315,58 @@ struct BreakInPage: View {
                     Button("Revoke \(n) now") { Task { await board.revoke(live) } }.buttonStyle(DangerButton())
                     if wide { keep(n) }
                 } else {
-                    Button("Revoke \(Fmt.count(n, "key"))") { board.asking = true }.buttonStyle(MainButton()).disabled(store.loadState == .cliMissing)
+                    Button("Revoke \(Fmt.count(n, "key"))") { board.asking = true }.buttonStyle(HomeButton(strong: true)).disabled(store.loadState == .cliMissing)
                 }
             }
             .fixedSize()
         }
-        .padding(.horizontal, 20).padding(.vertical, 16).frame(maxWidth: .infinity, alignment: .leading)
-        .card(tint: Theme.bad.opacity(0.55))
+        .padding(.horizontal, 16).padding(.vertical, 12).frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    // MARK: Then
+
+    /// What is left once the keys are done: the sign-ins Ocluso doesn't hold, and what used the keys.
+    private func then(wide: Bool) -> some View {
+        let places = board.aiTools.map { Outside.text($0.name, max: 40) } + SignOutList.places.map(\.short)
+        let plain = board.aiTools.filter { !($0.file ?? "").isEmpty }.map { Outside.text($0.name, max: 40) }
+        return VStack(spacing: 0) {
+            line("sessions", "End signed-in sessions", "Ocluso doesn\u{2019}t hold these: \(places.formatted(.list(type: .and)))." + (signedOut.isEmpty ? "" : " \(signedOut.count) of \(places.count) ticked."),
+                 warn: plain.isEmpty ? "" : "\(plain.formatted(.list(type: .and)))\u{2019}s login was in plain text, the easiest to take.", button: "Show", wide: wide) {
+                SignOutList(tools: board.aiTools, done: $signedOut)
+            }
+            Hairline()
+            // What the last 7 days' alerts held, the worst first, and History at the same 7 days.
+            let seen = BreakInLookBack.parts(alerts.items, now: Date())
+            line("history", "See what used your keys", seen.isEmpty ? "The last 7 days: no new program, place or SSH use." : "The last 7 days:",
+                 warn: seen.isEmpty ? "" : seen.joined(separator: ", ") + ".", button: "Open History", wide: wide, act: { Nav.shared.showHistory(range: "7d") }) { EmptyView() }
+            if !seen.isEmpty {
+                Hairline()
+                line("alerts", "Answer them", "Each of these is an alert you can open and answer.", button: "Open Alerts", wide: wide, act: { Nav.shared.go(.alerts) }) { EmptyView() }
+            }
+        }
+        .background(Palette.box, in: HomeTiles.shape)
+        .overlay(HomeTiles.shape.strokeBorder(Palette.separator))
+    }
+
+    private func line<Inside: View>(_ id: String, _ title: String, _ says: String, warn: String = "", button: String, wide: Bool, act: (@MainActor () -> Void)? = nil, @ViewBuilder inside: () -> Inside) -> some View {
+        let isOpen = open == id
+        return VStack(alignment: .leading, spacing: 0) {
+            HStack(alignment: wide ? .center : .top, spacing: 12) {
+                let name = Text(title).font(.ui(size: 13, weight: .semibold)).foregroundStyle(Palette.ink)
+                let words = (Text(says).foregroundColor(Palette.soft) + Text(warn.isEmpty ? "" : " " + warn).foregroundColor(Palette.amber)).font(.ui(size: 13)).fixedSize(horizontal: false, vertical: true)
+                if wide { name.frame(width: S(210), alignment: .leading); words.frame(maxWidth: .infinity, alignment: .leading) }
+                else { VStack(alignment: .leading, spacing: 2) { name; words }.frame(maxWidth: .infinity, alignment: .leading) }
+                Button(isOpen ? "Close" : button) { if let act { act() } else { withMotion { open = isOpen ? nil : id } } }
+                    .buttonStyle(HomeButton()).accessibilityLabel("\(isOpen ? "Close" : button), \(title)")
+            }
+            .padding(.horizontal, 16).padding(.vertical, 8).frame(minHeight: S(48))
+            if isOpen { inside().padding(.horizontal, 16).padding(.bottom, 16).transition(.opacity) }
+        }
+        .accessibilityElement(children: .contain)
     }
 }
 
+/// One key: its mark and name, one sentence about where it stands, and the one thing to do about it.
 private struct BreakInRow: View {
     let key: HackedResponse.Key
     let state: BreakIn.State
@@ -281,82 +375,81 @@ private struct BreakInRow: View {
     @ObservedObject private var board = BreakIn.shared
     @State private var asking = false
 
+    private var done: Bool { state == .dead || state == .replaced }
+
     var body: some View {
-        let layout = wide ? AnyLayout(HStackLayout(spacing: 14)) : AnyLayout(VStackLayout(alignment: .leading, spacing: 2))
-        HStack(spacing: 12) {
-            check
-            KeyMark(token: board.token(key), name: key.name, size: 22)
-            layout {
-                Text(key.name).font(.ui(size: 12.5, weight: .medium, design: .monospaced)).foregroundStyle(Theme.ink).lineLimit(1).truncationMode(.middle).help(key.name).frame(width: wide ? S(230) : nil, alignment: .leading)
-                Text(detail).font(.ui(size: 13)).foregroundStyle(Theme.soft).lineLimit(wide ? 2 : 3).fixedSize(horizontal: false, vertical: true).help(detail).frame(maxWidth: .infinity, alignment: .leading)
-            }
-            word.font(.ui(size: 12.5, weight: .medium)).lineLimit(1).frame(width: S(104), alignment: .leading)
-            HStack(spacing: 0) { Spacer(minLength: 0); action }.frame(width: S(100)) // also when there is nothing to do
+        HStack(alignment: wide ? .center : .top, spacing: 12) {
+            mark
+            let name = Text(key.name).font(.mono(size: 13, weight: .semibold)).foregroundStyle(done ? Palette.soft : Palette.ink).lineLimit(1).truncationMode(.middle).help(key.name)
+            let words = says.font(.ui(size: 13)).lineLimit(3).fixedSize(horizontal: false, vertical: true).help(key.since)
+            if wide { name.frame(width: S(210) - 34, alignment: .leading); words.frame(maxWidth: .infinity, alignment: .leading) } // the sentences line up with the rows that have no mark
+            else { VStack(alignment: .leading, spacing: 2) { name; words }.frame(maxWidth: .infinity, alignment: .leading) }
+            action
         }
-        .padding(.leading, 12).padding(.trailing, 10).padding(.vertical, 8).frame(minHeight: S(44))
+        .padding(.horizontal, 16).padding(.vertical, 8).frame(minHeight: S(48))
         .accessibilityElement(children: .contain)
         .confirmationDialog("Revoke the new \(key.name) too?", isPresented: $asking) {
             Button("Revoke", role: .destructive) { Task { await board.revoke([key]) } }
-        } message: { Text("You stored it \(Fmt.ago(key.replaced_at)). Everything that uses it stops." + (key.provider == "aws" ? "" : " This can't be undone.")) }
+        } message: { Text("You stored it \(Fmt.ago(key.replaced_at)). Everything that uses it stops." + (key.provider == "aws" ? "" : " This can\u{2019}t be undone.")) }
     }
 
-    /// Ticked once it can't be used any more.
-    @ViewBuilder private var check: some View {
-        let done = state == .dead || state == .replaced
-        ZStack {
-            RoundedRectangle(cornerRadius: 4).strokeBorder(done ? Theme.good : Theme.line, lineWidth: 1.2).frame(width: 15, height: 15)
-            if done { Image(systemName: "checkmark").font(.ui(size: 9, weight: .bold)).foregroundStyle(Theme.good) }
-            if state == .working { ProgressView().controlSize(.mini) }
+    /// A tick once it can't be used any more; its provider's mark until then.
+    @ViewBuilder private var mark: some View {
+        if done {
+            Image(systemName: "checkmark").font(.ui(size: 11.5, weight: .bold)).foregroundStyle(Palette.green).frame(width: 22, height: 22).accessibilityLabel("Done")
+        } else if state == .working {
+            ProgressView().controlSize(.small).frame(width: 22, height: 22).accessibilityLabel("Revoking")
+        } else {
+            KeyMark(token: board.token(key), name: key.name, size: 22).accessibilityLabel("Not done yet")
         }
-        .accessibilityLabel(done ? "Done" : "Not done yet")
     }
 
-    private var detail: String {
-        if case .trouble(let t, _) = state { return t }
-        if state == .doubt { return "Replaced \(Fmt.ago(key.replaced_at)). If someone was in after that, they may have the new one." }
-        return KeyWords.sentence(key.risk) + (key.since.isEmpty ? "" : ". \(key.since)")
-    }
-
-    @ViewBuilder private var word: some View {
+    /// What a thief gets with it, then where it stands, in the colour of how bad that is.
+    private var says: Text {
+        let risk = Text(KeyWords.sentence(key.risk) + ". ").foregroundColor(Palette.soft)
         switch state {
-        case .live: Text(board.token(key)?.last_check?.status == "valid" ? "Still works" : "May still work").foregroundStyle(Theme.bad)
-        case .locked: Text("Touch ID").foregroundStyle(Theme.soft).help("It asks every time, so it was the hardest to steal")
-        case .byHand: Text("Not yet").foregroundStyle(Theme.warn).help("Only you can revoke it, where you made it")
-        case .working: Text("Revoking…").foregroundStyle(Theme.soft)
-        case .dead: Label("Dead", systemImage: "checkmark").foregroundStyle(Theme.good)
-        case .replaced: Label("Replaced", systemImage: "checkmark").foregroundStyle(Theme.good).help("A new key was stored \(Fmt.ago(key.replaced_at))")
-        case .doubt: Text("Maybe safe").foregroundStyle(Theme.warn)
-        case .trouble(_, let works): Text(works ? "Still works" : "Not sure").foregroundStyle(works ? Theme.bad : Theme.warn)
+        case .live: return risk + Text(board.token(key)?.last_check?.status == "valid" ? "Still works." : "May still work.").foregroundColor(Palette.red)
+        case .locked: return risk + Text(key.used == 0 ? "Behind Touch ID and not used since then, so it was the hardest to steal." : "Behind Touch ID.").foregroundColor(Palette.soft)
+        case .byHand: return risk + Text(board.visited.contains(key.name) ? "Revoked it there? Say so here." : "Not revoked yet.").foregroundColor(Palette.amber)
+        case .working: return Text("Revoking\u{2026}").foregroundColor(Palette.soft)
+        case .doubt: return Text("Replaced \(Fmt.ago(key.replaced_at)). If someone was in after that, they may have the new one.").foregroundColor(Palette.amber)
+        case .trouble(let why, let works):
+            let w = why.hasSuffix(".") ? why : why + "."
+            return Text(w + " ").foregroundColor(Palette.soft) + Text(works ? "Still works." : "Not sure it is gone.").foregroundColor(works ? Palette.red : Palette.amber)
+        case .dead: return Text(board.why(key) + (board.token(key)?.canReplace == true ? " It still needs a new one." : "")).foregroundColor(Palette.soft)
+        case .replaced: return Text(board.why(key)).foregroundColor(Palette.soft)
         }
     }
 
     @ViewBuilder private var action: some View {
         switch state {
-        case .locked: Button("Revoke") { Task { await board.revoke([key]) } }.buttonStyle(PillButton()).help("Asks for Touch ID, then revokes this one. This can't be undone").disabled(board.busy)
-        case .replaced where key.cancel != nil: Button("Revoke") { asking = true }.buttonStyle(LinkButton(quiet: true)).disabled(board.busy)
-        case .doubt where key.cancel != nil: Button("Revoke…") { asking = true }.buttonStyle(PillButton()).disabled(board.busy)
+        case .locked: Button("Revoke") { Task { await board.revoke([key]) } }.buttonStyle(HomeButton()).help("Asks for Touch ID, then revokes this one. This can\u{2019}t be undone").disabled(board.busy)
+        case .replaced where key.cancel != nil:
+            Button("Revoke the new one\u{2026}") { asking = true }.buttonStyle(.plain).font(.ui(size: 13)).foregroundStyle(Palette.faint).disabled(board.busy)
+                .help("If someone was in after you stored it").accessibilityLabel("Revoke the new \(key.name)")
+        case .doubt where key.cancel != nil: Button("Revoke\u{2026}") { asking = true }.buttonStyle(HomeButton()).disabled(board.busy)
         case .doubt:
-            if key.page != nil { Button { board.visit(key) } label: { Label("Open page", systemImage: "arrow.up.right").labelStyle(TrailingIcon()) }.buttonStyle(PillButton()).help(key.page ?? "") }
+            if key.page != nil { Button { board.visit(key) } label: { Label("Open page", systemImage: "arrow.up.right").labelStyle(TrailingIcon()) }.buttonStyle(HomeButton()).help(key.page ?? "") }
         case .byHand, .trouble:
             if board.visited.contains(key.name) || key.page == nil {
-                Button("It's gone") { Task { await board.gone(key) } }.buttonStyle(PillButton()).help("Checks with the provider where that is possible").disabled(board.busy)
+                Button("It\u{2019}s gone") { Task { await board.gone(key) } }.buttonStyle(HomeButton()).help("Checks with the provider where that is possible").disabled(board.busy)
             } else {
-                Button { board.visit(key) } label: { Label("Open page", systemImage: "arrow.up.right").labelStyle(TrailingIcon()) }.buttonStyle(PillButton()).help(key.page ?? "")
+                Button { board.visit(key) } label: { Label("Open page", systemImage: "arrow.up.right").labelStyle(TrailingIcon()) }.buttonStyle(HomeButton()).help(key.page ?? "")
             }
-        case .dead: if let t = board.token(key), t.canReplace { Button("Replace") { store.sheet = .rotate(t) }.buttonStyle(LinkButton()) }
+        case .dead: if let t = board.token(key), t.canReplace { Button("Replace\u{2026}") { store.sheet = .rotate(t) }.buttonStyle(HomeButton()) }
         default: EmptyView()
         }
     }
 }
 
 private struct TrailingIcon: LabelStyle {
-    func makeBody(configuration c: Configuration) -> some View { HStack(spacing: 4) { c.title; c.icon.font(.ui(size: 9, weight: .bold)) } }
+    func makeBody(configuration c: Configuration) -> some View { HStack(spacing: 4) { c.title; c.icon.font(.ui(size: 10, weight: .bold)) } }
 }
 
 /// For the second press only: what it does can't be taken back.
 struct DangerButton: ButtonStyle {
     func makeBody(configuration c: Configuration) -> some View {
-        c.label.font(.ui(size: 12.5, weight: .semibold)).lineLimit(1).fixedSize().padding(.horizontal, S(11)).frame(minHeight: S(28))
+        c.label.font(.ui(size: 13, weight: .semibold)).lineLimit(1).fixedSize().padding(.horizontal, S(11)).frame(minHeight: S(28))
             .foregroundStyle(Theme.bg).background(Theme.bad, in: Theme.shape).opacity(c.isPressed ? 0.75 : 1).contentShape(Rectangle()).contentShape(.focusEffect, Theme.shape)
     }
 }
@@ -372,7 +465,7 @@ struct Segments: View {
                 let on = o.id == selection
                 if i > 0 { Rectangle().fill(Theme.edge).frame(width: 1) }
                 Button { selection = o.id } label: {
-                    Text(o.name).font(.ui(size: 12.5, weight: .medium)).lineLimit(1).fixedSize().padding(.horizontal, S(11)).frame(minHeight: S(26))
+                    Text(o.name).font(.ui(size: 13, weight: .medium)).lineLimit(1).fixedSize().padding(.horizontal, S(11)).frame(minHeight: S(26))
                         .foregroundStyle(on ? Theme.bg : Theme.soft).background(on ? Theme.ink : .clear).contentShape(Rectangle())
                 }
                 .buttonStyle(.plain).accessibilityAddTraits(on ? .isSelected : [])
@@ -382,101 +475,109 @@ struct Segments: View {
     }
 }
 
-/// The last step: sessions Ocluso doesn't hold. Ticks are for you to keep track; they aren't saved.
+/// Sign-ins Ocluso doesn't hold, opened from their row: AI tools on this Mac, then accounts. Ticks are for you to
+/// keep track; they aren't saved.
 private struct SignOutList: View {
-    let step: Int
     var tools: [HackedResponse.AITool] = []
-    @State private var done: Set<String> = []
-    private static let places: [(String, String?)] = [("GitHub", "https://github.com/settings/sessions"), ("Google", "https://myaccount.google.com/device-activity"), ("Your cloud consoles (AWS, Google Cloud, Azure)", nil)]
+    @Binding var done: Set<String>
+    static let places: [(name: String, short: String, page: String?)] = [("GitHub", "GitHub", "https://github.com/settings/sessions"), ("Google", "Google", "https://myaccount.google.com/device-activity"),
+                                                                         ("Your cloud consoles (AWS, Google Cloud, Azure)", "your cloud consoles", nil)]
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            StepTitle(n: step, title: "End signed-in sessions", note: nil, text: "Ocluso doesn't hold these logins. End them on each account page:")
-            if !tools.isEmpty {
-                Text("AI tools on this Mac. Their logins can be taken like keys.").font(.ui(size: 12, weight: .medium)).foregroundStyle(Theme.faint).padding(.top, 4)
-                VStack(spacing: 0) {
-                    ForEach(Array(tools.enumerated()), id: \.element.id) { i, t in
-                        if i > 0 { Hairline() }
-                        let id = "ai-" + t.tool
-                        HStack(alignment: .top, spacing: 12) {
-                            VStack(alignment: .leading, spacing: 4) {
-                                Toggle(Outside.text(t.name, max: 60), isOn: Binding(get: { done.contains(id) }, set: { if $0 { done.insert(id) } else { done.remove(id) } }))
-                                    .toggleStyle(.checkbox).font(.ui(size: 13)).foregroundStyle(done.contains(id) ? Theme.soft : Theme.ink)
-                                // An address keeps its small letter.
-                                Text(t.page == nil ? KeyWords.sentence(Outside.text(t.end, max: 400)) : Outside.text(t.end, max: 400)).font(.ui(size: 12)).foregroundStyle(Theme.soft).fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
-                                if let f = t.file, !f.isEmpty {
-                                    Text("Its login was in plain text in \(Outside.name(f, max: 120)), the easiest to take.").font(.ui(size: 12)).foregroundStyle(Theme.warn).fixedSize(horizontal: false, vertical: true)
-                                }
-                            }
-                            Spacer(minLength: 8)
-                            if let u = t.page {
-                                Button { NSWorkspace.shared.open(u) } label: { Label("Open", systemImage: "arrow.up.right").labelStyle(TrailingIcon()) }.buttonStyle(PillButton()).help(u.absoluteString)
-                            }
-                        }
-                        .padding(.horizontal, 12).padding(.vertical, 9)
-                        .accessibilityElement(children: .contain)
-                    }
-                }
-                .card()
-                Text("Accounts").font(.ui(size: 12, weight: .medium)).foregroundStyle(Theme.faint).padding(.top, 6)
-            }
-            VStack(spacing: 0) {
-                ForEach(Array(Self.places.enumerated()), id: \.offset) { i, p in
-                    if i > 0 { Hairline() }
-                    HStack(spacing: 12) {
-                        Toggle(p.0, isOn: Binding(get: { done.contains(p.0) }, set: { if $0 { done.insert(p.0) } else { done.remove(p.0) } }))
-                            .toggleStyle(.checkbox).font(.ui(size: 13)).foregroundStyle(done.contains(p.0) ? Theme.soft : Theme.ink)
-                        Spacer(minLength: 8)
-                        if let u = p.1 {
-                            Button { NSWorkspace.shared.open(URL(string: u)!) } label: { Label("Open", systemImage: "arrow.up.right").labelStyle(TrailingIcon()) }.buttonStyle(PillButton()).help(u)
+        VStack(spacing: 0) {
+            ForEach(Array(tools.enumerated()), id: \.element.id) { i, t in
+                if i > 0 { Hairline() }
+                HStack(alignment: .top, spacing: 12) {
+                    VStack(alignment: .leading, spacing: 4) {
+                        tick("ai-" + t.tool, Outside.text(t.name, max: 60))
+                        // An address keeps its small letter.
+                        Text(t.page == nil ? KeyWords.sentence(Outside.text(t.end, max: 400)) : Outside.text(t.end, max: 400)).font(.ui(size: 11.5)).foregroundStyle(Palette.soft).fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
+                        if let f = t.file, !f.isEmpty {
+                            Text("Its login was in plain text in \(Outside.name(f, max: 120)), the easiest to take.").font(.ui(size: 11.5)).foregroundStyle(Palette.amber).fixedSize(horizontal: false, vertical: true)
                         }
                     }
-                    .padding(.horizontal, 12).frame(minHeight: S(40))
+                    Spacer(minLength: 8)
+                    if let u = t.page { link(u, t.name) }
                 }
+                .padding(.horizontal, 12).padding(.vertical, 9)
+                .accessibilityElement(children: .contain)
             }
-            .card()
+            ForEach(Array(Self.places.enumerated()), id: \.offset) { i, p in
+                if i > 0 || !tools.isEmpty { Hairline() }
+                HStack(spacing: 12) {
+                    tick(p.name, p.name)
+                    Spacer(minLength: 8)
+                    if let u = p.page.flatMap({ URL(string: $0) }) { link(u, p.name) }
+                }
+                .padding(.horizontal, 12).frame(minHeight: S(40))
+            }
         }
+        .background(Palette.window, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+    }
+
+    private func tick(_ id: String, _ name: String) -> some View {
+        Toggle(name, isOn: Binding(get: { done.contains(id) }, set: { if $0 { done.insert(id) } else { done.remove(id) } }))
+            .toggleStyle(.checkbox).font(.ui(size: 13)).foregroundStyle(done.contains(id) ? Palette.soft : Palette.ink)
+    }
+
+    private func link(_ u: URL, _ name: String) -> some View {
+        Button { NSWorkspace.shared.open(u) } label: { Label("Open", systemImage: "arrow.up.right").labelStyle(TrailingIcon()) }
+            .buttonStyle(HomeButton()).help(u.absoluteString).accessibilityLabel("Open \(name)\u{2019}s page")
     }
 }
 
-/// A numbered step of the break-in page.
-private struct StepTitle: View {
-    let n: Int
-    let title: String
-    let note: String?
-    let text: String
-    var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            HStack(alignment: .firstTextBaseline, spacing: 8) {
-                Text("\(n) · \(title)").font(.ui(size: 15, weight: .semibold)).foregroundStyle(Palette.ink).accessibilityAddTraits(.isHeader)
-                if let note { Text(note).font(.ui(size: 12.5)).foregroundStyle(Palette.faint) }
-            }
-            Text(text).font(.ui(size: 13)).foregroundStyle(Palette.soft).fixedSize(horizontal: false, vertical: true)
-        }
+/// What the alerts of the last 7 days say used your keys, for the row that opens History at the same 7 days.
+enum BreakInLookBack {
+    /// "3 new programs", "2 new places", "1 use over SSH": the worst first. Empty: nothing of the kind.
+    static func parts(_ all: [AlertsResponse.Item], now: Date) -> [String] {
+        let week = all.filter { $0.last >= now.addingTimeInterval(-7 * 86400) }
+        func of(_ k: String) -> [AlertsResponse.Item] { week.filter { $0.kind == k } }
+        let decoys = of("decoy").filter { $0.decoy?.test != true }.count
+        let tamper = week.filter(\.isTamper).count
+        let programs = Set(of("new").map { $0.from ?? $0.who ?? $0.id }).count
+        let places = Set(of("host").map { $0.host ?? $0.id }).count
+        let ssh = of("remote").reduce(0) { $0 + $1.count }
+        let refused = of("refused").reduce(0) { $0 + $1.count }
+        return [
+            decoys > 0 ? (decoys == 1 ? "a decoy key was used" : "\(decoys) decoy keys were used") : "",
+            tamper > 0 ? (tamper == 1 ? "1 attempt" : "\(tamper) attempts") + " to get round Ocluso" : "",
+            programs > 0 ? Fmt.count(programs, "new program") : "",
+            places > 0 ? Fmt.count(places, "new place") : "",
+            ssh > 0 ? Fmt.count(ssh, "use") + " over SSH" : "",
+            refused > 0 ? "\(refused) refused" : "",
+        ].filter { !$0.isEmpty }
     }
 }
 
-/// Step 1: close every open Touch ID window and pause all AI agents, at once.
+/// The first thing to do: close every open Touch ID window and pause all AI agents, at once.
 private struct StopEverything: View {
+    let wide: Bool
     @EnvironmentObject var store: TokenStore
     @State private var since: Date? // all agents paused since then
     @State private var working = false
     @State private var error: String?
     var body: some View {
-        HStack(alignment: .center, spacing: 16) {
-            StepTitle(n: 1, title: "Stop everything now", note: nil,
-                      text: "Closes every open Touch ID window and pauses all AI agents: they get no key until you resume them. Your terminals keep working.")
-            Spacer(minLength: 10)
-            if let since {
-                Text("Stopped at \(since.formatted(date: .omitted, time: .shortened)) · agents get no key").font(.ui(size: 13, weight: .semibold)).foregroundStyle(Palette.red)
-            } else {
-                Button { Task { await stop() } } label: { Text("Stop everything").font(.ui(size: 13, weight: .semibold)).foregroundStyle(.white).padding(.horizontal, 14).frame(height: 30).background(Palette.red, in: RoundedRectangle(cornerRadius: 7)) }
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(alignment: wide ? .center : .top, spacing: 12) {
+                let name = Text("Stop everything now").font(.ui(size: 13, weight: .semibold)).foregroundStyle(Palette.ink)
+                let words = Text(since.map { "Stopped at \($0.formatted(date: .omitted, time: .shortened)). Agents get no key until you resume them on the Agents page." }
+                                 ?? "Closes every open Touch ID window and pauses all AI agents: they get no key until you resume them. Your terminals keep working.")
+                    .font(.ui(size: 13)).foregroundStyle(since == nil ? Palette.soft : Palette.red).fixedSize(horizontal: false, vertical: true)
+                if wide { name.frame(width: S(210), alignment: .leading); words.frame(maxWidth: .infinity, alignment: .leading) }
+                else { VStack(alignment: .leading, spacing: 2) { name; words }.frame(maxWidth: .infinity, alignment: .leading) }
+                if since == nil {
+                    Button { Task { await stop() } } label: {
+                        Text("Stop everything").font(.ui(size: 13, weight: .semibold)).foregroundStyle(.white).lineLimit(1).fixedSize().padding(.horizontal, 12).frame(height: S(28))
+                            .background(Palette.red, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+                    }
                     .buttonStyle(.plain).disabled(working)
+                }
             }
+            if let e = error { InlineError(text: e) }
         }
-        .padding(16)
-        .background(Palette.card.fill(Palette.box))
-        .overlay(Palette.card.strokeBorder(since == nil ? Palette.red.opacity(0.45) : Palette.separator))
-        .overlay(alignment: .bottomLeading) { if let e = error { InlineError(text: e).padding(8) } }
+        .padding(.horizontal, 16).padding(.vertical, 12).frame(maxWidth: .infinity, alignment: .leading)
+        .background(Palette.box, in: HomeTiles.shape)
+        .overlay(HomeTiles.shape.strokeBorder(since == nil ? Palette.red.opacity(0.45) : Palette.separator))
+        .accessibilityElement(children: .contain)
         .task { await load() }
     }
     private func load() async {

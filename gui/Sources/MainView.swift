@@ -69,9 +69,7 @@ struct MainLayout: View {
                     Welcome()
                 } else {
                     VStack(spacing: 0) {
-                        if nav.isSubpage, nav.opened == nil {
-                            SectionBackBar(nav: nav, title: nav.section.rawValue) { nav.go(section: nav.section) }
-                        }
+                        SectionTabs(nav: nav)
                         content.frame(maxWidth: .infinity, maxHeight: .infinity)
                     }
                 }
@@ -149,6 +147,8 @@ struct MainLayout: View {
             ReportPage()
         } else if nav.page == .clean {
             PlainPage()
+        } else if nav.page == .programs {
+            ProgramsPage()
         } else if nav.page == .breakIn {
             BreakInPage()
         } else {
@@ -216,6 +216,7 @@ struct SheetContent: View {
         case .seal(let t): SealSheet(token: t)
         case .vault(let t): VaultSheet(only: t)
         case .lockdown(let a): LockdownSheet(agent: a)
+        case .approve(let p): ApproveProjectSheet(project: p)
         case .newSSH(let old, let name, let resume): NewSSHView(old: old, oldName: name, resume: resume)
         case .keep(let path, let t): KeepView(path: path, replacing: t)
         case .addFor(let n, let url): TokenForm(mode: .add, suggestedName: n, convert: url)

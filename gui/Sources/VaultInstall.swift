@@ -324,12 +324,13 @@ struct VaultSheet: View {
     // For renders: steps already there, keys already ticked.
     var keep = false
     var pickedNow: Set<String> = []
+    var keysNow: [Token]? // made-up keys that can move
 
     /// Keys a person keeps in the login keychain, that a gateway can use.
     static func can(_ t: Token) -> Bool {
         t.inLoginKeychain && t.key_file == nil && t.kube == nil && t.aws_profile == nil && t.login == nil && t.short_lived != true
     }
-    private var keys: [Token] { only.map { [$0] } ?? store.tokens.filter(Self.can) }
+    private var keys: [Token] { only.map { [$0] } ?? keysNow ?? store.tokens.filter(Self.can) }
     private func list(_ n: String) -> [String] { (hosts[n] ?? "").split { ", ".contains($0) }.map { $0.lowercased() } }
     private func bad(_ n: String) -> Bool { list(n).isEmpty || !list(n).allSatisfy { $0.range(of: #"^(\*\.)?[a-z0-9-]+(\.[a-z0-9-]+)+(:[0-9]+)?$"#, options: .regularExpression) != nil } }
     private var ready: Bool { picked.allSatisfy { !bad($0) } && (only == nil || !picked.isEmpty) }
@@ -342,12 +343,12 @@ struct VaultSheet: View {
             } else if keys.isEmpty {
                 SheetBox { SheetRow(label: "Keys", value: "None in your keychain can move. You can set it up now and add keys later.", mono: false, tone: Palette.faint) }
             } else {
-                if only == nil { Text("Move now").font(.ui(size: 12.5, weight: .semibold)).foregroundStyle(Palette.soft) }
+                if only == nil { Text("Move now").font(.ui(size: 13, weight: .semibold)).foregroundStyle(Palette.soft) }
                 ScrollView { SheetBox { ForEach(keys, id: \.name) { row($0) } } }.frame(maxHeight: 340).fixedSize(horizontal: false, vertical: keys.count < 7)
                 Text("Each key goes only to its hosts. Tools that need the key itself, such as terraform, stop getting it.")
-                    .font(.ui(size: 12.5)).foregroundStyle(Palette.faint).fixedSize(horizontal: false, vertical: true)
+                    .font(.ui(size: 13)).foregroundStyle(Palette.faint).fixedSize(horizontal: false, vertical: true)
             }
-            if !VaultInstall.available, !VaultInstall.inPreview { Text("Only the signed Ocluso.app can set it up. In a terminal: ocluso broker install").font(.ui(size: 12.5)).foregroundStyle(Palette.amber) }
+            if !VaultInstall.available, !VaultInstall.inPreview { Text("Only the signed Ocluso.app can set it up. In a terminal: ocluso broker install").font(.ui(size: 13)).foregroundStyle(Palette.amber) }
             if let e = install.error { InlineError(text: e) }
         } buttons: {
             if install.working { ProgressView().controlSize(.small) }
@@ -366,7 +367,7 @@ struct VaultSheet: View {
         return VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 10) {
                 Toggle(t.name, isOn: Binding(get: { on }, set: { if $0 { picked.insert(t.name) } else { picked.remove(t.name) } })).toggleStyle(.checkbox).labelsHidden().disabled(only != nil)
-                Text(t.name).font(.mono(size: 12.5, weight: .semibold)).foregroundStyle(on ? Palette.ink : Palette.soft).lineLimit(1).truncationMode(.middle)
+                Text(t.name).font(.mono(size: 13, weight: .semibold)).foregroundStyle(on ? Palette.ink : Palette.soft).lineLimit(1).truncationMode(.middle)
                 Spacer(minLength: 8)
                 if on {
                     SettingsChoice(options: [(false, "Any"), (true, "Only reading")], value: Binding(get: { reading.contains(t.name) }, set: { if $0 { reading.insert(t.name) } else { reading.remove(t.name) } }))
@@ -375,11 +376,11 @@ struct VaultSheet: View {
             }
             if on {
                 TextField("Hosts it may go to, such as api.example.com", text: Binding(get: { hosts[t.name] ?? "" }, set: { hosts[t.name] = $0 }))
-                    .textFieldStyle(.plain).font(.mono(size: 12)).padding(.horizontal, 10).frame(height: S(28))
+                    .textFieldStyle(.plain).font(.mono(size: 13)).padding(.horizontal, 10).frame(height: S(28))
                     .background(Palette.field, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
                     .overlay { if bad(t.name) { RoundedRectangle(cornerRadius: 7, style: .continuous).strokeBorder(Palette.amberEdge) } }
                     .padding(.leading, 26).accessibilityLabel("Hosts for \(t.name)")
-                if list(t.name).contains(where: { $0.hasPrefix("*.") }) { Text("Anyone who can host there could get the key.").font(.ui(size: 12)).foregroundStyle(Palette.amber).padding(.leading, 26) }
+                if list(t.name).contains(where: { $0.hasPrefix("*.") }) { Text("Anyone who can host there could get the key.").font(.ui(size: 13)).foregroundStyle(Palette.amber).padding(.leading, 26) }
             }
         }
         .padding(.vertical, 9)
@@ -416,8 +417,8 @@ struct VaultSteps: View {
                         switch s.mark {
                         case .waiting: Circle().strokeBorder(Palette.faint, lineWidth: 1.5).frame(width: 9, height: 9)
                         case .busy: ProgressView().controlSize(.mini)
-                        case .done: Image(systemName: "checkmark").font(.ui(size: 11, weight: .bold)).foregroundStyle(Palette.green)
-                        case .failed: Image(systemName: "xmark").font(.ui(size: 11, weight: .bold)).foregroundStyle(Palette.red)
+                        case .done: Image(systemName: "checkmark").font(.ui(size: 11.5, weight: .bold)).foregroundStyle(Palette.green)
+                        case .failed: Image(systemName: "xmark").font(.ui(size: 11.5, weight: .bold)).foregroundStyle(Palette.red)
                         }
                     }
                     .frame(width: 16, height: 16)

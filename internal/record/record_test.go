@@ -183,3 +183,25 @@ func TestStricterShortRights(t *testing.T) {
 		t.Fatalf("%+v %q", eff, why)
 	}
 }
+
+func TestStricterSignInApps(t *testing.T) {
+	ours := "https://github.com\x00github\x00Iv1.ours\x00ocluso"
+	eff, why := StricterSettings(Settings{SignIn: []string{ours}}, Settings{SignIn: []string{ours, "https://github.com\x00github\x00Iv1.theirs\x00x"}})
+	if len(eff.SignIn) != 1 || eff.SignIn[0] != ours || len(why) != 1 {
+		t.Fatalf("an app named outside ocluso counts: %+v %q", eff, why)
+	}
+	if _, why := StricterSettings(Settings{SignIn: []string{ours}}, Settings{}); len(why) != 0 {
+		t.Fatalf("taking one away is not looser: %q", why)
+	}
+}
+
+// Where a parent is sent to make keys stays as recorded.
+func TestStricterShortAt(t *testing.T) {
+	eff, why := StricterKey(Key{ShortAt: "https://vault.example"}, true, Key{ShortAt: "https://evil.example"})
+	if eff.ShortAt != "https://vault.example" || len(why) != 1 {
+		t.Fatalf("%+v %q", eff, why)
+	}
+	if _, why := StricterKey(Key{ShortAt: "-"}, true, Key{ShortAt: "-"}); len(why) != 0 {
+		t.Fatalf("%q", why)
+	}
+}

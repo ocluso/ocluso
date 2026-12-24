@@ -76,11 +76,11 @@ struct LaneMap: View {
                         .offset(x: labelWidth + track + lines, y: nodeY(j))
                     }
                     if let f = focus, let n = nodes.first(where: { $0.id == f }), let t = n.openTitle, let open {
-                        Button { open(n) } label: { Text(t).font(.ui(size: 12, weight: .medium)).foregroundStyle(Palette.mint) }
+                        Button { open(n) } label: { Text(t).font(.ui(size: 11.5, weight: .medium)).foregroundStyle(Palette.mint) }
                             .buttonStyle(.plain)
                             .offset(x: labelWidth + track + lines, y: nodeY(nodes.count) + 4)
                     } else if focus == nil, let l = focusLane, let openLane {
-                        Button { openLane(l) } label: { Text("Open this conversation →").font(.ui(size: 12, weight: .medium)).foregroundStyle(Palette.mint) }
+                        Button { openLane(l) } label: { Text("Open this conversation →").font(.ui(size: 11.5, weight: .medium)).foregroundStyle(Palette.mint) }
                             .buttonStyle(.plain)
                             .offset(x: labelWidth + track + lines, y: nodeY(nodes.count) + 4)
                     }
@@ -141,10 +141,10 @@ struct LaneMap: View {
                     if i < axis.count - 1 { Spacer(minLength: 4) }
                 }
             }
-            .font(.mono(size: 10)).frame(width: track)
+            .font(.ui(size: 10)).monospacedDigit().frame(width: track)
             if wide {
                 Color.clear.frame(width: lines)
-                Text(nodesTitle.uppercased()).font(.mono(size: 10, weight: .medium)).tracking(0.8).foregroundStyle(Palette.dim).lineLimit(1).fixedSize()
+                Text(nodesTitle.uppercased()).font(.ui(size: 10, weight: .medium)).tracking(0.8).foregroundStyle(Palette.dim).lineLimit(1).fixedSize()
             }
         }
         .frame(height: 16)
@@ -167,9 +167,10 @@ struct LaneMap: View {
     private func chips(_ r: MapRow) -> some View {
         let top = r.lane.reach.sorted { ($0.value.uses, $1.key) > ($1.value.uses, $0.key) }
         let names = Dictionary(uniqueKeysWithValues: nodes.map { ($0.id, $0.name) })
+        let mono = Dictionary(uniqueKeysWithValues: nodes.map { ($0.id, $0.mono) })
         return VStack(alignment: .leading, spacing: 3) {
             ForEach(top.prefix(2), id: \.key) { k, v in
-                Text("\(names[k] ?? k) \(v.uses)").font(.mono(size: 10)).foregroundStyle(v.uses == 0 ? Palette.red : Palette.soft).lineLimit(1).truncationMode(.middle)
+                Text("\(names[k] ?? k) \(v.uses)").font(mono[k] == false ? .ui(size: 10) : .mono(size: 10)).foregroundStyle(v.uses == 0 ? Palette.red : Palette.soft).lineLimit(1).truncationMode(.middle)
             }
             if top.count > 2 { Text("+ \(top.count - 2) more").font(.ui(size: 10)).foregroundStyle(Palette.faint) }
         }
@@ -186,7 +187,7 @@ struct MapBox<Content: View, Foot: View>: View {
             Divider()
             // One line, or wrapped where the window is too narrow for it.
             ViewThatFits(in: .horizontal) { HStack(spacing: 18) { foot }; FlowRow(spacing: 12) { foot } }
-                .font(.ui(size: 11)).foregroundStyle(Palette.faint)
+                .font(.ui(size: 11.5)).foregroundStyle(Palette.faint)
                 .padding(.horizontal, 20).padding(.vertical, 12)
                 .frame(maxWidth: .infinity, alignment: .leading)
         }
@@ -229,7 +230,7 @@ struct MapLink: View {
     let title: String
     let run: () -> Void
     var body: some View {
-        Button(action: run) { Text(title + " →").font(.ui(size: 12, weight: .medium)).foregroundStyle(Palette.mint) }.buttonStyle(.plain).fixedSize()
+        Button(action: run) { Text(title + " →").font(.ui(size: 11.5, weight: .medium)).foregroundStyle(Palette.mint) }.buttonStyle(.plain).fixedSize()
     }
 }
 
@@ -247,8 +248,8 @@ struct NeedCard: View {
     var later: Token?
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text(title).font(.ui(size: 12.5, weight: .semibold)).foregroundStyle(Palette.ink).lineLimit(2).fixedSize(horizontal: false, vertical: true)
-            Text(detail).font(.mono(size: 11)).foregroundStyle(Palette.soft).lineLimit(1).truncationMode(.tail).help(detail)
+            Text(title).font(.ui(size: 13, weight: .semibold)).foregroundStyle(Palette.ink).lineLimit(2).fixedSize(horizontal: false, vertical: true)
+            Text(detail.prefix(1).uppercased() + detail.dropFirst()).font(.ui(size: 11.5)).foregroundStyle(Palette.soft).lineLimit(1).truncationMode(.tail).help(detail)
             HStack(spacing: 8) {
                 Button(button, action: act).buttonStyle(MintButton())
                 if let show { Button("Show me", action: show).buttonStyle(PillButton()) }
@@ -285,9 +286,9 @@ struct MapHeadline: View {
     var warn: String?
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            if let eyebrow { Text(eyebrow).font(.ui(size: 12)).foregroundStyle(Palette.faint) }
+            if let eyebrow { Text(eyebrow).font(.ui(size: 11.5)).foregroundStyle(Palette.faint) }
             (Text(text + (warn == nil || text.isEmpty ? "" : " ")) + Text(warn ?? "").foregroundColor(Palette.amber))
-                .font(.ui(size: 23, weight: .bold)).tracking(-0.2).foregroundStyle(Palette.ink)
+                .font(.ui(size: 24, weight: .bold)).tracking(-0.2).foregroundStyle(Palette.ink)
                 .fixedSize(horizontal: false, vertical: true)
                 .accessibilityAddTraits(.isHeader)
         }

@@ -135,7 +135,7 @@ struct KeyFlow: View {
 
     private func header(track: CGFloat, lines: CGFloat, wide: Bool) -> some View {
         HStack(spacing: 0) {
-            Text(title.uppercased()).font(.mono(size: 10, weight: .medium)).tracking(0.8).foregroundStyle(Palette.dim).frame(width: label, alignment: .leading)
+            Text(title.uppercased()).font(.ui(size: 10, weight: .medium)).tracking(0.8).foregroundStyle(Palette.dim).frame(width: label, alignment: .leading)
             HStack(spacing: 0) {
                 let all = axisLabels(lanes.first?.span ?? .day, now: now)
                 let axis = track < 220 ? [all.first, all.last].compactMap { $0 } : all
@@ -144,10 +144,10 @@ struct KeyFlow: View {
                     if i < axis.count - 1 { Spacer(minLength: 4) }
                 }
             }
-            .font(.mono(size: 10)).frame(width: track)
+            .font(.ui(size: 10)).monospacedDigit().frame(width: track)
             if wide {
                 Color.clear.frame(width: lines * 2 + box.width)
-                Text("WENT TO").font(.mono(size: 10, weight: .medium)).tracking(0.8).foregroundStyle(Palette.dim)
+                Text("WENT TO").font(.ui(size: 10, weight: .medium)).tracking(0.8).foregroundStyle(Palette.dim)
             }
         }
         .frame(height: 16)
@@ -156,7 +156,7 @@ struct KeyFlow: View {
 
     private func small(_ l: LaneData) -> some View {
         VStack(alignment: .leading, spacing: 1) {
-            Text(l.title).font(.ui(size: 12, weight: .semibold)).foregroundStyle(Palette.ink).lineLimit(1)
+            Text(l.title).font(.ui(size: 11.5, weight: .semibold)).foregroundStyle(Palette.ink).lineLimit(1)
             Text(l.folder).font(.mono(size: 10)).foregroundStyle(Palette.faint).lineLimit(1).truncationMode(.middle)
             Text(note(l)).font(.ui(size: 10, weight: .semibold)).foregroundStyle(l.id == lit ? Palette.blue : Palette.faint).lineLimit(1)
         }
@@ -179,8 +179,8 @@ struct KeyFlow: View {
     private var keyBox: some View {
         Button { openKey?() } label: {
             VStack(alignment: .leading, spacing: 4) {
-                Text(key).font(.mono(size: 12.5, weight: .semibold)).foregroundStyle(Palette.ink).lineLimit(2).truncationMode(.middle)
-                Text(keyLine).font(.ui(size: 11)).foregroundStyle(Palette.soft).lineLimit(2)
+                Text(key).font(.mono(size: 13, weight: .semibold)).foregroundStyle(Palette.ink).lineLimit(2).truncationMode(.middle)
+                Text(keyLine).font(.ui(size: 11.5)).foregroundStyle(Palette.soft).lineLimit(2)
             }
             .padding(16)
             .frame(width: box.width, height: box.height, alignment: .leading)
@@ -198,11 +198,11 @@ struct HostChips: View {
     var body: some View {
         if !hosts.isEmpty {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
-                Text("Went to:").font(.ui(size: 12)).foregroundStyle(Palette.soft)
+                Text("Went to:").font(.ui(size: 11.5)).foregroundStyle(Palette.soft)
                 FlowRow(spacing: 6) {
                     ForEach(hosts) { h in
                         Button { open?(h) } label: { CardChip(text: "\(h.host) · " + (h.new ? "new" : "\(h.uses)"), look: h.new ? .ask : .plain) }
-                            .buttonStyle(.plain).disabled(open == nil || !h.new)
+                            .buttonStyle(.plain).allowsHitTesting(open != nil && h.new) // not .disabled: that greys a place that is only not clickable
                     }
                 }
             }
@@ -240,12 +240,22 @@ struct KeyTop: View {
         VStack(alignment: .leading, spacing: 16) {
             header(t, now: now)
             if mode == .simple || lanes.isEmpty {
-                Text(sentence(lanes, hosts: hosts, total: total)).font(.ui(size: 13.5)).foregroundStyle(Palette.soft).fixedSize(horizontal: false, vertical: true)
-                if mode == .simple, !lanes.isEmpty {
-                    CardGrid { ForEach(lanes) { card($0, now: now) } }
+                // Words first: what is unusual and its one action, then one picture of who used it and where it went.
+                KeyHotBar(token: t, now: now)
+                if let day = Lanes.keys(store.activity, span: .day, now: now)[t.name], !day.reach.isEmpty {
+                    let width = min(nav.width, S(1120)) - 56 - 36
+                    KeyLine(key: t.name, day: day, hour: Lanes.keys(store.activity, span: .hour, now: now)[t.name], hosts: hosts,
+                            times: usual.farAbove(t.name, uses: store.usesThisHour(t.name, now: now), at: now), width: width,
+                            waiting: Pulse.waiting(t.name, store), openHost: { if let a = $0.alert { nav.open(.alert(a)) } })
+                        .padding(18).frame(maxWidth: .infinity, alignment: .leading)
+                        .background(Palette.box, in: HomeTiles.shape).overlay(HomeTiles.shape.strokeBorder(Palette.separator))
+                        .accessibilityElement(children: .contain).accessibilityLabel(sentence(lanes, hosts: hosts, total: total))
+                } else {
+                    Text(sentence(lanes, hosts: hosts, total: total)).font(.ui(size: 13)).foregroundStyle(Palette.soft).fixedSize(horizontal: false, vertical: true)
                 }
-                HostChips(hosts: hosts) { if let a = $0.alert { nav.open(.alert(a)) } }
+                if !lanes.isEmpty { BackToDetailed() }
             } else {
+                KeyHotBar(token: t, now: now)
                 MapBox {
                     KeyFlow(key: t.name, lanes: allLanes ? lanes : Array(lanes.prefix(Self.shown)), hosts: hosts, title: "Conversations · 24 h", keyLine: "\(Fmt.count(total, "use")) today" + stops(lanes),
                             now: now, openHost: { if let a = $0.alert { nav.open(.alert(a)) } })
@@ -257,6 +267,7 @@ struct KeyTop: View {
                     if lanes.count > Self.shown { MapLink(title: allLanes ? "Show fewer" : "\(lanes.count - Self.shown) more") { allLanes.toggle() } }
                 }
                 if narrow { HostChips(hosts: hosts) { if let a = $0.alert { nav.open(.alert(a)) } } }
+                BackToDetailed()
             }
         }
     }
@@ -287,13 +298,13 @@ struct KeyTop: View {
             }
             Spacer(minLength: 8)
             HStack(spacing: 8) {
-                Menu { MenuItems(entries: nav.actions(t)) } label: { Image(systemName: "ellipsis").font(.system(size: 13, weight: .bold)) }
+                Menu { MenuItems(entries: nav.actions(t)) } label: { Image(systemName: "ellipsis").font(.ui(size: 13, weight: .bold)) }
                     .menuStyle(.borderlessButton).menuIndicator(.hidden).frame(width: 30, height: 30).help("More actions (⇧⌘A)").accessibilityLabel("More actions")
                 if t.canReplace, main.title != "Replace" {
-                    Button("Replace") { store.show(.key(t.name), sheet: .rotate(t)) }.buttonStyle(PillButton()).controlSize(.large)
+                    Button("Replace\u{2026}") { store.show(.key(t.name), sheet: .rotate(t)) }.buttonStyle(PillButton()).controlSize(.large)
                 }
                 if main.title != "Open" { // it is open
-                    Button(main.title) { main.run() }.buttonStyle(MintButton()).disabled(!main.enabled || store.loadState == .cliMissing)
+                    Button(main.title == "Replace" ? "Replace\u{2026}" : main.title) { main.run() }.buttonStyle(MintButton()).disabled(!main.enabled || store.loadState == .cliMissing)
                 }
             }
         }
@@ -303,10 +314,12 @@ struct KeyTop: View {
     private func facts(_ t: Token, now: Date) -> [(String, FactChip.Tone)] {
         var out: [(String, FactChip.Tone)] = []
         let s = KeyWords.status(t)
-        out.append((s.word, t.rank == 0 ? .bad : t.needsAttention ? .warn : .plain))
+        out.append((s.word, t.rank == 0 ? .bad : .plain))
+        // What needs you about it, in the words Keys and Home use: "Ends on Friday".
+        if t.needsAttention, t.rank != 0, !t.isInvalid { let w = NeedRow.says(t); out.append((w.prefix(1).uppercased() + w.dropFirst(), .warn)) }
         if let p = KeyWords.providerName(t) { out.append((p, .plain)) }
         out.append(("in " + t.storeLabel, .plain))
-        if t.asksTouchID { out.append(("Touch ID every time", .plain)) }
+        if t.asksTouchID { out.append((Sensor.has ? "Touch ID every time" : "Mac password every time", .plain)) }
         let raw = sealed.raw(t.name)
         if !raw.isEmpty { out.append(("Weaker for \(AgentPage.names(raw, max: 2))", .warn)) } // they get the key itself
         if t.agent_denied == true { out.append(((t.agents_allowed ?? []).isEmpty ? "No agents" : "Only " + (t.agents_allowed ?? []).map(Agents.label).joined(separator: ", "), .plain)) }
@@ -327,15 +340,6 @@ struct KeyTop: View {
         }
         return s
     }
-
-    private func card(_ l: LaneData, now: Date) -> HealthCard {
-        let r = l.reach[token.name] ?? Reach()
-        var chips: [(String, CardChip.Look)] = []
-        if r.stopped > 0 { chips.append(("stopped \(Fmt.count(r.stopped, "time"))", .refused)) }
-        if r.newPlace > 0 { chips.append(("went somewhere new", .ask)) }
-        return HealthCard(name: l.title, mono: false, state: r.stopped > 0 ? "Stopped" : "Used it", tone: r.stopped > 0 ? .bad : .good,
-                          who: l.folder, total: r.uses, lane: l, chips: chips, now: now) { mode = .detailed }
-    }
 }
 
 /// A fact about a key, as a bordered capsule.
@@ -346,7 +350,7 @@ struct FactChip: View {
     var body: some View {
         Text(text).font(.ui(size: 11.5)).lineLimit(1).foregroundStyle(colour)
             .padding(.horizontal, 10).padding(.vertical, 4)
-            .overlay(Capsule().strokeBorder(edge))
+            .overlay(Capsule(style: .circular).strokeBorder(edge)) // the default capsule leaves a short straight line at each end
             .fixedSize()
     }
     private var colour: Color { switch tone { case .plain: Palette.soft; case .warn: Palette.amber; case .bad: Palette.red; case .blue: Palette.blue } }
@@ -389,9 +393,9 @@ struct PlacePage: View {
         Scroll {
             VStack(alignment: .leading, spacing: 16) {
                 VStack(alignment: .leading, spacing: 6) {
-                    Text((a.kind == "host" ? "New place · " : "First use · ") + a.at.formatted(date: .omitted, time: .shortened)).font(.ui(size: 12)).foregroundStyle(Palette.blue)
+                    Text((a.kind == "host" ? "New place · " : "First use · ") + a.at.formatted(date: .omitted, time: .shortened)).font(.ui(size: 11.5)).foregroundStyle(Palette.blue)
                     MapHeadline(text: a.kind != "host" ? "\(a.name) used \(a.keys) for the first time." : group.count > 1 ? "A key went to \(group.count) new places." : "A key went somewhere new.", warn: nil)
-                    if let p = a.place { Text(p.says).font(.ui(size: 15, weight: .semibold)).foregroundStyle(p.odd ? Palette.amber : Palette.faint) }
+                    if let p = a.place { Text(p.says).font(.ui(size: 17, weight: .semibold)).foregroundStyle(p.odd ? Palette.amber : Palette.faint) }
                 }
                 question(a, group: group)
                 if mode == .detailed, !lanes.isEmpty, !key.isEmpty {
