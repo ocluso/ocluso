@@ -174,7 +174,7 @@ OPENAI_API_KEY   <span class="bad">SEEN by Claude Code in 1 conversation,
 []
 <span class="dim">$</span> gh auth token
 <span class="good">[REDACTED:GITHUB_TOKEN]</span></pre></div>
-      <div><h3>When an agent tries</h3><p>Agents go through the same shim. A second check looks at each command before it runs, and stops the ones that ask for the key itself, like <code>gh auth token</code> or a keychain lookup.</p><p>That check catches the obvious ways, not every way. And a shim delivers a key; it isn't a wall. The real program has the key while it runs and can send it anywhere, so link keys only to programs you trust. For the ones that matter most, use <a href="docs.html#short-lived">keys that end by themselves</a>, <a href="docs.html#touch-id">Touch ID</a> or a <a href="docs.html#stand-in">stand-in</a>. <a href="docs.html#security">Read the security model</a></p></div>
+      <div><h3>When an agent tries</h3><p>Agents go through the same shim. For most agents the rule is enforced in code, not asked for in the prompt: a check looks at each command before it runs, and stops the ones that ask for the key itself, like <code>gh auth token</code> or a keychain lookup.</p><p>That check catches the obvious ways, not every way. And a shim delivers a key; it isn't a wall. The real program has the key while it runs and can send it anywhere, so link keys only to programs you trust. For the ones that matter most, use <a href="docs.html#short-lived">keys that end by themselves</a>, <a href="docs.html#touch-id">Touch ID</a> or a <a href="docs.html#stand-in">stand-in</a>. <a href="docs.html#security">Read the security model</a></p></div>
     </div>
   </div>
 </section>

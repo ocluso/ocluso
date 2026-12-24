@@ -12,7 +12,8 @@ check whether a credential works and see when Ocluso supplied it.
   Files the command writes, including debug logs and saved plans, can still contain credentials.
 - Shows expiry (read from GitHub, GitLab and JWTs), rotation policy, and validity checks,
   with cron-friendly exit codes.
-- Claude Code, Codex, Cursor, Claude Desktop, Gemini CLI, Windsurf, VS Code, opencode, JetBrains (Junie), Zed, Cline, Amp and goose pick it up automatically. Obvious attempts to read a value
+- Claude Code, Codex, Cursor, Claude Desktop, Gemini CLI, Windsurf, VS Code, opencode, JetBrains (Junie), Zed, Cline, Amp and goose pick it up automatically. The rule is code that runs before each
+  command, not a line in the agent's prompt, so obvious attempts to read a value
   fail with a pointer to the right command. This is a strong seatbelt, not a wall: a determined
   program running as you can still reach the keychain ([threat model](docs/THREAT_MODEL.md)).
 - Includes a macOS menu-bar app and a small [Raycast extension](raycast/README.md) to see which keys need attention and to add or replace one.
