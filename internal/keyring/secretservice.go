@@ -54,6 +54,7 @@ func (s *secretService) Get(name string) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	beforeRead()
 	cmd := exec.Command(bin, "lookup", "service", s.service, "account", name)
 	var out, errb bytes.Buffer
 	cmd.Stdout = &out

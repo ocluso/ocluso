@@ -494,7 +494,7 @@ struct SheetSteps: View {
                     Text(labels[i]).font(.ui(size: 11.5, weight: on ? .semibold : .regular)).foregroundStyle(on ? Palette.ink : done ? Palette.soft : Palette.faint)
                 }
                 .padding(.leading, 4).padding(.trailing, 10).frame(height: 26)
-                .overlay(Capsule().strokeBorder(on ? Palette.mintFill : Palette.separator))
+                .overlay(Capsule(style: .circular).strokeBorder(on ? Palette.mintFill : Palette.separator)) // as FactChip: the default leaves a short straight line at each end
                 .accessibilityElement(children: .combine).accessibilityValue(done ? "Done" : on ? "Now" : "")
             }
         }

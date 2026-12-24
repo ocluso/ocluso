@@ -1,7 +1,9 @@
 // ocluso-touch-id: the part of ocluso that talks to the Secure Enclave.
 // It reads one JSON request from stdin and answers with one line of JSON.
-// It never sees a key's value: it only works out the secret that ocluso
-// encrypted the value with, and only after you approved that.
+// It never sees a Touch ID key's value: it only works out the secret that
+// ocluso encrypted the value with, and only after you approved that. The
+// values of Standard keys it does see: it encrypts and opens them with its own
+// secret, asking nothing (seal.swift).
 //
 //   {"do":"status"}                        -> {"enclave":true,"person":""}
 //   {"do":"status","tie":true}             -> … ,"tie":…             names this helper's own secret, see tie.swift;
@@ -16,6 +18,9 @@
 //   {"do":"new-signing"}                   -> {"blob":…,"pub":…}   a signing key; asks nothing
 //   {"do":"sign","blob":…,"data":…,"reason":…,"wait":60} -> {"signature":…}   asks you
 //   {"do":"tie","blob":…}                  -> {"blob":…}             the same key, that only this helper can load
+//   {"do":"seal","service":…,"account":…,"value":…} -> {"sealed":"ocluso-enc-1:…"}   a Standard key's
+//                                              value, that only this helper opens (seal.swift); asks nothing
+//   {"do":"unseal","service":…,"account":…,"sealed":…} -> {"value":…}   asks nothing
 //   {"do":"mac","data":…}                  -> {"mac":…}              a check value of ocluso's record of its
 //                                              settings (internal/record); asks nothing, only for ocluso
 //   {"do":"broker","socket":…,"id":…,"wait":60} -> {"ok":true}   asks you, for the broker (broker.swift)
@@ -61,6 +66,7 @@ struct Request: Decodable {
     var quiet: Bool? // fail instead of asking (tests)
     var plain: Bool? // a key that never asks (test builds only)
     var tie: Bool?   // "status": name this helper's own secret
+    var service, account, value, sealed: String? // "seal", "unseal": the keychain item, and what goes in or out
 }
 
 func answer(_ o: [String: Any]) -> Never {
@@ -128,7 +134,10 @@ guard let r = try? JSONDecoder().decode(Request.self, from: FileHandle.standardI
 switch r.do {
 case "status":
     var says: [String: Any] = ["enclave": SecureEnclave.isAvailable, "person": missingPerson()]
-    if r.tie == true, let s = try? Tie.secret(create: true) { says["tie"] = Tie.name(s) }
+    if r.tie == true, let s = try? Tie.secret(create: true) {
+        says["tie"] = Tie.name(s)
+        says["seal"] = 1 // the newest format of sealed values it opens (seal.swift)
+    }
     answer(says)
 case "tie":
     // Of no use to another program: what comes out opens nowhere else.
@@ -301,6 +310,18 @@ case "sign":
         } catch { answer(["error": "other-mac", "detail": "\(error)"]) }
     }
     RunLoop.main.run()
+case "seal", "unseal":
+    // Only for ocluso signed by this helper's team, as for "open": what "unseal" gives
+    // out is a key. A helper without a team has no secret either (Tie.on).
+    var team = ownTeam()
+    #if TESTS
+    if let t = ProcessInfo.processInfo.environment["OCLUSO_TEST_TEAM"], !t.isEmpty { team = t }
+    #endif
+    if let team, !callerIsOcluso(team: team) {
+        logNotOcluso()
+        answer(["error": "not-ocluso"])
+    }
+    Seal.respond(r)
 case "broker":
     // As for "open": only for ocluso signed by this helper's team. The words
     // come from the broker either way (broker.swift).

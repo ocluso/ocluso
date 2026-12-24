@@ -46,14 +46,34 @@ case "$1" in
     shift; w=0; a=; k=
     while [ $# -gt 0 ]; do case $1 in -w) w=1; shift;; -s) shift 2;; -a) a=$2; shift 2;; *) k=$1; shift;; esac; done
     d=$(kc "$k"); guard "$d"
+    # The login keychain's values may be encrypted: only ocluso reads them.
+    [ $w = 0 ] || [ "$d" != "$FAKE/kc/login" ] || echo "a login keychain value read with security" >> "$FAKE/errors"
+    if [ -z "$a" ]; then [ -n "$(ls "$d" 2>/dev/null)" ] || exit 44; exit 0; fi # any item at all
     [ -f "$d/$a" ] || exit 44
     if [ $w = 1 ]; then cat "$d/$a"; echo; fi;;
+  delete-generic-password)
+    shift; a=; k=
+    while [ $# -gt 0 ]; do case $1 in -s) shift 2;; -a) a=$2; shift 2;; *) k=$1; shift;; esac; done
+    d=$(kc "$k"); guard "$d"; rm -f "$d/$a";;
+  dump-keychain) # attributes only, as macOS prints them
+    d=$(kc "$2"); guard "$d"
+    [ -z "$FAIL_DUMP" ] || exit 1
+    [ -z "$EMPTY_DUMP" ] || exit 0
+    ls "$d" 2>/dev/null | while IFS= read -r n; do
+      printf 'keychain: "%s"\nversion: 512\nclass: "genp"\nattributes:\n    0x00000007 <blob>="ocluso: %s"\n' "$2" "$n"
+      printf '    "acct"<blob>="%s"\n    "cdat"<timedate>=0x00  "20261221Z"\n    "svce"<blob>="ocluso"\n' "$n"
+    done;;
   delete-keychain) d=$(kc "$2"); guard "$d"; rm -rf "$d";;
 esac
 `
 
 const fakeOcluso = `#!/bin/sh
 case "$2" in
+  export)
+    [ "$3" = --lines ] || exit 64; shift 3
+    for n in "$@"; do
+      if [ -f "$FAKE/kc/login/$n" ]; then printf '%s %s\n' "$n" "$(xxd -p < "$FAKE/kc/login/$n" | tr -d '\n')"; else echo "skipped $n (not in your login keychain)" >&2; fi
+    done;;
   handover) [ -f "$FAKE/kc/ocluso.keychain-db/$3" ] || exit 1; rm -f "$FAKE/kc/login/$3";;
   restore) [ "$FAIL_RESTORE" != "$3" ] || exit 1; mkdir -p "$FAKE/kc/login"; cat > "$FAKE/kc/login/$3";;
 esac
@@ -91,7 +111,12 @@ func newScriptRig(t *testing.T) *scriptRig {
 	p.Exe = filepath.Join(dir, "exe")
 	p.StateDir = filepath.Join(dir, "state")
 	p.Socket = filepath.Join(dir, "run", "broker.sock")
+	p.WatchPlist = filepath.Join(dir, "watch.plist")
+	p.WatchExe = filepath.Join(dir, "watch-exe")
+	p.WatchDir = filepath.Join(dir, "watch")
 	must(t, os.WriteFile(p.PasswordFile, []byte("kcpw\n"), 0o600))
+	must(t, os.MkdirAll(filepath.Dir(p.Keychain), 0o755))
+	must(t, os.WriteFile(p.Keychain, nil, 0o600)) // the scripts look whether it is there; its items are in kc
 	return &scriptRig{t: t, dir: dir, plan: p}
 }
 
@@ -165,6 +190,11 @@ func TestUninstallAsksTwiceAndBringsKeysBack(t *testing.T) {
 	r.put("ocluso.keychain-db", "A", awkward)
 	r.put("ocluso.keychain-db", "B", "plain-123")
 	must(t, os.WriteFile(r.plan.PlistPath, nil, 0o644))
+	// A keychain watch beside it goes with it; what it found stays.
+	must(t, os.MkdirAll(r.plan.WatchDir, 0o755))
+	for _, f := range []string{r.plan.WatchPlist, r.plan.WatchExe, filepath.Join(r.plan.WatchDir, "status.json"), filepath.Join(r.plan.WatchDir, "keychain-reads.jsonl")} {
+		must(t, os.WriteFile(f, nil, 0o644))
+	}
 	r.plan.Names = []string{"A", "B"}
 	out, ok, prompts := r.run(r.plan.UninstallScript())
 	if !ok || prompts != 2 {
@@ -178,10 +208,13 @@ func TestUninstallAsksTwiceAndBringsKeysBack(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(r.dir, "kc", "ocluso.keychain-db")); err == nil {
 		t.Error("the daemon's keychain is still there")
 	}
-	for _, f := range []string{r.plan.PlistPath, r.plan.PasswordFile} {
+	for _, f := range []string{r.plan.PlistPath, r.plan.PasswordFile, r.plan.WatchPlist, r.plan.WatchExe, filepath.Join(r.plan.WatchDir, "status.json")} {
 		if _, err := os.Stat(f); err == nil {
 			t.Errorf("%s is still there", f)
 		}
+	}
+	if _, err := os.Stat(filepath.Join(r.plan.WatchDir, "keychain-reads.jsonl")); err != nil {
+		t.Error("what the watch found went too")
 	}
 }
 
@@ -200,5 +233,48 @@ func TestUninstallRemovesNothingIfAKeyFails(t *testing.T) {
 	}
 	if _, err := os.Stat(r.plan.PlistPath); err != nil {
 		t.Error("the daemon was removed although a key failed")
+	}
+}
+
+// A key in the daemon's keychain that ocluso has no record of comes back too,
+// and nothing is removed while one is left.
+func TestUninstallBringsBackKeysNobodyNamed(t *testing.T) {
+	for _, names := range [][]string{nil, {"A"}} { // tokens.json lost, or older than the Vault
+		r := newScriptRig(t)
+		r.put("ocluso.keychain-db", "A", awkward)
+		r.put("ocluso.keychain-db", "LOST", "only-copy")
+		must(t, os.WriteFile(r.plan.PlistPath, nil, 0o644))
+		r.plan.Names = names
+		out, ok, prompts := r.run(r.plan.UninstallScript())
+		if !ok || prompts != 2 {
+			t.Fatalf("%v: ok=%v prompts=%d:\n%s", names, ok, prompts, out)
+		}
+		for n, want := range map[string]string{"A": awkward, "LOST": "only-copy"} {
+			if got, _ := r.get("login", n); got != want {
+				t.Errorf("%v: %s came back as %q", names, n, got)
+			}
+		}
+		r = newScriptRig(t)
+		r.put("ocluso.keychain-db", "LOST", "only-copy")
+		must(t, os.WriteFile(r.plan.PlistPath, nil, 0o644))
+		out, ok, _ = r.run(r.plan.UninstallScript(), "FAIL_RESTORE=LOST")
+		if _, there := r.get("ocluso.keychain-db", "LOST"); ok || !there || !strings.Contains(out, "FAILED LOST") {
+			t.Errorf("LOST: ok=%v there=%v\n%s", ok, there, out)
+		}
+	}
+	// A key ocluso has as moved, without a value there: named, and nothing is removed.
+	r := newScriptRig(t)
+	r.put("ocluso.keychain-db", "A", "one")
+	must(t, os.WriteFile(r.plan.PlistPath, nil, 0o644))
+	r.plan.Names = []string{"A", "GONE"}
+	out, ok, _ := r.run(r.plan.UninstallScript())
+	if _, err := os.Stat(r.plan.PlistPath); ok || err != nil || !strings.Contains(out, "FAILED GONE: the daemon's keychain has no value for it") {
+		t.Errorf("GONE: ok=%v %v\n%s", ok, err, out)
+	}
+	if out, ok, _ := r.run(r.plan.UninstallScript(), "WITHOUT=GONE"); !ok { // the person's own choice
+		t.Errorf("WITHOUT=GONE: %s", out)
+	}
+	if _, err := os.Stat(r.plan.PlistPath); err == nil {
+		t.Error("WITHOUT=GONE: the daemon is still there")
 	}
 }

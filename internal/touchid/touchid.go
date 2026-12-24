@@ -192,6 +192,12 @@ type request struct {
 	Quiet  bool    `json:"quiet,omitempty"`
 	Plain  bool    `json:"plain,omitempty"`
 	Tie    bool    `json:"tie,omitempty"` // "status": name the helper's own secret
+	// "seal" and "unseal": the keychain item a Standard key's value belongs
+	// to, and the value (seal) or its sealed copy (unseal). See seal.go.
+	Service string `json:"service,omitempty"`
+	Account string `json:"account,omitempty"`
+	Value   []byte `json:"value,omitempty"`
+	Sealed  string `json:"sealed,omitempty"`
 }
 
 type reply struct {
@@ -205,7 +211,10 @@ type reply struct {
 	OK      bool     `json:"ok"`
 	For     float64  `json:"for"` // seconds the approval lasts; 0: this once
 	Event   string   `json:"event"`
-	Tie     string   `json:"tie"` // names the helper's own secret; "": it can't tie keys to itself
+	Tie     string   `json:"tie"`  // names the helper's own secret; "": it can't tie keys to itself
+	Seal    int      `json:"seal"` // the newest format of sealed values it opens; 0: none
+	Sealed  string   `json:"sealed"`
+	Value   []byte   `json:"value"`
 	MAC     []byte   `json:"mac"` // "mac": the check value
 	Error   string   `json:"error"`
 	Detail  string   `json:"detail"`
@@ -253,6 +262,8 @@ func callHelper(bin string, r request, limit time.Duration) (*reply, error) {
 		return nil, ErrTied
 	case "tie-secret":
 		return nil, fmt.Errorf("%w (%s)", ErrTieSecret, o.Detail)
+	case "sealed-damaged":
+		return nil, ErrSealDamaged
 	case "refused":
 		return nil, fmt.Errorf("this Mac did not open the key (%s). If it came from another Mac or from before this one was erased, it can't be opened here", o.Detail)
 	}

@@ -1,7 +1,7 @@
-# Keychain watch (prototype)
+# Keychain watch (preview, never run for real)
 
-A root daemon would watch every program that starts on the Mac, and write down
-each one that reads a secret with a command line tool, outside ocluso:
+A root daemon, installed with the Vault, watches every program that starts on the Mac, and
+writes down each one that reads a secret with a command line tool, outside ocluso:
 
 - `security find-generic-password` and `find-internet-password` with `-w` or `-g` (they print the value)
 - `security dump-keychain -d` (every item, with the values)
@@ -20,13 +20,15 @@ becomes an alert. It is a seatbelt, not a wall: it tells, after the fact, and ne
 Docker's and AWS's helpers, Swift and Objective-C programs. No program starts, so there is nothing to see.
 Only a program that runs one of the tools above is seen.
 
-What is built: `internal/eswatch` (reads eslogger's lines, keeps a table of processes, decides) and the hidden
-command `ocluso _keychain-watch`. Nothing installs the daemon. `ocluso broker install` is unchanged.
+What is built: `internal/eswatch` (reads eslogger's lines, keeps a table of processes, decides), the hidden
+command `ocluso _keychain-watch`, and its LaunchDaemon in the Vault's install (`ocluso broker install
+--keychain-watch`, below). **eslogger itself has never been run with it**: that needs root and Full Disk Access.
+Everything was tested with hand-written eslogger lines and stand-in scripts for eslogger.
 
 ```sh
-# what the root daemon would run (needs root and Full Disk Access; not tried)
-eslogger exec fork exit | ocluso _keychain-watch --from - --spool /var/db/ocluso-watch/keychain-reads.jsonl --ocluso-team TEAMID
-# what the person's ocluso would run, from the app's sweep every minute
+# what the root daemon runs (its LaunchDaemon, below): it starts eslogger itself
+ocluso _keychain-watch --eslogger /usr/bin/eslogger --vault /Library/LaunchDaemons/com.ocluso.broker.plist
+# what the person's ocluso runs, from the sweep (the app's, every minute, and ocluso alerts)
 ocluso _keychain-watch --collect
 # trying it on a file of eslogger's lines: straight to your log and alerts
 ocluso _keychain-watch --from lines.jsonl
@@ -72,11 +74,23 @@ ocluso reads its own keys with `/usr/bin/security find-generic-password -s oclus
 reads are in its log already. The watch leaves a read out only when all of these hold:
 
 1. **The program that started it is ocluso.** By its signature: Developer ID, the team given with
-   `--ocluso-team`, signing id `dev.ocluso.cli` or `dev.ocluso.app`, and the kernel's `CS_VALID` flag. Or by
-   its exact file (`--ocluso-path`; without it, the running ocluso's own), for builds that aren't signed so.
-   A path is only as safe as who can write to it: `/Library/PrivilegedHelperTools/com.ocluso.broker` is
-   root's, but anything running as you can replace `~/.local/bin/ocluso` or a Homebrew file with another
-   program. A program that calls itself `dev.ocluso.cli`, signed ad hoc, is not trusted: anyone can sign so.
+   `--ocluso-team` (the daemon reads its own with `codesign -dv` when it isn't given), signing id
+   `dev.ocluso.cli` or `dev.ocluso.app`, and the kernel's `CS_VALID` flag. Or by its exact file
+   (`--ocluso-path`, and the watch's own), **if only root can change that file and every folder above it**:
+   `/Library/PrivilegedHelperTools/com.ocluso.broker` and the watch's own copy are. A program that calls
+   itself `dev.ocluso.cli`, signed ad hoc, is not trusted: anyone can sign so.
+
+   Anything running as you can replace `~/.local/bin/ocluso` or a Homebrew file with another program. So a
+   read of ocluso's own item by a file like that, or by any program whose file is named `ocluso`, is not left
+   out by the root side: it is marked *unproven*, and your ocluso decides, from your log, the way
+   `ocluso running` checks the programs above a process. It is ocluso's when the log has a line from that
+   process: its pid, written after it started (es_process_t's `start_time`; a pid is used again) and no later
+   than five minutes after the read. ocluso starts a tool by forking itself, so the pid looked for is that of
+   the process the fork came from as well. For this, while the watch is on (its status file is there), each
+   ocluso process writes one line, `keychain-own` (level trace), before it first starts `security`, `op` or
+   `secret-tool`. A read the log doesn't back becomes an alert: "the program is named ocluso or is at
+   ocluso's path, but ocluso's log has no line from it (pid N), so it may not be ocluso". Like everything in
+   your log, a program running as you could write such a line too: a clue, not a lock.
 2. **ocluso wasn't asked to run that command.** `ocluso run -t KEY -- security find-generic-password ...`
    and the shims start the person's own commands; when ocluso's own arguments end with the command, it is
    the person's read, and reported ("ocluso started it because it was asked to run this command"). Anything
@@ -163,40 +177,96 @@ requirement. ocluso can't and won't do it.
 The grant is a large one: whatever has it can read every file. Hence a program of its own for it (below), which
 only root can replace, and which does nothing else.
 
-## How it would be wired into the Vault's LaunchDaemon, after #127
+## How it is wired into the Vault
 
-#127 (`claude/vault-install`, not merged) builds the Vault on `ocluso broker install`'s script. The watch
-would be one more, opt-in part of that script, off unless asked for (`--keychain-watch`), so that the script
-people review today stays the same:
+The broker's daemon runs as `_ocluso`, and eslogger needs root, so the watch is a LaunchDaemon of its own
+that the Vault's install adds: `ocluso broker install --keychain-watch` (the app: `"keychain_watch": true` in
+`ocluso broker setup`'s request). Without the flag the script is the same as before. The watch runs only
+beside the Vault: its uninstall takes the watch away too, and the watch checks at each start that the broker's
+LaunchDaemon (`--vault`) is there; if not, it says "off: the Vault isn't installed here".
 
 1. A copy of ocluso only root can replace, for the watch alone:
    `install -o root -g wheel -m 755 "$SRC" /Library/PrivilegedHelperTools/com.ocluso.keychain-watch`.
-   Not the broker's copy: the broker runs as `_ocluso`, and must not get Full Disk Access with it.
+   Not the broker's copy: the broker runs as `_ocluso`, and must not be the program with Full Disk Access.
+   (A grant given in System Settings is for that path. An MDM grant by code requirement matches every copy
+   of the same build.)
 2. `install -d -o root -g wheel -m 755 /var/db/ocluso-watch`.
 3. A second LaunchDaemon, `/Library/LaunchDaemons/com.ocluso.keychain-watch.plist`, run as root (no
    `UserName`), `KeepAlive` and `RunAtLoad`, standard error to `/var/db/ocluso-watch/watch.log`:
 
    ```
    /Library/PrivilegedHelperTools/com.ocluso.keychain-watch _keychain-watch
-     --eslogger /usr/bin/eslogger --spool /var/db/ocluso-watch/keychain-reads.jsonl
-     --ocluso-team TEAM            # from codesign -dv of $SRC, if Developer ID signed
+     --eslogger /usr/bin/eslogger
+     --spool /var/db/ocluso-watch/keychain-reads.jsonl --status /var/db/ocluso-watch/status.json
+     --vault /Library/LaunchDaemons/com.ocluso.broker.plist
      --ocluso-path /Library/PrivilegedHelperTools/com.ocluso.broker
-     --ocluso-path "$SRC"          # only for a build without that signature
+     --ocluso-path "$SRC"          # yours: unproven unless only root can change it
+     --service ocluso
    ```
 
-   `--eslogger` is not built: the watch would start `eslogger exec fork exit` itself, read its output, and end
-   when it ends, so that launchd starts both again. Not `sh -c 'eslogger | ocluso'`: then the shell would be
-   the program that needs Full Disk Access. eslogger leaves out the events of its own process group, which is
-   the watch's: fine, it reads nothing.
-4. The script ends by saying the Full Disk Access step, with the path to paste, and that the watch writes
-   nothing until it is taken (eslogger fails without it; the watch's log says so).
-5. `ocluso broker update` replaces the copy too. A grant for a program signed ad hoc is tied to that exact
-   build and must be given again after an update; one for a Developer ID signed build survives it.
-6. The uninstall script boots it out and removes the copy, the plist and the folder.
+   The watch starts `eslogger exec fork exit` itself and reads its output. Not `sh -c 'eslogger | ocluso'`:
+   then the shell would be the program that needs Full Disk Access. eslogger leaves out the events of its own
+   process group, which is the watch's: fine, it reads nothing.
+4. The script ends by saying the Full Disk Access step, with the path to paste.
+5. `ocluso broker update` replaces the watch's copy too, when its plist is there. A grant for a build that
+   isn't Developer ID signed is tied to that exact build and must be given again after an update.
+6. The uninstall boots it out and removes its copy, its plist and its status file. What it found
+   (`keychain-reads.jsonl`) stays, like the broker's policy and log.
 
-On your side, `ocluso _sweep` (the app, every minute, and `ocluso alerts`) would run the collect when the
-file exists, and the app would get a case for alerts of kind `keychain`, which it shows today as a first use of
-a key. Neither is done in this prototype.
+On your side, the sweep (`ocluso _sweep`, which the app runs every minute, and `ocluso alerts`) collects what
+it found whenever the status file is there. The app already shows alerts of kind `keychain` in their own
+words (#152); a "watch is off" alert is one of its warnings.
+
+## When it is off
+
+The watch never ends for a failing eslogger: launchd would start it again and again. It says why it is off,
+in `/var/db/ocluso-watch/status.json` (root's, readable by all), tries again after 30 seconds, then after
+longer waits up to 10 minutes, and `ocluso broker status` (and `--json`, `keychain_watch`) says it:
+
+| What happened | `broker status` says |
+|---|---|
+| No `/usr/bin/eslogger` (macOS before 13) | Keychain watch off: there is no eslogger at /usr/bin/eslogger: it comes with macOS 13 and later |
+| eslogger has no Full Disk Access | Keychain watch off: eslogger has no Full Disk Access. An administrator gives it in System Settings › ... |
+| Not root | Keychain watch off: eslogger must run as root, and this watch isn't root |
+| eslogger stopped for another reason | Keychain watch off: eslogger stopped (exit status N): its last words |
+| A `schema_version` it doesn't know | Keychain watch off: eslogger's output is schema_version N, and this ocluso reads 1. The watch stopped rather than miss reads without saying so |
+| The Vault isn't installed | Keychain watch off: the Vault isn't installed here (no ...plist) |
+| Its status is over 3 minutes old while "on" | Keychain watch off: its daemon has said nothing since ...: it may have stopped |
+| Running | Keychain watch: on since 22 Dec 10:00, 3 reads found |
+
+A schema it doesn't know stops it for good, until it is restarted (an update of ocluso does that): trying again
+would read the same. The others are tried again. Each reason goes once to the spool, and becomes one alert,
+"The keychain watch may miss reads: it is off, because ...", whose repeats count up. A restart or shutdown
+(launchd stopping it) is no alert. The messages eslogger prints for Full Disk Access and root are matched by
+the names of Endpoint Security's errors (`ES_NEW_CLIENT_RESULT_ERR_NOT_PERMITTED`, `..._NOT_PRIVILEGED`):
+**not seen from a real eslogger**. Anything else is shown as eslogger said it.
+
+## Trying it (the owner's steps; never run by an agent)
+
+Nothing here was run with root or a real eslogger. To try it on your Mac, as yourself, in Terminal:
+
+```sh
+# 1. the Vault's install, with the watch; read the script first
+ocluso broker install --keychain-watch > vault.sh
+less vault.sh
+sudo sh vault.sh
+# 2. Full Disk Access: System Settings > Privacy & Security > Full Disk Access, +,
+#    Cmd-Shift-G, /Library/PrivilegedHelperTools/com.ocluso.keychain-watch, then
+sudo launchctl kickstart -k system/com.ocluso.keychain-watch
+ocluso broker status                      # "Keychain watch: on since ..."
+# 3. a read outside ocluso, of an item that holds nothing secret
+security add-generic-password -s ocluso-watch-try -a try -w not-a-secret
+security find-generic-password -s ocluso-watch-try -a try -w
+ocluso alerts                             # "zsh read a keychain item outside ocluso: service ocluso-watch-try ..."
+security delete-generic-password -s ocluso-watch-try -a try
+# 4. what eslogger really prints, to check the fields against esMessage (watch.go)
+sudo eslogger exec fork exit | head -c 20000 > ~/eslogger-sample.jsonl   # Ctrl-C after a few seconds
+```
+
+If `broker status` says the schema or fields changed, or reads are missing, the sample from step 4 (with
+nothing secret in it) is what to compare with `internal/eswatch/testdata`. To take it away:
+`ocluso broker uninstall` (the whole Vault), or only the watch:
+`sudo launchctl bootout system/com.ocluso.keychain-watch && sudo rm /Library/LaunchDaemons/com.ocluso.keychain-watch.plist /Library/PrivilegedHelperTools/com.ocluso.keychain-watch /var/db/ocluso-watch/status.json`.
 
 ## Not covered
 

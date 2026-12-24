@@ -330,7 +330,7 @@ func (d *doctor) keychain() {
 		kr.Assign(probe, kr.NewName)
 		ask = append(ask, probe)
 	}
-	var missing []string
+	var missing, there []string
 	stored := 0
 	for i, r := range d.probe(ask, kr.For) {
 		switch {
@@ -338,6 +338,9 @@ func (d *doctor) keychain() {
 			err = r.err
 		case r.has:
 			stored++
+			if ask[i] != probe && kr.StoreName(ask[i]) == keyring.PlatformDefault() {
+				there = append(there, ask[i])
+			}
 		case ask[i] != probe:
 			missing = append(missing, ask[i])
 		}
@@ -367,6 +370,80 @@ func (d *doctor) keychain() {
 	for _, n := range missing {
 		d.fail("values", n, "it has no stored value", "ocluso rotate "+n+"   (or, if you no longer need it: ocluso rm "+n+")")
 	}
+	if err == nil {
+		d.sealing(there)
+	}
+}
+
+// sealing says whether the values of Standard keys are encrypted with the
+// signed helper's secret, so that a direct read of the keychain gives nothing usable,
+// and if not, why. It asks for nothing.
+func (d *doctor) sealing(names []string) {
+	const id, title = "encrypted", "Keychain encryption"
+	k := d.a.standard()
+	if k == nil || len(names) == 0 {
+		return
+	}
+	sealed, plain, slow := 0, 0, 0
+	var cant error // opening one of them, as a command would
+	for i, r := range d.raw(k, names) {
+		switch {
+		case r.err != nil:
+			slow++
+		case keyring.IsSealed(r.v):
+			if sealed++; sealed == 1 {
+				_, cant = k.Open(names[i], r.v)
+			}
+		default:
+			plain++
+		}
+	}
+	if sealed == 0 && testNoSeal() {
+		return // the tests that don't seal
+	}
+	why := k.Sealing()
+	read := "any program running as you can read " + map[bool]string{true: "it", false: "them"}[plain == 1] + " with `security`"
+	switch {
+	case sealed > 0 && cant != nil:
+		d.fail(id, title, plural(sealed, "key")+" encrypted by ocluso as its developer signed it, which this copy can't open: "+cant.Error(),
+			"use the ocluso from the app, or Homebrew's at the same version. To store them plain first, with that one: ocluso migrate --to keychain --plain")
+	case plain == 0 && slow == 0:
+		d.ok(id, title, plural(sealed, "key")+" encrypted with ocluso's helper: a direct read of the keychain gives encrypted bytes only")
+	case k.Plain && !testNoSeal():
+		d.ok(id, title, plural(plain, "key")+" kept plain, as you chose: "+read+". To encrypt them: ocluso migrate --to keychain --encrypted")
+	case why == nil:
+		d.ok(id, title, fmt.Sprintf("%d encrypted, %s at the next use", sealed, plural(plain, "key")+" will be encrypted"))
+	case errors.Is(why, touchid.ErrCantTie):
+		d.ok(id, title, plural(plain, "key")+" plain. This copy of ocluso isn't signed by its developer, so it can't encrypt them, and "+read)
+	case !errors.As(why, new(touchid.OtherCopy)):
+		d.ok(id, title, plural(plain, "key")+" plain: "+why.Error()+". So "+read)
+	default:
+		d.warn(id, title, plural(plain, "key")+" stay plain, and "+read+": "+why.Error(), "update or remove that copy: then they are encrypted at their next use")
+	}
+}
+
+type rawValue struct {
+	v   string
+	err error
+}
+
+// raw reads the items as the keychain holds them, several at a time, to tell
+// sealed from plain. The values go no further.
+func (d *doctor) raw(k *keyring.Sealed, names []string) []rawValue {
+	out := make([]rawValue, len(names))
+	slots := make(chan struct{}, 8)
+	var wg sync.WaitGroup
+	for i, n := range names {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			slots <- struct{}{}
+			defer func() { <-slots }()
+			out[i].v, out[i].err = keyring.GetWithin(k.Inner, n, d.wait)
+		}()
+	}
+	wg.Wait()
+	return out
 }
 
 // managers looks at the other places keys are kept in.

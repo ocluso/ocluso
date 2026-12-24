@@ -27,6 +27,8 @@ type SetupRequest struct {
 	OwnerUID int        `json:"owner_uid"`         // the person the broker answers
 	Service  string     `json:"service,omitempty"` // keychain service; "ocluso" if empty
 	Keys     []SetupKey `json:"keys"`
+	// KeychainWatch adds the keychain watch's LaunchDaemon too.
+	KeychainWatch bool `json:"keychain_watch,omitempty"`
 }
 
 // SetupKey is one key to move: its value, hex-encoded, and where it may go.
@@ -106,6 +108,7 @@ func Setup(plan InstallPlan, req SetupRequest, out io.Writer, run Runner) error 
 		return err
 	}
 	plan.Names = nil
+	plan.KeychainWatch = plan.KeychainWatch || req.KeychainWatch
 	for _, k := range req.Keys {
 		plan.Names = append(plan.Names, k.Name)
 	}
@@ -203,9 +206,9 @@ func Setup(plan InstallPlan, req SetupRequest, out io.Writer, run Runner) error 
 	return nil
 }
 
-// ReadKeys reads plan.Names back out of the daemon's keychain, for the
-// uninstall: name to value, hex-encoded. A name the keychain doesn't have is
-// left out.
+// ReadKeys reads every key in the daemon's keychain, for the uninstall: name
+// to value, hex-encoded. It asks the keychain itself what is there, so a key
+// ocluso has lost track of is among them.
 func ReadKeys(plan InstallPlan, run Runner) (map[string]string, error) {
 	if err := plan.Validate(); err != nil {
 		return nil, err
@@ -224,8 +227,9 @@ func ReadKeys(plan InstallPlan, run Runner) (map[string]string, error) {
 }
 
 // Remove takes the daemon away, with its copy of ocluso and its keychain.
-// The policy, the log and the account stay, as with the uninstall script.
-// Call it only once every key is back with the person.
+// plan.Names are the keys that are safely back with the person; if the
+// keychain holds any other, nothing is removed and the error names it. The
+// policy, the log and the account stay, as with the uninstall script.
 func Remove(plan InstallPlan, run Runner) error {
 	if err := plan.Validate(); err != nil {
 		return err

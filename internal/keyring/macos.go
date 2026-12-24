@@ -69,6 +69,7 @@ func (k *macOS) Set(name, value string) error {
 	if err := ValidateName(name); err != nil {
 		return err
 	}
+	beforeRead() // security -i: the watch can't see what it is told, so it counts as a read
 	if err := k.unlock(); err != nil {
 		return err
 	}
@@ -81,7 +82,7 @@ func (k *macOS) Set(name, value string) error {
 	}
 	line += "\n"
 	if len(line) > maxInteractiveLine {
-		return fmt.Errorf("value too long for the macOS keychain CLI (%d bytes max)", (maxInteractiveLine-200)/2)
+		return ErrTooLong{(maxInteractiveLine - 200) / 2}
 	}
 	cmd := exec.Command(k.bin, "-i")
 	cmd.Stdin = strings.NewReader(line)
@@ -106,6 +107,7 @@ func (k *macOS) Get(name string) (string, error) {
 	if err := ValidateName(name); err != nil {
 		return "", err
 	}
+	beforeRead()
 	if err := k.unlock(); err != nil {
 		return "", err
 	}

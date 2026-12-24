@@ -214,6 +214,7 @@ struct SheetContent: View {
         case .sendKube(let t): SendKubeView(token: t)
         case .sendLog: SendLogView()
         case .seal(let t): SealSheet(token: t)
+        case .vault(let t): VaultSheet(only: t)
         case .lockdown(let a): LockdownSheet(agent: a)
         case .approve(let p): ApproveProjectSheet(project: p)
         case .newSSH(let old, let name, let resume): NewSSHView(old: old, oldName: name, resume: resume)

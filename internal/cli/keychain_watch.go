@@ -7,7 +7,10 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"os/exec"
+	"os/user"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"syscall"
 	"time"
@@ -20,19 +23,17 @@ import (
 	"github.com/DeeAjayi/ocluso/internal/keyring"
 )
 
-// The keychain watch, a prototype (docs/KEYCHAIN_WATCH.md). A root daemon
-// would run
+// The keychain watch (docs/KEYCHAIN_WATCH.md). Its root daemon, installed
+// with the Vault (ocluso broker install --keychain-watch), runs
 //
-//	eslogger exec fork exit | ocluso _keychain-watch --from - --spool FILE
+//	ocluso _keychain-watch --eslogger /usr/bin/eslogger --spool FILE --status FILE --vault PLIST
 //
-// and write each read it finds to FILE, which only root can write. The
-// person's own ocluso reads that file with --collect and writes what is in it
-// to their log and alerts. Without --spool, --from does both at once, for
-// trying it on a file of eslogger's lines. Nothing installs the daemon yet.
-
-// keychainSpool is where the root daemon would write what it finds: in a
-// folder only root can add to, like the broker's.
-const keychainSpool = "/var/db/ocluso-watch/keychain-reads.jsonl"
+// which starts eslogger and writes each read it finds to FILE, which only
+// root can write (keychain_watch_daemon.go). The person's own ocluso reads
+// that file with --collect, from the sweep, and writes what is in it to their
+// log and alerts. --from reads eslogger's lines from a file or stdin instead:
+// with --spool as the daemon would, without it straight to the log, for
+// trying it on a file of eslogger's lines.
 
 // spoolMax: then the file moves to FILE.1, and the one before is gone.
 const spoolMax = 10 << 20
@@ -55,15 +56,23 @@ func (a *App) cmdKeychainWatch(in []string) error {
 		return err
 	}
 	p, err := parse(in, []spec{{"from", "", kString}, {"spool", "", kString}, {"collect", "", kBool},
+		{"eslogger", "", kString}, {"status", "", kString}, {"vault", "", kString}, {"once", "", kBool},
 		{"ocluso-team", "", kString}, {"ocluso-id", "", kMulti}, {"ocluso-path", "", kMulti}, {"service", "", kMulti}}, false)
 	if err != nil {
 		return err
 	}
-	if len(p.pos) > 0 || p.has("collect") == p.has("from") {
-		return usagef("usage: ocluso _keychain-watch --from FILE|- [--spool FILE] [--ocluso-team TEAM] [--ocluso-id ID]... [--ocluso-path PATH]... [--service NAME]..., or: ocluso _keychain-watch --collect [--spool FILE]")
+	modes := 0
+	for _, m := range []string{"collect", "from", "eslogger"} {
+		if p.has(m) {
+			modes++
+		}
+	}
+	if len(p.pos) > 0 || modes != 1 {
+		return usagef("usage: ocluso _keychain-watch --eslogger PATH [--spool FILE] [--status FILE] [--vault PLIST] [--once] [trust], or --from FILE|- [--spool FILE] [trust], " +
+			"or --collect [--spool FILE]. trust: [--ocluso-team TEAM] [--ocluso-id ID]... [--ocluso-path PATH]... [--service NAME]...")
 	}
 	if p.has("collect") {
-		spool := firstNonEmpty(p.str("spool"), keychainSpool)
+		spool := firstNonEmpty(p.str("spool"), keychainSpool())
 		logged, told, err := a.collectKeychainReads(spool, !p.has("spool"))
 		if err != nil {
 			return err
@@ -72,18 +81,27 @@ func (a *App) cmdKeychainWatch(in []string) error {
 		return nil
 	}
 
-	t := eswatch.Trust{Team: p.str("ocluso-team"), IDs: p.multi("ocluso-id"), Paths: p.multi("ocluso-path"),
+	t := eswatch.Trust{Team: p.str("ocluso-team"), IDs: p.multi("ocluso-id"),
 		Services: append([]string{config.KeychainService(), keyring.LegacyService, canaryService}, p.multi("service")...)}
 	if len(t.IDs) == 0 {
 		t.IDs = []string{"dev.ocluso.cli", "dev.ocluso.app"}
 	}
-	if len(t.Paths) == 0 { // this build, by its path: whoever can write there could be "ocluso"
-		if exe, err := os.Executable(); err == nil {
-			if real, err := filepath.EvalSymlinks(exe); err == nil {
-				exe = real
-			}
-			t.Paths = []string{exe}
+	paths := p.multi("ocluso-path")
+	if exe, err := os.Executable(); err == nil { // this build, by its path
+		if real, err := filepath.EvalSymlinks(exe); err == nil {
+			exe = real
 		}
+		paths = append(paths, exe)
+	}
+	// A file only root can replace is ocluso by its path; any other one is
+	// only a claim, which the person's log must back up.
+	t.Paths, t.Unproven = splitTrust(paths)
+	if p.has("eslogger") {
+		if t.Team == "" {
+			t.Team = ownTeam()
+		}
+		return a.watchDaemon(p.str("eslogger"), p.str("vault"), firstNonEmpty(p.str("spool"), keychainSpool()),
+			firstNonEmpty(p.str("status"), keychainWatchStatus()), t, p.has("once"))
 	}
 	var r io.Reader = a.Stdin
 	if from := p.str("from"); from != "-" {
@@ -118,6 +136,9 @@ func (a *App) cmdKeychainWatch(in []string) error {
 	a.printf("%s", watchSummary(w.Stats(), warns))
 	if spool == "" {
 		logged, told := a.tellKeychainReads(recs)
+		if n := w.Stats().Unproven - countUnproven(recs); n > 0 {
+			a.printf("keychain watch: %d by ocluso at a path others could change, as its log shows (left out).\n", n)
+		}
 		a.printf("keychain watch: %s written to the log, %s.\n", plural(logged, "line"), plural(told, "alert"))
 	}
 	return err
@@ -136,6 +157,9 @@ func watchSummary(st eswatch.Stats, warns []string) string {
 	}
 	if st.Quiet > 0 {
 		left = append(left, fmt.Sprintf("%d repeats of a program reading its own item", st.Quiet))
+	}
+	if st.Unproven > 0 {
+		left = append(left, fmt.Sprintf("%d reads of ocluso's own items by a program that may be ocluso, for its log to decide", st.Unproven))
 	}
 	if len(left) > 0 {
 		fmt.Fprintf(&b, "  Left out: %s.\n", strings.Join(left, ", "))
@@ -235,7 +259,10 @@ func watchStateFile() string { return filepath.Join(config.Dir(), "keychain-watc
 // this person, and tells it. own: the spool must be root's alone.
 func (a *App) collectKeychainReads(spool string, own bool) (logged, told int, err error) {
 	if _, err := os.Stat(spool); errors.Is(err, os.ErrNotExist) {
-		return 0, 0, errors.New("no keychain watch writes here (" + spool + "): it is a prototype, and nothing installs it yet. See docs/KEYCHAIN_WATCH.md")
+		if keychainWatchOn() {
+			return 0, 0, nil // it is on and has found nothing yet
+		}
+		return 0, 0, errors.New("no keychain watch writes here (" + spool + "): it comes with the Vault, ocluso broker install --keychain-watch. See docs/KEYCHAIN_WATCH.md")
 	}
 	if own {
 		if err := rootsOnly(spool); err != nil {
@@ -327,6 +354,7 @@ func readSpool(f *os.File, offset int64) (out []watchRecord, end int64) {
 // dump. A program reading the item it keeps for itself is written down once a
 // day, with no alert.
 func (a *App) tellKeychainReads(recs []watchRecord) (logged, told int) {
+	recs, _ = provenByLog(recs)
 	if len(recs) == 0 {
 		return 0, 0
 	}
@@ -364,6 +392,11 @@ func (a *App) tellKeychainReads(recs []watchRecord) (logged, told int) {
 func (a *App) keychainEntry(r watchRecord, s *alerts.State, now time.Time) (e audit.Entry, it *alerts.Item, log bool) {
 	if r.Warn != "" {
 		e = audit.Entry{Time: r.Time, Event: "keychain-watch", Actor: "human", Via: "watch", Result: r.Warn, Extra: true}
+		if r.Kind == "off" { // the same words for the same reason: repeats count up
+			it = &alerts.Item{ID: audit.NewID(), Kind: "keychain", At: now, Happened: r.Time,
+				Why: "The keychain watch may miss reads: it is off, because " + strings.TrimPrefix(r.Warn, "the keychain watch is off: ")}
+			return e, it, true
+		}
 		if why := warnWhy(r.Kind); why != "" {
 			it = &alerts.Item{ID: audit.NewID(), Kind: "keychain", At: now, Why: "The keychain watch may miss reads: " + why}
 		}
@@ -400,7 +433,7 @@ func (a *App) keychainEntry(r watchRecord, s *alerts.State, now time.Time) (e au
 		cmd = f.Tool + " (its arguments were not in eslogger's output)"
 	}
 	why := keychainWhy(f)
-	if f.Ocluso != "" {
+	if f.Ocluso == "asked" || f.Ocluso == "item" {
 		why = strings.Replace(why, " outside ocluso", "", 1)
 	}
 	switch f.Ocluso {
@@ -408,13 +441,17 @@ func (a *App) keychainEntry(r watchRecord, s *alerts.State, now time.Time) (e au
 		why += "; ocluso started it because it was asked to run this command"
 	case "item":
 		why += "; ocluso started it, but the item isn't one of ocluso's"
+	case "unproven":
+		p := oclusoPID(f)
+		why += fmt.Sprintf("; the program is named ocluso or is at ocluso's path, but ocluso's log has no line from it (pid %d%s), so it may not be ocluso", p.PID, startedAt(p.Start))
 	}
 	if odd != "" {
 		why += "; " + odd
 	}
 	result := why
-	if f.UID == 0 {
-		result += "; as root"
+	user := userName(f.UID)
+	if user != "" {
+		result += "; as " + user
 	}
 	e = audit.Entry{Time: f.Time, Event: "keychain-read", Actor: firstNonEmpty(who, "human"), Via: "watch", Command: cmd, Cwd: f.Cwd,
 		PID: f.PID, Chain: chainNames(steps), Result: result, Extra: true}
@@ -431,7 +468,7 @@ func (a *App) keychainEntry(r watchRecord, s *alerts.State, now time.Time) (e au
 		return e, nil, true
 	}
 	it = &alerts.Item{ID: audit.NewID(), Kind: "keychain", At: now, Happened: f.Time, Who: who, From: from, Why: why,
-		Command: cmd, Folder: folder, Path: path, Chain: e.Chain}
+		Command: cmd, Folder: folder, Path: path, Chain: e.Chain, User: user}
 	if f.Dump || f.Verb == "?" {
 		return e, it, true // never routine: each is news, repeats count up
 	}
@@ -486,6 +523,9 @@ func keychainLine(it alerts.Item) string {
 		who = ""
 	}
 	s := strings.TrimSpace(who + " " + printable(it.Why))
+	if it.User != "" {
+		s += ", as " + printable(it.User)
+	}
 	if !it.Happened.IsZero() {
 		s += ", at " + it.Happened.Local().Format("2 Jan 15:04")
 	}
@@ -493,4 +533,53 @@ func keychainLine(it alerts.Item) string {
 		s += ", " + times(it.Count)
 	}
 	return s
+}
+
+// countUnproven counts the reads still marked unproven: the log didn't back them.
+func countUnproven(recs []watchRecord) (n int) {
+	recs, _ = provenByLog(recs)
+	for _, r := range recs {
+		if r.Read != nil && r.Read.Ocluso == "unproven" {
+			n++
+		}
+	}
+	return n
+}
+
+func startedAt(t time.Time) string {
+	if t.IsZero() {
+		return ""
+	}
+	return ", started " + t.Local().Format("2 Jan 15:04:05")
+}
+
+// userName is the account of uid, as the alert names it: "root", a name, or
+// "uid N" for one this Mac doesn't know; "" when the watch didn't see it.
+func userName(uid int) string {
+	switch {
+	case uid < 0:
+		return ""
+	case uid == 0:
+		return "root"
+	}
+	if u, err := user.LookupId(strconv.Itoa(uid)); err == nil && u.Username != "" {
+		return u.Username
+	}
+	return "uid " + strconv.Itoa(uid)
+}
+
+// ownTeam is the Team ID of this program's Developer ID signature, or "":
+// the daemon trusts ocluso's signature by it when it wasn't told one.
+func ownTeam() string {
+	exe, err := os.Executable()
+	if err != nil {
+		return ""
+	}
+	out, _ := exec.Command("/usr/bin/codesign", "-dv", exe).CombinedOutput()
+	for _, l := range strings.Split(string(out), "\n") {
+		if v, ok := strings.CutPrefix(l, "TeamIdentifier="); ok && v != "not set" {
+			return strings.TrimSpace(v)
+		}
+	}
+	return ""
 }

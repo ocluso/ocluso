@@ -77,6 +77,10 @@ func TestInstallPlan(t *testing.T) {
 			t.Errorf("migrate script missing %q:\n%s", want, m)
 		}
 	}
+	// Values come from ocluso, which opens encrypted ones: never from security.
+	if !strings.Contains(m, `"$OCLUSO" broker export --lines $NAMES`) || strings.Contains(m, `-a "$NAME" -w`) {
+		t.Error("the migrate script reads values with security, which gives encrypted ones as they are")
+	}
 	// Every key, not only the ones named: what the old script did, and must not.
 	if strings.Contains(m, "list --quiet") {
 		t.Error("the migrate script goes through every key")
@@ -192,5 +196,72 @@ func TestDefaultPlanPaths(t *testing.T) {
 	}
 	if p.Socket != SystemSocket || p.Policy != SystemPolicy {
 		t.Errorf("socket %s, policy %s", p.Socket, p.Policy)
+	}
+}
+
+// The keychain watch is in the install only when asked for: a second
+// LaunchDaemon, run as root, with its own copy of ocluso. Update and
+// uninstall look for it themselves.
+func TestKeychainWatchPlan(t *testing.T) {
+	p := DefaultPlan("_ocluso", 501, "/usr/local/bin/ocluso")
+	if s := p.Script(); strings.Contains(s, `"$WEXE"`) || strings.Contains(s, "eslogger") {
+		t.Error("the watch is in the install without --keychain-watch")
+	}
+	p.KeychainWatch = true
+	if err := p.Validate(); err != nil {
+		t.Fatal(err)
+	}
+	plist := p.WatchPlistText()
+	for _, want := range []string{
+		"<key>Label</key><string>com.ocluso.keychain-watch</string>",
+		"<string>" + p.WatchExe + "</string>\n    <string>_keychain-watch</string>",
+		"<string>--eslogger</string><string>/usr/bin/eslogger</string>",
+		"<string>--vault</string><string>" + p.PlistPath + "</string>",
+		"<string>--ocluso-path</string><string>" + p.Exe + "</string>",
+		"<string>--ocluso-path</string><string>/usr/local/bin/ocluso</string>",
+		"<string>--spool</string><string>/var/db/ocluso-watch/keychain-reads.jsonl</string>",
+		"<string>--status</string><string>/var/db/ocluso-watch/status.json</string>",
+	} {
+		if !strings.Contains(plist, want) {
+			t.Errorf("watch plist lacks %q:\n%s", want, plist)
+		}
+	}
+	// Root: eslogger needs it. Not the broker's copy: that one runs as _ocluso,
+	// and must not be the program with Full Disk Access.
+	if strings.Contains(plist, "UserName") || p.WatchExe == p.Exe {
+		t.Error("the watch must run as root, from its own copy")
+	}
+	dec := xml.NewDecoder(strings.NewReader(plist))
+	for {
+		if _, err := dec.Token(); err == io.EOF {
+			break
+		} else if err != nil {
+			t.Fatalf("not XML: %v", err)
+		}
+	}
+	script := p.Script()
+	for _, want := range []string{plist, `install -o root -g wheel -m 755 "$SRC" "$WEXE"`, `launchctl bootstrap system "$WPLIST"`, "Full Disk Access", "Cmd-Shift-G, $WEXE"} {
+		if !strings.Contains(script, want) {
+			t.Errorf("install script lacks %q", want)
+		}
+	}
+	// The app's install reads "== step" lines; the watch adds none.
+	if strings.Count(script, "\necho \"== ") != strings.Count(DefaultPlan("_ocluso", 501, "/usr/local/bin/ocluso").Script(), "\necho \"== ") {
+		t.Error("the watch added a step the app doesn't know")
+	}
+	if u := p.UpdateScript(); !strings.Contains(u, `if [ -f "$WPLIST" ]`) || !strings.Contains(u, `launchctl kickstart -k "system/$WLABEL"`) {
+		t.Errorf("update doesn't replace the watch's copy:\n%s", u)
+	}
+	if u := p.UninstallScript(); !strings.Contains(u, `launchctl bootout "system/$WLABEL"`) || !strings.Contains(u, `"$WPLIST" "$WEXE" "$WDIR/status.json"`) {
+		t.Error("uninstall leaves the watch")
+	}
+	sh, err := exec.LookPath("sh")
+	if err != nil {
+		return
+	}
+	cmd := exec.Command(sh, "-n")
+	cmd.Stdin = strings.NewReader(script)
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Errorf("not valid sh: %v\n%s", err, out)
 	}
 }

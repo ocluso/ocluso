@@ -85,6 +85,8 @@ struct Token: Codable, Identifiable, Hashable {
 
     var lastRotated: Date? { rotated_at ?? created_at }
     var inOnePassword: Bool { store == "1password" }
+    /// Its value is in the login keychain. The CLI writes "macos-keychain"; older entries say nothing.
+    var inLoginKeychain: Bool { hasValue && from == nil && [nil, "", "keychain", "macos-keychain"].contains(store) }
     /// Locked by the Secure Enclave: every use asks, and only `ocluso` can open it.
     var asksTouchID: Bool { store == "touch-id" }
     /// "$GITHUB_TOKEN", "$GH_TOKEN (gh)"…
@@ -458,7 +460,7 @@ struct ImportResponse: Codable {
 struct BackendResponse: Codable { var `default`: String }
 
 enum SheetKind: Identifiable {
-    case add, addNamed(String), setUpProject(URL), edit(Token), rotate(Token), agents, connect(IntegrationsResponse.Tool), disconnect(IntegrationsResponse.Tool), importRC, awsProfile, importFile(URL), moveMCP(IntegrationsResponse.Server), convert(URL), addFor(name: String, file: URL), keep(path: String, replacing: Token?), cleanUp(trash: Bool), newSSH(old: String?, name: String?, resume: String?), sendKube(Token), file(path: String, server: String?), sendLog, seal(Token), lockdown(String), approve(ProjectInfo)
+    case add, addNamed(String), setUpProject(URL), edit(Token), rotate(Token), agents, connect(IntegrationsResponse.Tool), disconnect(IntegrationsResponse.Tool), importRC, awsProfile, importFile(URL), moveMCP(IntegrationsResponse.Server), convert(URL), addFor(name: String, file: URL), keep(path: String, replacing: Token?), cleanUp(trash: Bool), newSSH(old: String?, name: String?, resume: String?), sendKube(Token), file(path: String, server: String?), sendLog, seal(Token), vault(Token?), lockdown(String), approve(ProjectInfo)
     var id: String {
         switch self {
         case .add: return "add"
@@ -479,6 +481,7 @@ enum SheetKind: Identifiable {
         case .sendKube(let t): return "k8s-\(t.name)"
         case .sendLog: return "send-log"
         case .seal(let t): return "seal-\(t.name)"
+        case .vault(let t): return "vault-\(t?.name ?? "")"
         case .lockdown(let a): return "lockdown-\(a)"
         case .approve(let p): return "approve-\(p.file ?? p.path)"
         case .newSSH(let o, _, let r): return "ssh-\(o ?? r ?? "new")"
@@ -589,7 +592,8 @@ struct Notice: Identifiable, Equatable {
 
 @MainActor
 final class TokenStore: ObservableObject {
-    static let shared = TokenStore()
+    /// For pictures (CLI.canned), the one store is a still one: it starts no watcher, listener or timer.
+    static let shared = CLI.canned == nil ? TokenStore() : TokenStore(still: true)
 
     @Published var tokens: [Token] = []
     @Published var removedKeys = 0 // taken out of plain-text files so far
@@ -1313,6 +1317,15 @@ enum Clipboard {
             guard r.ok else { return .failure(Failure(message: "Could not read \(name) from the Keychain.")) }
             value = r.stdout
             if value.hasSuffix("\n") { value.removeLast() }
+            // Encrypted with ocluso's helper: only the CLI opens it. Never copy the encrypted bytes.
+            if value.hasPrefix("ocluso-enc-") {
+                let c = await CLI.run(["_value", name])
+                guard c.ok, !c.stdout.isEmpty, !c.stdout.hasPrefix("ocluso-enc-") else {
+                    let why = c.stderr.trimmingCharacters(in: .whitespacesAndNewlines).replacingOccurrences(of: "ocluso: ", with: "")
+                    return .failure(Failure(message: why.isEmpty ? "Could not open \(name), which is encrypted." : why))
+                }
+                value = c.stdout
+            }
         }
         // Mark first, so the agent guard is never behind the clipboard.
         let until = Date().addingTimeInterval(Double(seconds))

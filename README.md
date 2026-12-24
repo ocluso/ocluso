@@ -55,7 +55,9 @@ git clone https://github.com/DeeAjayi/ocluso && cd ocluso
 Use `./install.sh --no-gui` for the CLI only.
 
 **Uninstall.** Run `ocluso teardown`. It lists the `.env` files and MCP servers that rely on ocluso; put back the
-keys you still need with `ocluso copy NAME`, and key files and SSH keys with `ocluso keep --back NAME`. Then `brew uninstall --cask ocluso-app` and `brew uninstall ocluso`, or delete `~/.local/bin/ocluso` and
+keys you still need with `ocluso copy NAME`, and key files and SSH keys with `ocluso keep --back NAME`. If you keep the
+keys in your keychain for something else, or go back to an older ocluso, first store them plain:
+`ocluso migrate --to keychain --plain` ([why](#standard-keys-are-encrypted-mac-signed-ocluso)). Then `brew uninstall --cask ocluso-app` and `brew uninstall ocluso`, or delete `~/.local/bin/ocluso` and
 `~/Applications/Ocluso.app`. `~/.config/ocluso` holds your key files and the list of your key names: without it, ocluso can't find their values in
 the keychain again, so delete it last.
 
@@ -1419,6 +1421,33 @@ old copy only after you have opened the new lock once.
   on the new Mac, `ocluso edit PROD_KEY --touch-id` brings it back.
 - `--no-touch-id` turns it off. `seen`, `commit-check`, `cleanup` and "check all" leave these keys alone.
 - To try it with a made-up key, from a copy of the repository: `touchid/try.sh`
+
+### Standard keys are encrypted (Mac, signed ocluso)
+
+A key at Standard is an item in your login keychain. Without more, any program running as you can read it with
+`security find-generic-password -w`, and macOS neither asks nor logs it. So the signed ocluso (the app's, or Homebrew's)
+keeps the item **encrypted** with a secret that macOS gives only to ocluso's own helper. A direct read gets bytes
+that are of no use (they start with `ocluso-enc-1:`). A program that wants the key has to ask ocluso, through a shim or
+`ocluso run`: that use is in the log and under your rules and agent settings. A seatbelt, not a wall.
+
+- **Nothing to do, and no question.** Keys are encrypted when they are stored, and older ones the next time they are
+  used. Each use costs one start of the helper, about 15 ms. Touch ID is never asked for this.
+- **Only while every ocluso on this Mac can open them.** An older or unsigned copy (built from source, or an older
+  Homebrew one) couldn't, so while one is there keys stay plain. `ocluso doctor` names the copy in the way.
+- **Linux, the CLI built from source, and keys in 1Password** stay as they are. So do [decoy keys](#decoy-keys), on purpose:
+  one that is stolen and used still trips.
+- A copy that can't open an encrypted key says so, runs nothing, and the key stays: use the signed ocluso.
+- **Before an uninstall, or going back to an older version**, store them plain again:
+
+  ```sh
+  ocluso migrate --to keychain --plain        # every key in the keychain plain, and none encrypted from now on
+  ocluso migrate --to keychain --encrypted    # back on
+  ```
+
+What it doesn't stop: a program running as you that asks ocluso for the key (it can; it is logged); a program macOS lets
+read the helper's item (**never allow another program** for `ocluso-touch-id-helper` in macOS's dialog); someone with a copy of the keychain
+file and your login password, who can open every item in it, the helper's secret too; and reads made before a key was
+encrypted: replace a key you think was read. Details: [THREAT_MODEL.md](docs/THREAT_MODEL.md).
 
 ### Touch ID once an hour
 

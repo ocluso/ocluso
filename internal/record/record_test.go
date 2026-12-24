@@ -200,6 +200,16 @@ func TestStricterNewMarks(t *testing.T) {
 	}
 }
 
+// Switching encryption of Standard keys off by hand counts as still on.
+func TestStricterPlainKeys(t *testing.T) {
+	if s, why := StricterSettings(Settings{}, Settings{PlainKeys: true}); s.PlainKeys || len(why) != 1 {
+		t.Fatalf("%+v %q", s, why)
+	}
+	if s, why := StricterSettings(Settings{PlainKeys: true}, Settings{}); s.PlainKeys || len(why) != 0 {
+		t.Fatalf("turning it back on must pass: %+v %q", s, why)
+	}
+}
+
 // A Cloudflare parent's child rights changed by hand stay as recorded.
 func TestStricterShortRights(t *testing.T) {
 	eff, why := StricterKey(Key{ShortRight: `[{"effect":"allow"}]`}, true, Key{ShortRight: `[{"effect":"allow","resources":{"*":"*"}}]`})

@@ -7,12 +7,15 @@ import (
 	"strings"
 
 	"github.com/DeeAjayi/ocluso/internal/keyformat"
+	"github.com/DeeAjayi/ocluso/internal/keyring"
 )
 
 // Main runs the CLI and returns the process exit code.
 func Main(argv []string) int {
 	keyformat.SetLoader(loadFormats) // read the first time a check needs them
-	return NewApp().Run(argv)
+	a := NewApp()
+	keyring.BeforeRead = a.markOwnReads // for the keychain watch, when it is on
+	return a.Run(argv)
 }
 
 // Run dispatches a command.
@@ -106,6 +109,8 @@ func (a *App) Run(argv []string) int {
 		err = a.cmdKeychainWatch(rest)
 	case "_audit-copy":
 		err = a.cmdAuditCopy(rest)
+	case "_value":
+		err = a.cmdValue(rest)
 	case "_ship":
 		err = a.cmdShip()
 	case "_clipclear":

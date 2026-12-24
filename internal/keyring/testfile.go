@@ -46,6 +46,7 @@ func (t *testFile) Set(name, value string) error {
 }
 
 func (t *testFile) Get(name string) (string, error) {
+	beforeRead()
 	b, err := os.ReadFile(t.path(name))
 	if errors.Is(err, os.ErrNotExist) {
 		return "", ErrNotFound

@@ -31,6 +31,9 @@ func init() {
 	if u := os.Getenv("OCLUSO_TEST_CLOUDFLARE"); u != "" {
 		cloudflareAPI = func() string { return u }
 	}
+	if d := os.Getenv("OCLUSO_TEST_WATCH_DIR"); d != "" { // the keychain watch's root folder, made up
+		keychainWatchDir = func() string { return d }
+	}
 	if u := os.Getenv("OCLUSO_TEST_GITHUB_WEB"); u != "" {
 		githubWeb = func() string { return u }
 	}

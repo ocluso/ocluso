@@ -3,11 +3,13 @@ package cli
 import (
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"io"
 	"net"
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -327,8 +329,210 @@ func TestHandoverAndRestore(t *testing.T) {
 	if m := f.Get("MOVE"); m.Store != "" {
 		t.Errorf("after restore: store %q", m.Store)
 	}
-	if err := a.brokerRestore([]string{"STAY"}); err == nil {
-		t.Error("restore of a key that never moved")
+}
+
+// Every key the Vault held can come back, whatever ocluso's list says of it,
+// and no value replaces another.
+func TestRestoreKeysOclusoLostTrackOf(t *testing.T) {
+	a, out, _ := testApp(t)
+	os.MkdirAll(filepath.Dir(config.TokensFile()), 0o700)
+	os.WriteFile(config.TokensFile(), []byte(`{"version":1,"tokens":[
+		{"name":"SAME","env":["SAME"]}, {"name":"OTHER","env":["OTHER"]}, {"name":"EMPTY","env":["EMPTY"]},
+		{"name":"ELSEWHERE","env":["ELSEWHERE"],"store":"1password","from":"op://v/i/f"}]}`), 0o600)
+	kr := memRouter(map[string]string{"SAME": "same-value-0123456789", "OTHER": "newer-value-0123456789"})
+	a.kr = kr
+	restore := func(name, value string) string {
+		t.Helper()
+		r, w, _ := os.Pipe()
+		io.WriteString(w, value)
+		w.Close()
+		defer r.Close()
+		a.Stdin = r
+		out.Reset()
+		if err := a.brokerRestore([]string{name}); err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		return out.String()
+	}
+	has := func(name, want string) *store.Token {
+		t.Helper()
+		if v, err := kr.Get(name); err != nil || v != want {
+			t.Errorf("%s is %q, %v; want %q", name, v, err, want)
+		}
+		f, _ := a.load()
+		if f.Get(name) == nil {
+			t.Fatalf("%s is not on the list", name)
+		}
+		return f.Get(name)
+	}
+	// Not on the list at all: it comes back under its name, off-limits to agents.
+	restore("LOST", "only-copy-0123456789")
+	if k := has("LOST", "only-copy-0123456789"); !k.AgentDenied || k.Store != "" || len(k.Env) != 1 || k.Env[0] != "LOST" {
+		t.Errorf("LOST: %+v", k)
+	}
+	// Copied to the Vault and never handed over: nothing to do.
+	if s := restore("SAME", "same-value-0123456789"); !strings.Contains(s, "already") {
+		t.Error(s)
+	}
+	has("SAME", "same-value-0123456789")
+	// Another value here since then: both stay. A second time changes nothing.
+	for range 2 {
+		restore("OTHER", "older-value-0123456789")
+		has("OTHER", "newer-value-0123456789")
+		has("OTHER_FROM_VAULT", "older-value-0123456789")
+	}
+	if f, _ := a.load(); f.Get("OTHER_FROM_VAULT_2") != nil {
+		t.Error("restoring twice made a third copy")
+	}
+	// On the list with its value gone, and kept in another manager.
+	restore("EMPTY", "found-value-0123456789")
+	has("EMPTY", "found-value-0123456789")
+	restore("ELSEWHERE", "vault-value-0123456789")
+	has("ELSEWHERE_FROM_VAULT", "vault-value-0123456789")
+	if err := a.brokerRestore([]string{"a b"}); err == nil {
+		t.Error("a name no key can have")
+	}
+}
+
+// The list was lost, and the login keychain still has values ocluso doesn't
+// know of: none is overwritten, and one that can't be read stops it.
+func TestRestoreAsksTheKeychainNotOnlyTheList(t *testing.T) {
+	a, out, _ := testApp(t)
+	os.MkdirAll(filepath.Dir(config.TokensFile()), 0o700)
+	os.WriteFile(config.TokensFile(), []byte(`{"version":1,"tokens":[]}`), 0o600)
+	const newer, older, left = "newer-value-0123456789", "older-value-0123456789", "leftover-value-0123456789"
+	mem := &lockable{Memory: keyring.NewMemory()}
+	for n, v := range map[string]string{"OTHER": newer, "SAME": older, "TWICE": newer, "TWICE_FROM_VAULT": left} {
+		mem.Set(n, v)
+	}
+	a.kr = keyring.NewRouter("mem", "mem", map[string]string{}, func(string) (keyring.Backend, error) { return mem, nil })
+	restore := func(name string) error {
+		r, w, _ := os.Pipe()
+		io.WriteString(w, older)
+		w.Close()
+		defer r.Close()
+		a.Stdin = r
+		out.Reset()
+		return a.brokerRestore([]string{name})
+	}
+	want := func(values map[string]string, list string) {
+		t.Helper()
+		for n, v := range values {
+			if got, err := mem.Memory.Get(n); err != nil || got != v {
+				t.Errorf("%s is %q, %v; want %q", n, got, err, v)
+			}
+		}
+		f, err := a.load()
+		if err != nil {
+			t.Fatal(err)
+		}
+		var names []string
+		for _, k := range f.Tokens {
+			names = append(names, k.Name)
+			if !k.AgentDenied {
+				t.Errorf("%s is open to agents", k.Name)
+			}
+		}
+		slices.Sort(names)
+		if got := strings.Join(names, " "); got != list {
+			t.Errorf("on the list: %q, want %q", got, list)
+		}
+	}
+	mem.sets = 0
+	// Locked or refused: an error, and nothing changes, neither a value nor the list.
+	mem.err = errors.New("the keychain is locked")
+	if err := restore("OTHER"); err == nil || !strings.Contains(err.Error(), "locked") {
+		t.Errorf("a keychain that can't be read: %v", err)
+	}
+	mem.err = nil
+	want(map[string]string{"OTHER": newer}, "")
+	if mem.sets != 0 {
+		t.Errorf("%d writes while it couldn't be read", mem.sets)
+	}
+	// Another value there: both are kept.
+	if err := restore("OTHER"); err != nil {
+		t.Fatal(err)
+	}
+	want(map[string]string{"OTHER": newer, "OTHER_FROM_VAULT": older}, "OTHER_FROM_VAULT")
+	// The same value: it goes on the list, and nothing is written.
+	before := mem.sets
+	if err := restore("SAME"); err != nil || mem.sets != before {
+		t.Errorf("SAME: %v, %d writes", err, mem.sets-before)
+	}
+	want(map[string]string{"SAME": older}, "OTHER_FROM_VAULT SAME")
+	// The next name can be an unlisted leftover too.
+	if err := restore("TWICE"); err != nil {
+		t.Fatal(err)
+	}
+	want(map[string]string{"TWICE": newer, "TWICE_FROM_VAULT": left, "TWICE_FROM_VAULT_2": older}, "OTHER_FROM_VAULT SAME TWICE_FROM_VAULT_2")
+	// A value that appears between looking and writing is not replaced either.
+	mem.appears = map[string]string{"RACE": newer}
+	if err := restore("RACE"); err != nil {
+		t.Fatal(err)
+	}
+	want(map[string]string{"RACE": newer, "RACE_FROM_VAULT": older}, "OTHER_FROM_VAULT RACE_FROM_VAULT SAME TWICE_FROM_VAULT_2")
+	// A write that fails leaves no line behind.
+	mem.setErr = errors.New("no")
+	if err := restore("NEW"); err == nil {
+		t.Error("a failed write passed")
+	}
+	want(nil, "OTHER_FROM_VAULT RACE_FROM_VAULT SAME TWICE_FROM_VAULT_2")
+}
+
+// lockable is a keychain that can refuse, and where a value can appear after
+// the first look at it.
+type lockable struct {
+	*keyring.Memory
+	err, setErr error
+	appears     map[string]string
+	sets        int
+}
+
+func (l *lockable) Get(n string) (string, error) {
+	if l.err != nil {
+		return "", l.err
+	}
+	v, err := l.Memory.Get(n)
+	if x, ok := l.appears[n]; ok {
+		l.Memory.Set(n, x)
+		delete(l.appears, n)
+	}
+	return v, err
+}
+
+func (l *lockable) Set(n, v string) error {
+	if l.setErr != nil {
+		return l.setErr
+	}
+	l.sets++
+	return l.Memory.Set(n, v)
+}
+
+// --read says which of the keys asked for have no value there.
+func TestReadBackSaysWhatIsMissing(t *testing.T) {
+	r := keysBack(map[string]string{"LOST": "78", "A": "61"}, []string{"A", "GONE"})
+	if len(r.Keys) != 2 || r.Keys[0].Name != "A" || r.Keys[1].Name != "LOST" || strings.Join(r.Missing, " ") != "GONE" {
+		t.Errorf("%+v", r)
+	}
+}
+
+// A key at the broker whose value is gone can be given up with rm.
+func TestRemoveAKeyWhoseValueIsGone(t *testing.T) {
+	a, _, _ := testApp(t)
+	os.MkdirAll(filepath.Dir(config.TokensFile()), 0o700)
+	os.WriteFile(config.TokensFile(), []byte(`{"version":1,"tokens":[{"name":"GONE","env":["GONE"],"store":"broker","level":"vault"}]}`), 0o600)
+	if err := a.cmdRemove([]string{"GONE", "--yes"}); err != nil {
+		t.Fatal(err)
+	}
+	if f, _ := a.load(); f.Get("GONE") != nil {
+		t.Error("GONE is still on the list")
+	}
+	// While a broker is there, it may hold the value: its line stays.
+	os.WriteFile(config.TokensFile(), []byte(`{"version":1,"tokens":[{"name":"HELD","env":["HELD"],"store":"broker","level":"vault"}]}`), 0o600)
+	a.kr = nil
+	testBroker(t, map[string]broker.TokenPolicy{"HELD": {Hosts: []string{"a.example"}}}, map[string]string{"HELD": "x-0123456789"})
+	if err := a.cmdRemove([]string{"HELD", "--yes"}); err == nil {
+		t.Error("rm forgot a key the broker holds")
 	}
 }
 
@@ -415,6 +619,22 @@ func TestBrokerExportAndTheRootHalves(t *testing.T) {
 	}
 	if err := a.brokerExport([]string{"GH"}); err == nil {
 		t.Error("export without a policy file")
+	}
+	// The app's way: the policies come on stdin, so there is no file to change in between.
+	piped := func(policy string) error {
+		r, w, _ := os.Pipe()
+		io.WriteString(w, policy)
+		w.Close()
+		defer r.Close()
+		a.Stdin = r
+		out.Reset()
+		return a.brokerExport([]string{"--policy", "-", "GH"})
+	}
+	if err := piped(`{"GH": {"hosts": ["api.github.com"]}}`); err != nil || !strings.Contains(out.String(), `"hosts":["api.github.com"]`) {
+		t.Errorf("export with the policy on stdin: %v %s", err, out.String())
+	}
+	if err := piped(`{"GH": {"hosts": ["api.github.com"], "sneaky": 1}}`); err == nil {
+		t.Error("export took a policy field it doesn't know")
 	}
 
 	if os.Geteuid() != 0 {
