@@ -226,6 +226,9 @@ func (s *Source) explain(stderr string, out []byte, env []string, signIn string,
 		return &Error{SignedOut, "it is locked or signed out, or the request was not approved. Unlock the 1Password app (or run: op signin), then try again"}
 	case has(s.signedOut):
 		return &Error{SignedOut, "not signed in, or the session has ended. Sign in with: " + signIn}
+	case s.ID == "aws-sm" && (strings.Contains(low, "marked for deletion") || strings.Contains(low, "scheduled for deletion")):
+		// AWS keeps the name for the days until the secret is gone for good.
+		return &Error{Exists, "that secret is scheduled for deletion in AWS, so nothing can be read or kept under its name. Restore it there (aws secretsmanager restore-secret), or use another name"}
 	case s.ID == "vault" && strings.Contains(low, "preflight capability check"):
 		// What Vault 1.x and 2.x answer for a mount that is not there, even to a root token.
 		return &Error{Forbidden, "Vault has no secrets engine at that mount, or your token may not use it. Check the first part of the reference; the mounts are listed by: vault secrets list"}

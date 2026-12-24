@@ -264,6 +264,19 @@ func TestVaultSaysSo(t *testing.T) {
 	}
 }
 
+// What AWS was seen to answer for a secret that is scheduled for deletion.
+func TestAWSSecretScheduledForDeletion(t *testing.T) {
+	const gone = `echo "aws: [ERROR]: An error occurred (InvalidRequestException) when calling the GetSecretValue operation: You can't perform this operation on the secret because it was marked for deletion." >&2; exit 254`
+	for _, create := range []bool{true, false} {
+		o, calls, kept, _ := keeper(t, "aws", gone)
+		err := write(o, "aws-sm://team/api?region=eu-west-1", newer, create)
+		var e *Error
+		if !errors.As(err, &e) || e.Kind != Exists || !strings.Contains(e.Msg, "scheduled for deletion") || kept() != "" || len(calls()) != 1 {
+			t.Errorf("create %v: %v; %d calls", create, err, len(calls()))
+		}
+	}
+}
+
 func TestWriteThatDidNotTakeIsNoticed(t *testing.T) {
 	o, _, _, _ := keeper(t, "doppler", `case "$2" in get) echo `+secret+`;; *) cat > /dev/null;; esac`)
 	err := write(o, "doppler://backend/prd/API_KEY", newer, false)

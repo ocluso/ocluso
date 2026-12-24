@@ -962,7 +962,9 @@ A **place** is where several keys are kept, written like a reference without the
   and ocluso only looks first.
 - **AWS:** changing one field of a JSON secret reads the secret and writes it back, so a change a
   teammate makes to another field in that same second is lost. A parameter is written by name, not
-  by ARN or `name:label`, and keeps its type.
+  by ARN or `name:label`, and keeps its type. A secret that is scheduled for deletion keeps its
+  name until it is gone: ocluso says so and writes nothing. AWS's list of secrets can lag a few
+  minutes behind a new one, so `convert --vault` may not find a secret that was made just now.
 - **Google and Azure:** a reference that names a version can't be written to. Azure makes a new
   version; ocluso gives it the content type and tags of the one before, and no end date. `az`
   adds a `file-encoding` tag.
@@ -970,10 +972,11 @@ A **place** is where several keys are kept, written like a reference without the
   older `secrets set` would store the text after `=` as typed, so ocluso leaves that token out.
 - A provider that makes a new key itself (`rotate --auto`) is not combined with this yet.
 - **Tried for real:** HashiCorp Vault 2.2.3, as a local dev server with KV version 2 and
-  version 1 mounts: reading, `rotate`, new keys at a place, `migrate`, `convert --vault`, tokens
-  that may not write, deleted secrets, a wrong mount. The others were built from each tool's
-  documentation and tried with stand-in tools, not yet with real accounts, except that the AWS CLI
-  was seen to take the value from standard input. OpenBao's `bao` was not tried.
+  version 1 mounts, and AWS Secrets Manager and Parameter Store in a real account: reading,
+  `rotate`, new keys at a place, `migrate`, `convert --vault`, names that are taken, deleted
+  secrets, and for Vault tokens that may not write and a wrong mount. Google, Azure, Doppler and
+  Infisical were built from each tool's documentation and tried with stand-in tools, not yet with
+  real accounts. OpenBao's `bao` was not tried.
 
 ### Keys your team keeps in a secret manager
 

@@ -86,6 +86,8 @@ func (b *Backend) Write(ref, value string, create bool) (bool, error) {
 	case create && (err == nil || e != nil && (e.Kind == NoField || e.Kind == BadValue)):
 		return false, &Error{Exists, "something is kept at that place already, and ocluso does not overwrite it. To use what is there: ocluso add NAME --from REFERENCE"}
 	case create && e != nil && e.Kind == NotFound: // free
+	case create && e != nil && e.Kind == Exists: // taken in a way the manager explains itself
+		return false, err
 	case create:
 		return false, fmt.Errorf("nothing was sent, because ocluso could not tell whether that place is free: %w", err)
 	case e != nil && e.Kind == BadValue: // something is there, though not a key ocluso could use
