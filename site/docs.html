@@ -62,31 +62,47 @@
     <h2>Get started</h2>
     <ul>
       <li><a href="#overview">Overview</a></li>
+      <li><a href="#whats-new">What's new</a></li>
       <li><a href="#install">Install</a></li>
       <li><a href="#update">Update</a></li>
       <li><a href="#quickstart">Quick start</a></li>
       <li><a href="#migrate-credentials">Move existing credentials</a></li>
     </ul>
-    <h2>Tokens</h2>
+    <h2>Where your keys are</h2>
     <ul>
       <li><a href="#tools">Use it with your tools</a></li>
       <li><a href="#env-files">Keys in .env files</a></li>
       <li><a href="#managers">1Password, Vault and others</a></li>
+    </ul>
+    <h2>Keys that need more care</h2>
+    <ul>
       <li><a href="#stand-in">Stand-in keys</a></li>
       <li><a href="#touch-id">Touch ID</a></li>
+      <li><a href="#levels">Levels, Sealed and Vault</a></li>
+      <li><a href="#rules">Rules: what a key may do</a></li>
+    </ul>
+    <h2>Files and logins</h2>
+    <ul>
       <li><a href="#config-files">Other config files</a></li>
       <li><a href="#key-files">SSH keys and key files</a></li>
       <li><a href="#kubernetes">Kubernetes</a></li>
       <li><a href="#logins">Logins of gh, npm, docker…</a></li>
       <li><a href="#short-lived">Short-lived credentials</a></li>
+    </ul>
+    <h2>Day to day</h2>
+    <ul>
       <li><a href="#store">Store and manage tokens</a></li>
+      <li><a href="#only">A key for some projects only</a></li>
+      <li><a href="#where">Where is a key used?</a></li>
+      <li><a href="#send">Copies in GitHub, Kubernetes…</a></li>
+      <li><a href="#move">Move to a new computer</a></li>
+      <li><a href="#cleanup">Remove plain-text copies</a></li>
       <li><a href="#use">Run commands with tokens</a></li>
+      <li><a href="#programs">Is it still the same program?</a></li>
       <li><a href="#version-managers">Version managers</a></li>
       <li><a href="#no-shims">Without shims</a></li>
       <li><a href="#env">Variable names</a></li>
       <li><a href="#health">Health, checks and cron</a></li>
-      <li><a href="#send">Copies in GitHub, Kubernetes…</a></li>
-      <li><a href="#move">Move to a new computer</a></li>
     </ul>
     <h2>Repositories</h2>
     <ul>
@@ -99,21 +115,27 @@
     <ul>
       <li><a href="#agents">Set up agents</a></li>
       <li><a href="#guard">What agents can and can't do</a></li>
+      <li><a href="#agent-limits">Pause, ask each time, lock down</a></li>
       <li><a href="#mcp">MCP server</a></li>
       <li><a href="#cloud">Cloud agents</a></li>
+    </ul>
+    <h2>Watch and respond</h2>
+    <ul>
+      <li><a href="#audit">Audit log</a></li>
+      <li><a href="#alerts">Alerts</a></li>
+      <li><a href="#decoys">Decoy keys</a></li>
+      <li><a href="#where-it-goes">Hosts contacted while using a key</a></li>
+      <li><a href="#log-to">Send the log elsewhere</a></li>
+      <li><a href="#trace">Why was it blocked?</a></li>
+      <li><a href="#leaked">Investigate a leaked key</a></li>
+      <li><a href="#new-plain-keys">New keys in plain text</a></li>
+      <li><a href="#hacked">After a break-in</a></li>
     </ul>
     <h2>Operate</h2>
     <ul>
       <li><a href="#app">The Mac app</a></li>
       <li><a href="#companies">Company laptops</a></li>
       <li><a href="#backends">Where values are stored</a></li>
-      <li><a href="#audit">Audit log</a></li>
-      <li><a href="#alerts">Alerts</a></li>
-      <li><a href="#new-plain-keys">New keys in plain text</a></li>
-      <li><a href="#where-it-goes">Hosts contacted while using a key</a></li>
-      <li><a href="#log-to">Send the log elsewhere</a></li>
-      <li><a href="#leaked">Investigate a leaked key</a></li>
-      <li><a href="#hacked">After a break-in</a></li>
       <li><a href="#scripting">Scripting and JSON</a></li>
       <li><a href="#files">Files and environment</a></li>
       <li><a href="#security">Security model</a></li>
@@ -142,6 +164,30 @@
       <li><strong>Tracks health.</strong> Expiry (read from GitHub, GitLab and JWTs where possible), rotation policy and live validity checks, with exit codes suited to cron.</li>
     </ul>
     <p>AI coding agents (Claude Code, Codex, Cursor) can run the same commands and get the same injection, but the obvious ways of reading a value are blocked. See <a href="#security">Security model</a> for how far that protection goes.</p>
+  </section>
+
+  <!-- ================= WHAT'S NEW ================= -->
+  <section id="whats-new" aria-labelledby="h-whats-new">
+    <h2 id="h-whats-new">What's new</h2>
+    <p><strong>0.15</strong> is the latest release (15 December 2026). <a href="https://github.com/DeeAjayi/ocluso/releases">All releases</a></p>
+    <ul>
+      <li><a href="#team">Plain <code>ocluso</code></a> sets up a laptop, then the project you are in, or joins what a teammate set up.</li>
+      <li><a href="#alerts">Alerts say more</a>: the project, what started the command and whose address it reached. <code>alerts cloud</code> and <code>alerts ask</code> help you decide.</li>
+      <li><a href="#touch-id-window">Touch ID once for a while</a>, chosen in Ocluso's own window.</li>
+      <li><a href="#new-plain-keys">A new key in plain text</a>: the app tells you when one appears.</li>
+      <li><a href="#cleanup">Keys in commands Claude Code saved</a>: <code>report</code> lists them and <code>cleanup</code> takes them out.</li>
+      <li><a href="#unset"><code>ocluso unset</code></a> drops a key from every open terminal.</li>
+      <li><a href="#log-to">Log export</a> is set up in the app, and tested against the real products.</li>
+    </ul>
+    <p><strong>0.16</strong> is not released yet. Parts of this page marked <span class="ver">0.16</span> describe it, and your version doesn't have them until you <a href="#update">update</a> to it.</p>
+    <ul>
+      <li><a href="#levels">Five levels</a> of care per key, from Standard to Vault. New: <a href="#sealed">Sealed</a>, where the Mac app keeps a key out of your keychain.</li>
+      <li><a href="#rules">Rules</a> for what a key may do: reads pass, secrets ask, by agent, time and rate.</li>
+      <li>For AI agents: <a href="#pause">pause</a>, <a href="#agents-each">ask each time</a>, <a href="#lockdown">lock down</a>, and <a href="#other-ai-tools">more tools recognised</a>.</li>
+      <li><a href="#decoys">Decoy keys</a>, <a href="#alert-groups">one alert for many new hosts</a> and a <a href="#review">monthly review</a>.</li>
+      <li><a href="#only">Keys for some projects only</a>, and a check that <a href="#programs"><code>gh</code> is still the same program</a>.</li>
+      <li><a href="#app">A redesigned Mac app</a>.</li>
+    </ul>
   </section>
 
   <!-- ================= INSTALL ================= -->
@@ -174,6 +220,7 @@
       <li><code>./install.sh --no-gui</code> installs the CLI only.</li>
       <li><code>PREFIX=/some/dir ./install.sh</code> installs to <code>/some/dir/bin</code> instead of <code>~/.local/bin</code>.</li>
       <li>Prebuilt CLI binaries for macOS and Linux are attached to each <a href="https://github.com/DeeAjayi/ocluso/releases">GitHub release</a>.</li>
+      <li>To check that an archive was built by this repository's release workflow and not changed since: <code>gh attestation verify ocluso_*.tar.gz --repo DeeAjayi/ocluso</code>. For releases after 0.15.0. <span class="ver">0.16</span></li>
     </ul>
     <h3 id="update">Update</h3>
     <figure class="code">
@@ -271,7 +318,7 @@ ocluso log GITHUB_TOKEN</code></pre>
       <li><code>ocluso convert --example</code> writes <code>.env.example</code> without values, for teammates.</li>
       <li>A program started without ocluso gets the text <code>ocluso://…</code>. So do programs that read only the file, such as Docker's <code>env_file:</code>.</li>
     </ul>
-    <p><code>ocluso dotenv</code> shows what the files here hold. To go back: <code>ocluso copy NAME</code>, then paste it over the reference.</p>
+    <p><code>ocluso convert --dry-run</code> shows what the files here hold, and changes nothing. To go back: <code>ocluso copy NAME</code>, then paste it over the reference.</p>
   </section>
 
   <!-- ================= MANAGERS ================= -->
@@ -301,7 +348,7 @@ ocluso log GITHUB_TOKEN</code></pre>
 <span class="p">$ </span>ocluso edit OPENAI_API_KEY --stand-in     <span class="cm"># always</span></code></pre>
     </figure>
     <p>It gets a random stand-in and talks to ocluso on your own machine, which puts in the real key and passes the request on to that provider only. When the command ends, the stand-in is worthless. While it runs, the program can still use the key and spend money. Code that sets its own API address won't work with it.</p>
-    <p>Each request is searched for your other keys before it leaves, and any it finds are removed (<code>--outgoing block</code> stops the request instead). Keys that only 1Password or another manager holds are found by their format or fingerprint where possible. <code>ocluso guard-ai -t ANTHROPIC_API_KEY -- claude</code> runs Claude Code that way with your own API key.</p>
+    <p>Each request is searched for your other keys before it leaves, and any it finds are removed (<code>--outgoing block</code> stops the request instead). Keys that only 1Password or another manager holds are found by their format or fingerprint where possible. <code>ocluso run --stand-in -t ANTHROPIC_API_KEY -- claude</code> runs Claude Code that way with your own API key.</p>
     <p><code>ocluso run --clean-env</code> goes another way: the command gets the keys you name and the basics, and nothing else from your shell.</p>
   </section>
 
@@ -311,22 +358,115 @@ ocluso log GITHUB_TOKEN</code></pre>
     <figure class="code">
 <pre><code><span class="p">$ </span>ocluso edit PROD_KEY --touch-id      <span class="cm"># undo: --no-touch-id</span></code></pre>
     </figure>
-    <p>On a Mac, every use of that key then asks for your finger or Mac password, and says who wants it: you or an AI agent, for which command, in which folder. The value is locked by the Mac's security chip, so a script that asks the keychain gets only scrambled text.</p>
+    <p>On a Mac, every use of that key then opens Ocluso's own window. It says who wants the key (you or an AI agent), for which command and in which folder, and asks for your finger or Mac password. You choose: just this once, or for 15 minutes to 8 hours. The value is locked by the Mac's security chip, so a script that asks the keychain gets only scrambled text.</p>
     <ul>
       <li>Use it for the few keys that matter most. Being asked for every <code>gh</code> command gets old fast.</li>
       <li>Read the prompt before you approve. A command you approve has the key and can leak it, and malware can show a prompt of its own.</li>
       <li>The key works only on that Mac. If the Mac is lost, make a new key, or keep a spare with <code>--keep-in 1password</code>.</li>
       <li>It is refused over SSH, with the screen locked and when nobody is there.</li>
+      <li>After a no, an agent can't ask again for 2 minutes.</li>
     </ul>
     <h3 id="touch-id-window">Once an hour instead of every time</h3>
     <figure class="code">
 <pre><code><span class="p">$ </span>ocluso lock ~/client-repo --every 1h         <span class="cm"># every key used in this folder</span>
 <span class="p">$ </span>ocluso edit PROD_KEY --touch-id --every 15m  <span class="cm"># one key, anywhere</span>
-<span class="p">$ </span>ocluso lock                                  <span class="cm"># close everything now</span></code></pre>
+<span class="p">$ </span>ocluso lock                                  <span class="cm"># close everything now</span>
+<span class="p">$ </span>ocluso lock --list                           <span class="cm"># what asks, and what is open</span></code></pre>
     </figure>
     <p>One approval then covers the terminal or AI agent conversation that asked, and nobody else, until the time is up, the screen locks or the Mac sleeps. In a folder, every key used there asks, also the ones in the plain keychain. While a window is open, a program running as you that passes for that terminal or agent can get those keys, so leave the most dangerous keys asking every time.</p>
+    <p><span class="ver">0.16</span> An agent conversation's approvals also end when the conversation does (Claude Code says when; for other agents, when the agent quits). <code>ocluso lock --session ID</code> closes one conversation's only. To make agents ask at every use in some folders, see <a href="#agents-each">Agents ask each time</a>.</p>
     <h3 id="protect">Production and admin keys</h3>
     <p>When you type a live Stripe key, an OpenAI or Anthropic admin key, or a key with PROD, LIVE, ADMIN or ROOT in its name into <code>ocluso add</code>, it gets Touch ID by itself. Without Touch ID it gets a <a href="#stand-in">stand-in</a>, or is off-limits to AI agents. For the keys you already have, <code>ocluso protect</code> lists them and asks. Such a key doesn't work in jobs that run while you are away.</p>
+  </section>
+
+  <!-- ================= LEVELS ================= -->
+  <section id="levels" aria-labelledby="h-levels">
+    <h2 id="h-levels">How careful: levels <span class="ver">0.16</span></h2>
+    <p>Instead of choosing between flags, choose one level per key. Each level up protects more and costs more.</p>
+    <div class="table-wrap">
+      <table>
+        <caption class="sr-only">The five levels, what each does and what it costs</caption>
+        <thead><tr><th scope="col">Level</th><th scope="col">What happens</th><th scope="col">What it costs</th></tr></thead>
+        <tbody>
+          <tr><td class="nw"><strong>Standard</strong></td><td>Shims hand the key to the commands it is for, and output is masked. A program running as you can still read it from the keychain.</td><td>Nothing.</td></tr>
+          <tr><td class="nw"><strong>Ask</strong></td><td><a href="#touch-id">Touch ID</a> before use, every time or once for a while.</td><td>A touch per use or per window.</td></tr>
+          <tr><td class="nw"><strong>Never handed out</strong></td><td>Programs get a <a href="#stand-in">stand-in</a> or a <a href="#short-lived">key that ends within the hour</a>, never the key.</td><td>Works only where the provider has one.</td></tr>
+          <tr><td class="nw"><strong>Sealed</strong></td><td>The signed Mac app keeps the key in a keychain of its own and adds it to requests for the hosts you allow. <a href="#sealed">More</a></td><td>Tools that need the key itself are refused, unless you name them.</td></tr>
+          <tr><td class="nw"><strong>Vault</strong></td><td>A broker holds the key under its own macOS user. <a href="#vault">More</a></td><td>Your admin password to install it, and again after updates.</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <figure class="code">
+<pre><code><span class="p">$ </span>ocluso level                        <span class="cm"># each key, and what it could be</span>
+<span class="p">$ </span>ocluso edit STRIPE_KEY --level ask  <span class="cm"># one key</span>
+<span class="p">$ </span>ocluso level --floor ask            <span class="cm"># every key at least this</span></code></pre>
+    </figure>
+    <ul>
+      <li>The flags you know are levels. <code>--touch-id</code>, <code>--every</code> and <code>protect</code> are Ask. <code>--stand-in</code>, <code>--short-lived</code>, SSH keys and AWS logins are Never handed out.</li>
+      <li>Where a level can't work for a key (a GitHub token has no stand-in, or the broker isn't installed), the key falls back to Ask, and <code>ocluso level</code> says why.</li>
+      <li><code>ocluso level</code> also says why a key can't go higher, and new keys start at the floor.</li>
+      <li>Anyone may raise a level, AI agents too. Lowering one is for people, takes Touch ID from Ask up, and is logged.</li>
+      <li>Ask needs Touch ID, so it can't be chosen on Linux. Versions before 0.16 don't know levels.</li>
+    </ul>
+    <h3 id="sealed">Sealed: the app keeps the key</h3>
+    <p>Any program running as you can ask macOS for a key in your login keychain. A Sealed key is in a keychain file that only Ocluso's signed app can open. <code>gh</code>, <code>git</code> and AI SDKs still work: the app adds the key to their requests, only for the hosts you allow, and never hands it out.</p>
+    <figure class="code">
+<pre><code><span class="p">$ </span>ocluso holder move GITHUB_TOKEN --host api.github.com,github.com
+<span class="p">$ </span>ocluso holder policy GITHUB_TOKEN --method GET,HEAD  <span class="cm"># read-only</span>
+<span class="p">$ </span>ocluso holder back GITHUB_TOKEN                      <span class="cm"># undo</span></code></pre>
+    </figure>
+    <ul>
+      <li><code>holder back</code> puts the key into your keychain again, after Touch ID.</li>
+      <li>Turn it on in the app, under Settings &gt; Access. A key's page there sets its hosts, HTTP methods and paths, and sends a test request before the key moves.</li>
+      <li>A tool that needs the key itself, such as <code>terraform</code>, is refused. You can name it for that key (<code>--raw terraform</code>): it then gets the key, with Touch ID each time. That is weaker, and the app says so.</li>
+      <li>If macOS asks whether another program may use an item of this keychain, click <strong>Deny</strong>. Ocluso never needs you to allow that.</li>
+      <li>A preview. It was tested with throwaway keychains, and not yet in a released app. <a href="https://github.com/DeeAjayi/ocluso/blob/main/docs/HOLDER.md">How it works</a></li>
+    </ul>
+    <h3 id="vault">Vault: a separate macOS user</h3>
+    <p>The broker runs as its own macOS user and holds the key there, so a program running as you can't read it at all. It makes web and git requests with the key, only to the hosts you list, with the methods and paths you allow. <code>ocluso broker install</code> prints the install script, which you review and run with your admin password. <code>ocluso broker status</code> says whether it is up to date. Setting it up from the app isn't there yet. <a href="https://github.com/DeeAjayi/ocluso/blob/main/docs/BROKER.md">How it works</a></p>
+  </section>
+
+  <!-- ================= RULES ================= -->
+  <section id="rules" aria-labelledby="h-rules">
+    <h2 id="h-rules">Rules: what a key may do <span class="ver">0.16</span></h2>
+    <p>A command either gets a key or it doesn't. Rules, in <code>~/.config/ocluso/rules.toml</code>, go further: <code>gh pr list</code> goes through, <code>gh secret set</code> asks for Touch ID, and an AI agent may read but not push.</p>
+    <figure class="code">
+<pre><code><span class="p">$ </span>ocluso rules init                 <span class="cm"># writes rules.toml, in watch mode</span>
+<span class="p">$ </span>ocluso rules test -- gh secret set DEPLOY_KEY   <span class="cm"># what would happen?</span>
+<span class="p">$ </span>ocluso rules report               <span class="cm"># how often the rules would have asked</span>
+<span class="p">$ </span>ocluso rules apply                <span class="cm"># show the changes, sign with Touch ID</span></code></pre>
+    </figure>
+    <figure class="code">
+<pre><code>watch = true                     <span class="cm"># only record what would happen</span>
+
+[key.GITHUB_TOKEN]
+read    = "allow"                <span class="cm"># gh pr list, git fetch</span>
+write   = "touch-id 15m"         <span class="cm"># gh pr create, git push</span>
+admin   = "touch-id each"        <span class="cm"># gh secret set, gh release, deletes</span>
+unknown = "touch-id each"        <span class="cm"># what ocluso can't sort</span>
+
+[key.GITHUB_TOKEN.agents]        <span class="cm"># stricter for AI agents</span>
+write = "deny"
+
+[[rule]]                         <span class="cm"># agents at weekends: no live key</span>
+keys = ["STRIPE_LIVE_KEY"]
+who = "agents"
+when = "weekends"
+decision = "deny"</code></pre>
+    </figure>
+    <ul>
+      <li><strong>Watch first.</strong> With <code>watch = true</code> nothing is asked or refused; each decision only goes to the log. <code>rules report</code> says how many prompts a day the rules would cost, and <code>rules suggest</code> drafts rules from what your keys did in the last 30 days.</li>
+      <li><strong>Then act.</strong> Set <code>watch = false</code> and run <code>rules apply</code>. <code>deny</code> refuses and names the rule. <code>touch-id each</code> asks every time. <code>touch-id 15m</code> asks once for that terminal or agent conversation. <code>notify</code> lets it through with an alert.</li>
+      <li><strong>Conditions.</strong> A <code>[[rule]]</code> can name keys, a class, a command, who (<code>agents</code>, one agent such as <code>codex</code>, <code>ssh</code>, or <code>nobody</code> for cron and launchd), a folder, when (<code>"weekends"</code>, <code>"Mon-Fri 08:00-19:00"</code>, a date range) and a rate (<code>"5 repos / 10m"</code>, with <code>then = "pause"</code> to <a href="#pause">pause</a> that conversation).</li>
+      <li><strong>The strictest rule wins.</strong> Rules for agents, SSH and commands with nobody at the Mac can only make things stricter.</li>
+      <li><strong>A conversation keeps to its project.</strong> An agent that goes into another project asks for Touch ID before it gets that project's keys.</li>
+      <li><strong>Agents propose, they don't edit.</strong> Say it in words to your agent. It proposes with <code>ocluso rules propose</code> or the MCP tool <code>propose_rule</code>. A rule that only limits agents on named keys is added at once, with an alert and <code>ocluso rules undo ID</code>. Anything else waits for <code>ocluso rules accept ID</code> and your Touch ID.</li>
+      <li><strong>Signed.</strong> After <code>rules apply</code>, a change to the file counts only where it is stricter, until you apply it again. Any program running as you can edit the file, so an unsigned loosening decides nothing.</li>
+      <li><strong>In the app.</strong> Settings &gt; Rules has ready-made rules, each with a switch, and your own.</li>
+    </ul>
+    <div class="note">
+      <p>Ocluso sorts <code>gh</code> and <code>git</code> commands into read, write and admin. Every other program is "unknown" for now. Sorting a command line is a guess, and a program that has a key can do whatever the key allows. Times follow the Mac's own time zone, never <code>TZ</code>. <a href="https://github.com/DeeAjayi/ocluso#rules-what-a-key-may-do">Every setting</a></p>
+    </div>
   </section>
 
   <!-- ================= CONFIG FILES ================= -->
@@ -432,7 +572,7 @@ ocluso log GITHUB_TOKEN</code></pre>
 <pre><code><span class="p">$ </span>ocluso add GITLAB_TOKEN                     <span class="cm"># hidden prompt</span>
 <span class="p">$ </span>pbpaste | ocluso add OPENAI_API_KEY         <span class="cm"># piped on standard input</span>
 <span class="p">$ </span>ocluso add ANTHROPIC_API_KEY --from-env     <span class="cm"># take it from this shell, then unset it there</span>
-<span class="p">$ </span>ocluso add AWS_KEY --from-rc ~/.zshrc:42    <span class="cm"># a line that `ocluso scan-rc` reported</span></code></pre>
+<span class="p">$ </span>ocluso add AWS_KEY --from-rc ~/.zshrc:42    <span class="cm"># a line that `ocluso cleanup --dry-run` lists</span></code></pre>
     </figure>
     <div class="table-wrap">
       <table>
@@ -479,6 +619,14 @@ ocluso log GITHUB_TOKEN</code></pre>
 <span class="p">$ </span>cd ~/client-repo &amp;&amp; ocluso use GITHUB_TOKEN=github-client</code></pre>
     </figure>
     <p>In that repo, everything that would get <code>GITHUB_TOKEN</code> or <code>GH_TOKEN</code> gets the client's token. The choice stays on your machine. If that token can't be used, the command doesn't run, so your usual account never steps in. It goes by the folder you are in.</p>
+    <h3 id="only">A key for some projects only <span class="ver">0.16</span></h3>
+    <figure class="code">
+<pre><code><span class="p">$ </span>cd ~/client-repo &amp;&amp; ocluso add client-openai --env OPENAI_API_KEY --only .
+<span class="p">$ </span>ocluso edit client-openai --only ~/client-repo --elsewhere touch-id</code></pre>
+    </figure>
+    <p>The key is given only in those folders, the folders under them and their git worktrees. There it takes the place of your usual key for the same variable. Anywhere else it is refused, also with <code>ocluso run -t</code> and through MCP, and the refusal is logged. With <code>--elsewhere touch-id</code> it asks for Touch ID each time instead. <code>--everywhere</code> undoes it. Only you can change this, not an agent.</p>
+    <h3 id="which">Which key does each folder get? <span class="ver">0.16</span></h3>
+    <p><code>ocluso which OPENAI_API_KEY</code> lists, per folder, the key, why, and which commands get it. The first of these decides: your choice with <code>ocluso use</code>, an approved <code>.env</code> file, a key kept to the folder (<code>--only</code>), the approved <code>.ocluso.toml</code>, then your key for every project.</p>
     <h3 id="mcp-keys">Keys in MCP server settings</h3>
     <p><code>ocluso mcp-keys</code> lists keys written in the MCP settings of Cursor, Claude, Windsurf and Gemini. <code>ocluso mcp-keys move</code> stores them and leaves a placeholder in the file; each server then gets its key when it starts. Quit the app first. Remote servers are only listed, because the app sends that key itself.</p>
     <p>A server started with <code>npx</code> and no exact version runs whatever the registry has that day. <code>ocluso mcp-keys pin SERVER</code> writes the version npx has now into the file, and changes nothing else in it. It never asks the network: if no version is known here, write one by hand. A server that gets keys from ocluso then needs <code>ocluso mcp-keys approve</code> again.</p>
@@ -487,6 +635,13 @@ ocluso log GITHUB_TOKEN</code></pre>
     <h3 id="where">Where is a key used?</h3>
     <p><code>ocluso where</code> lists the folders, commands and MCP servers that use each key, and when they last did. Look there before you replace or delete one. Each folder says how ocluso knows (<em>declared</em> by a file or a choice, <em>seen</em> in the log), folders quiet for 90 days are marked, and <code>--json</code> adds the repository (<code>github.com/owner/name</code>, the same on every computer), the key's copies, and its id and version. Uses that have left the newest log files are kept in a summary next to the log, <code>audit-uses.json</code> (names and counts, never values), so a key used once a quarter isn't forgotten.</p>
     <p><code>ocluso impact NAME</code> shows what replacing one key touches: the folders that use it, its copies elsewhere and which of those only you can change, and the steps for that kind of key. It is only what ocluso saw or was told about, so other uses are possible.</p>
+    <h3 id="review">The monthly review <span class="ver">0.16</span></h3>
+    <figure class="code">
+<pre><code><span class="p">$ </span>ocluso review              <span class="cm"># what was left open, and how to tidy it</span>
+<span class="p">$ </span>ocluso review --keep ID    <span class="cm"># that one is fine, for 90 days</span>
+<span class="p">$ </span>ocluso review --done       <span class="cm"># through; the next one is a month later</span></code></pre>
+    </figure>
+    <p>It lists approvals and keys nothing used for 30 days, approvals for folders that are gone, Touch ID windows still open, agents that get keys in temporary folders without asking, and connected agents with no conversation for 30 days. Each says why in one sentence. Nothing is called unused before the log reaches back 30 days. In the app it is on the Agents page.</p>
     <h3 id="send">Copies in GitHub, Kubernetes and other places</h3>
     <p>Cloud agents and CI can't reach your keychain, so they need a copy of the key. <code>ocluso send OPENAI_API_KEY github:acme/shop</code> puts it into GitHub's secrets for Actions, through GitHub's own tool, <code>gh</code>. It asks first. When you replace the key with <code>ocluso rotate</code>, the copy on GitHub is replaced too, unless somebody changed it there meanwhile. It works the same for a <a href="#kube-secrets">Kubernetes Secret</a>.</p>
     <p>It also writes to Vercel, Cloudflare Workers, GitLab, Netlify, Fly.io, Railway and Supabase, for example <code>ocluso send STRIPE_API_KEY vercel:acme/shop</code>. There it signs in with a token you keep in ocluso, such as <code>VERCEL_TOKEN</code>. Before it asks, it says who can read the key there and whether you need a new deployment. Cloudflare and Supabase use a new value at once. <code>ocluso send --help</code> lists how each place is written. These places are new, and tested with stand-ins only, not yet with real accounts.</p>
@@ -510,7 +665,7 @@ ocluso log GITHUB_TOKEN</code></pre>
     <h3 id="old-keys">Old keys</h3>
     <p>When you rotate a key, ocluso keeps a fingerprint of the old one, never the value. If it turns up again in a shell file, an import or your own paste, ocluso says which token it was and when you replaced it. <code>rotate --check</code> also tells you if the old key still works.</p>
     <h3 id="scan">Find tokens in your shell files</h3>
-    <p><code>ocluso scan-rc</code> reports tokens exported in <code>~/.zshrc</code>, <code>~/.bashrc</code> and similar files, by file and line. It never edits those files. Move each one in with <code>--from-rc FILE:LINE</code>, then run <code>ocluso cleanup</code>.</p>
+    <p><code>ocluso cleanup --dry-run</code> lists tokens exported in <code>~/.zshrc</code>, <code>~/.bashrc</code> and similar files, by file and line, and changes nothing. A key that isn't stored yet comes with the command that stores it: <code>ocluso add NAME --from-rc FILE:LINE</code>. Then run <code>ocluso cleanup</code>.</p>
     <h3 id="cleanup">Remove the plain-text copies</h3>
     <figure class="code">
 <pre><code><span class="p">$ </span>ocluso cleanup --dry-run      <span class="cm"># what would go, and which programs still hold it</span>
@@ -573,6 +728,13 @@ shim dir: /Users/you/.config/ocluso/shims
     <div class="note">
       <p>A token bound with <code>--for terraform</code> is injected wherever you run <code>terraform</code>, including inside a repository you have just cloned. Bind only tokens you would use anywhere, and leave the rest to the per-repository file, which needs your approval.</p>
     </div>
+    <h3 id="programs">Is it still the same program? <span class="ver">0.16</span></h3>
+    <p>A key is linked to a name such as <code>gh</code>, and your PATH decides which program that is. When you link the key, Ocluso remembers the program by its place and checksum. Another program with that name asks for Touch ID once, and shows where it is and where the old one was. In a temporary folder or the current repository it gets no key.</p>
+    <ul>
+      <li>You are not asked about updates by Homebrew or a version manager, new versions signed by the same developer, scripts you edit, or programs only an administrator can change.</li>
+      <li><code>ocluso programs</code> lists what is known. For a project's own tool: <code>ocluso programs allow terraform ./bin/terraform</code>.</li>
+      <li><code>ocluso run -t KEY -- PROGRAM</code> isn't checked, since you name both.</li>
+    </ul>
     <h3 id="version-managers">Version managers: tfenv, asdf, mise, nvm</h3>
     <p>The shim adds the key, then runs the next <code>terraform</code> on your PATH. A version manager behind it still picks the version for each folder.</p>
     <ul>
@@ -749,6 +911,9 @@ Apply?  [y] yes   [d] show every changed line   [N] no:</code></pre>
       </table>
     </div>
     <p>opencode, JetBrains Junie, Zed, Cline, Amp and goose are new, and not yet tried in the real apps. They get the MCP server and instructions. Of these, only Junie also gets the guard, because the others have no reliable way to refuse a command.</p>
+    <h3 id="other-ai-tools">An AI tool Ocluso doesn't know <span class="ver">0.16</span></h3>
+    <p>Ocluso recognises an AI tool by what it sets for its commands, or by its program. 0.16 adds Grok, Copilot CLI, Antigravity, Kiro and Augment, and any tool that sets <code>AI_AGENT</code> or <code>AGENT</code>. These weren't tried with the real tools yet.</p>
+    <p>A tool it doesn't know, and that sets nothing, counts as you: its uses are logged as yours, and what is off-limits to agents is open to it. Name it with <code>ocluso agents add PROGRAM</code>. <code>ocluso agents</code> lists the tools, and a <a href="#trace">trace</a> shows what started a command, such as <code>zsh &lt; grok &lt; Terminal</code>.</p>
     <h3 id="integrations">What is connected, and what is missing?</h3>
     <p><code>ocluso integrations</code> shows your tools (added, partly added, missing) and every MCP server (protected, key in plain text, needs a look), each with its fix.</p>
     <h3 id="missing-key">When an agent needs a key you don't have</h3>
@@ -796,6 +961,41 @@ ocluso: Printing, encoding or saving $GITHUB_TOKEN would expose a token value.</
     </div>
   </section>
 
+  <!-- ================= AGENT LIMITS ================= -->
+  <section id="agent-limits" aria-labelledby="h-agent-limits">
+    <h2 id="h-agent-limits">Pause, ask each time, lock down <span class="ver">0.16</span></h2>
+    <p>Three ways to hold an agent back, from a quick stop to a sandbox. <a href="#rules">Rules</a> can also limit what an agent does with a key.</p>
+    <h3 id="pause">Pause an agent's keys</h3>
+    <figure class="code">
+<pre><code><span class="p">$ </span>ocluso pause --session ID    <span class="cm"># one conversation</span>
+<span class="p">$ </span>ocluso pause --agents        <span class="cm"># every agent, new conversations too</span>
+<span class="p">$ </span>ocluso pause --list
+<span class="p">$ </span>ocluso resume --session ID   <span class="cm"># or --agents, or --all</span></code></pre>
+    </figure>
+    <p>A conversation's id is its <code>session</code> in <code>ocluso log --json</code>. A paused agent gets no key from shims, <code>ocluso run</code>, MCP, git, AWS, Kubernetes or SSH, and the log says <code>paused</code>. Your own terminals keep working. An agent may pause; only you can resume. In the app, pause from Home, an agent's page or the menu bar.</p>
+    <p>Limits: a conversation's id is what the agent says it is, and a command that already has a key keeps it.</p>
+    <h3 id="agents-each">Agents ask each time</h3>
+    <figure class="code">
+<pre><code><span class="p">$ </span>ocluso lock --scratch --agents        <span class="cm"># temporary and scratch folders</span>
+<span class="p">$ </span>ocluso lock ~/client-repo --agents    <span class="cm"># one folder (undo: --off)</span></code></pre>
+    </figure>
+    <p><code>--scratch</code> means <code>/tmp</code>, <code>/var/folders</code> and the agents' own scratch folders. In those folders an AI agent needs your Touch ID at every use of a key, while you in a terminal are not asked at all. For agents this wins over an <a href="#touch-id-window">open window</a>. Agents can't choose these folders or turn this off, and turning it off takes Touch ID.</p>
+    <h3 id="lockdown">Lock down an agent</h3>
+    <p>This makes Ocluso the agent's only way to a key. It turns on the agent's own sandbox, for Claude Code and Codex, so that its commands can't read your keychain or Ocluso's folder, and then tests that from inside the sandbox.</p>
+    <figure class="code">
+<pre><code><span class="p">$ </span>ocluso lockdown                        <span class="cm"># which agents are locked</span>
+<span class="p">$ </span>ocluso lockdown claude                 <span class="cm"># show the change, then apply it</span>
+<span class="p">$ </span>ocluso lockdown test claude            <span class="cm"># prove it from inside the sandbox</span>
+<span class="p">$ </span>ocluso lockdown off claude             <span class="cm"># put the settings back</span>
+<span class="p">$ </span>ocluso edit DEPLOY_KEY --locked-agents <span class="cm"># only for locked agents</span></code></pre>
+    </figure>
+    <ul>
+      <li>An agent that was never tested is "Not tested", never "Locked".</li>
+      <li>Ocluso checks the settings again at each session start. A loosened setting makes the agent "Not locked", with an alert, and keys marked <code>--locked-agents</code> stop for it until the test passes again.</li>
+      <li>Claude Code's own docs say its sandbox isn't a full security boundary; a container is stronger. The Codex sandbox was tried for real. The test inside a real Claude Code session wasn't run yet. <a href="https://github.com/DeeAjayi/ocluso/blob/main/docs/LOCKDOWN.md">What it writes</a></li>
+    </ul>
+  </section>
+
   <!-- ================= MCP ================= -->
   <section id="mcp" aria-labelledby="h-mcp">
     <h2 id="h-mcp">MCP server</h2>
@@ -812,6 +1012,7 @@ ocluso: Printing, encoding or saving $GITHUB_TOKEN would expose a token value.</
           <tr><td class="nw"><code>request_rotation</code></td><td>The same, to replace a value after a 401 or an expiry warning. The new value is checked.</td></tr>
           <tr><td class="nw"><code>set_reminder</code></td><td>Adds an expiry date, rotation policy or warning window. Only stricter changes are accepted, so an agent cannot silence a warning.</td></tr>
           <tr><td class="nw"><code>project_init</code></td><td>Creates or extends <code>.ocluso.toml</code> with names. The file stays a request until you run <code>ocluso trust</code>.</td></tr>
+          <tr><td class="nw"><code>propose_rule</code> <span class="ver">0.16</span></td><td>Proposes a <a href="#rules">rule</a>. One that only limits agents is added at once and can be undone; anything else waits for you and Touch ID.</td></tr>
         </tbody>
       </table>
     </div>
@@ -839,6 +1040,100 @@ ocluso: Printing, encoding or saving $GITHUB_TOKEN would expose a token value.</
     <p>Note each key you paste somewhere, for example <code>ocluso send OPENAI_API_KEY --by-hand Devin</code>, and ocluso reminds you to change it there after you replace it.</p>
   </section>
 
+  <!-- ================= AUDIT ================= -->
+  <section id="audit" aria-labelledby="h-audit">
+    <h2 id="h-audit">Audit log</h2>
+    <p>Every time a value leaves the store, ocluso appends one line to <code>~/.config/ocluso/audit.log</code>. Values are never written. Each entry records the time, the token names, who acted (<code>human</code> or the detected agent), how (<code>run</code>, <code>shim</code>, <code>mcp</code>, <code>check</code>), the masked command, the working directory, the parent process, and in a matching <code>end</code> entry the exit code and duration.</p>
+    <p>Blocked attempts, checks, copies, adds, rotations, edits, removals, setup, teardown, and trust decisions are logged too.</p>
+    <figure class="code">
+<pre><code><span class="p">$ </span>ocluso log                          <span class="cm"># the last 50 events</span>
+<span class="p">$ </span>ocluso log GITHUB_TOKEN --since 7d  <span class="cm"># one token</span>
+<span class="p">$ </span>ocluso log --agents --event denied  <span class="cm"># what agents tried that was blocked</span>
+<span class="p">$ </span>ocluso log -f                       <span class="cm"># follow live</span></code></pre>
+    </figure>
+    <p>The file is readable only by you. It keeps 10 files of 10 MB, about 130,000 uses. Each event is also mirrored to the system log, where it is harder to rewrite quietly; on macOS:</p>
+    <figure class="code">
+<pre><code><span class="p">$ </span>log show --last 1d --predicate 'eventMessage CONTAINS "ocluso audit"'
+<span class="p">$ </span>ocluso log --verify     <span class="cm"># was anything removed or changed?</span></code></pre>
+    </figure>
+    <h3 id="alerts">Alerts</h3>
+    <p>The Mac app tells you when a program or an AI agent uses a key for the first time, and when one is refused. <code>ocluso alerts</code> shows the same in a terminal, with the command and what started it. <code>ocluso alerts ok</code> says it was you.</p>
+    <p>Ocluso learns for three days first. What a package install or a program in a temporary folder starts is always news. An alert comes after the key was used, and only for what goes through ocluso.</p>
+    <p>An alert names the key, the command, the folder it ran in and what started it, such as <code>sh &lt; npm install &lt; zsh &lt; Terminal</code>. The app also names the project and Claude Code's conversation, with a link to the trace. About a host, it says whether it is the provider's own, one you set for the key (<code>--api-url</code>), another provider's, or none Ocluso knows; it compares names with a built-in list and looks nothing up. For a Kubernetes login it names the cluster, which Ocluso checked before it gave the login.</p>
+    <figure class="code">
+<pre><code><span class="p">$ </span>ocluso alerts cloud      <span class="cm"># is the cluster in my own cloud account?</span>
+<span class="p">$ </span>ocluso alerts ask        <span class="cm"># Claude Code's opinion on the newest open alert</span>
+<span class="p">$ </span>ocluso alerts ask --show <span class="cm"># what Claude would get; sends nothing</span></code></pre>
+    </figure>
+    <ul>
+      <li><strong>Look in My Azure Account</strong> (or AWS, or Google Cloud), or <code>ocluso alerts cloud</code>, needs no AI. It runs <code>az</code>, <code>aws</code> or <code>gcloud</code> as you are signed in there, with commands that only list. "Not in" means not in the subscription, account or project that program uses now.</li>
+      <li><strong>Ask Claude</strong>, or <code>ocluso alerts ask</code>, gives Claude Code the address, the command, the folder, what started it and what else used keys around then. It gets names of keys, never a key, and can search the web and nothing else. It is an opinion: the command in an alert was written by the program in question, and can try to mislead Claude.</li>
+      <li>Everything else stays on your computer.</li>
+    </ul>
+    <p><span class="ver">0.16</span> The app's alert switches are kept in Ocluso's own settings. <code>ocluso notify</code> shows them, AI agents can't change them, and turning one off takes Touch ID.</p>
+    <h3 id="alert-groups">Many new hosts at once <span class="ver">0.16</span></h3>
+    <p>One <code>tofu plan</code> over three regions can reach a dozen AWS addresses. New hosts of one program with one key at one company are one alert: <em>tofu with GITHUB_TOKEN reached 13 AWS addresses</em>.</p>
+    <figure class="code">
+<pre><code><span class="p">$ </span>ocluso alerts ok --group ID   <span class="cm"># answer all of them</span>
+<span class="p">$ </span>ocluso alerts allowed         <span class="cm"># what you allowed; --remove ID undoes one</span></code></pre>
+    </figure>
+    <ul>
+      <li>For a company Ocluso knows (AWS, Google, Azure and the providers in <code>ocluso providers</code>), the answer also covers its services from then on, for that program with that key only.</li>
+      <li>Names a customer picks, such as an S3 bucket, are never covered: a new bucket is an alert again.</li>
+      <li>Ocluso sees host names only, not which account or bucket a request goes to.</li>
+      <li>In the app, tick hosts and answer only those. <strong>Ask Claude</strong> ticks the ones it calls expected; nothing is answered until you click.</li>
+    </ul>
+    <h3 id="decoys">Decoy keys <span class="ver">0.16</span></h3>
+    <p>Ocluso can't see a program read a file. Decoys turn that blind spot into a signal: fake keys that look real and work nowhere, put where malware and nosy agents look first. Nothing legitimate uses them, so any use is worth telling you about. They are off until you plant them.</p>
+    <figure class="code">
+<pre><code><span class="p">$ </span>ocluso decoy plant --dry-run   <span class="cm"># every file and line first</span>
+<span class="p">$ </span>ocluso decoy plant             <span class="cm"># this project and your shell history</span>
+<span class="p">$ </span>ocluso decoy list              <span class="cm"># 4 planted · none touched</span>
+<span class="p">$ </span>ocluso decoy test              <span class="cm"># what an alert looks like</span>
+<span class="p">$ </span>ocluso decoy remove --all</code></pre>
+    </figure>
+    <ul>
+      <li>By default: a <code>.env.backup</code> in the project and one line at the end of your shell history. A project's decoy goes only in a file git ignores, never under a name a framework loads, and never in a file that is there already. <code>plant aws</code>, <code>plant files</code> and <code>plant keychain</code> add an old-looking AWS profile, a file on the Desktop and two keychain items, each only when you name it.</li>
+      <li>A decoy used in a command, a request to an AI provider, a commit or a command's output is refused, logged as <code>decoy</code> and alerted, and an agent's conversation is <a href="#pause">paused</a>.</li>
+      <li>Your own terminal is not watched, and a program that only takes the value away isn't noticed. Malware that knows Ocluso can tell decoys apart; decoys catch what doesn't.</li>
+      <li><code>decoy remove</code> takes out exactly what was put in. A file that changed since is left alone and named.</li>
+    </ul>
+    <h3 id="where-it-goes">Hosts contacted while using a key</h3>
+    <p>With <code>--record-hosts</code>, Ocluso records the hostnames that a command connects to through its local proxy while the command has the credential. HTTPS traffic stays encrypted.</p>
+    <figure class="code">
+<pre><code><span class="p">$ </span>ocluso edit STRIPE_KEY --record-hosts   <span class="cm"># off again: --no-record-hosts</span>
+<span class="p">$ </span>ocluso where STRIPE_KEY                 <span class="cm"># show the observed hosts</span></code></pre>
+    </figure>
+    <p>The <strong>Connected to</strong> label in the CLI and app (<strong>Sent to</strong> before 0.15) lists these connections. Whether the key itself went there is not known. You can also see them in the audit log and command traces. After three days of learning, a newly observed host triggers an alert. Recording covers only connections through Ocluso's proxy. Programs that ignore the proxy variables and connections through your own proxy are outside this record. Only a person can turn recording off.</p>
+    <h3 id="log-to">Send a copy somewhere else</h3>
+    <p>New in 0.5. To keep a copy where this machine can't change it, send the log to your own collector. It is off unless you, or your company's policy, turn it on.</p>
+    <figure class="code">
+<pre><code><span class="p">$ </span>ocluso log --to --preview                        <span class="cm"># exactly what would be sent</span>
+<span class="p">$ </span>ocluso log --to https://logs.example.com/ocluso  <span class="cm"># or syslog+tls://logs.example.com:6514</span>
+<span class="p">$ </span>ocluso log --to                                  <span class="cm"># where it goes and what is waiting</span>
+<span class="p">$ </span>ocluso log --to off</code></pre>
+    </figure>
+    <p>Only the time, the key's name, who used it and the result are sent, never a key. <code>--level full</code> adds the program's name and the folder, not what was typed after it. Entries wait on this machine while the receiver is down. Each one is numbered, so the receiver can see when one is missing. <a href="https://github.com/DeeAjayi/ocluso/blob/main/docs/LOGS.md">An example receiver and the details</a>.</p>
+    <p><code>--level trace</code> also sends the person, computer, AI session, recorded hostnames, and a fingerprint of long random keys. It is off until you or your company switch it on. Let people know before enabling it because it records who used which keys.</p>
+    <p>Ocluso also sends to Splunk, Datadog, Grafana Loki, Elasticsearch and anything that takes OpenTelemetry: <code>splunk+https://…</code>, <code>datadog+https://…</code>, <code>loki+https://…</code>, <code>elastic+https://…</code>, <code>otlp+https://…</code>. From 0.15, Splunk, Loki, Elasticsearch and the OpenTelemetry Collector are tested against the products themselves, in Docker. Datadog needs an account, so it is still tested with a stand-in made from its documentation. <a href="guide-log-tools.html">Addresses and tokens for each</a>.</p>
+    <p>New in 0.15: set it up in the Mac app. On the Activity page, <strong>Send to…</strong> takes the address and token, shows your last use of a key as it would arrive, and sends a test line before it switches on. Your company's address and one of your own can both get a copy, each at its own level.</p>
+    <h3 id="trace">Why was it blocked, and was it let through later?</h3>
+    <p><code>ocluso log --trace REF</code> answers that for any line of the log: a blocked command, a use of a key, a check or a change. It says why Ocluso stopped it or let it through, then what came of it. For a block: whether the agent got the key later, and what changed in between (you let it use the key, approved the folder, answered its request, or it used the key in a command instead of reading it). For a use: how it ended, and whether the key was hidden in the output. Every line of <code>ocluso log</code> ends with its <code>ref</code>, and <code>--json</code> has it too.</p>
+    <img class="app-shot" src="app-trace.webp?v=dev" width="1840" height="1800" loading="lazy" alt="An app trace showing an unfamiliar host, an attempt to copy a key, and a credential hidden from command output. Below are the access decision and the session timeline.">
+    <p>The trace flags activity worth reviewing, such as a command with a credential contacting an unfamiliar host, repeated attempts to see or copy keys, a key used in a new folder, four or more keys used in one session, or a key masked in command output. These signals describe activity Ocluso observed.</p>
+    <p>In the app, each line in Activity has <strong>Trace</strong> (<strong>Why?</strong> on a block): what happened, and the whole session on a line of time, with a dashed line from a block to the use that got the key later. With <code>--level trace</code>, OpenTelemetry records also carry a trace id per AI session and a span id per use, so Grafana or Datadog can show a session as one trace.</p>
+    <h3 id="leaked">Investigate a leaked key</h3>
+    <figure class="code">
+<pre><code><span class="p">$ </span>ocluso log --leaked        <span class="cm"># paste it at the hidden prompt: where this computer used it</span>
+<span class="p">$ </span>ocluso log --session ID    <span class="cm"># everything one AI session did</span>
+<span class="p">$ </span>ocluso log --id ID         <span class="cm"># one use, from start to end</span></code></pre>
+    </figure>
+    <p>The key is not stored or sent. With <code>trace</code>, search your log product for the fingerprint it prints. GitHub's audit log can find the same token by it.</p>
+    <div class="note">
+      <p>The log is evidence, not proof. It records what went through ocluso on this machine. A process running as you could edit the file, and a direct keychain read that slips past the guard will not appear in it.</p>
+    </div>
+  </section>
+
   <!-- ================= APP ================= -->
   <section id="app" aria-labelledby="h-app">
     <h2 id="h-app">The Mac app</h2>
@@ -851,12 +1146,21 @@ ocluso: Printing, encoding or saving $GITHUB_TOKEN would expose a token value.</
       <li><strong>Activity.</strong> A chart of the commands that used a key, split by who, session, key or project; hover a bar for what it was, click one for only that hour or day. Below, each session on a timeline. Every line has <strong>Trace</strong> (<strong>Why?</strong> on a block): <a href="#trace">why it was blocked or let through, and what came of it</a>.</li>
       <li><strong>Access.</strong> One grid of keys and agents. A click lets an agent use a key or keeps it out; the You column turns Touch ID on or off.</li>
       <li><strong>Projects.</strong> The folders whose <code>.ocluso.toml</code> asks for keys: waiting for you, approved, or changed since you approved them.</li>
+      <li><strong>Set Up a Project… and Key missing.</strong> Start a project's key list from the app, and add a key that a project asks for and you don't have.</li>
       <li><strong>Menu bar.</strong> The agents working now, and up to three things that need you. Paste a key into it to add it.</li>
       <li><strong>Notifications.</strong> A key that runs out or stops working; an agent that asks for one; something new using a key; a project created, approved or changed in a terminal. Settings chooses which.</li>
       <li><strong>Replace a key.</strong> It opens the provider's page, stores the new key, checks it, updates its copies and reminds you to cancel the old one.</li>
       <li><strong>Clean up, Break-in, Agents.</strong> Keys still in plain text, each with its own button; revoking keys after a break-in; and which AI agents are connected.</li>
       <li><strong>Downloads.</strong> If you let it, the app watches your Downloads folder and offers to store a key file that lands there.</li>
       <li><strong>Raycast.</strong> An extension in the <a href="https://github.com/DeeAjayi/ocluso/tree/main/raycast">source</a> shows your keys, and adds or replaces one. It isn't in the Raycast store, and not yet tried inside Raycast.</li>
+    </ul>
+    <p><span class="ver">0.16</span> The app gets a new layout. The pictures on this page show 0.15.</p>
+    <ul>
+      <li><strong>Home</strong> is an overview: what needs you, four numbers, then the last hour by project, with each agent's line running into the keys it used.</li>
+      <li><strong>Keys, Projects, Agents, History and Alerts</strong> each have a page, in a Simple or a Detailed view. An agent and each of its conversations have a page too, with Pause.</li>
+      <li><strong>A key's page</strong> says who may use it, where, when and how careful (its <a href="#levels">level</a>).</li>
+      <li><strong>Settings</strong> has Access (the floor for all keys, Sealed, lock down) and <a href="#rules">Rules</a>.</li>
+      <li><strong>First run</strong> takes five steps, and offers decoys and Sealed per key.</li>
     </ul>
   </section>
 
@@ -902,72 +1206,6 @@ ocluso: Printing, encoding or saving $GITHUB_TOKEN would expose a token value.</
 <span class="p">$ </span>ocluso migrate --to keychain GITHUB_TOKEN    <span class="cm"># move one back</span></code></pre>
     </figure>
     <p>For 1Password, first enable <strong>Settings → Developer → Integrate with 1Password CLI</strong> in the 1Password app. Each token becomes an API Credential item titled <code>ocluso.NAME</code> and tagged <code>ocluso</code>. <code>rm</code> archives the item so it can be recovered, and <code>rotate</code> edits the same item, keeping its history. In CI, set <code>OP_SERVICE_ACCOUNT_TOKEN</code> and a vault. Stores can be mixed per token with <code>--store</code>.</p>
-  </section>
-
-  <!-- ================= AUDIT ================= -->
-  <section id="audit" aria-labelledby="h-audit">
-    <h2 id="h-audit">Audit log</h2>
-    <p>Every time a value leaves the store, ocluso appends one line to <code>~/.config/ocluso/audit.log</code>. Values are never written. Each entry records the time, the token names, who acted (<code>human</code> or the detected agent), how (<code>run</code>, <code>shim</code>, <code>mcp</code>, <code>check</code>), the masked command, the working directory, the parent process, and in a matching <code>end</code> entry the exit code and duration.</p>
-    <p>Blocked attempts, checks, copies, adds, rotations, edits, removals, setup, teardown, and trust decisions are logged too.</p>
-    <figure class="code">
-<pre><code><span class="p">$ </span>ocluso log                          <span class="cm"># the last 50 events</span>
-<span class="p">$ </span>ocluso log GITHUB_TOKEN --since 7d  <span class="cm"># one token</span>
-<span class="p">$ </span>ocluso log --agents --event denied  <span class="cm"># what agents tried that was blocked</span>
-<span class="p">$ </span>ocluso log -f                       <span class="cm"># follow live</span></code></pre>
-    </figure>
-    <p>The file is readable only by you. It keeps 10 files of 10 MB, about 130,000 uses. Each event is also mirrored to the system log, where it is harder to rewrite quietly; on macOS:</p>
-    <figure class="code">
-<pre><code><span class="p">$ </span>log show --last 1d --predicate 'eventMessage CONTAINS "ocluso audit"'
-<span class="p">$ </span>ocluso log --verify     <span class="cm"># was anything removed or changed?</span></code></pre>
-    </figure>
-    <h3 id="alerts">Alerts</h3>
-    <p>The Mac app tells you when a program or an AI agent uses a key for the first time, and when one is refused. <code>ocluso alerts</code> shows the same in a terminal, with the command and what started it. <code>ocluso alerts ok</code> says it was you.</p>
-    <p>Ocluso learns for three days first. What a package install or a program in a temporary folder starts is always news. An alert comes after the key was used, and only for what goes through ocluso.</p>
-    <p>An alert names the key, the command, the folder it ran in and what started it, such as <code>sh &lt; npm install &lt; zsh &lt; Terminal</code>. The app also names the project and Claude Code's conversation, with a link to the trace. About a host, it says whether it is the provider's own, one you set for the key (<code>--api-url</code>), another provider's, or none Ocluso knows; it compares names with a built-in list and looks nothing up. For a Kubernetes login it names the cluster, which Ocluso checked before it gave the login.</p>
-    <figure class="code">
-<pre><code><span class="p">$ </span>ocluso alerts cloud      <span class="cm"># is the cluster in my own Azure, AWS or Google Cloud account?</span>
-<span class="p">$ </span>ocluso alerts ask        <span class="cm"># Claude Code's opinion on the newest open alert</span>
-<span class="p">$ </span>ocluso alerts ask --show <span class="cm"># what Claude would get; sends nothing</span></code></pre>
-    </figure>
-    <ul>
-      <li><strong>Look in My Azure Account</strong> (or AWS, or Google Cloud), or <code>ocluso alerts cloud</code>, needs no AI. It runs <code>az</code>, <code>aws</code> or <code>gcloud</code> as you are signed in there, with commands that only list. "Not in" means not in the subscription, account or project that program uses now.</li>
-      <li><strong>Ask Claude</strong>, or <code>ocluso alerts ask</code>, gives Claude Code the address, the command, the folder, what started it and what else used keys around then. It gets names of keys, never a key, and can search the web and nothing else. It is an opinion: the command in an alert was written by the program in question, and can try to mislead Claude.</li>
-      <li>Everything else stays on your computer.</li>
-    </ul>
-    <h3 id="where-it-goes">Hosts contacted while using a key</h3>
-    <p>With <code>--record-hosts</code>, Ocluso records the hostnames that a command connects to through its local proxy while the command has the credential. HTTPS traffic stays encrypted.</p>
-    <figure class="code">
-<pre><code><span class="p">$ </span>ocluso edit STRIPE_KEY --record-hosts   <span class="cm"># off again: --no-record-hosts</span>
-<span class="p">$ </span>ocluso where STRIPE_KEY                 <span class="cm"># show the observed hosts</span></code></pre>
-    </figure>
-    <p>The <strong>Connected to</strong> label in the CLI and app (<strong>Sent to</strong> before 0.15) lists these connections. Whether the key itself went there is not known. You can also see them in the audit log and command traces. After three days of learning, a newly observed host triggers an alert. Recording covers only connections through Ocluso's proxy. Programs that ignore the proxy variables and connections through your own proxy are outside this record. Only a person can turn recording off.</p>
-    <h3 id="log-to">Send a copy somewhere else</h3>
-    <p>New in 0.5. To keep a copy where this machine can't change it, send the log to your own collector. It is off unless you, or your company's policy, turn it on.</p>
-    <figure class="code">
-<pre><code><span class="p">$ </span>ocluso log --to --preview                        <span class="cm"># exactly what would be sent</span>
-<span class="p">$ </span>ocluso log --to https://logs.example.com/ocluso  <span class="cm"># or syslog+tls://logs.example.com:6514</span>
-<span class="p">$ </span>ocluso log --to                                  <span class="cm"># where it goes and what is waiting</span>
-<span class="p">$ </span>ocluso log --to off</code></pre>
-    </figure>
-    <p>Only the time, the key's name, who used it and the result are sent, never a key. <code>--level full</code> adds the program's name and the folder, not what was typed after it. Entries wait on this machine while the receiver is down. Each one is numbered, so the receiver can see when one is missing. <a href="https://github.com/DeeAjayi/ocluso/blob/main/docs/LOGS.md">An example receiver and the details</a>.</p>
-    <p><code>--level trace</code> also sends the person, computer, AI session, recorded hostnames, and a fingerprint of long random keys. It is off until you or your company switch it on. Let people know before enabling it because it records who used which keys.</p>
-    <p>Ocluso also sends to Splunk, Datadog, Grafana Loki, Elasticsearch and anything that takes OpenTelemetry: <code>splunk+https://…</code>, <code>datadog+https://…</code>, <code>loki+https://…</code>, <code>elastic+https://…</code>, <code>otlp+https://…</code>. From 0.15, Splunk, Loki, Elasticsearch and the OpenTelemetry Collector are tested against the products themselves, in Docker. Datadog needs an account, so it is still tested with a stand-in made from its documentation. <a href="guide-log-tools.html">Addresses and tokens for each</a>.</p>
-    <p>New in 0.15: set it up in the Mac app. On the Activity page, <strong>Send to…</strong> takes the address and token, shows your last use of a key as it would arrive, and sends a test line before it switches on. Your company's address and one of your own can both get a copy, each at its own level.</p>
-    <h3 id="trace">Why was it blocked, and was it let through later?</h3>
-    <p><code>ocluso log --trace REF</code> answers that for any line of the log: a blocked command, a use of a key, a check or a change. It says why Ocluso stopped it or let it through, then what came of it. For a block: whether the agent got the key later, and what changed in between (you let it use the key, approved the folder, answered its request, or it used the key in a command instead of reading it). For a use: how it ended, and whether the key was hidden in the output. Every line of <code>ocluso log</code> ends with its <code>ref</code>, and <code>--json</code> has it too.</p>
-    <img class="app-shot" src="app-trace.webp?v=dev" width="1840" height="1800" loading="lazy" alt="An app trace showing an unfamiliar host, an attempt to copy a key, and a credential hidden from command output. Below are the access decision and the session timeline.">
-    <p>The trace flags activity worth reviewing, such as a command with a credential contacting an unfamiliar host, repeated attempts to see or copy keys, a key used in a new folder, four or more keys used in one session, or a key masked in command output. These signals describe activity Ocluso observed.</p>
-    <p>In the app, each line in Activity has <strong>Trace</strong> (<strong>Why?</strong> on a block): what happened, and the whole session on a line of time, with a dashed line from a block to the use that got the key later. With <code>--level trace</code>, OpenTelemetry records also carry a trace id per AI session and a span id per use, so Grafana or Datadog can show a session as one trace.</p>
-    <h3 id="leaked">Investigate a leaked key</h3>
-    <figure class="code">
-<pre><code><span class="p">$ </span>ocluso log --leaked        <span class="cm"># paste it at the hidden prompt: where this computer used it</span>
-<span class="p">$ </span>ocluso log --session ID    <span class="cm"># everything one AI session did</span>
-<span class="p">$ </span>ocluso log --id ID         <span class="cm"># one use, from start to end</span></code></pre>
-    </figure>
-    <p>The key is not stored or sent. With <code>trace</code>, search your log product for the fingerprint it prints. GitHub's audit log can find the same token by it.</p>
-    <div class="note">
-      <p>The log is evidence, not proof. It records what went through ocluso on this machine. A process running as you could edit the file, and a direct keychain read that slips past the guard will not appear in it.</p>
-    </div>
   </section>
 
   <!-- ================= SCRIPTING ================= -->
@@ -1069,8 +1307,10 @@ ocluso run -- make deploy</code></pre>
       <li><strong>Touch ID.</strong> With <a href="#touch-id"><code>--touch-id</code></a>, a script that asks the keychain gets scrambled text. The command you approve does get the key. Asking at every use is stronger than <a href="#touch-id-window">once an hour</a>.</li>
       <li><strong>A stand-in.</strong> With <a href="#stand-in"><code>--stand-in</code></a>, a program that uses OpenAI, Anthropic, Gemini or Groq never gets the real key. It can still use it while it runs.</li>
       <li><strong>Off-limits to agents.</strong> Mark production and billing keys <code>--no-agents</code>.</li>
-      <li><strong>A sandbox for the agent.</strong> Run it in a container or under another user, without access to your keychain, when the stakes are high.</li>
-      <li><strong>The broker.</strong> It makes web and git requests with a key, only to hosts you list, so the program that asks never gets the key. It keeps other programs away from the key only when it runs as its own user: <code>ocluso broker install</code> prints the script, which you review and run with your admin password. <a href="https://github.com/DeeAjayi/ocluso/blob/main/docs/BROKER.md">How it works</a></li>
+      <li><strong>A sandbox for the agent.</strong> Run it in a container or under another user, without access to your keychain, when the stakes are high. <a href="#lockdown"><code>ocluso lockdown</code></a> turns on Claude Code's or Codex's own sandbox and tests it. <span class="ver">0.16</span></li>
+      <li><strong>Limits on what a key does.</strong> <a href="#rules">Rules</a> let reads through and ask or refuse for the rest, per agent and by time. <span class="ver">0.16</span></li>
+      <li><strong>Sealed.</strong> The signed Mac app keeps the key in a keychain of its own, and adds it to requests for the hosts you allow. <a href="#sealed">More</a> <span class="ver">0.16</span></li>
+      <li><strong>The broker.</strong> It makes web and git requests with a key, only to hosts you list, so the program that asks never gets the key. It keeps other programs away from the key only when it runs as its own user: <code>ocluso broker install</code> prints the script, which you review and run with your admin password. As a <a href="#levels">level</a> this is <a href="#vault">Vault</a>.</li>
     </ul>
     <p>Whichever you use, give each key as few rights as you can. The 1Password store also asks for Touch ID, but then stays open for a while.</p>
     <p>The full analysis is in the <a href="https://github.com/DeeAjayi/ocluso/blob/main/docs/THREAT_MODEL.md">threat model</a>. Report vulnerabilities privately, as described in <a href="https://github.com/DeeAjayi/ocluso/blob/main/SECURITY.md">SECURITY.md</a>.</p>
@@ -1105,64 +1345,87 @@ ocluso run -- make deploy</code></pre>
   <!-- ================= COMMANDS ================= -->
   <section id="commands" aria-labelledby="h-commands">
     <h2 id="h-commands">Command reference</h2>
-    <p><code>ocluso help</code> prints the same list with every option.</p>
+    <p>In the groups <code>ocluso help all</code> uses. <code>ocluso help COMMAND</code> prints every option, with examples.</p>
     <div class="table-wrap">
       <table>
         <caption class="sr-only">All ocluso commands</caption>
         <thead><tr><th scope="col">Command</th><th scope="col">Purpose</th></tr></thead>
         <tbody>
+          <tr class="group"><th colspan="2" scope="colgroup">Start</th></tr>
           <tr><td class="nw"><code>ocluso</code></td><td>Set everything up the first time; after that, show what needs you and this folder's keys.</td></tr>
           <tr><td class="nw"><code>report [--share]</code></td><td>List the keys any program could read right now. Changes nothing. People only.</td></tr>
-          <tr><td class="nw"><code>send NAME PLACE</code></td><td>Put a key into GitHub's secrets (<code>github:OWNER/REPO</code>), a Kubernetes Secret (<code>k8s:CONTEXT/NAMESPACE/SECRET</code>), Vercel, GitLab and others, and keep the copy in step. <code>--by-hand PLACE</code> notes one you made yourself. People only.</td></tr>
-          <tr><td class="nw"><code>move --save</code>, <code>move FILE</code></td><td>Set up your keys on a new computer. People only.</td></tr>
-          <tr><td class="nw"><code>hacked [--cancel]</code></td><td>After a break-in: what to replace first, or revoke at once. People only.</td></tr>
-          <tr><td class="nw"><code>alerts</code> / <code>alerts ok</code></td><td>Did something new use a key, or was anything refused? People only.</td></tr>
-          <tr><td class="nw"><code>alerts cloud</code> / <code>alerts ask</code></td><td>Is an alert's cluster in your own cloud account? Claude Code's opinion on an alert. <a href="#alerts">More</a></td></tr>
-          <tr><td class="nw"><code>logins [move|restore]</code></td><td>Take over the logins gh, npm, aws, docker and terraform keep themselves. People only.</td></tr>
-          <tr><td class="nw"><code>lock</code> / <code>lock DIR --every 1h</code></td><td>Close what is open now, or make every key used in a folder ask for Touch ID once per window. <a href="#touch-id-window">More</a></td></tr>
-          <tr><td class="nw"><code>protect [NAME…]</code></td><td>Make production and admin keys ask before they are used. People only.</td></tr>
           <tr><td class="nw"><code>doctor</code></td><td>Find what is broken, with the fix to type. After an update, it names the files that still have the older setup; <code>ocluso setup</code> brings them up to date.</td></tr>
-          <tr><td class="nw"><code>keep FILE…</code> / <code>ssh new</code></td><td>Take in an SSH key or another key that is a file, or make a new SSH key.</td></tr>
-          <tr><td class="nw"><code>convert [FILE…]</code> / <code>dotenv</code></td><td>Move keys out of <code>.env</code> files, or show what they hold.</td></tr>
-          <tr><td class="nw"><code>sources</code></td><td>List the secret managers for <code>--from</code>.</td></tr>
-          <tr><td class="nw"><code>where [NAME…]</code></td><td>Which folders, commands and MCP servers use each key.</td></tr>
-          <tr><td class="nw"><code>integrations</code></td><td>Tools and MCP servers: connected or still missing.</td></tr>
-          <tr><td class="nw"><code>seen [NAME…]</code></td><td>Search saved AI conversations for your keys. People only.</td></tr>
-          <tr><td class="nw"><code>use NAME=OTHER</code></td><td>Use another key in this folder.</td></tr>
-          <tr><td class="nw"><code>mcp-keys [move|pin]</code></td><td>Find keys in MCP server settings and move them, or fix the version a server starts.</td></tr>
-          <tr><td class="nw"><code>commit-check [--install]</code></td><td>Stop a commit that contains a key.</td></tr>
-          <tr><td class="nw"><code>completion zsh|bash|fish</code></td><td>Tab completion.</td></tr>
-          <tr><td class="nw"><code>kube</code></td><td>Cluster logins: what is in plain text, move, restore, protect.</td></tr>
-          <tr><td class="nw"><code>guard-ai -t NAME -- CMD</code></td><td>Run an AI tool with its requests searched for your keys.</td></tr>
-          <tr><td class="nw"><code>policy</code></td><td>Which company rules apply here.</td></tr>
-          <tr><td class="nw"><code>mcp add [TOOL]</code></td><td>Connect another AI app.</td></tr>
+          <tr><td class="nw"><code>version</code> / <code>help</code></td><td>Version and usage.</td></tr>
+          <tr class="group"><th colspan="2" scope="colgroup">Keys</th></tr>
+          <tr><td class="nw"><code>list [--json] [--exit-code]</code></td><td>Status table, offline.</td></tr>
           <tr><td class="nw"><code>add NAME</code></td><td>Store a value from a hidden prompt, standard input, <code>--from-env</code> or <code>--from-rc</code>, or stand for an AWS profile with <code>--aws-profile</code>.</td></tr>
           <tr><td class="nw"><code>import [FILE…] [--clean]</code></td><td>Copy credentials from <code>.env</code>, <code>.npmrc</code> or <code>~/.aws/credentials</code>. <code>--clean</code> also takes them out of the files.</td></tr>
-          <tr><td class="nw"><code>login NAME</code> / <code>aws-profiles</code></td><td>Sign in to an AWS profile, or list the profiles.</td></tr>
-          <tr><td class="nw"><code>providers</code></td><td>List the supported providers.</td></tr>
           <tr><td class="nw"><code>edit NAME</code></td><td>Change metadata and policy.</td></tr>
           <tr><td class="nw"><code>rotate NAME [--check | --auto]</code></td><td>Replace the value and record the rotation date.</td></tr>
-          <tr><td class="nw"><code>rm NAME [--yes]</code></td><td>Delete the value and its metadata.</td></tr>
-          <tr><td class="nw"><code>list [--json] [--exit-code]</code></td><td>Status table, offline.</td></tr>
           <tr><td class="nw"><code>check [NAME…] [--quiet] [--json]</code></td><td>Test tokens against their providers.</td></tr>
-          <tr><td class="nw"><code>run [-t NAME]… [-e VAR=NAME]… -- CMD</code></td><td>Run a command with tokens in its environment and masked output.</td></tr>
+          <tr><td class="nw"><code>rm NAME [--yes]</code></td><td>Delete the value and its metadata.</td></tr>
           <tr><td class="nw"><code>copy NAME</code></td><td>Copy to the clipboard, cleared after 30 seconds. People only.</td></tr>
+          <tr><td class="nw"><code>send NAME PLACE</code></td><td>Put a key into GitHub's secrets (<code>github:OWNER/REPO</code>), a Kubernetes Secret (<code>k8s:CONTEXT/NAMESPACE/SECRET</code>), Vercel, GitLab and others, and keep the copy in step. <code>--by-hand PLACE</code> notes one you made yourself. People only.</td></tr>
+          <tr><td class="nw"><code>providers</code></td><td>List the supported providers.</td></tr>
+          <tr><td class="nw"><code>protect [NAME…]</code></td><td>Make production and admin keys ask before they are used. People only.</td></tr>
+          <tr><td class="nw"><code>level [--floor LEVEL]</code> <span class="ver">0.16</span></td><td>How careful Ocluso is with each key, and the least for all keys. <a href="#levels">More</a></td></tr>
+          <tr><td class="nw"><code>holder [move|back] NAME</code> <span class="ver">0.16</span></td><td>Seal a key in the Mac app, take it back, or change where it may go. People only. <a href="#sealed">More</a></td></tr>
+          <tr class="group"><th colspan="2" scope="colgroup">Use them</th></tr>
+          <tr><td class="nw"><code>run [-t NAME]… -- CMD</code></td><td>Run a command with tokens in its environment and masked output. With <code>--stand-in</code>, an AI tool gets a <a href="#stand-in">stand-in</a>, and its requests are searched for your other keys.</td></tr>
           <tr><td class="nw"><code>map</code> / <code>unmap</code></td><td>Show or change which variable names a secret is injected as.</td></tr>
+          <tr><td class="nw"><code>use NAME=OTHER</code></td><td>Use another key in this folder.</td></tr>
+          <tr><td class="nw"><code>which VARIABLE</code> <span class="ver">0.16</span></td><td>Which key each folder gets for a variable, and why. <a href="#which">More</a></td></tr>
           <tr><td class="nw"><code>shims [list|sync|add CMD|rm CMD]</code></td><td>Manage the command wrappers.</td></tr>
+          <tr><td class="nw"><code>programs [allow CMD]</code> <span class="ver">0.16</span></td><td>Which program each linked command name is. Another one with that name asks once. <a href="#programs">More</a></td></tr>
+          <tr><td class="nw"><code>login NAME</code> / <code>aws-profiles</code></td><td>Sign in to an AWS profile, or list the profiles.</td></tr>
+          <tr class="group"><th colspan="2" scope="colgroup">Projects and files</th></tr>
+          <tr><td class="nw"><code>convert [FILE…]</code></td><td>Move keys out of <code>.env</code> files. <code>--dry-run</code> only shows what they hold.</td></tr>
+          <tr><td class="nw"><code>keep FILE…</code> / <code>ssh new</code></td><td>Take in an SSH key or another key that is a file, or make a new SSH key.</td></tr>
+          <tr><td class="nw"><code>kube</code></td><td>Cluster logins: what is in plain text, move, restore, protect.</td></tr>
           <tr><td class="nw"><code>project init [KEY…]</code></td><td>Write <code>.ocluso.toml</code>. Without names, finds the keys the code reads and asks. Also <code>project check</code> and <code>project show</code>.</td></tr>
           <tr><td class="nw"><code>trust [DIR]</code> / <code>untrust [DIR]</code></td><td>Approve or withdraw approval of a repository's file. <code>trust --list</code> shows approvals.</td></tr>
-          <tr><td class="nw"><code>backend</code> / <code>migrate</code></td><td>Show or change where values are stored, and move tokens between stores.</td></tr>
-          <tr><td class="nw"><code>setup</code> / <code>teardown</code></td><td>Integrate the shell and agents, or undo it.</td></tr>
-          <tr><td class="nw"><code>scan-rc</code></td><td>Report tokens exported in shell rc files. Never edits them.</td></tr>
-          <tr><td class="nw"><code>cleanup [FILE:LINE…]</code></td><td>Remove shell-file lines, history entries and commands saved by Claude Code whose key is already stored. Asks first. People only.</td></tr>
+          <tr><td class="nw"><code>commit-check [--install]</code></td><td>Stop a commit that contains a key.</td></tr>
+          <tr><td class="nw"><code>view FILE</code></td><td>Read a settings file with its keys shown as dots. People only.</td></tr>
+          <tr class="group"><th colspan="2" scope="colgroup">Limits</th></tr>
+          <tr><td class="nw"><code>lock</code> / <code>lock DIR --every 1h</code></td><td>Close what is open now, or make every key used in a folder ask for Touch ID once per window. <a href="#touch-id-window">More</a></td></tr>
+          <tr><td class="nw"><code>lock DIR --agents</code> <span class="ver">0.16</span></td><td>AI agents need Touch ID at every use of a key in a folder, or with <code>--scratch</code> in temporary folders. <a href="#agents-each">More</a></td></tr>
+          <tr><td class="nw"><code>rules [init|test|apply]</code> <span class="ver">0.16</span></td><td>What a key may do: reads pass, secrets ask. <a href="#rules">More</a></td></tr>
+          <tr><td class="nw"><code>pause</code> / <code>resume</code> <span class="ver">0.16</span></td><td>Stop giving keys to one agent conversation or to all agents, and give them back. Resuming is for people. <a href="#pause">More</a></td></tr>
+          <tr><td class="nw"><code>lockdown [AGENT]</code> <span class="ver">0.16</span></td><td>Make Ocluso an agent's only way to a key, and prove it. <a href="#lockdown">More</a></td></tr>
+          <tr><td class="nw"><code>decoy [plant|remove]</code> <span class="ver">0.16</span></td><td>Fake keys that tell you when something uses them. People only. <a href="#decoys">More</a></td></tr>
+          <tr><td class="nw"><code>policy</code></td><td>Which company rules apply here.</td></tr>
+          <tr class="group"><th colspan="2" scope="colgroup">What happened</th></tr>
+          <tr><td class="nw"><code>alerts</code> / <code>alerts ok</code></td><td>Did something new use a key, or was anything refused? People only.</td></tr>
+          <tr><td class="nw"><code>alerts cloud</code> / <code>alerts ask</code></td><td>Is an alert's cluster in your own cloud account? Claude Code's opinion on an alert. <a href="#alerts">More</a></td></tr>
+          <tr><td class="nw"><code>alerts ok --group ID</code> <span class="ver">0.16</span></td><td>Answer a group of new hosts at once. <code>alerts allowed</code> lists what you allowed that way. <a href="#alert-groups">More</a></td></tr>
+          <tr><td class="nw"><code>notify</code> <span class="ver">0.16</span></td><td>What the Mac app tells you about. AI agents can't change it.</td></tr>
           <tr><td class="nw"><code>log [--verify]</code></td><td>Read the audit trail, or check that nothing was removed from it.</td></tr>
+          <tr><td class="nw"><code>where [NAME…]</code></td><td>Which folders, commands and MCP servers use each key.</td></tr>
+          <tr><td class="nw"><code>impact NAME</code></td><td>What replacing a key touches, and the steps. <a href="#where">More</a></td></tr>
+          <tr><td class="nw"><code>review</code> <span class="ver">0.16</span></td><td>The monthly look at approvals, keys and agents left unused. <a href="#review">More</a></td></tr>
+          <tr><td class="nw"><code>seen [NAME…]</code></td><td>Search saved AI conversations for your keys. People only.</td></tr>
+          <tr><td class="nw"><code>hacked [--cancel]</code></td><td>After a break-in: what to replace first, or revoke at once. People only.</td></tr>
+          <tr class="group"><th colspan="2" scope="colgroup">Plain-text copies and logins</th></tr>
+          <tr><td class="nw"><code>cleanup [FILE:LINE…]</code></td><td>Remove shell-file lines, history entries and commands saved by Claude Code whose key is already stored. Asks first. <code>--dry-run</code> only lists them, with the keys still to store. People only.</td></tr>
           <tr><td class="nw"><code>unset NAME…</code></td><td>Unset a key's variable in every open zsh and bash terminal. People only.</td></tr>
-          <tr><td class="nw"><code>guard -- 'CMD'</code></td><td>Show whether the agent guard would block a command.</td></tr>
+          <tr><td class="nw"><code>logins [move|restore]</code></td><td>Take over the logins gh, npm, aws, docker and terraform keep themselves. People only.</td></tr>
+          <tr class="group"><th colspan="2" scope="colgroup">AI tools and shell</th></tr>
+          <tr><td class="nw"><code>setup</code> / <code>teardown</code></td><td>Integrate the shell and agents, or undo it.</td></tr>
+          <tr><td class="nw"><code>integrations</code></td><td>Tools and MCP servers: connected or still missing.</td></tr>
+          <tr><td class="nw"><code>agents [add PROGRAM]</code> <span class="ver">0.16</span></td><td>The AI tools that use your keys. <code>add</code> names one Ocluso doesn't know. <a href="#other-ai-tools">More</a></td></tr>
+          <tr><td class="nw"><code>mcp-keys [move|pin]</code></td><td>Find keys in MCP server settings and move them, or fix the version a server starts.</td></tr>
+          <tr><td class="nw"><code>mcp add [TOOL]</code></td><td>Connect another AI app.</td></tr>
           <tr><td class="nw"><code>mcp</code></td><td>Run the MCP server.</td></tr>
-          <tr><td class="nw"><code>version</code> / <code>help</code></td><td>Version and usage.</td></tr>
+          <tr><td class="nw"><code>guard -- 'CMD'</code></td><td>Show whether the agent guard would block a command.</td></tr>
+          <tr><td class="nw"><code>completion zsh|bash|fish</code></td><td>Tab completion.</td></tr>
+          <tr class="group"><th colspan="2" scope="colgroup">Where keys are kept</th></tr>
+          <tr><td class="nw"><code>backend</code> / <code>migrate</code></td><td>Show or change where values are stored, and move tokens between stores.</td></tr>
+          <tr><td class="nw"><code>move --save</code>, <code>move FILE</code></td><td>Set up your keys on a new computer. People only.</td></tr>
+          <tr><td class="nw"><code>sources</code></td><td>List the secret managers for <code>--from</code>.</td></tr>
         </tbody>
       </table>
     </div>
+    <p><code>scan-rc</code>, <code>dotenv</code> and <code>guard-ai</code> still work and are being retired. Use <code>cleanup --dry-run</code>, <code>convert --dry-run</code> and <code>run --stand-in</code>.</p>
   </section>
 
   <!-- ================= SOURCE ================= -->
