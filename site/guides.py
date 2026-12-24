@@ -45,6 +45,15 @@ def link(url):
 
 
 def inline(text):
+    # A link whose text holds `code` is set aside first: the split below would
+    # cut it in two and leave the Markdown on the page.
+    kept = []
+
+    def keep(m):
+        kept.append(f'<a href="{html.escape(link(m.group(2)))}">{inline(m.group(1))}</a>')
+        return f"\x00{len(kept) - 1}\x00"
+
+    text = re.sub(r"\[((?:[^\]`]|`[^`]+`)*`[^`]+`(?:[^\]`]|`[^`]+`)*)\]\(([^)\s]+)\)", keep, text)
     out = []
     for i, part in enumerate(re.split(r"(`[^`]+`)", text)):
         if i % 2:
@@ -55,7 +64,7 @@ def inline(text):
         part = re.sub(r"\[([^\]]+)\]\(([^)\s]+)\)",
                       lambda m: f'<a href="{html.escape(link(m.group(2)))}">{m.group(1)}</a>', part)
         out.append(part)
-    return "".join(out)
+    return re.sub(r"\x00(\d+)\x00", lambda m: kept[int(m.group(1))], "".join(out))
 
 
 def slug(text):

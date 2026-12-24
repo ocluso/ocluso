@@ -99,7 +99,7 @@ git add .env.example</code></pre></figure>
 npm run dev</code></pre></figure>
 <p>See <a href="guide-python-ai.html">Python and AI SDKs</a> for how that works; it is the same for Node.</p>
 <h2 id="check-it-works">Check it works</h2>
-<figure class="code"><pre><code>ocluso dotenv                    # which keys the env files refer to, and which are still plain text
+<figure class="code"><pre><code>ocluso convert --dry-run         # which keys the env files refer to, and which are still plain text
 ocluso doctor
 ocluso log --since 1h            # which keys `npm run dev` got, from which folder</code></pre></figure>
 <h2 id="ocluso-s-defaults-and-when-to-tighten-them">Ocluso's defaults, and when to tighten them</h2>

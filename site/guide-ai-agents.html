@@ -89,7 +89,7 @@ ocluso mcp-keys move             # quit the apps first
 ocluso mcp-keys pin github       # write the exact version npx has now, so that each start runs the same code</code></pre></figure>
 <p>The file then holds a placeholder such as <code>{{ocluso:GITHUB_PERSONAL_ACCESS_TOKEN}}</code>, and the server starts through <code>ocluso mcp-run</code>, which fills it in and becomes the server. Remote servers are only listed, since the app sends that key itself. If you edit a moved server by hand or with <code>pin</code>, run <code>ocluso mcp-keys approve</code>.</p>
 <h2 id="claude-code-with-your-own-anthropic-api-key">Claude Code with your own Anthropic API key</h2>
-<figure class="code"><pre><code>ocluso guard-ai -t ANTHROPIC_API_KEY -- claude</code></pre></figure>
+<figure class="code"><pre><code>ocluso run --stand-in -t ANTHROPIC_API_KEY -- claude</code></pre></figure>
 <p>Claude Code gets a stand-in for your API key, and any other stored key found in what it sends to Anthropic is replaced by <code>[REDACTED:NAME]</code> first. This doesn't work with a Claude.ai login. More in <a href="claude-code-api-keys.html">How to use Claude Code without giving it your API keys</a>.</p>
 <h2 id="has-an-agent-already-seen-a-key">Has an agent already seen a key?</h2>
 <figure class="code"><pre><code>ocluso seen</code></pre></figure>
