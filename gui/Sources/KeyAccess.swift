@@ -54,13 +54,16 @@ struct KeyWho: View {
 
     /// The columns: the classes ocluso's rules can tell apart for this key's programs, from `list --json`'s packs.
     /// A key without a pack has one, Use: every action of it is "unknown" to the rules.
+    /// A key with a pack ends in Other commands: what the pack doesn't know (curl, a script), which asks with
+    /// Touch ID every time once any cell is set, unless that column says otherwise.
     static func columns(_ packs: [String]) -> [(String, String, String)] {
         let p = Set(packs)
         if p.isEmpty { return [("unknown", "Use", "any command")] }
-        if p.isSubset(of: ["gh", "git"]) { return [("read", "Read", "gh pr list, git fetch"), ("write", "Push", "git push, tags, releases"), ("admin", "Admin", "secrets, workflows, settings")] }
-        if p == ["aws"] { return [("read", "Read", "describe, list, get"), ("write", "Change", "create, put, update"), ("admin", "Admin", "secrets, IAM, deletes")] }
-        if p == ["kubectl"] { return [("read", "Read", "get, describe, logs"), ("write", "Change", "apply, scale, rollout"), ("admin", "Admin", "secrets, exec, delete")] }
-        return [("read", "Read", "looks, lists"), ("write", "Change", "creates, updates"), ("admin", "Admin", "secrets, access, deletes")]
+        let other = ("unknown", "Other commands", "curl, scripts, other tools")
+        if p.isSubset(of: ["gh", "git"]) { return [("read", "Read", "gh pr list, git fetch"), ("write", "Push", "git push, tags, releases"), ("admin", "Admin", "secrets, workflows, settings"), other] }
+        if p == ["aws"] { return [("read", "Read", "describe, list, get"), ("write", "Change", "create, put, update"), ("admin", "Admin", "secrets, IAM, deletes"), other] }
+        if p == ["kubectl"] { return [("read", "Read", "get, describe, logs"), ("write", "Change", "apply, scale, rollout"), ("admin", "Admin", "secrets, exec, delete"), other] }
+        return [("read", "Read", "looks, lists"), ("write", "Change", "creates, updates"), ("admin", "Admin", "secrets, access, deletes"), other]
     }
     private var classes: [(String, String, String)] { Self.columns(token.packs ?? []) }
     private var plain: Bool { classes.count == 1 }
