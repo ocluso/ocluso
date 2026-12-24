@@ -49,7 +49,16 @@ do {
     } else if args.count > 1 && args[1] == "who" {
         // Who may use it: columns by what the rules can tell apart, and "unknown" kept in the app's own tables.
         let cols = MainActor.assumeIsolated { [KeyWho.columns(["gh", "git"]), KeyWho.columns([]), KeyWho.columns(["aws"])].map { $0.map(\.1) } }
-        guard cols == [["Read", "Push", "Admin"], ["Use"], ["Read", "Change", "Admin"]] else { print("WHO FAILED: \(cols)"); exit(1) }
+        guard cols == [["Read", "Push", "Admin", "Other commands"], ["Use"], ["Read", "Change", "Admin", "Other commands"]] else { print("WHO FAILED: \(cols)"); exit(1) }
+        // Other commands shows what the rules do: Allow with no table, Touch ID each once a cell is set, and its own setting after that.
+        var g = RulesFile()
+        let shown = { MainActor.assumeIsolated { KeyWho.value(g, "G", "", "unknown") } }
+        guard shown() == "allow" else { print("WHO FAILED: other with no table is \(shown())"); exit(1) }
+        g.keys["G"] = RulesFile.KeyTable(all: ["write": "touch-id 1h"])
+        let said = MainActor.assumeIsolated { KeyWho.sentence("G", file: g, packs: ["gh", "git"]) }
+        guard shown() == "touch-id each", said.contains("Other commands: everyone with Touch ID every time.") else { print("WHO FAILED: other with a table is \(shown()); \(said)"); exit(1) }
+        g.keys["G"] = RulesFile.KeyTable(all: ["write": "touch-id 1h", "unknown": "allow"])
+        guard shown() == "allow" else { print("WHO FAILED: other set to allow is \(shown())"); exit(1) }
         var f = RulesFile()
         f.keys["K"] = RulesFile.KeyTable(all: ["unknown": "deny"], agents: ["unknown": "touch-id each"])
         try f.write()
