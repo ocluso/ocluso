@@ -350,3 +350,80 @@ func TestMaskSecretsLeavesExamplesAlone(t *testing.T) {
 		t.Errorf("scheme should be kept: %s", m)
 	}
 }
+
+// A terminal the user left out is not connected by a plain setup, is not
+// called missing, and comes back when they ask for it by name.
+func TestTerminalLeftOut(t *testing.T) {
+	home, o := newHome(t)
+	rc := filepath.Join(home, ".zshrc")
+	before, _ := os.ReadFile(rc)
+
+	o.Only = nil               // a plain `ocluso setup`: what is found here
+	o.Skip = []string{"shell"} // --agents-only, or that answer
+	changes, err := PlanSetup(o)
+	if err != nil || len(changes) == 0 {
+		t.Fatalf("plan: %v, %d changes", err, len(changes))
+	}
+	for _, c := range changes {
+		if c.Component == "shell" {
+			t.Fatalf("the shell is planned though it is left out: %s", c.Path)
+		}
+	}
+	if err := Apply(o, changes, true); err != nil {
+		t.Fatal(err)
+	}
+	if err := SetSkip(o, "shell", true); err != nil {
+		t.Fatal(err)
+	}
+	if now, _ := os.ReadFile(rc); string(now) != string(before) {
+		t.Fatalf("the shell file changed:\n%s", now)
+	}
+
+	o.Skip = nil // a plain `ocluso setup`, later
+	if !LeftOut(o, "shell") || Wanted(o)["shell"] {
+		t.Fatalf("the choice was not kept: left out %v, wanted %v", LeftOut(o, "shell"), Wanted(o)["shell"])
+	}
+	if st := Status(o); st["shell"] != "left out" || st["claude"] != "set up" {
+		t.Fatalf("status: shell %q, claude %q", st["shell"], st["claude"])
+	}
+	if changes, err := PlanSetup(o); err != nil || len(changes) != 0 {
+		t.Fatalf("a plain setup wants to change %d files: %v", len(changes), err)
+	}
+
+	only := o // `ocluso setup --only shell`
+	only.Only = []string{"shell"}
+	changes, err = PlanSetup(only)
+	if err != nil || len(changes) == 0 {
+		t.Fatalf("asked for by name, the shell must be planned: %v", err)
+	}
+	if err := Apply(only, changes, true); err != nil {
+		t.Fatal(err)
+	}
+	if err := SetSkip(o, "shell", false); err != nil {
+		t.Fatal(err)
+	}
+	if LeftOut(o, "shell") || !Wanted(o)["shell"] || Status(o)["shell"] != "set up" {
+		t.Fatalf("the shell did not come back: left out %v, status %q", LeftOut(o, "shell"), Status(o)["shell"])
+	}
+	if err := SetSkip(o, "shell", false); err != nil { // said twice: nothing to do
+		t.Fatal(err)
+	}
+}
+
+// Without a record there is nothing to take a choice out of, and none is made.
+func TestSetSkipWithoutManifest(t *testing.T) {
+	_, o := newHome(t)
+	o.Only = nil
+	if err := SetSkip(o, "shell", false); err != nil {
+		t.Fatal(err)
+	}
+	if m, _ := LoadManifest(o); m != nil {
+		t.Fatal("a record was made for no choice")
+	}
+	if err := SetSkip(o, "shell", true); err != nil {
+		t.Fatal(err)
+	}
+	if !LeftOut(o, "shell") || Status(o)["shell"] != "left out" {
+		t.Fatalf("the choice was not kept: status %q", Status(o)["shell"])
+	}
+}

@@ -953,9 +953,13 @@ func (a *App) printStartIn(dir, file, usual string) {
 		if strings.Contains(":"+os.Getenv("PATH")+":", ":"+config.ShimDir()+":") {
 			a.printf("Another %s comes first on your PATH here, so the prefix is needed.\n", bare)
 		} else {
-			if o, err := a.setupOptions(&args{}); err == nil && setup.Status(o)["shell"] == "set up" {
+			o, err := a.setupOptions(&args{})
+			switch st := setup.Status(o)["shell"]; {
+			case err == nil && st == "set up":
 				a.printf("In a new terminal, `%s` alone is enough.\n", start)
-			} else {
+			case err == nil && st == "left out": // their choice: a plain `ocluso setup` wouldn't connect it
+				a.printf("To leave out `ocluso run --`, connect your terminal: ocluso setup --only shell\n")
+			default:
 				a.printf("To leave out `ocluso run --`, connect your shell once: ocluso setup\n")
 			}
 		}

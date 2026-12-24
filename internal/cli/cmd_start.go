@@ -305,7 +305,9 @@ func (a *App) cmdStart(in []string) error {
 		a.showMasked(f, done)
 	}
 	end := a.paint(a.Stdout, bold, "Done.") + " New terminals are ready"
-	if line := refreshLine(moved); line != "" && (len(changes) > 0 || len(moved) > 0) {
+	if !terminalConnected(o) && setup.LeftOut(o, "shell") { // a choice made with `ocluso setup`
+		end = a.paint(a.Stdout, bold, "Done.") + " Your terminal is left as it is: there, start what needs a key with `ocluso run -- COMMAND`.\n"
+	} else if line := refreshLine(moved); line != "" && (len(changes) > 0 || len(moved) > 0) {
 		end += "; for this one, paste:\n\n  " + line + "\n"
 	} else {
 		end += ".\n"

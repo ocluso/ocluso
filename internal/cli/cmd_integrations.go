@@ -292,6 +292,10 @@ func (a *App) cmdIntegrations(in []string) error {
 func (a *App) printIntegrations(tools []setup.Tool, servers []mcpView) {
 	by := map[string][]setup.Tool{}
 	for _, t := range tools {
+		if t.ID == "shell" && t.Note == setup.LeftOutNote { // the user's choice: not something missing
+			by["left"] = append(by["left"], t)
+			continue
+		}
 		by[t.Status] = append(by[t.Status], t)
 	}
 	n := map[string]int{}
@@ -326,6 +330,9 @@ func (a *App) printIntegrations(tools []setup.Tool, servers []mcpView) {
 			}
 		}
 	}
+	for _, t := range by["left"] {
+		fmt.Fprintf(tw, "  %s\t%s\t%s\n", "left out", t.Name, "your choice; to connect it: "+t.Fix)
+	}
 	tw.Flush()
 	var absent []string
 	for _, t := range by["not_installed"] {
@@ -337,10 +344,17 @@ func (a *App) printIntegrations(tools []setup.Tool, servers []mcpView) {
 	if len(setupFor) > 0 {
 		a.printf("\n  To add %s:\n    ocluso setup\n", strings.Join(setupFor, ", "))
 	}
+	var noShell []string // one note for all of them
 	for _, t := range tools {
-		if t.Note != "" {
+		if len(by["left"]) > 0 && setup.UsesShell(t.ID) && t.Status != "not_installed" {
+			noShell = append(noShell, t.Name)
+		}
+		if t.Note != "" && t.Note != setup.NoShellNote && t.Note != setup.LeftOutNote { // the shell's own line says it
 			a.printf("\n  %s: %s\n", t.Name, t.Note)
 		}
+	}
+	if len(noShell) > 0 {
+		a.printf("\n  %s: %s\n", andList(noShell), setup.NoShellNote)
 	}
 
 	a.printf("\n  Any other AI app: ocluso mcp add\n\nMCP SERVERS\n")

@@ -15,6 +15,9 @@ check whether a credential works and see when Ocluso supplied it.
 - Claude Code, Codex, Cursor, Claude Desktop, Gemini CLI, Windsurf, VS Code, opencode, JetBrains (Junie), Zed, Cline, Amp and goose pick it up automatically. Obvious attempts to read a value
   fail with a pointer to the right command. This is a strong seatbelt, not a wall: a determined
   program running as you can still reach the keychain ([threat model](docs/THREAT_MODEL.md)).
+- `ocluso setup` lists every file it would change and asks before it changes one, and `ocluso teardown` puts
+  them back as they were. At that question you can leave your terminal as it is and connect only your AI agents
+  ([how](#without-shims-in-your-terminal)).
 - Includes a macOS menu-bar app and a small [Raycast extension](raycast/README.md) to see which keys need attention and to add or replace one.
 
 ## Install
@@ -153,7 +156,7 @@ secret managers, SSH keys, version managers, scripts and cron, and log tools:
 | `trust [DIR\|FILE] [--yes]` / `untrust [DIR\|FILE]` / `trust --list` | Approve a repo's `.ocluso.toml` and the references in its `.env` on this machine. Nothing they ask for is injected before that. Humans only |
 | `shims [list\|sync\|add CMD\|rm CMD]` | Commands that get tokens automatically |
 | `programs [allow CMD [PROGRAM]\|forget CMD]` | Which program each of those names is. Another one with that name asks once |
-| `setup` / `teardown` | Integrate shell + agents / undo everything. Both list the files they would change and ask first; `--diff` (or `d` at the prompt) shows every changed line, `--dry-run` only previews |
+| `setup` / `teardown` | Integrate shell + agents / undo everything. Both list the files they would change and ask first; `--diff` (or `d` at the prompt) shows every changed line, `--dry-run` only previews. `setup --agents-only` (or `a` at the prompt) leaves your terminal as it is |
 | `hacked` / `hacked --cancel [NAME…]` | A break-in? Every key, the worst first, and cancel them at once. Humans only. See [below](#after-a-break-in) |
 | `alerts` / `alerts ok` | Did something new use a key, or was anything refused? Humans only. See [below](#when-something-new-uses-a-key) |
 | `logins` / `logins move [gh\|npm\|aws\|docker\|terraform]` | Take over the logins those programs keep themselves. Humans only. See [below](#logins-of-gh-npm-aws-docker-and-terraform) |
@@ -1305,11 +1308,22 @@ These cases are tested with stand-ins for tfenv, asdf and mise (`e2e/versionmgr_
 
 If you'd rather nothing changed PATH in your terminal:
 
-- `ocluso setup --only claude,codex,cursor` connects your agents and leaves your shell files alone.
-  Inside an agent's session, Ocluso still puts its shims first, so `gh` and `tofu` get their
-  keys there. Its hooks stop commands that would read a key, in any case.
+- Where `ocluso setup` asks `Apply?`, answer `a`: "yes, but leave my terminal as it is". Or run
+  `ocluso setup --agents-only`. Your AI tools are connected and your shell file is not changed.
+- Ocluso keeps to it. A later `ocluso setup` doesn't add your terminal, and `ocluso doctor` and
+  `ocluso integrations` say "left out", not "missing". `ocluso setup --only shell` connects it after
+  all, and `ocluso teardown --only shell` takes a connected terminal out and remembers that too.
+- **Claude Code** puts Ocluso's shims first by itself at the start of a session, so `gh` and `tofu`
+  get their keys there as before. **Every other AI tool** (Codex, Cursor, Gemini CLI and the rest)
+  finds the shims through your shell file. Without it, a command they run gets its key with
+  `ocluso run -- COMMAND` or through Ocluso's MCP tool.
+- The hooks that stop a command which would read a key are in each tool's own settings, so they
+  work either way. The `security` and `secret-tool` wrappers that back them up are in the shell
+  file, so they are not there.
 - In your terminal, start what needs a key with `ocluso run -t NAME -- COMMAND`, or declare
   the keys once in the repository's `.ocluso.toml` and use `ocluso run -- COMMAND`.
+- Plain `ocluso`, the first-run command, doesn't offer that answer, because it also takes keys out
+  of your shell files. Run `ocluso setup --agents-only` first, and it keeps to it.
 - `ocluso shims rm COMMAND` removes one shim. `ocluso convert --no-shim` doesn't add one.
 
 ### Stop a key from being committed
@@ -2122,7 +2136,8 @@ The app never displays a stored value. It drives the CLI, and new values pass to
 `ocluso setup` lists every file it would touch (what it keeps there and how many lines
 change), applies only after you confirm, and backs up originals. Press `d` at the prompt, or
 pass `--diff`, to read a unified diff of every changed line first; `--dry-run` previews
-without asking. `ocluso teardown` undoes it. A file you haven't touched
+without asking. Press `a` there, or pass `--agents-only`, to connect your AI tools and leave
+your shell file as it is ([what that means](#without-shims-in-your-terminal)). `ocluso teardown` undoes it. A file you haven't touched
 since is restored byte-for-byte; otherwise only ocluso's block or keys are removed and
 your later edits are kept. Running setup again is a no-op.
 

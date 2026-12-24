@@ -40,7 +40,8 @@ func (a *App) cmdHome() error {
 	}
 	dir, inProject := startDir()
 	pdir, _ := projectDir()
-	if setup.Status(o)["shell"] != "set up" || len(f.Tokens) == 0 && !(inProject && a.repoNeeds(pdir)) {
+	// A terminal left out on purpose is as settled as a connected one.
+	if st := setup.Status(o)["shell"]; st != "set up" && st != "left out" || len(f.Tokens) == 0 && !(inProject && a.repoNeeds(pdir)) {
 		a.offers = inProject && a.atTerminal() && a.canOffer(f, pdir)
 		a.more = a.offers || inProject && a.atTerminal() && a.repoNeeds(pdir)
 		defer func() {
@@ -372,7 +373,7 @@ func (a *App) planStartSetup(o *setup.Options) (changes []setup.Change, left []s
 	if changes, err = setup.PlanSetup(*o); err == nil {
 		return changes, nil, nil
 	}
-	found := setup.Detected(*o)
+	found := setup.Wanted(*o)
 	var good []string
 	for _, c := range setup.Components {
 		one := *o

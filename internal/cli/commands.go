@@ -410,9 +410,9 @@ var commands = []*command{
 		ex:   [][2]string{{"A command", "ocluso guard -- 'echo $GITHUB_TOKEN'"}, {"A file", "ocluso guard --path ~/.zshrc"}}},
 
 	{name: "setup", group: gAgents, short: "connect your shell and AI tools", usage: []string{"setup [options]", "setup --status"}, also: "connect integrate configure-shell",
-		long: "Lists the files it would change and asks first. Undo: ocluso teardown",
-		opts: []option{oDry, {"diff", "d", "", "show every changed line", ""}, oYes, {"only", "", "TOOL,...", "only these", "tools"}, {"status", "", "", "what is connected", ""}, oJSON, {"bin", "", "PATH", "the ocluso those tools should start", "files"}},
-		ex:   [][2]string{{"See it first", "ocluso setup --dry-run --diff"}, {"Only Claude Code", "ocluso setup --only claude"}}, see: "integrations, mcp add, teardown"},
+		long: "Lists the files it would change and asks first. At that question you can also leave your terminal as it is: then only your AI tools are connected, and in your terminal you start what needs a key with `ocluso run`. Undo: ocluso teardown",
+		opts: []option{oDry, {"diff", "d", "", "show every changed line", ""}, oYes, {"only", "", "TOOL,...", "only these", "tools"}, {"agents-only", "", "", "your AI tools, and not your terminal: your shell file stays as it is", ""}, {"status", "", "", "what is connected", ""}, oJSON, {"bin", "", "PATH", "the ocluso those tools should start", "files"}},
+		ex:   [][2]string{{"See it first", "ocluso setup --dry-run --diff"}, {"Only Claude Code", "ocluso setup --only claude"}, {"Your AI tools, not your terminal", "ocluso setup --agents-only"}}, see: "integrations, mcp add, teardown"},
 	{name: "teardown", aliases: []string{"unsetup"}, group: gAgents, short: "undo everything setup did; your keys stay", usage: []string{"teardown [options]"}, also: "uninstall disconnect undo",
 		opts: []option{oDry, {"diff", "d", "", "show every changed line", ""}, oYes, {"only", "", "TOOL,...", "only these", "tools"}, {"status", "", "", "what is connected", ""}, oJSON, {"bin", "", "PATH", "same as for setup", "files"}},
 		ex:   [][2]string{{"See it first", "ocluso teardown --dry-run"}, {"Only one tool", "ocluso teardown --only cursor"}, {"Undo everything", "ocluso teardown"}}, see: "setup"},

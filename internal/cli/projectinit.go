@@ -298,11 +298,15 @@ func (a *App) printReady(cmds []string) {
 		a.printf("\nReady. Run %s as usual.\n", list)
 		return
 	}
-	if o, err := a.setupOptions(&args{}); err == nil && setup.Status(o)["shell"] == "set up" {
+	o, err := a.setupOptions(&args{})
+	switch st := setup.Status(o)["shell"]; {
+	case err == nil && st == "set up":
 		a.printf("\nReady. Run %s as usual in a new terminal. In this one, first paste:  . %s\n", list, sourcePath(config.ShellInit()))
-		return
+	case err == nil && st == "left out": // their choice: a plain `ocluso setup` wouldn't connect it
+		a.printf("\nReady. Your terminal is left as it is, so start it with: ocluso run -- %s\nTo run %s as usual there: ocluso setup --only shell\n", here[0], list)
+	default:
+		a.printf("\nReady. To run %s as usual, connect your shell once: ocluso setup\n", list)
 	}
-	a.printf("\nReady. To run %s as usual, connect your shell once: ocluso setup\n", list)
 }
 
 // finishInit connects the commands and takes the keys that are missing, so that
