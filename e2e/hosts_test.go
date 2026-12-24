@@ -245,9 +245,11 @@ func TestAskNewHosts(t *testing.T) {
 		strings.Contains(errb, "If it is expected: ocluso edit DEPLOY_KEY --allow-host third.ocluso-test.invalid"), "said: %s", errb)
 	lg, _ := b.do("", "log", "--event", "denied", "-n", "0")
 	must(t, strings.Contains(lg, "a new host, third.ocluso-test.invalid: the answer was no"), "log: %s", lg)
-	// https: no tunnel.
-	o, _, _ := s.tw("", b.env, "run", "-t", "DEPLOY_KEY", "--", "sh", "-c", "curl -s -m 20 -o /dev/null https://third.ocluso-test.invalid/x; echo exit=$?")
-	must(t, strings.Contains(o, "exit=56"), "https to a refused host: %s", o)
+	// https: no tunnel. What curl calls that differs by its version (56 from macOS's curl, 7 from
+	// Ubuntu's), so this goes by curl not getting through and by what ocluso says afterwards.
+	o, errb, _ := s.tw("", b.env, "run", "-t", "DEPLOY_KEY", "--", "sh", "-c", "curl -s -m 20 -o /dev/null -w 'proxy=%{http_connect} ' https://third.ocluso-test.invalid/x; echo exit=$?")
+	must(t, strings.Contains(o, "exit=") && !strings.Contains(o, "exit=0") && strings.Contains(errb, "kept this command from connecting to third.ocluso-test.invalid"), "https to a refused host: %s %s", o, errb)
+	t.Logf("https to a refused host, as curl saw it: %s", strings.TrimSpace(o))
 	b.prompts()
 
 	// An agent is told to ask the user, and can't allow the host or switch the question off.
