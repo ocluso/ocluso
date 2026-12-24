@@ -141,6 +141,7 @@
 /* Narrow screens: let wide tables scroll sideways instead of breaking code mid-word. */
 @media (max-width: 640px) {
   .doc table { min-width: 540px; }
+  .doc table.services { min-width: 0; }
   .doc td code { overflow-wrap: normal; }
   .doc .exit-codes { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }

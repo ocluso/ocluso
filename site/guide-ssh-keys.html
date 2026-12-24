@@ -28,7 +28,7 @@
   <script src="script.js?v=dev" defer></script>
   <script src="docs.js?v=dev" defer></script>
   <meta name="twitter:card" content="summary_large_image">
-  <script type="application/ld+json">{"@context": "https://schema.org", "@type": "TechArticle", "headline": "SSH keys, Apple .p8 keys and other key files with ocluso", "description": "Take SSH private keys, App Store Connect .p8 keys, .pem certificates and service account files off the disk. ssh and git keep working, and other tools get a temporary copy only while they run.", "url": "https://ocluso.example.com/guide-ssh-keys.html", "datePublished": "2026-12-10", "dateModified": "2026-12-10", "author": {"@type": "Organization", "name": "Ocluso", "url": "https://ocluso.example.com/"}, "mainEntityOfPage": "https://ocluso.example.com/guide-ssh-keys.html", "image": "https://ocluso.example.com/og.png"}</script>
+  <script type="application/ld+json">{"@context": "https://schema.org", "@type": "TechArticle", "headline": "SSH keys, Apple .p8 keys and other key files with ocluso", "description": "Take SSH private keys, App Store Connect .p8 keys, .pem certificates and service account files off the disk. ssh and git keep working, and other tools get a temporary copy only while they run.", "url": "https://ocluso.example.com/guide-ssh-keys.html", "datePublished": "2026-12-24", "dateModified": "2026-12-24", "author": {"@type": "Organization", "name": "Ocluso", "url": "https://ocluso.example.com/"}, "mainEntityOfPage": "https://ocluso.example.com/guide-ssh-keys.html", "image": "https://ocluso.example.com/og.png"}</script>
   <script data-goatcounter="https://ocluso.goatcounter.com/count" async src="https://gc.zgo.at/count.js"></script>
 </head>
 <body>
@@ -91,6 +91,7 @@
           <li class="sub2"><a href="#in-the-docs">In the docs</a></li>
           <li><a href="integrations.html#your-shell-and-scripts">Your shell and scripts</a></li>
           <li><a href="integrations.html#your-company-s-log-tools">Your company&#x27;s log tools</a></li>
+          <li><a href="integrations.html#every-service-ocluso-knows">Every service ocluso knows</a></li>
         </ul>
       </li>
       <li><a class="part" href="docs-bring.html">Bring your keys in</a></li>
@@ -107,7 +108,7 @@
 </details>
 
 <main id="main" class="doc guide">
-  <p class="meta"><a href="integrations.html">Integrations</a> · <time datetime="2026-12-10">10 December 2026</time> · 5 min read</p>
+  <p class="meta"><a href="integrations.html">Integrations</a> · <time datetime="2026-12-24">24 December 2026</time> · 5 min read</p>
   <h1 class="doc-title">SSH keys, Apple .p8 keys and other key files with ocluso</h1>
   <p class="doc-lede">Some keys are files: <code>~/.ssh/id_ed25519</code>, an <code>AuthKey_ABC123.p8</code> from App Store Connect, a <code>.pem</code> for a GitHub App, a Google service account JSON in <code>~/Downloads</code>. Any program you run can copy them. Ocluso stores them encrypted and hands them out only when needed.</p>
 <figure class="diagram"><img src="diagram-ssh-keys.svg?v=dev" alt="git push and ssh find a few lines in ~/.ssh/config that make ocluso their signing agent. Ocluso asks for Touch ID if set, signs with the private key from the keychain, and only the signature goes to the server." width="460" height="544" loading="lazy"></figure>

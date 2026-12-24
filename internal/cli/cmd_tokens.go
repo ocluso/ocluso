@@ -21,6 +21,7 @@ import (
 	"github.com/DeeAjayi/ocluso/internal/policy"
 	"github.com/DeeAjayi/ocluso/internal/rules"
 	"github.com/DeeAjayi/ocluso/internal/shims"
+	"github.com/DeeAjayi/ocluso/internal/sources"
 	"github.com/DeeAjayi/ocluso/internal/standin"
 	"github.com/DeeAjayi/ocluso/internal/store"
 	"github.com/DeeAjayi/ocluso/internal/touchid"
@@ -323,8 +324,17 @@ func (a *App) cmdAdd(in []string) (err error) {
 	if f, err := a.load(); err == nil && f.Get(name) != nil && f.Get(name).KeyFile != nil {
 		return notPlainHere(f.Get(name))
 	}
-	if st := p.str("store"); st != "" && normalizeStore(st) == "" { // before asking for the value
-		return usagef("unknown store %q (use keychain or 1password)", st)
+	if st := p.str("store"); isPlace(st) { // before asking for the value
+		if _, err := sources.At(st); err != nil {
+			return usagef("%v", err)
+		}
+		for _, o := range []string{"touch-id", "pair", "from", "aws-profile"} {
+			if p.has(o) {
+				return usagef("--%s doesn't go with a key that is kept in another secret manager", o)
+			}
+		}
+	} else if st != "" && normalizeStore(st) == "" {
+		return usagef("unknown store %q (use keychain, 1password, or a place in another secret manager such as %s)", st, sources.PlaceExamples["vault"])
 	}
 	if err := refuseKeyName(name); err != nil {
 		return err
@@ -375,6 +385,11 @@ func (a *App) cmdAdd(in []string) (err error) {
 	}
 	if f.Get(name) != nil && !p.has("force") {
 		return fmt.Errorf("token %s already exists; use `ocluso rotate %s` to replace its value or `ocluso edit %s` for metadata", name, name, name)
+	}
+	// In another secret manager: when this key was sent there by name, or
+	// when a person adds a new one and that is where added keys go.
+	if place := keepPlace(p, f); place != "" && !p.has("touch-id") && (isPlace(p.str("store")) || f.Get(name) == nil && !a.Agent && !p.has("from-rc")) {
+		return a.addInto(p, name, place)
 	}
 	t := &store.Token{Name: name, Env: []string{store.DefaultEnvName(name)}, CreatedAt: a.Now().UTC()}
 	if err := a.applyMeta(t, p); err != nil {
@@ -1208,7 +1223,8 @@ func keptIn(t *store.Token) string {
 // tokenView is the JSON shape of `list --json` (consumed by the GUI).
 type tokenView struct {
 	*store.Token
-	StoreLabel string        `json:"store_label"` // where the value lives, for people
+	StoreLabel string        `json:"store_label"`      // where the value lives, for people
+	Writes     bool          `json:"writes,omitempty"` // kept in another secret manager that rotate can write to
 	Health     health.Report `json:"health"`
 	// Packs: the programs that get the key whose commands ocluso's rules sort
 	// into read, write and admin. Anything else it gets is an "unknown" action.
@@ -1243,7 +1259,9 @@ func (a *App) views(f *store.File) []tokenView {
 		c := *t
 		c.Replaced, c.LastPrint, c.LoginUndo = nil, "", nil // only for ocluso itself, not for output
 		t = &c
-		out = append(out, tokenView{Token: t, StoreLabel: storeLabel(firstNonEmpty(t.Store, keyring.PlatformDefault())), Health: health.Evaluate(t, now, f.EffectiveWarnDays(t)), Packs: keyPacks(t)})
+		src := sources.ByID(t.Store)
+		out = append(out, tokenView{Token: t, StoreLabel: storeLabel(firstNonEmpty(t.Store, keyring.PlatformDefault())), Writes: t.From != "" && src != nil && src.Writes(),
+			Health: health.Evaluate(t, now, f.EffectiveWarnDays(t)), Packs: keyPacks(t)})
 	}
 	return out
 }

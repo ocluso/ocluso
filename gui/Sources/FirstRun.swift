@@ -195,6 +195,7 @@ struct Welcome: View {
             if let e = run.error { InlineError(text: e); Button("Try again") { Task { await run.load() } }.buttonStyle(PillButton()).padding(.top, 8) }
         } else if run.rows.isEmpty, run.phase != .moved {
             title(Text("Add your first key"), (run.plan?.staying ?? 0) > 0 ? "Ocluso found nothing it can move by itself." : "No keys in plain text in your shell files or MCP settings.")
+            StoreChooser(label: "Keep keys in", plain: true).padding(.bottom, 16)
             TokenForm(mode: .add, embedded: true, done: { n in Task { await run.connect(store, key: n); step = 4 } })
                 .clipShape(Palette.card).overlay(Palette.card.strokeBorder(Palette.separator))
             VStack(alignment: .leading, spacing: 12) {
@@ -205,7 +206,9 @@ struct Welcome: View {
             .padding(.top, 16)
         } else {
             title(Text("Found ") + Text(run.exposed == 1 ? "1 key" : "\(run.exposed) keys").foregroundColor(Palette.amber) + Text(" any program can read."),
-                  "Move \(run.exposed == 1 ? "it" : "them") into \(Token.storeLabel(store.defaultStore)). Each goes only to the commands that need it, so your tools work as before.")
+                  "Move \(run.exposed == 1 ? "it" : "them") into \(store.addedKeysLabel). Each goes only to the commands that need it, so your tools work as before.")
+            // Where they go is chosen here, before anything moves: every store by its name.
+            if run.phase == .plan { StoreChooser(label: "Keep keys in", plain: true).padding(.bottom, 16) }
             if run.phase == .plan { CarePicker().padding(.bottom, 14) }
             SetupRows(wide: wide)
             VStack(alignment: .leading, spacing: 12) {
@@ -272,7 +275,7 @@ struct Welcome: View {
     @ViewBuilder private func proof(wide: Bool) -> some View {
         let moved = Set(run.rows.filter { if case .good = $0.state { return true }; if case .bad(let t) = $0.state { return t.hasPrefix("Moved") }; return false }.map(\.name)).count
         title(moved > 0 ? Text("\(Fmt.count(moved, "key")) out of plain text. ").foregroundColor(Palette.mint) + Text("See it work.") : Text("See it work."),
-              "Kept in \(Token.storeLabel(store.defaultStore)) now. Each goes only to what you chose.")
+              "Kept in \(store.addedKeysLabel) now. Each goes only to what you chose.")
         if moved > 0, let name = run.rows.first(where: { $0.on })?.name {
             HStack(alignment: .top, spacing: 14) {
                 shell("Before", "$ echo $\(name)", "the key itself  ← any program could read this", Palette.amber)

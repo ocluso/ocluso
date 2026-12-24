@@ -201,6 +201,18 @@ func TestStricterNewMarks(t *testing.T) {
 }
 
 // Switching encryption of Standard keys off by hand counts as still on.
+func TestStricterKeepAt(t *testing.T) {
+	for _, c := range []struct {
+		rec, file, want string
+		told            int
+	}{{"", "vault://secret/theirs", "", 1}, {"vault://secret/team", "vault://secret/theirs", "vault://secret/team", 1},
+		{"vault://secret/team", "", "", 0}, {"vault://secret/team", "vault://secret/team", "vault://secret/team", 0}, {"", "", "", 0}} {
+		if s, why := StricterSettings(Settings{KeepAt: c.rec}, Settings{KeepAt: c.file}); s.KeepAt != c.want || len(why) != c.told {
+			t.Errorf("recorded %q, file %q: %q %v", c.rec, c.file, s.KeepAt, why)
+		}
+	}
+}
+
 func TestStricterPlainKeys(t *testing.T) {
 	if s, why := StricterSettings(Settings{}, Settings{PlainKeys: true}); s.PlainKeys || len(why) != 1 {
 		t.Fatalf("%+v %q", s, why)

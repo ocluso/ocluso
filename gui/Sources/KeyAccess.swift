@@ -312,8 +312,10 @@ struct KeyWhen: View {
 /// what it costs, the chosen one in mint. A level that can't work here says why, in a few words.
 struct LevelPicker: View {
     /// Ask is macOS's own question: Touch ID where the Mac has a usable sensor, else the login password.
-    static var levels: [(id: String, title: String, help: String, cost: String)] { [
-        ("standard", "Standard", "In your keychain. Its commands get it without asking.", "nothing"),
+    static var levels: [(id: String, title: String, help: String, cost: String)] { levels(kept: "your keychain") }
+    /// The same for one key: Standard names where that key is kept.
+    static func levels(kept: String) -> [(id: String, title: String, help: String, cost: String)] { [
+        ("standard", "Standard", "In \(kept). Its commands get it without asking.", "nothing"),
         ("ask", "Ask", Sensor.has ? "Touch ID before it is used." : "Your Mac password before it is used.", Sensor.has ? "a touch" : "a password"),
         ("never-handed-out", "Never handed out", "Commands get a stand-in or a one-hour key.", "some tools"),
         ("sealed", "Sealed", "Stays inside the Ocluso app. No command holds it.", "some tools refused"),
@@ -324,9 +326,10 @@ struct LevelPicker: View {
     @Binding var value: String
     var unavailable: [String: String] = [:] // level -> a few words on why it can't work here
     var compact = false // in Settings: without the cost
+    var kept = "your keychain" // where this key is kept, for Standard
     var body: some View {
         VStack(spacing: 6) {
-            ForEach(Self.levels, id: \.id) { l in
+            ForEach(Self.levels(kept: kept), id: \.id) { l in
                 let on = value == l.id
                 Button { value = l.id } label: {
                     HStack(spacing: 10) {
@@ -377,7 +380,7 @@ struct KeyLevelControl: View {
             VStack(alignment: .leading, spacing: 10) {
                 if let i = info {
                     LevelPicker(value: Binding(get: { i.level }, set: { l in Task { await set(l) } }),
-                                unavailable: Dictionary((i.why_not ?? []).filter { !($0.level == "vault" && VaultSheet.can(token) && (VaultInstall.available || VaultInstall.inPreview)) }.map { ($0.level, LevelPicker.short($0.level, $0.why)) }, uniquingKeysWith: { a, _ in a }))
+                                unavailable: Dictionary((i.why_not ?? []).filter { !($0.level == "vault" && VaultSheet.can(token) && (VaultInstall.available || VaultInstall.inPreview)) }.map { ($0.level, LevelPicker.short($0.level, $0.why)) }, uniquingKeysWith: { a, _ in a }), kept: token.keptIn)
                         .disabled(working)
                     if fallsBack(i) { Text(sentence(i)).font(.ui(size: 13)).foregroundStyle(Palette.amber).fixedSize(horizontal: false, vertical: true) }
                     if let e = error { InlineError(text: e) }

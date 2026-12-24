@@ -28,7 +28,7 @@
   <script src="script.js?v=dev" defer></script>
   <script src="docs.js?v=dev" defer></script>
   <meta name="twitter:card" content="summary_large_image">
-  <script type="application/ld+json">{"@context": "https://schema.org", "@type": "TechArticle", "headline": "AWS CLI, SDKs and ~/.aws with ocluso", "description": "Use ocluso with the AWS CLI, the SDKs, Terraform and EKS. SSO profiles, keys in ~/.aws/credentials, one-hour keys and several accounts, without a long-lived key in a file.", "url": "https://ocluso.example.com/guide-aws.html", "datePublished": "2026-12-10", "dateModified": "2026-12-10", "author": {"@type": "Organization", "name": "Ocluso", "url": "https://ocluso.example.com/"}, "mainEntityOfPage": "https://ocluso.example.com/guide-aws.html", "image": "https://ocluso.example.com/og.png"}</script>
+  <script type="application/ld+json">{"@context": "https://schema.org", "@type": "TechArticle", "headline": "AWS CLI, SDKs and ~/.aws with ocluso", "description": "Use ocluso with the AWS CLI, the SDKs, Terraform and EKS. SSO profiles, keys in ~/.aws/credentials, one-hour keys and several accounts, without a long-lived key in a file.", "url": "https://ocluso.example.com/guide-aws.html", "datePublished": "2026-12-24", "dateModified": "2026-12-24", "author": {"@type": "Organization", "name": "Ocluso", "url": "https://ocluso.example.com/"}, "mainEntityOfPage": "https://ocluso.example.com/guide-aws.html", "image": "https://ocluso.example.com/og.png"}</script>
   <script data-goatcounter="https://ocluso.goatcounter.com/count" async src="https://gc.zgo.at/count.js"></script>
 </head>
 <body>
@@ -87,10 +87,13 @@
           <li class="sub2"><a href="#what-ocluso-doesn-t-do">What ocluso doesn't do</a></li>
           <li class="sub2"><a href="#in-the-docs">In the docs</a></li>
           <li class="sub"><a href="guide-google-cloud.html">Google Cloud, gcloud and GKE</a></li>
+          <li class="sub"><a href="guide-azure.html">Azure, az and azurerm</a></li>
           <li class="sub"><a href="guide-terraform.html">Terraform and OpenTofu</a></li>
           <li class="sub"><a href="guide-pulumi.html">Pulumi</a></li>
           <li class="sub"><a href="guide-kubernetes.html">kubectl, Helm and kubeconfig</a></li>
           <li class="sub"><a href="guide-docker.html">Docker, Compose and registries</a></li>
+          <li class="sub"><a href="guide-jfrog.html">JFrog Artifactory</a></li>
+          <li class="sub"><a href="guide-tailscale.html">Tailscale</a></li>
           <li><a href="integrations.html#code-hosting">Code hosting</a></li>
           <li><a href="integrations.html#building-apps">Building apps</a></li>
           <li><a href="integrations.html#ai-agents">AI agents</a></li>
@@ -98,6 +101,7 @@
           <li><a href="integrations.html#keys-that-are-files">Keys that are files</a></li>
           <li><a href="integrations.html#your-shell-and-scripts">Your shell and scripts</a></li>
           <li><a href="integrations.html#your-company-s-log-tools">Your company&#x27;s log tools</a></li>
+          <li><a href="integrations.html#every-service-ocluso-knows">Every service ocluso knows</a></li>
         </ul>
       </li>
       <li><a class="part" href="docs-bring.html">Bring your keys in</a></li>
@@ -114,7 +118,7 @@
 </details>
 
 <main id="main" class="doc guide">
-  <p class="meta"><a href="integrations.html">Integrations</a> · <time datetime="2026-12-10">10 December 2026</time> · 9 min read</p>
+  <p class="meta"><a href="integrations.html">Integrations</a> · <time datetime="2026-12-24">24 December 2026</time> · 9 min read</p>
   <h1 class="doc-title">AWS CLI, SDKs and ~/.aws with ocluso</h1>
   <p class="doc-lede">AWS keys are the ones attackers look for first, and <code>~/.aws/credentials</code> is the first place they look. Ocluso takes the key out of that file and gives every AWS tool a key that ends within an hour.</p>
 <figure class="diagram"><img src="diagram-aws.svg?v=dev" alt="An AWS tool needs credentials, finds credential_process in ~/.aws/credentials and runs ocluso, which reads the long-lived key from the keychain, asks AWS STS for a key that ends within an hour, and hands only that back." width="460" height="658" loading="lazy"></figure>
@@ -156,6 +160,7 @@ ocluso logins move aws            # asks first</code></pre></figure>
 <figure class="code"><pre><code># ~/.aws/credentials
 [default]
 credential_process = /opt/homebrew/bin/ocluso aws-login default</code></pre></figure>
+<p>The path is written in full on purpose. AWS tools started outside your terminal, such as an editor or a scheduled job, don't have Homebrew's folder on their <code>PATH</code>, and a full path can't be answered by another program that calls itself <code>ocluso</code>. It is the path that stays the same when ocluso is upgraded. On an Intel Mac or on Linux it is a different one.</p>
 <p><strong>What ocluso does.</strong> It first checks that the key can make temporary keys, then stores both halves in your keychain and only then replaces the two lines. <a href="https://docs.aws.amazon.com/cli/latest/userguide/cli-configure-sourcing-external.html"><code>credential_process</code></a> is AWS's own way to get a key from a program: the CLI and every SDK run it when they need credentials. Ocluso answers with a temporary key for one hour and writes a line to its audit log. It answers AWS tools only, never a person typing <code>ocluso aws-login</code> in a terminal.</p>
 <p><strong>What changes for you.</strong> Temporary keys can't call IAM, and regions you have to switch on first may refuse them. For those, use the stored key itself, under the names <code>ocluso logins</code> shows:</p>
 <figure class="code"><pre><code>ocluso run -t AWS_ACCESS_KEY_ID -t AWS_SECRET_ACCESS_KEY -- aws iam list-users</code></pre></figure>
@@ -191,6 +196,7 @@ cd ~/work/client &amp;&amp; ocluso use aws-dev=aws-client   # in this folder onl
 ocluso add DB_URL     --from 'aws-ssm://myapp/dev/db-url?region=eu-west-1&amp;profile=dev'
 ocluso run -t STRIPE_KEY -t DB_URL -- npm run dev</code></pre></figure>
 <p>Ocluso keeps only the reference and runs <code>aws secretsmanager get-secret-value</code> or <code>aws ssm get-parameter</code> with your own login each time. <code>#field</code> picks one field of a JSON secret, and a Parameter Store name gets its leading <code>/</code> by itself. Add <code>profile=</code> so the same account is always used.</p>
+<p>Ocluso can also write there<span class="ver">0.16</span>: <code>ocluso rotate STRIPE_KEY</code> puts the new value in the secret, after asking, and leaves a JSON secret's other fields as they are. See <a href="guide-secret-managers.html#writing-to-a-manager">writing to a manager</a>.</p>
 <h2 id="eks">EKS</h2>
 <p>The <code>aws eks get-token</code> line in your kubeconfig needs AWS credentials. Link kubectl to the profile key:</p>
 <figure class="code"><pre><code>ocluso edit aws-dev --for aws,tofu,kubectl,helm

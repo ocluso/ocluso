@@ -72,6 +72,14 @@ into the same frame, and `docs.py` runs it. `integrations.html` opens with `docs
 on a line, then goes on with `docs/integrations/README.md`. A new guide needs its file there, a line in that
 README under its group, its name in `ORDER` in `guides.py`, and, for the "In the docs" list at its end, the ids
 of the docs topics it leans on in `IN_DOCS`.
+A guide's diagram is a list of steps in `diagrams.py`; add a line for the page to
+`sitemap.xml` and `llms.txt`. In a guide, `(0.16)` after a name or at the end of a heading becomes the mark for
+what is not released yet, and reads as plain text on GitHub.
+
+The last section of that README, "Every service ocluso knows", is filled in by `guides.py` where the line
+`<!-- services -->` stands: the rows are the repo README's table "Providers and checks", the names come from
+`internal/checks/providers.go`, and which services give keys that end by themselves from `shortLabel` in
+`internal/cli/shortauto.go`. Only `GUIDE_OF`, which guide covers a service, is kept by hand.
 
 The docs were one page until 24 December 2026. `docs.html` forwards an old `docs.html#id` address to the page
 that has the topic now, so links from outside still land.
@@ -79,7 +87,7 @@ that has the topic now, so links from outside still land.
 ## What is not released yet
 
 `<span class="ver">0.16</span>` marks a part that is on main and in no release. When 0.16 is out,
-take the marks out of `index.html` and `docs-src/*.html`, with the `.ver-note` line, the note under the
+take the marks out of `index.html` and `docs-src/*.html`, and each `(0.16)` out of `docs/integrations/*.md`, with the `.ver-note` line, the note under the
 home page's first picture and the "What is 0.16" question. The `app-*.webp` pictures already show
 0.16 and carry no mark.
 

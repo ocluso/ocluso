@@ -54,7 +54,7 @@ struct ReplaceFlow: View {
             header
             VStack(alignment: .leading, spacing: 0) {
                 row(1, isStored ? "New key made" : "Make a new key at \(provider)") { if !isStored { make } }
-                row(2, isStored ? "New key stored in \(token.storeLabel)" : "Paste it here") { if !isStored { paste } }
+                row(2, isStored ? "New key \(token.writesElsewhere ? "written to" : "stored in") \(token.storeLabel)" : "Paste it here") { if !isStored { paste } }
                 row(3, canCheck ? "Ocluso checks it" : "Try it") { check }
                 row(4, "Revoke the old key", last: true) { if isStored { revoke } }
             }
@@ -89,7 +89,7 @@ struct ReplaceFlow: View {
     private var header: some View {
         VStack(alignment: .leading, spacing: 14) {
             SheetTop(title: "Replace \(token.name)", same: "ocluso rotate \(token.name)",
-                     intro: token.rotated_at == nil ? "Make a new one, paste it, and Ocluso keeps every copy it knows in step." : "Last replaced \(Fmt.ago(token.rotated_at)). Make a new one, paste it, and Ocluso keeps every copy it knows in step.")
+                     intro: (token.rotated_at == nil ? "" : "Last replaced \(Fmt.ago(token.rotated_at)). ") + (token.writesElsewhere ? "Make a new one, paste it, and Ocluso writes it to \(token.storeLabel)." : "Make a new one, paste it, and Ocluso keeps every copy it knows in step."))
             SheetSteps(labels: ["Make a new one", "Paste it", canCheck ? "Check it" : "Try it", "Revoke the old one"], current: step)
                 .animation(reduceMotion ? nil : .easeInOut(duration: 0.3), value: step)
         }
@@ -154,7 +154,7 @@ struct ReplaceFlow: View {
                 }
                 .buttonStyle(MainButton(strong: step == 1))
             }
-            if token.provider == "gitlab" {
+            if token.provider == "gitlab", !token.isElsewhere { // the CLI can't yet write what GitLab makes into another manager
                 Button("Let GitLab do it…") { confirmAuto = true }.buttonStyle(MainButton(strong: false)).disabled(saving)
             }
         }
@@ -165,25 +165,33 @@ struct ReplaceFlow: View {
         SecureField("New key", text: Binding(get: { value }, set: { pasted.changed(from: value, to: $0); value = $0 }), prompt: Text("Paste the new key")).modifier(FieldLook(on: pasting)).labelsHidden()
             .focused($pasting).disabled(saving).onSubmit { if !trimmed.isEmpty { Task { await save(check: canCheck) } } }
             .accessibilityLabel("New key")
+        if token.writesElsewhere, let at = token.from {
+            // The same key for everyone who reads it there: said before it is written.
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Everyone who reads it in \(token.storeLabel) gets the new key. Other fields of that secret stay as they are.")
+                Text(at).font(.ui(size: 11.5, design: .monospaced)).lineLimit(1).truncationMode(.middle).textSelection(.enabled)
+            }
+            .fixedSize(horizontal: false, vertical: true)
+        }
         if manualExpiry { DatePicker("Runs out on", selection: $expiryDate, displayedComponents: .date).foregroundStyle(Theme.ink).fixedSize() }
         if case .rejected(let why) = outcome {
             VStack(alignment: .leading, spacing: 6) {
                 (Text("\(provider == "its provider" ? "The provider" : provider) didn't accept that key. ").foregroundStyle(Theme.bad).fontWeight(.semibold) + Text("Nothing was changed, so your current key is still in place. Copy the new one again and paste it here."))
                 if !why.isEmpty { Text(why).font(.ui(size: 11.5)).textSelection(.enabled) }
-                if !trimmed.isEmpty { Button("Store it anyway") { Task { await save(check: false) } }.buttonStyle(PillButton()).disabled(saving) }
+                if !trimmed.isEmpty { Button(token.writesElsewhere ? "Write it anyway" : "Store it anyway") { Task { await save(check: false) } }.buttonStyle(PillButton()).disabled(saving) }
             }
         }
     }
 
     @ViewBuilder private var check: some View {
         if saving {
-            HStack(spacing: 8) { ProgressView().controlSize(.small); Text(canCheck ? "Asking \(provider)…" : "Storing…") }
+            HStack(spacing: 8) { ProgressView().controlSize(.small); Text(canCheck ? "Asking \(provider)…" : token.writesElsewhere ? "Writing…" : "Storing…") }
         } else {
             switch outcome {
             case .works(let s): Text(s).foregroundStyle(Theme.good)
             case .unchecked: Text("Ocluso has no check for this key. Run a command that uses it.")
             case .stored(let why):
-                (Text("The new key is already stored, but it isn't confirmed to work. ").foregroundStyle(Theme.warn).fontWeight(.semibold) + Text(why))
+                (Text("The new key is already \(token.writesElsewhere ? "written" : "stored"), but it isn't confirmed to work. ").foregroundStyle(Theme.warn).fontWeight(.semibold) + Text(why))
                 HStack(spacing: 8) {
                     Button("Check again") { Task { await checkAgain() } }.buttonStyle(MainButton())
                     Button("Paste another") { outcome = nil; opened = true; pasting = true }.buttonStyle(MainButton(strong: false))
@@ -235,10 +243,16 @@ struct ReplaceFlow: View {
                 Button(oldStillWorks == false ? "Done" : "Done, it's revoked") { store.finishReplacing(token.name); dismiss() }.keyboardShortcut(unsure ? nil : .defaultAction).buttonStyle(MainButton(strong: !unsure))
             } else {
                 Button("Cancel") { if !opened { store.finishReplacing(token.name) }; dismiss() }.keyboardShortcut(.cancelAction).buttonStyle(MainButton(strong: false)).disabled(saving)
-                Button(canCheck ? "Check and store" : "Store") { Task { await save(check: canCheck) } }.keyboardShortcut(.defaultAction).buttonStyle(MainButton()).disabled(saving || trimmed.isEmpty)
+                Button(storeTitle) { Task { await save(check: canCheck) } }.keyboardShortcut(.defaultAction).buttonStyle(MainButton()).disabled(saving || trimmed.isEmpty)
             }
         }
         .controlSize(.large).disabled(saving)
+    }
+
+    /// The main button says where the key goes: into Ocluso's store, or into the manager others read too.
+    private var storeTitle: String {
+        guard token.writesElsewhere, let at = token.from else { return canCheck ? "Check and store" : "Store" }
+        return (canCheck ? "Check and write to " : "Write to ") + Token.managerShort(at)
     }
 
     // MARK: Doing it
@@ -268,10 +282,15 @@ struct ReplaceFlow: View {
         if store.replaceStage(before) == .stored { several = true; store.storedTwice.insert(token.name) }
         store.startReplacing(token) // before anything is stored, so quitting now loses nothing
         var args = ["rotate", token.name, "--stdin"]
+        // The sheet said where it is written and who gets it; the CLI then doesn't ask again.
+        if token.writesElsewhere { args.append("--yes") }
         if manualExpiry { args += ["--expires", Fmt.day.string(from: expiryDate)] }
         if check { args.append("--check") }
         let r = await store.perform(args, stdin: trimmed)
-        guard r.ok else {
+        // Written to a manager, the key is checked afterwards too, and a check that fails makes the CLI
+        // exit with an error although the key is there. The newer date tells.
+        let written = token.writesElsewhere && store.tokens.contains { $0.name == token.name && ($0.rotated_at ?? .distantPast) > (before.rotated_at ?? .distantPast) }
+        guard r.ok || written else {
             if check, r.message.contains("was rejected") {
                 outcome = .rejected(r.message.components(separatedBy: " was not changed: ").last?.components(separatedBy: ". To store it anyway").first.map(KeyWords.sentence) ?? "")
             } else {
@@ -285,7 +304,7 @@ struct ReplaceFlow: View {
         if several { oldStillWorks = nil } else if r.stdout.contains("The OLD value still works") { oldStillWorks = true } else if r.stdout.contains("The old value no longer works") { oldStillWorks = false }
         // Only a list from after this replacement says anything about the new key.
         let now = store.tokens.first { $0.name == token.name && ($0.rotated_at ?? .distantPast) > (before.rotated_at ?? .distantPast) }
-        if check { outcome = now.map { result(of: $0) } ?? .stored("Its check could not be read.") } else { outcome = canCheck ? .stored("You stored it without a check.") : .unchecked }
+        if check || written && canCheck { outcome = now.map { result(of: $0) } ?? .stored("Its check could not be read.") } else { outcome = canCheck ? .stored("You stored it without a check.") : .unchecked }
         // Nothing left to remember: it works and the old one doesn't.
         if oldStillWorks == false, case .works = outcome { store.finishReplacing(token.name) }
     }

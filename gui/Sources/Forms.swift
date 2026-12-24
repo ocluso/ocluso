@@ -190,7 +190,7 @@ struct TokenForm: View {
                             if p.one_hour == true { Toggle("Commands get a one-hour key", isOn: $oneHour).help(oneHourMeans) }
                         }
                         Picker("Store in", selection: $storeChoice) {
-                            Text("Default (\(Token.storeLabel(store.defaultStore)))").tag("default")
+                            Text("Default (\(store.addedKeysLabel))").tag("default")
                             Text("macOS Keychain").tag("keychain")
                             Text("1Password").tag("1password")
                         }
@@ -306,12 +306,18 @@ struct TokenForm: View {
     private var canvas: Bool { isAdd && !more && close == nil && !embedded && done == nil }
     private var cmdList: [String] { commands.split { $0 == "," || $0.isWhitespace }.map(String.init) }
     private var keepChoice: Binding<String> {
-        let usual = store.defaultStore == "1password" ? "1password" : "keychain"
+        // "place": the one in another secret manager that Settings chose for added keys.
+        let usual = store.keepAt != nil ? "place" : store.defaultStore == "1password" ? "1password" : "keychain"
         return Binding(get: { keepIn.isEmpty ? usual : keepIn }, set: { v in
             keepIn = v
-            let place = v == "touch" ? "keychain" : v
-            storeChoice = place == usual ? "default" : place
+            // Touch ID picks its own store; the CLI takes no --store with it.
+            storeChoice = v == usual || v == "touch" ? "default" : v
         })
+    }
+    /// Where the window's Add key sheet can keep the key: the chosen place first, if there is one.
+    private var keepOptions: [(String, String)] {
+        let own = [("keychain", "Keychain"), ("touch", "Keychain + Touch ID"), ("1password", "1Password")]
+        return store.keepAt.map { [("place", Token.managerShort($0))] + own } ?? own
     }
 
     private var canvasAdd: some View {
@@ -382,9 +388,13 @@ struct TokenForm: View {
             HStack {
                 Text("Keep it in").font(.ui(size: 13)).foregroundStyle(Palette.ink)
                 Spacer()
-                SettingsChoice(options: [("keychain", "Keychain"), ("touch", "Keychain + Touch ID"), ("1password", "1Password")], value: keepChoice)
+                SettingsChoice(options: keepOptions, value: keepChoice)
             }
             .padding(.top, 14)
+            if let at = store.keepAt, keepChoice.wrappedValue == "place" {
+                Text("\(Token.managerLabel(at)), at \(at)").font(.ui(size: 11.5)).foregroundStyle(Palette.faint).lineLimit(1).truncationMode(.middle)
+                    .frame(maxWidth: .infinity, alignment: .trailing).padding(.top, 5)
+            }
             HStack {
                 Text("AI agents").font(.ui(size: 13)).foregroundStyle(Palette.ink)
                 Spacer()
@@ -643,7 +653,7 @@ struct TokenForm: View {
         guard found?.source != nil, foundFor == trimmed else { return false }
         return trimmed.hasPrefix("https://start.1password.com/open/i") || store.sources.contains { trimmed.hasPrefix($0.id + "://") }
     }
-    private var targetStore: String { Token.storeLabel(storeChoice == "default" ? store.defaultStore : storeChoice) }
+    private var targetStore: String { storeChoice == "default" ? store.addedKeysLabel : Token.storeLabel(storeChoice) }
     private var canSave: Bool { !(saving || name.isEmpty || (isPair && (pairNote == nil || pairNote?.warn == true || foundFor != trimmed || pair?.extra != nil && extraNote?.warn != false)) || isAdd && KeyShape.matches(name) || (isAdd && !elsewhere && trimmed.isEmpty) || (elsewhere && refText.isEmpty) || (agentAccess == "some" && chosenAgents.isEmpty) || (scope == "some" && scopeFolders.isEmpty && (canvas || more || !isAdd))) }
     private var refText: String { reference.trimmingCharacters(in: .whitespacesAndNewlines) }
     private var trimmed: String { value.trimmingCharacters(in: .whitespacesAndNewlines) }

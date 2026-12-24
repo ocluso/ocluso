@@ -506,6 +506,10 @@ type Settings struct {
 
 	Backend string `json:"backend,omitempty"`  // store for NEW tokens ("" = platform keychain)
 	OPVault string `json:"op_vault,omitempty"` // 1Password vault ("" = op's default)
+	// KeepAt: a place in another secret manager, such as vault://secret/team,
+	// where new keys are kept instead ("" = in Backend). Logins, key files and
+	// Touch ID keys still go to Backend.
+	KeepAt string `json:"keep_at,omitempty"`
 	// KeychainPlain: the person turned encryption of Standard keys off (ocluso
 	// migrate --to keychain --plain), before an uninstall or a downgrade.
 	KeychainPlain bool `json:"keychain_plain,omitempty"`

@@ -28,7 +28,7 @@
   <script src="script.js?v=dev" defer></script>
   <script src="docs.js?v=dev" defer></script>
   <meta name="twitter:card" content="summary_large_image">
-  <script type="application/ld+json">{"@context": "https://schema.org", "@type": "TechArticle", "headline": "Pulumi with ocluso", "description": "Keep the Pulumi access token and the config passphrase out of ~/.pulumi and your shell, give cloud providers short-lived credentials, and keep agents away from pulumi up in production.", "url": "https://ocluso.example.com/guide-pulumi.html", "datePublished": "2026-12-10", "dateModified": "2026-12-10", "author": {"@type": "Organization", "name": "Ocluso", "url": "https://ocluso.example.com/"}, "mainEntityOfPage": "https://ocluso.example.com/guide-pulumi.html", "image": "https://ocluso.example.com/og.png"}</script>
+  <script type="application/ld+json">{"@context": "https://schema.org", "@type": "TechArticle", "headline": "Pulumi with ocluso", "description": "Keep the Pulumi access token and the config passphrase out of ~/.pulumi and your shell, give cloud providers short-lived credentials, and keep agents away from pulumi up in production.", "url": "https://ocluso.example.com/guide-pulumi.html", "datePublished": "2026-12-24", "dateModified": "2026-12-24", "author": {"@type": "Organization", "name": "Ocluso", "url": "https://ocluso.example.com/"}, "mainEntityOfPage": "https://ocluso.example.com/guide-pulumi.html", "image": "https://ocluso.example.com/og.png"}</script>
   <script data-goatcounter="https://ocluso.goatcounter.com/count" async src="https://gc.zgo.at/count.js"></script>
 </head>
 <body>
@@ -71,6 +71,7 @@
           <li><a href="integrations.html#cloud-and-infrastructure">Cloud and infrastructure</a></li>
           <li class="sub"><a href="guide-aws.html">AWS CLI, SDKs and ~/.aws</a></li>
           <li class="sub"><a href="guide-google-cloud.html">Google Cloud, gcloud and GKE</a></li>
+          <li class="sub"><a href="guide-azure.html">Azure, az and azurerm</a></li>
           <li class="sub"><a href="guide-terraform.html">Terraform and OpenTofu</a></li>
           <li class="sub"><a href="guide-pulumi.html" aria-current="page">Pulumi</a></li>
           <li class="sub2"><a href="#at-a-glance">At a glance</a></li>
@@ -84,6 +85,8 @@
           <li class="sub2"><a href="#in-the-docs">In the docs</a></li>
           <li class="sub"><a href="guide-kubernetes.html">kubectl, Helm and kubeconfig</a></li>
           <li class="sub"><a href="guide-docker.html">Docker, Compose and registries</a></li>
+          <li class="sub"><a href="guide-jfrog.html">JFrog Artifactory</a></li>
+          <li class="sub"><a href="guide-tailscale.html">Tailscale</a></li>
           <li><a href="integrations.html#code-hosting">Code hosting</a></li>
           <li><a href="integrations.html#building-apps">Building apps</a></li>
           <li><a href="integrations.html#ai-agents">AI agents</a></li>
@@ -91,6 +94,7 @@
           <li><a href="integrations.html#keys-that-are-files">Keys that are files</a></li>
           <li><a href="integrations.html#your-shell-and-scripts">Your shell and scripts</a></li>
           <li><a href="integrations.html#your-company-s-log-tools">Your company&#x27;s log tools</a></li>
+          <li><a href="integrations.html#every-service-ocluso-knows">Every service ocluso knows</a></li>
         </ul>
       </li>
       <li><a class="part" href="docs-bring.html">Bring your keys in</a></li>
@@ -107,14 +111,14 @@
 </details>
 
 <main id="main" class="doc guide">
-  <p class="meta"><a href="integrations.html">Integrations</a> · <time datetime="2026-12-10">10 December 2026</time> · 3 min read</p>
+  <p class="meta"><a href="integrations.html">Integrations</a> · <time datetime="2026-12-24">24 December 2026</time> · 3 min read</p>
   <h1 class="doc-title">Pulumi with ocluso</h1>
   <p class="doc-lede">Pulumi needs up to three kinds of key: its own access token, a passphrase that unlocks your stack's secrets, and the cloud credentials your program uses. Ocluso gives all three to <code>pulumi</code> when it starts, and to nothing else.</p>
 <figure class="diagram"><img src="diagram-pulumi.svg?v=dev" alt="You type pulumi up. Ocluso&#x27;s shim reads PULUMI_ACCESS_TOKEN, the config passphrase and short-lived cloud credentials, and starts the real pulumi with them in its environment for this run. The output reaches your terminal with the values hidden." width="460" height="544" loading="lazy"></figure>
 <h2 id="at-a-glance">At a glance</h2>
 <div class="table-wrap"><table><tbody><tr><th scope="row">Works with</th><td>the <code>pulumi</code> CLI, Pulumi Cloud or a self-managed backend, the passphrase secrets provider, AWS, Google, Azure and other providers</td></tr><tr><th scope="row">What ocluso keeps</th><td><code>PULUMI_ACCESS_TOKEN</code>, <code>PULUMI_CONFIG_PASSPHRASE</code>, cloud keys or profile references</td></tr><tr><th scope="row">What a command gets</th><td>those values in <code>pulumi</code>'s environment only, hidden in its output</td></tr><tr><th scope="row">Set up in</th><td>2 minutes</td></tr></tbody></table></div>
 <h2 id="if-you-keep-the-default">If you keep the default</h2>
-<ul><li>**<code>pulumi login</code> writes the token to <code>~/.pulumi/credentials.json</code>**, in plain text, where any program can read it. The token can read every stack you can, including their secrets.</li><li><strong>The passphrase ends up exported.</strong> With the passphrase secrets provider, people put <code>export PULUMI_CONFIG_PASSPHRASE=…</code> in their shell file, so every program gets it, and with it every encrypted secret in every stack config committed to the repository.</li><li>**<code>pulumi stack output --show-secrets</code> and <code>pulumi config get</code> print secrets** in plain text, into scrollback, logs and AI agents' conversations.</li><li><strong>Cloud credentials are the same story as Terraform's</strong>: long-lived keys in <code>~/.aws/credentials</code> or a service account file.</li></ul>
+<ul><li><strong><code>pulumi login</code> writes the token to <code>~/.pulumi/credentials.json</code></strong>, in plain text, where any program can read it. The token can read every stack you can, including their secrets.</li><li><strong>The passphrase ends up exported.</strong> With the passphrase secrets provider, people put <code>export PULUMI_CONFIG_PASSPHRASE=…</code> in their shell file, so every program gets it, and with it every encrypted secret in every stack config committed to the repository.</li><li><strong><code>pulumi stack output --show-secrets</code> and <code>pulumi config get</code> print secrets</strong> in plain text, into scrollback, logs and AI agents' conversations.</li><li><strong>Cloud credentials are the same story as Terraform's</strong>: long-lived keys in <code>~/.aws/credentials</code> or a service account file.</li></ul>
 <h2 id="set-it-up">Set it up</h2>
 <figure class="code"><pre><code>pulumi logout                                       # removes the token from ~/.pulumi/credentials.json
 ocluso add PULUMI_ACCESS_TOKEN --for pulumi         # paste the token; ocluso checks it with Pulumi

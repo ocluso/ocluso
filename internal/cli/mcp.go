@@ -742,6 +742,7 @@ func (s *mcpServer) requestToken(ctx context.Context, a *App, raw json.RawMessag
 			where = b.Description()
 		}
 	}
+	where = whereNew(f, where)
 	msg := fmt.Sprintf("An AI agent (%s) is asking you to add a token.\n\nToken: %s\nInjected as: $%s",
 		a.agentLabel(), t.Name, strings.Join(t.Env, ", $"))
 	if len(t.Commands) > 0 {
@@ -782,7 +783,7 @@ func (s *mcpServer) requestToken(ctx context.Context, a *App, raw json.RawMessag
 		if err := validateValue(v); err != nil {
 			return requestStatus("error", t.Name, "the entered value was rejected: "+err.Error())
 		}
-		if desc, _, err = a.storeNewToken(t, v, "", args.Provider == "", "dialog"); err != nil {
+		if desc, _, err = a.storeKey(t, v, args.Provider == "", "dialog"); err != nil {
 			return requestStatus("error", t.Name, err.Error())
 		}
 	}

@@ -28,7 +28,7 @@
   <script src="script.js?v=dev" defer></script>
   <script src="docs.js?v=dev" defer></script>
   <meta name="twitter:card" content="summary_large_image">
-  <script type="application/ld+json">{"@context": "https://schema.org", "@type": "TechArticle", "headline": "Postgres, MySQL, Redis and MongoDB passwords with ocluso", "description": "Keep database passwords and connection strings out of .env, ~/.pgpass and shell history. Run psql, migrations and ORMs with the real URL, and keep AI agents off production data.", "url": "https://ocluso.example.com/guide-databases.html", "datePublished": "2026-12-10", "dateModified": "2026-12-10", "author": {"@type": "Organization", "name": "Ocluso", "url": "https://ocluso.example.com/"}, "mainEntityOfPage": "https://ocluso.example.com/guide-databases.html", "image": "https://ocluso.example.com/og.png"}</script>
+  <script type="application/ld+json">{"@context": "https://schema.org", "@type": "TechArticle", "headline": "Postgres, MySQL, Redis and MongoDB passwords with ocluso", "description": "Keep database passwords and connection strings out of .env, ~/.pgpass and shell history. Run psql, migrations and ORMs with the real URL, and keep AI agents off production data.", "url": "https://ocluso.example.com/guide-databases.html", "datePublished": "2026-12-24", "dateModified": "2026-12-24", "author": {"@type": "Organization", "name": "Ocluso", "url": "https://ocluso.example.com/"}, "mainEntityOfPage": "https://ocluso.example.com/guide-databases.html", "image": "https://ocluso.example.com/og.png"}</script>
   <script data-goatcounter="https://ocluso.goatcounter.com/count" async src="https://gc.zgo.at/count.js"></script>
 </head>
 <body>
@@ -91,6 +91,7 @@
           <li><a href="integrations.html#keys-that-are-files">Keys that are files</a></li>
           <li><a href="integrations.html#your-shell-and-scripts">Your shell and scripts</a></li>
           <li><a href="integrations.html#your-company-s-log-tools">Your company&#x27;s log tools</a></li>
+          <li><a href="integrations.html#every-service-ocluso-knows">Every service ocluso knows</a></li>
         </ul>
       </li>
       <li><a class="part" href="docs-bring.html">Bring your keys in</a></li>
@@ -107,14 +108,14 @@
 </details>
 
 <main id="main" class="doc guide">
-  <p class="meta"><a href="integrations.html">Integrations</a> · <time datetime="2026-12-10">10 December 2026</time> · 4 min read</p>
+  <p class="meta"><a href="integrations.html">Integrations</a> · <time datetime="2026-12-24">24 December 2026</time> · 4 min read</p>
   <h1 class="doc-title">Postgres, MySQL, Redis and MongoDB passwords with ocluso</h1>
   <p class="doc-lede">A database password is a key to your customers' data. It usually lives in a connection string in <code>.env</code>, where every tool and AI agent in the project can read it. Ocluso keeps the string in your keychain and hands it to the command that connects.</p>
 <figure class="diagram"><img src="diagram-databases.svg?v=dev" alt=".env holds a reference instead of DATABASE_URL. When you run a migration through ocluso, it fills in the real connection string for that command only. A production URL asks for Touch ID first, and AI agents are refused it." width="460" height="658" loading="lazy"></figure>
 <h2 id="at-a-glance">At a glance</h2>
 <div class="table-wrap"><table><tbody><tr><th scope="row">Works with</th><td><code>psql</code>, <code>mysql</code>, <code>redis-cli</code>, <code>mongosh</code>; Prisma, Drizzle, Django, Rails, Alembic, Flyway and other tools that read a URL or password from the environment</td></tr><tr><th scope="row">What ocluso keeps</th><td>connection strings (<code>DATABASE_URL</code>) and passwords (<code>PGPASSWORD</code>, <code>MYSQL_PWD</code>…)</td></tr><tr><th scope="row">What a command gets</th><td>the real value in its environment, hidden in its output</td></tr><tr><th scope="row">Set up in</th><td>2 minutes</td></tr></tbody></table></div>
 <h2 id="if-you-keep-the-default">If you keep the default</h2>
-<ul><li>**The password is in <code>.env</code>, in plain text.** <code>DATABASE_URL=postgres://app:…@db.example.com/shop</code> is read by AI agents opening the project, copied into Docker images and sent to teammates in Slack.</li><li>**<code>~/.pgpass</code> and <code>~/.my.cnf</code> are plain files** that any program running as you can read, and they often hold every database you've ever connected to.</li><li><strong>Passwords end up in shell history.</strong> <code>psql "postgres://admin:…@prod…"</code> and <code>mysql -p…</code> are saved in <code>~/.zsh_history</code>, and other programs can see a command's arguments while it runs.</li><li><strong>Production is one variable away.</strong> The same <code>.env</code> pattern for staging and production means a migration, a seed script or an AI agent's "let me check the data" can run against production.</li><li><strong>Database passwords rarely rotate.</strong> Unlike API keys, they often stay the same for years, shared by people who have long since left.</li></ul>
+<ul><li><strong>The password is in <code>.env</code>, in plain text.</strong> <code>DATABASE_URL=postgres://app:…@db.example.com/shop</code> is read by AI agents opening the project, copied into Docker images and sent to teammates in Slack.</li><li><strong><code>~/.pgpass</code> and <code>~/.my.cnf</code> are plain files</strong> that any program running as you can read, and they often hold every database you've ever connected to.</li><li><strong>Passwords end up in shell history.</strong> <code>psql "postgres://admin:…@prod…"</code> and <code>mysql -p…</code> are saved in <code>~/.zsh_history</code>, and other programs can see a command's arguments while it runs.</li><li><strong>Production is one variable away.</strong> The same <code>.env</code> pattern for staging and production means a migration, a seed script or an AI agent's "let me check the data" can run against production.</li><li><strong>Database passwords rarely rotate.</strong> Unlike API keys, they often stay the same for years, shared by people who have long since left.</li></ul>
 <h2 id="move-the-connection-strings-out-of-env">Move the connection strings out of .env</h2>
 <figure class="code"><pre><code>cd shop
 ocluso convert --dry-run

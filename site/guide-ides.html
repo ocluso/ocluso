@@ -28,7 +28,7 @@
   <script src="script.js?v=dev" defer></script>
   <script src="docs.js?v=dev" defer></script>
   <meta name="twitter:card" content="summary_large_image">
-  <script type="application/ld+json">{"@context": "https://schema.org", "@type": "TechArticle", "headline": "VS Code and JetBrains run configurations with ocluso", "description": "Run and debug apps from VS Code, IntelliJ, PyCharm and other IDEs with keys from your keychain, without putting them in launch.json, run configurations or an env file the IDE reads.", "url": "https://ocluso.example.com/guide-ides.html", "datePublished": "2026-12-10", "dateModified": "2026-12-10", "author": {"@type": "Organization", "name": "Ocluso", "url": "https://ocluso.example.com/"}, "mainEntityOfPage": "https://ocluso.example.com/guide-ides.html", "image": "https://ocluso.example.com/og.png"}</script>
+  <script type="application/ld+json">{"@context": "https://schema.org", "@type": "TechArticle", "headline": "VS Code and JetBrains run configurations with ocluso", "description": "Run and debug apps from VS Code, IntelliJ, PyCharm and other IDEs with keys from your keychain, without putting them in launch.json, run configurations or an env file the IDE reads.", "url": "https://ocluso.example.com/guide-ides.html", "datePublished": "2026-12-24", "dateModified": "2026-12-24", "author": {"@type": "Organization", "name": "Ocluso", "url": "https://ocluso.example.com/"}, "mainEntityOfPage": "https://ocluso.example.com/guide-ides.html", "image": "https://ocluso.example.com/og.png"}</script>
   <script data-goatcounter="https://ocluso.goatcounter.com/count" async src="https://gc.zgo.at/count.js"></script>
 </head>
 <body>
@@ -89,6 +89,7 @@
           <li><a href="integrations.html#keys-that-are-files">Keys that are files</a></li>
           <li><a href="integrations.html#your-shell-and-scripts">Your shell and scripts</a></li>
           <li><a href="integrations.html#your-company-s-log-tools">Your company&#x27;s log tools</a></li>
+          <li><a href="integrations.html#every-service-ocluso-knows">Every service ocluso knows</a></li>
         </ul>
       </li>
       <li><a class="part" href="docs-bring.html">Bring your keys in</a></li>
@@ -105,14 +106,14 @@
 </details>
 
 <main id="main" class="doc guide">
-  <p class="meta"><a href="integrations.html">Integrations</a> · <time datetime="2026-12-10">10 December 2026</time> · 4 min read</p>
+  <p class="meta"><a href="integrations.html">Integrations</a> · <time datetime="2026-12-24">24 December 2026</time> · 4 min read</p>
   <h1 class="doc-title">VS Code and JetBrains run configurations with ocluso</h1>
   <p class="doc-lede">IDEs start your program themselves, not through your shell, so ocluso's shims may not be in the way. And the usual fix, pasting the key into a run configuration, writes it into a project file. There are two clean ways: start the program through ocluso, or start it from a terminal and attach the debugger.</p>
 <figure class="diagram"><img src="diagram-ides.svg?v=dev" alt="The IDE&#x27;s run configuration starts ocluso run with your program after it. Ocluso fills in the keys and starts the program, which the debugger follows. Or you start the program yourself in the IDE&#x27;s terminal through ocluso and attach the debugger to it." width="460" height="430" loading="lazy"></figure>
 <h2 id="at-a-glance">At a glance</h2>
 <div class="table-wrap"><table><tbody><tr><th scope="row">Works with</th><td>VS Code and its forks (Cursor, Windsurf), IntelliJ IDEA, PyCharm, WebStorm, GoLand and the other JetBrains IDEs</td></tr><tr><th scope="row">What ocluso keeps</th><td>your app's keys, as anywhere else</td></tr><tr><th scope="row">What the program gets</th><td>the real keys in its environment, for that run</td></tr><tr><th scope="row">Set up in</th><td>5 minutes per project</td></tr></tbody></table></div>
 <h2 id="if-you-keep-the-default">If you keep the default</h2>
-<ul><li><strong>Run configurations store environment variables in project files.</strong> VS Code keeps them in <code>.vscode/launch.json</code>, JetBrains in <code>.idea/workspace.xml</code> or a shared <code>.run/*.xml</code>. These get committed, synced and read by AI agents.</li><li>**<code>envFile</code> reads <code>.env</code> itself.** VS Code's <code>envFile</code> and JetBrains' EnvFile plugin load the file directly, so after <code>ocluso convert</code> the program gets the reference text, and before it the keys are in a plain file. Nothing warns you when the run button starts it: you see the provider's error. <code>ocluso running</code> then lists the program under "Started without ocluso" (releases after 0.15.0).</li><li><strong>IDE terminals inherit everything.</strong> Keys you export in your shell file are in every IDE terminal and every task, and AI assistants inside the IDE can run commands there.</li><li><strong>Debug consoles show values.</strong> Inspecting <code>process.env</code> or <code>os.environ</code> in a breakpoint shows every key, in a panel that gets screenshotted and shared.</li></ul>
+<ul><li><strong>Run configurations store environment variables in project files.</strong> VS Code keeps them in <code>.vscode/launch.json</code>, JetBrains in <code>.idea/workspace.xml</code> or a shared <code>.run/*.xml</code>. These get committed, synced and read by AI agents.</li><li><strong><code>envFile</code> reads <code>.env</code> itself.</strong> VS Code's <code>envFile</code> and JetBrains' EnvFile plugin load the file directly, so after <code>ocluso convert</code> the program gets the reference text, and before it the keys are in a plain file. Nothing warns you when the run button starts it: you see the provider's error. <code>ocluso running</code> then lists the program under "Started without ocluso" (releases after 0.15.0).</li><li><strong>IDE terminals inherit everything.</strong> Keys you export in your shell file are in every IDE terminal and every task, and AI assistants inside the IDE can run commands there.</li><li><strong>Debug consoles show values.</strong> Inspecting <code>process.env</code> or <code>os.environ</code> in a breakpoint shows every key, in a panel that gets screenshotted and shared.</li></ul>
 <h2 id="the-integrated-terminal">The integrated terminal</h2>
 <p>The IDE's terminal runs your shell file, so ocluso's shims work there as in any terminal:</p>
 <figure class="code"><pre><code>npm run dev            # the shim convert linked fills in the keys

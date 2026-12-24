@@ -80,6 +80,16 @@ If somebody changed a copy on the platform since ocluso sent it, ocluso leaves t
 
 **Order matters.** Platforms that wait for your next deployment still use the old key until then. Deploy first, then revoke the old key at the provider.
 
+## A Cloudflare token for an hour (0.16)
+
+A Cloudflare token that may create tokens can stay in ocluso, while commands get one that ends after an hour:
+
+```bash
+ocluso edit CF_MAKER --short-lived --like CLOUDFLARE_API_TOKEN
+```
+
+**What ocluso does.** It asks Cloudflare for the token's rights and makes tokens with the same rights, except making tokens. A token from Cloudflare's template *Create additional tokens* has no other rights, so `--like` names a token in ocluso that has the rights the new ones need. Each new token ends after an hour, and ocluso deletes it at the first use after that. The token they are made from asks for Touch ID once an hour in each terminal or AI agent conversation. `ocluso add` offers this when it gets such a token.
+
 ## Copies ocluso can't reach
 
 Pasted the key into Cursor's settings, a teammate's server or a dashboard ocluso doesn't know? Note it:

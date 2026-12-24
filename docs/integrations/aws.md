@@ -95,6 +95,8 @@ Afterwards the file holds no key:
 credential_process = /opt/homebrew/bin/ocluso aws-login default
 ```
 
+The path is written in full on purpose. AWS tools started outside your terminal, such as an editor or a scheduled job, don't have Homebrew's folder on their `PATH`, and a full path can't be answered by another program that calls itself `ocluso`. It is the path that stays the same when ocluso is upgraded. On an Intel Mac or on Linux it is a different one.
+
 **What ocluso does.** It first checks that the key can make temporary keys, then stores both halves in your keychain and only then replaces the two lines. [`credential_process`](https://docs.aws.amazon.com/cli/latest/userguide/cli-configure-sourcing-external.html) is AWS's own way to get a key from a program: the CLI and every SDK run it when they need credentials. Ocluso answers with a temporary key for one hour and writes a line to its audit log. It answers AWS tools only, never a person typing `ocluso aws-login` in a terminal.
 
 **What changes for you.** Temporary keys can't call IAM, and regions you have to switch on first may refuse them. For those, use the stored key itself, under the names `ocluso logins` shows:
@@ -176,6 +178,8 @@ ocluso run -t STRIPE_KEY -t DB_URL -- npm run dev
 ```
 
 Ocluso keeps only the reference and runs `aws secretsmanager get-secret-value` or `aws ssm get-parameter` with your own login each time. `#field` picks one field of a JSON secret, and a Parameter Store name gets its leading `/` by itself. Add `profile=` so the same account is always used.
+
+Ocluso can also write there (0.16): `ocluso rotate STRIPE_KEY` puts the new value in the secret, after asking, and leaves a JSON secret's other fields as they are. See [writing to a manager](secret-managers.md#writing-to-a-manager).
 
 ## EKS
 

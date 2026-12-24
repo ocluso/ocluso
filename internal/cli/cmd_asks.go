@@ -21,6 +21,7 @@ import (
 	"github.com/DeeAjayi/ocluso/internal/config"
 	"github.com/DeeAjayi/ocluso/internal/dialog"
 	"github.com/DeeAjayi/ocluso/internal/keyring"
+	"github.com/DeeAjayi/ocluso/internal/sources"
 	"github.com/DeeAjayi/ocluso/internal/store"
 )
 
@@ -182,7 +183,7 @@ func (a *App) openAsks() []*ask {
 			continue
 		}
 		q.Page = keyPage(q.Provider, q.envNames()...)
-		where := keyring.PlatformDefault()
+		where, manager := keyring.PlatformDefault(), ""
 		if f != nil {
 			where = firstNonEmpty(f.Settings.Backend, where)
 			if t := f.Get(q.Name); t != nil {
@@ -190,9 +191,11 @@ func (a *App) openAsks() []*ask {
 				if q.Kind == "rotate" && t.APIURL == "" {
 					q.Page = keyPage(t.Provider, t.Env...)
 				}
+			} else if src, err := sources.At(f.Settings.KeepAt); err == nil { // a new key goes where added keys go
+				manager = src.Name
 			}
 		}
-		q.Where = storeLabel(where)
+		q.Where = firstNonEmpty(manager, storeLabel(where))
 		out = append(out, q)
 	}
 	sort.SliceStable(out, func(i, j int) bool { return out[i].At.Before(out[j].At) })
@@ -304,7 +307,7 @@ func (a *App) cmdAsk(in []string) error {
 		if err := f.Conflict(nt); err != nil {
 			return err
 		}
-		if _, _, err := a.storeNewToken(nt, v, "", q.Provider == "", "app"); err != nil {
+		if _, _, err := a.storeKey(nt, v, q.Provider == "", "app"); err != nil {
 			return err
 		}
 	case t == nil:

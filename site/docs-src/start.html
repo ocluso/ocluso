@@ -102,6 +102,8 @@ shim dir: /Users/you/.config/ocluso/shims
 <span class="p">$ </span>ocluso shims add make      <span class="cm"># a shim for a command no token is bound to (it uses the repo's file)</span>
 <span class="p">$ </span>ocluso shims sync          <span class="cm"># recreate shims from the current bindings</span></code></pre>
     </figure>
+    <p><code>ocluso shims add CMD</code> links any command, your own tools and scripts included: <code>ocluso shims add mytool</code>. Plain <code>mytool</code> then gets the keys of the project it is started in: those its approved <code>.ocluso.toml</code> names, and the references in its approved <code>.env</code>. <code>ocluso shims rm mytool</code> undoes it.</p>
+    <p>Think before you link an interpreter such as <code>python3</code>. Everything it runs gets those keys, <code>python3 -m pip install</code> too. For npm, pnpm, yarn, bun, uv, poetry and docker, ocluso knows an install from a run and gives an install no keys; it can't know that for other commands.</p>
     <div class="note">
       <p>A token bound with <code>--for terraform</code> is injected wherever you run <code>terraform</code>, including inside a repository you have just cloned. Bind only tokens you would use anywhere, and leave the rest to the per-repository file, which needs your approval.</p>
     </div>

@@ -96,7 +96,7 @@ struct MoveMCPView: View {
             } else if let plan {
                 ForEach(plan) { p in
                     if p.action == "move" {
-                        step("key.fill", "Store \((p.keys ?? []).formatted(.list(type: .and))) in \(Token.storeLabel(store.defaultStore))")
+                        step("key.fill", "Store \((p.keys ?? []).formatted(.list(type: .and))) in \(store.addedKeysLabel)")
                         step("doc.text", "Leave only the name in \(Folder.short(p.file))")
                         step("play.fill", "Start \(Outside.name(p.server)) through Ocluso from now on")
                         if p.in_git == true { Text("This file is in a Git repository. Its history may keep the old key, and teammates would need Ocluso too.").foregroundStyle(Theme.warn) }

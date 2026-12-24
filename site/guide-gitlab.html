@@ -28,7 +28,7 @@
   <script src="script.js?v=dev" defer></script>
   <script src="docs.js?v=dev" defer></script>
   <meta name="twitter:card" content="summary_large_image">
-  <script type="application/ld+json">{"@context": "https://schema.org", "@type": "TechArticle", "headline": "GitLab, glab and self-hosted GitLab with ocluso", "description": "Store a GitLab token once and use it with glab, Terraform and scripts. Self-hosted servers, automatic rotation by GitLab, and masked CI/CD variables that follow the new value.", "url": "https://ocluso.example.com/guide-gitlab.html", "datePublished": "2026-12-10", "dateModified": "2026-12-10", "author": {"@type": "Organization", "name": "Ocluso", "url": "https://ocluso.example.com/"}, "mainEntityOfPage": "https://ocluso.example.com/guide-gitlab.html", "image": "https://ocluso.example.com/og.png"}</script>
+  <script type="application/ld+json">{"@context": "https://schema.org", "@type": "TechArticle", "headline": "GitLab, glab and self-hosted GitLab with ocluso", "description": "Store a GitLab token once and use it with glab, Terraform and scripts. Self-hosted servers, automatic rotation by GitLab, and masked CI/CD variables that follow the new value.", "url": "https://ocluso.example.com/guide-gitlab.html", "datePublished": "2026-12-24", "dateModified": "2026-12-24", "author": {"@type": "Organization", "name": "Ocluso", "url": "https://ocluso.example.com/"}, "mainEntityOfPage": "https://ocluso.example.com/guide-gitlab.html", "image": "https://ocluso.example.com/og.png"}</script>
   <script data-goatcounter="https://ocluso.goatcounter.com/count" async src="https://gc.zgo.at/count.js"></script>
 </head>
 <body>
@@ -76,6 +76,7 @@
           <li class="sub2"><a href="#if-you-keep-the-default">If you keep the default</a></li>
           <li class="sub2"><a href="#set-it-up">Set it up</a></li>
           <li class="sub2"><a href="#your-own-gitlab-server">Your own GitLab server</a></li>
+          <li class="sub2"><a href="#sign-in-instead-of-keeping-a-token">Sign in instead of keeping a token</a></li>
           <li class="sub2"><a href="#rotation-that-gitlab-does-itself">Rotation that GitLab does itself</a></li>
           <li class="sub2"><a href="#masked-ci-cd-variables-that-follow-the-new-value">Masked CI/CD variables that follow the new value</a></li>
           <li class="sub2"><a href="#after-a-break-in">After a break-in</a></li>
@@ -89,6 +90,7 @@
           <li><a href="integrations.html#keys-that-are-files">Keys that are files</a></li>
           <li><a href="integrations.html#your-shell-and-scripts">Your shell and scripts</a></li>
           <li><a href="integrations.html#your-company-s-log-tools">Your company&#x27;s log tools</a></li>
+          <li><a href="integrations.html#every-service-ocluso-knows">Every service ocluso knows</a></li>
         </ul>
       </li>
       <li><a class="part" href="docs-bring.html">Bring your keys in</a></li>
@@ -105,7 +107,7 @@
 </details>
 
 <main id="main" class="doc guide">
-  <p class="meta"><a href="integrations.html">Integrations</a> · <time datetime="2026-12-10">10 December 2026</time> · 4 min read</p>
+  <p class="meta"><a href="integrations.html">Integrations</a> · <time datetime="2026-12-24">24 December 2026</time> · 5 min read</p>
   <h1 class="doc-title">GitLab, glab and self-hosted GitLab with ocluso</h1>
   <p class="doc-lede">GitLab is the one provider where ocluso can replace a token without you pasting anything: GitLab makes the new one and revokes the old one in the same step.</p>
 <figure class="diagram"><img src="diagram-gitlab.svg?v=dev" alt="ocluso rotate --auto asks GitLab to rotate the token. GitLab returns a new token with the same scopes and revokes the old one. Ocluso stores the new token and replaces the CI/CD variables it sent." width="460" height="544" loading="lazy"></figure>
@@ -113,7 +115,7 @@
 <div class="table-wrap"><table><tbody><tr><th scope="row">Works with</th><td><code>glab</code>, the Terraform GitLab provider, scripts and <code>curl</code>, GitLab.com and your own GitLab server, CI/CD variables</td></tr><tr><th scope="row">What ocluso keeps</th><td>a personal, project or group access token</td></tr><tr><th scope="row">What a command gets</th><td><code>GITLAB_TOKEN</code> in its environment only, hidden in its output</td></tr><tr><th scope="row">Set up in</th><td>1 minute</td></tr></tbody></table></div>
 <h2 id="if-you-keep-the-default">If you keep the default</h2>
 <p><code>glab auth login</code> saves your token in glab's config file, and GitLab tokens often carry the <code>api</code> scope.</p>
-<ul><li><strong>glab keeps the token in a plain file</strong>, <code>~/.config/glab-cli/config.yml</code>, where any program can read it.</li><li>**<code>api</code> is nearly everything.** A token with the <code>api</code> scope reads and writes every project you can reach, and as a maintainer it can change CI/CD settings and read their variables.</li><li><strong>Tokens last up to a year.</strong> GitLab makes personal tokens expire, but often a year away, and a leaked one works until then.</li><li><strong>CI/CD variables are visible by default.</strong> A variable added in the settings isn't masked unless you choose it, so a job that prints its environment shows it in the job log.</li><li><strong>Copies in CI fall behind.</strong> After you replace a token by hand, the project variables still hold the old one.</li></ul>
+<ul><li><strong>glab keeps the token in a plain file</strong>, <code>~/.config/glab-cli/config.yml</code>, where any program can read it.</li><li><strong><code>api</code> is nearly everything.</strong> A token with the <code>api</code> scope reads and writes every project you can reach, and as a maintainer it can change CI/CD settings and read their variables.</li><li><strong>Tokens last up to a year.</strong> GitLab makes personal tokens expire, but often a year away, and a leaked one works until then.</li><li><strong>CI/CD variables are visible by default.</strong> A variable added in the settings isn't masked unless you choose it, so a job that prints its environment shows it in the job log.</li><li><strong>Copies in CI fall behind.</strong> After you replace a token by hand, the project variables still hold the old one.</li></ul>
 <h2 id="set-it-up">Set it up</h2>
 <p>Make a token with the scopes you need (<code>api</code> for glab, <code>read_api</code> if you only read), then:</p>
 <figure class="code"><pre><code>ocluso add GITLAB_TOKEN --for glab,tofu,terraform --rotate-every 90d</code></pre></figure>
@@ -128,6 +130,13 @@ tofu plan</code></pre></figure>
 <figure class="code"><pre><code>ocluso add GITLAB_WORK --provider gitlab --api-url https://gitlab.acme.com --env GITLAB_TOKEN --for glab</code></pre></figure>
 <p>Use <code>--env</code> so glab still finds it as <code>GITLAB_TOKEN</code>. In a repository that talks to that server only, you can swap tokens per folder:</p>
 <figure class="code"><pre><code>cd ~/work/acme-repo &amp;&amp; ocluso use GITLAB_TOKEN=GITLAB_WORK</code></pre></figure>
+<h2 id="sign-in-instead-of-keeping-a-token">Sign in instead of keeping a token<span class="ver">0.16</span></h2>
+<p>In place of a token, you sign in once in the browser through a GitLab application, and commands get keys that GitLab ends after 2 hours.</p>
+<figure class="code"><pre><code>ocluso sign-in-app gitlab 8f3c... --host https://gitlab.example.com    # once
+ocluso edit GITLAB_TOKEN --short-lived                                 # sign in</code></pre></figure>
+<p><strong>What ocluso does.</strong> It shows an address and a code, and you approve in the browser. Ocluso keeps what the sign-in gave in a sealed file and refreshes it when needed. Once ocluso knows an application for the address, <code>ocluso add</code> and <code>ocluso report</code> offer this for GitLab tokens.</p>
+<p><strong>The application.</strong> One that is not confidential, with the rights your tokens have, on GitLab 17.3 or later. No client secret is needed or kept, and AI agents can't change which application is used.</p>
+<p><strong>After.</strong> The old token still works at GitLab until you delete it there. GitLab gives a sign-in the rights of the token it replaces, as far as an application can have them. A key from the sign-in works anywhere until it ends.</p>
 <h2 id="rotation-that-gitlab-does-itself">Rotation that GitLab does itself</h2>
 <figure class="code"><pre><code>ocluso rotate GITLAB_TOKEN --auto</code></pre></figure>
 <p><strong>What ocluso does.</strong> It calls GitLab's rotate endpoint with the current token. GitLab creates a new token with the same scopes and revokes the old one at once. Ocluso stores the new value straight away, so you never see or paste it, and records the rotation date. Run it on a schedule, or when <code>ocluso list</code> says rotation is due.</p>
@@ -151,7 +160,7 @@ ocluso send          # every copy, and which are out of date</code></pre></figur
 <h2 id="what-ocluso-doesn-t-do">What ocluso doesn't do</h2>
 <ul><li>It doesn't shorten a token's rights. Prefer project or group tokens with the narrowest scope.</li><li>A CI/CD variable can be read by the jobs that use it and by maintainers. Ocluso keeps it current, not secret from them.</li></ul>
 <h2 id="in-the-docs">In the docs</h2>
-<ul><li><a href="docs-manage.html#short-lived">Short-lived credentials</a></li><li><a href="docs-manage.html#send">Copies in GitHub, Kubernetes…</a></li></ul>
+<ul><li><a href="docs-manage.html#short-lived-more">Seven more services <span class="ver">0.16</span></a></li><li><a href="docs-manage.html#send">Copies in GitHub, Kubernetes…</a></li></ul>
 <aside class="try-it"><h2>See what's lying around on your computer</h2><p>Free and open source. It changes nothing and sends nothing.</p><pre><code>brew install deeajayi/tap/ocluso
 ocluso report</code></pre></aside>
   <nav class="next" aria-label="More guides">
