@@ -91,7 +91,7 @@ struct KeyScopeChoice: View {
                         .overlay(Capsule().strokeBorder(on ? Palette.mintFill : Palette.separator))
                         .contentShape(Capsule())
                 }
-                .buttonStyle(.plain).disabled(!ok && !on).help(ok ? Folder.short(f) : "\(Folder.short(f)) has a comma in its name, which ocluso can't take as a folder here")
+                .buttonStyle(.plain).disabled(!ok && !on).help(ok ? Folder.short(f) : "\(Folder.short(f)) has a comma in its name, which Ocluso can't take as a folder here")
                 .accessibilityAddTraits(on ? [.isButton, .isSelected] : .isButton)
             }
             Button {

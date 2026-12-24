@@ -251,7 +251,7 @@ struct ProjectsMap: View {
         func node(_ k: String) -> (MapNode, Int) {
             let open = "Open \(k)"
             if missing.contains(k) || !store.tokens.contains(where: { $0.name == k }) {
-                return (MapNode(id: k, name: k, state: "not in ocluso", tone: .bad), 0)
+                return (MapNode(id: k, name: k, state: "not in Ocluso", tone: .bad), 0)
             }
             let t = store.tokens.first { $0.name == k }!
             if t.needsAttention { return (MapNode(id: k, name: k, state: KeyWords.short(t), tone: t.rank == 0 ? .bad : .warn, openTitle: open), 1) }

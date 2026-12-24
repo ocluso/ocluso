@@ -69,7 +69,7 @@ struct AddAITool: View {
                 Button("Add") { Task { await add() } }.buttonStyle(PillButton()).disabled(working || name.isEmpty)
                 Button("Close") { open = false }.buttonStyle(LinkButton(quiet: true))
             }
-            Text(done ?? "One ocluso doesn\u{2019}t know counts as you. Once named, your rules for AI agents hold for it.")
+            Text(done ?? "One Ocluso doesn\u{2019}t know counts as you. Once named, your rules for AI agents hold for it.")
                 .font(.ui(size: 11.5)).foregroundStyle(done == nil ? Palette.faint : Palette.green)
             if let error { InlineError(text: error) }
         }

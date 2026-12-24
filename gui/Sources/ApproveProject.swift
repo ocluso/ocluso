@@ -55,7 +55,7 @@ struct ApproveProjectSheet: View {
             }
             if let e = error {
                 InlineError(text: e)
-                Text("To approve it in a terminal, where ocluso can ask more:").font(.ui(size: 13)).foregroundStyle(Theme.soft)
+                Text("To approve it in a terminal, where Ocluso can ask more:").font(.ui(size: 13)).foregroundStyle(Theme.soft)
                 CommandSnippet(command: "ocluso trust " + Folder.quoted((file as NSString).deletingLastPathComponent))
             }
             HStack(spacing: 8) {

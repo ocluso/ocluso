@@ -544,7 +544,7 @@ struct HomeLanes: View {
         if home.row != nil, k.lit, !k.asking { return ("\(k.mine) of \(uses)", .plain) }
         if window != nil { return (uses, .plain) }
         if k.asking { return ("asked for now", .warn) }
-        guard let t = store.tokens.first(where: { $0.name == k.id }) else { return ("\(uses) · not in ocluso", .plain) }
+        guard let t = store.tokens.first(where: { $0.name == k.id }) else { return ("\(uses) · not in Ocluso", .plain) }
         if t.rank == 0 { return (t.isInvalid ? "refused · replace it" : "expired · replace it", .bad) }
         if k.uses == 0 { return ("refused \(Fmt.count(k.stopped, "time"))", .bad) }
         if let x = k.times { return ("\(uses) · \(Int(x.rounded()))× usual", .warn) }

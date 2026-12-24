@@ -363,7 +363,7 @@ struct MCPServerPage: View {
 
     var body: some View {
         let s = server
-        SetupPage(head: s.title, soft: "MCP server in \(app)", chip: chip, done: done, error: error, simple: quitAsk ? nil : simple) { // the step to take is a row
+        SetupPage(head: s.heading, soft: "MCP server in \(app)", chip: chip, done: done, error: error, simple: quitAsk ? nil : simple) { // the step to take is a row
             SymbolMark(symbol: "server.rack", tint: s.status == "exposed" ? Palette.red : Palette.soft, size: 40)
         } buttons: {
             if working { ProgressView().controlSize(.small) }
@@ -394,7 +394,7 @@ struct MCPServerPage: View {
         if server.isWholeFile { return ("Couldn\u{2019}t be read", Palette.amber) }
         switch server.status {
         case "exposed": return ("Key in plain text", Palette.red)
-        case "protected": return ("Key in ocluso", Palette.green)
+        case "protected": return ("Key in Ocluso", Palette.green)
         case "check": return ("Needs a look", Palette.amber)
         default: return ("Needs no key", Palette.faint)
         }

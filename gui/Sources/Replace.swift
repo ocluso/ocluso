@@ -89,7 +89,7 @@ struct ReplaceFlow: View {
     private var header: some View {
         VStack(alignment: .leading, spacing: 14) {
             SheetTop(title: "Replace \(token.name)", same: "ocluso rotate \(token.name)",
-                     intro: token.rotated_at == nil ? "Make a new one, paste it, and ocluso keeps every copy it knows in step." : "Last replaced \(Fmt.ago(token.rotated_at)). Make a new one, paste it, and ocluso keeps every copy it knows in step.")
+                     intro: token.rotated_at == nil ? "Make a new one, paste it, and Ocluso keeps every copy it knows in step." : "Last replaced \(Fmt.ago(token.rotated_at)). Make a new one, paste it, and Ocluso keeps every copy it knows in step.")
             SheetSteps(labels: ["Make a new one", "Paste it", canCheck ? "Check it" : "Try it", "Revoke the old one"], current: step)
                 .animation(reduceMotion ? nil : .easeInOut(duration: 0.3), value: step)
         }

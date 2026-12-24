@@ -80,7 +80,7 @@ do {
         """#.utf8))
         let now = ISO8601DateFormatter().date(from: "2026-12-22T12:00:00Z")!
         let got = BreakInLookBack.parts(r.alerts, now: now)
-        let want = ["1 attempt to get round ocluso", "2 new programs", "1 new place", "2 uses over SSH"]
+        let want = ["1 attempt to get round Ocluso", "2 new programs", "1 new place", "2 uses over SSH"]
         guard got == want else { print("BREAK-IN FAILED: \(got)"); exit(1) }
         guard BreakInLookBack.parts([], now: now).isEmpty else { print("BREAK-IN FAILED: empty"); exit(1) }
         print("break-in step 4:", got.joined(separator: ", "))
@@ -92,7 +92,9 @@ do {
          {"id":"r1","kind":"remote","at":"2026-12-22T10:00:00Z","last":"2026-12-22T10:05:00Z","count":3,"tokens":["GITHUB_TOKEN"],"who":"human","remote":"ssh","addr":"192.0.2.7","command":"gh pr list"},
          {"id":"r2","kind":"remote","at":"2026-12-22T10:00:00Z","last":"2026-12-22T10:00:00Z","count":1,"tokens":["DB_PROD"],"who":"human","remote":"tmux attached over ssh","refused":true,"why":"keys are refused in SSH sessions"},
          {"id":"k1","kind":"keychain","at":"2026-12-22T10:00:00Z","last":"2026-12-22T10:00:00Z","count":1,"who":"","from":"python3 in ~/shop","why":"security find-generic-password -w read an item of ocluso's outside ocluso","command":"security find-generic-password -s ocluso -a X -w"},
-         {"id":"k2","kind":"keychain","at":"2026-12-22T10:00:00Z","last":"2026-12-22T10:00:00Z","count":1,"why":"The keychain watch may miss reads: eslogger dropped events"}]}
+         {"id":"k2","kind":"keychain","at":"2026-12-22T10:00:00Z","last":"2026-12-22T10:00:00Z","count":1,"why":"The keychain watch may miss reads: eslogger dropped events"},
+         {"id":"p1","kind":"protection","at":"2026-12-22T10:00:00Z","last":"2026-12-22T10:00:00Z","count":1,"file":"~/.zshrc","why":"~/.zshrc was changed outside ocluso, and that doesn't count: PATH no longer starts with ~/.config/ocluso/shims. If you made it, make it with ocluso, or accept it: ocluso changes"},
+         {"id":"p2","kind":"protection","at":"2026-12-22T10:00:00Z","last":"2026-12-22T10:00:00Z","count":1,"file":"~/.claude/settings.json","why":"Claude Code's guard hook was removed"}]}
         """#.utf8))
         let a = Dictionary(uniqueKeysWithValues: r.alerts.map { ($0.id, $0) })
         func check(_ ok: Bool, _ what: String) { guard ok else { print("ALERT KINDS FAILED: \(what)"); exit(1) } }
@@ -100,7 +102,18 @@ do {
         check(a["r2"]!.title == "DB_PROD was refused over SSH" && a["r2"]!.text.hasPrefix("Refused in tmux attached over ssh."), "refused: \(a["r2"]!.text)")
         check(a["k1"]!.isKeychainRead && a["k1"]!.isTamper && a["k1"]!.title == "\u{201C}python3 in ~/shop\u{201D} read your keychain without Ocluso", "keychain: \(a["k1"]!.title)")
         check(a["k2"]!.watchWarning && !a["k2"]!.isTamper && a["k2"]!.title == "The keychain watch may miss reads" && a["k2"]!.text == "Eslogger dropped events.", "warning: \(a["k2"]!.title) / \(a["k2"]!.text)")
-        print("alert kinds: remote and keychain have their own words")
+        // A protection alert: a title that ends where a clause ends, and a body that goes on from it. It used
+        // to be the reason's first 100 characters, then the same words again.
+        let p1 = a["p1"]!
+        let (said, short) = MainActor.assumeIsolated { (AlertWatch.lines(p1)[0].text, AlertWatch.lines(a["p2"]!)[0].text) }
+        check(p1.title == "~/.zshrc was changed outside Ocluso, and that doesn\u{2019}t count", "protection title: \(p1.title)")
+        check(said == "PATH no longer starts with ~/.config/ocluso/shims. If you made it, make it with Ocluso, or accept it: ocluso changes.", "protection body: \(said)")
+        check(a["p2"]!.title == "Claude Code\u{2019}s guard hook was removed" && short == "Ocluso didn\u{2019}t make this change. Was it you?", "a short reason: \(a["p2"]!.title) / \(short)")
+        // The product's name in a sentence, never in a command, a path or a file's name.
+        check(Prose.named("ocluso can't trace it. See: ocluso changes, or run ocluso setup; ~/.config/ocluso/alerts.json and .ocluso.toml stay") == "Ocluso can't trace it. See: ocluso changes, or run ocluso setup; ~/.config/ocluso/alerts.json and .ocluso.toml stay", "names: \(Prose.named("ocluso can't trace it. See: ocluso changes, or run ocluso setup; ~/.config/ocluso/alerts.json and .ocluso.toml stay"))")
+        // Clean up's count and its first box: the line that says where the rest of the number is.
+        check(PlainPage.whereTheyAre(keys: 3, listed: 1, ssh: 2) == "1 is in the list below. The other 2 are SSH keys in ~/.ssh, under SSH keys." && PlainPage.whereTheyAre(keys: 2, listed: 2, ssh: 0) == nil, "clean up: \(PlainPage.whereTheyAre(keys: 3, listed: 1, ssh: 2) ?? "nil")")
+        print("alert kinds: remote, keychain and protection have their own words")
     } else if args.count > 1 && args[1] == "home" {
         MainActor.assumeIsolated { checkHome() }
     } else if args.count > 1 && args[1] == "plainfix" {

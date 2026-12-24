@@ -11,6 +11,10 @@ struct MCPPage: View {
     @State private var focus: String?
     @State private var focusLane: String?
     @State private var allNeeds = false
+    /// The servers that hold no key are listed.
+    @State private var showQuiet = MCPPage.previewQuiet
+    /// For pictures.
+    nonisolated(unsafe) static var previewQuiet = false
     /// The card opened in place.
     @State private var open: String? = MCPPage.previewOpen
     /// For pictures: the server whose card starts open, and how often each made-up server started today.
@@ -42,9 +46,52 @@ struct MCPPage: View {
         let plain = sorted(all).filter { $0.status == "exposed" }
         MapHeadline(text: Self.headline(all), warn: Self.warn(all))
         needs(plain, broken)
-        ServerCards(servers: sorted(all), starts: starts(all), open: $open)
+        // A card each for the servers that have a key. Those without one say the same thing twenty times
+        // over as cards, so from four on they are one box with a line each.
+        let quiet = sorted(all).filter { !Self.hasKey($0) }
+        let grouped = quiet.count > Self.quietCards
+        ServerCards(servers: grouped ? sorted(all).filter(Self.hasKey) : sorted(all), starts: starts(all), open: $open)
+        if grouped { noKey(quiet) }
         BackToDetailed()
         hint
+    }
+
+    /// Whether its settings hold a key, in plain text or as a name Ocluso fills in, or might.
+    static func hasKey(_ s: IntegrationsResponse.Server) -> Bool { ["exposed", "protected", "check"].contains(s.status) }
+    /// Up to this many servers without a key still get a card each.
+    static let quietCards = 3
+
+    /// "17 servers hold no key." and, on request, a line for each: its name, and the app that starts it.
+    private func noKey(_ quiet: [Server]) -> some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 12) {
+                (Text("\(quiet.count) servers hold no key.").fontWeight(.semibold).foregroundColor(Palette.ink)
+                    + Text(" Their settings name none, so there is nothing to move.").foregroundColor(Palette.soft))
+                    .font(.ui(size: 13)).fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity, alignment: .leading)
+                Button(showQuiet ? "Hide them" : "Show them") { withMotion { showQuiet.toggle() } }.buttonStyle(HomeButton())
+                    .accessibilityLabel(showQuiet ? "Hide the servers without a key" : "Show the servers without a key")
+            }
+            .padding(.horizontal, 16).padding(.vertical, 8).frame(minHeight: S(48))
+            if showQuiet {
+                ForEach(quiet) { s in
+                    Hairline()
+                    let folder: String? = s.folder.flatMap { $0.isEmpty || Folder.short($0) == "~" ? nil : Outside.text(Folder.name($0), max: 40) }
+                    HStack(spacing: 12) {
+                        ToolMark(id: (s.appName ?? "An app").lowercased().replacingOccurrences(of: " ", with: "-"), size: 20).accessibilityHidden(true)
+                        Text(s.heading).font(.ui(size: 13, weight: .semibold)).foregroundStyle(Palette.ink).lineLimit(1).truncationMode(.middle)
+                            .frame(width: S(nav.width >= 900 ? 240 : 150), alignment: .leading)
+                        Text("\(s.appName ?? "An app") starts it\(folder.map { " in \($0)" } ?? "").").font(.ui(size: 13)).foregroundStyle(Palette.soft).lineLimit(1).truncationMode(.tail)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                        MapLink(title: "Open") { nav.open(.server(s.id)) }.accessibilityLabel("Open \(s.heading)")
+                    }
+                    .padding(.horizontal, 16).frame(minHeight: S(40))
+                    .accessibilityElement(children: .combine)
+                    .transition(.opacity)
+                }
+            }
+        }
+        .background(Palette.box, in: HomeTiles.shape)
+        .overlay(HomeTiles.shape.strokeBorder(Palette.separator))
     }
 
     /// "3 MCP servers in 2 apps." With nothing to do, it also says that none keeps a key in plain text.
@@ -180,7 +227,7 @@ struct MCPPage: View {
         let now = Date()
         let rows = servers.map { s -> MapRow in
             let starts = Self.starts(s.server, entries: store.activity, now: now)
-            var lane = LaneData(id: s.id, title: "\(s.title) · \(s.appName ?? "an app")", folder: s.status == "exposed" ? (s.file.map { Folder.short($0) } ?? "") : "key in Ocluso",
+            var lane = LaneData(id: s.id, title: "\(s.heading) · \(s.appName ?? "an app")", folder: s.status == "exposed" ? (s.file.map { Folder.short($0) } ?? "") : "key in Ocluso",
                                 actor: "mcp", span: .day, slots: Array(repeating: UseSlot(), count: 24), marks: [], reach: [:])
             for (i, n) in starts.enumerated() where n > 0 { lane.slots[i].uses = n; for k in s.keys ?? [] { lane.slots[i].byKey[k] = n } }
             var listed: [String: FlowStyle] = [:]
@@ -237,7 +284,7 @@ struct MCPPage: View {
         let starts = Self.starts(s.server, entries: store.activity)
         return HStack(spacing: 0) {
             VStack(alignment: .leading, spacing: 3) {
-                Text("\(s.title) · \(s.appName ?? "an app")").font(.ui(size: 13, weight: .semibold)).foregroundStyle(Palette.ink).lineLimit(1).truncationMode(.middle)
+                Text("\(s.heading) · \(s.appName ?? "an app")").font(.ui(size: 13, weight: .semibold)).foregroundStyle(Palette.ink).lineLimit(1).truncationMode(.middle)
                 HStack(spacing: 6) {
                     Text(look.0).font(.ui(size: 11.5, weight: .medium)).foregroundStyle(look.1)
                         .padding(.horizontal, 6).frame(height: 18).background(look.1.opacity(0.12), in: RoundedRectangle(cornerRadius: 4))

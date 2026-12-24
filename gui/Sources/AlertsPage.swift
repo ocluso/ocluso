@@ -11,25 +11,33 @@ struct AlertsPage: View {
     @State private var allowed: [AlertsResponse.Allow] = []
     @State private var older = false
     @State private var working = false
+    /// Every alert to answer is listed, not only the newest ten.
+    @State private var all = false
+    /// How many rows show before "Show all".
+    static let first = 10
 
     var body: some View {
-        let open = groups(watch.items)
+        let open = Self.groups(watch.items.filter { $0.open != false })
         TimelineView(.periodic(from: .now, by: 60)) { t in
             Scroll {
                 VStack(alignment: .leading, spacing: 16) {
                     MapHeadline(text: open.isEmpty ? "Nothing to answer." : "", warn: open.isEmpty ? nil : open.count == 1 ? "1 alert to answer." : "\(open.count) alerts to answer.")
-                    if open.isEmpty { what } else { ForEach(open, id: \.first!.id) { g in card(g) } }
+                    if open.isEmpty { what } else { list(open) }
                     stopped(now: t.date)
                     done(now: t.date)
                     foot
                     if !open.isEmpty || !(answered ?? []).isEmpty {
-                        PageHint("alerts", "Answer once for a whole company: \u{201C}Fine: All AWS for tofu\u{201D} covers its other services from then on.")
+                        PageHint("alerts", "Answer once for a whole company: \u{201C}Fine: all AWS for tofu\u{201D} covers its other services from then on.")
                     }
                 }
                 .page()
             }
         }
-        .task(id: watch.items.count) { await load() }
+        .task(id: watch.items.count) {
+            // One alert is open from the start: there is nothing else to look at.
+            if open.count == 1, watch.opened == nil { watch.opened = open[0][0].id }
+            await load()
+        }
     }
 
     private func load() async {
@@ -38,8 +46,9 @@ struct AlertsPage: View {
         allowed = r?.allowed ?? []
     }
 
-    /// Alerts of one group together, newest first; an alert without a group alone.
-    private func groups(_ items: [AlertsResponse.Item]) -> [[AlertsResponse.Item]] {
+    /// Alerts of one group together, newest first; an alert without a group alone. The Alerts tab counts these
+    /// too, so it and the headline say one number.
+    static func groups(_ items: [AlertsResponse.Item]) -> [[AlertsResponse.Item]] {
         var out: [[AlertsResponse.Item]] = []
         var at: [String: Int] = [:]
         for a in items.sorted(by: { $0.at > $1.at }) {
@@ -81,7 +90,8 @@ struct AlertsPage: View {
                         if i > 0 { Hairline() }
                         HStack(spacing: 12) {
                             Text(HistoryPage.who(e)).font(.ui(size: 13, weight: .semibold)).foregroundStyle(Palette.ink).lineLimit(1).frame(width: S(nav.width >= 900 ? 220 : 150), alignment: .leading)
-                            (Text(HistoryPage.command(e)).font(.mono(size: 13)).foregroundColor(Palette.ink) + Text(" \u{00B7} " + Self.why(e)).foregroundColor(Palette.soft))
+                            // A refusal the log has no command for is "A request", not the log's word "denied".
+                            ((HistoryPage.command(e) == e.event ? Text("A request") : Text(HistoryPage.command(e)).font(.mono(size: 13))).foregroundColor(Palette.ink) + Text(" \u{00B7} " + Self.why(e)).foregroundColor(Palette.soft))
                                 .font(.ui(size: 13)).lineLimit(1).truncationMode(.tail).frame(maxWidth: .infinity, alignment: .leading)
                             Text(Lanes.clock(e.time)).font(.ui(size: 11.5)).monospacedDigit().foregroundStyle(Palette.faint).fixedSize()
                             Button("Why?") { nav.showHistory(event: "Stopped", open: e.id) }.buttonStyle(HomeButton())
@@ -106,14 +116,15 @@ struct AlertsPage: View {
         let r = e.result ?? ""
         if r.hasPrefix("guard: ") { return "stopped: " + Outside.text(String(r.dropFirst(7)), max: 60) }
         let (words, _) = HistoryPage.result(e, kind: .stopped)
-        return words.prefix(1).lowercased() + words.dropFirst()
+        let more = words == "Stopped" ? HistoryPage.reason(e) : ""
+        return words.prefix(1).lowercased() + words.dropFirst() + (more.isEmpty ? "" : ": " + Prose.lower(more))
     }
 
     // MARK: Answered
 
     /// What you answered in the last seven days, and what you allowed for a whole company, which can be taken back.
     @ViewBuilder private func done(now: Date) -> some View {
-        let all = groups((answered ?? []).filter { $0.open == false })
+        let all = Self.groups((answered ?? []).filter { $0.open == false })
         let week = all.filter { $0[0].last >= now.addingTimeInterval(-7 * 86400) }
         let list = older ? all : week
         if !list.isEmpty || !allowed.isEmpty {
@@ -197,23 +208,56 @@ struct AlertsPage: View {
 
     // MARK: Open
 
-    private func card(_ g: [AlertsResponse.Item]) -> some View {
-        let a = g[0]
-        return VStack(alignment: .leading, spacing: 8) {
-            HStack(alignment: .firstTextBaseline) {
-                HistoryMark(kind: ["refused", "touch-id", "protection"].contains(a.kind) || a.isKeychainRead || a.wasRefused ? .stopped : a.kind == "host" ? .newPlace : .asked)
-                Text(g.count > 1 ? "\(a.program) reached \(g.count) new \(Outside.name(a.owner?.label ?? "", max: 30)) addresses" : a.title)
-                    .font(.ui(size: 13, weight: .semibold)).foregroundStyle(Palette.ink).fixedSize(horizontal: false, vertical: true)
-                Spacer()
-                Text(a.at.formatted(date: .abbreviated, time: .shortened)).font(.ui(size: 11.5)).foregroundStyle(Palette.faint)
-                if a.kind == "host" || a.kind == "new" || a.kind == "remote" { MapLink(title: "Open") { nav.open(.alert(a.id)) } }
+    /// The alerts to answer, a row each, the newest first. A row opens in place with what happened and its
+    /// answers: sixty alerts are sixty rows, of which ten show until you ask for the rest.
+    @ViewBuilder private func list(_ open: [[AlertsResponse.Item]]) -> some View {
+        let shown = all ? open : Array(open.prefix(Self.first))
+        VStack(spacing: 0) {
+            ForEach(Array(shown.enumerated()), id: \.element.first!.id) { i, g in
+                if i > 0 { Hairline() }
+                row(g)
             }
-            if g.count > 1 { AlertGroupDetail(items: g).padding(.leading, -40).padding(.trailing, -14) }
-            else { AlertDetail(item: a).padding(.leading, -40).padding(.trailing, -14) }
         }
-        .padding(16)
-        .background(Palette.box, in: Palette.card)
-        .overlay(Palette.card.strokeBorder(a.kind == "host" ? Palette.blue.opacity(0.5) : ["refused", "touch-id", "protection"].contains(a.kind) || a.isKeychainRead ? Palette.red.opacity(0.5) : Palette.amberEdge))
+        .background(Palette.box, in: HomeTiles.shape)
+        .overlay(HomeTiles.shape.strokeBorder(Palette.separator))
+        if open.count > Self.first {
+            Button(all ? "Show the newest \(Self.first)" : "Show all \(open.count)") { withMotion { all.toggle() } }.buttonStyle(.plain)
+                .font(.ui(size: 11.5)).foregroundStyle(Palette.mint)
+        }
+    }
+
+    static func mark(_ a: AlertsResponse.Item) -> HistoryPage.Kind {
+        ["refused", "touch-id", "protection"].contains(a.kind) || a.isKeychainRead || a.wasRefused ? .stopped : a.kind == "host" ? .newPlace : .asked
+    }
+
+    /// "Tofu reached 13 new AWS addresses" for a group, else the alert's own title.
+    static func title(_ g: [AlertsResponse.Item]) -> String {
+        let a = g[0]
+        return g.count > 1 ? "\(a.program) reached \(g.count) new \(Outside.name(a.owner?.label ?? "", max: 30)) addresses" : a.title
+    }
+
+    private func row(_ g: [AlertsResponse.Item]) -> some View {
+        let a = g[0]
+        let isOpen = g.contains { $0.id == watch.opened }
+        return VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 12) {
+                HistoryMark(kind: Self.mark(a)).frame(width: 12)
+                Text(Self.title(g)).font(.ui(size: 13, weight: .semibold)).foregroundStyle(Palette.ink)
+                    .lineLimit(isOpen ? nil : 2).fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity, alignment: .leading)
+                Text(Calendar.current.isDateInToday(a.at) ? Lanes.clock(a.at) : Self.day(a.at)).font(.ui(size: 11.5)).monospacedDigit().foregroundStyle(Palette.faint).fixedSize()
+                if isOpen, a.kind == "host" || a.kind == "new" || a.kind == "remote" { MapLink(title: "Its page") { nav.open(.alert(a.id)) } }
+                Button(isOpen ? "Close" : "Answer") { withMotion(.easeOut(duration: 0.2)) { watch.opened = isOpen ? nil : a.id } }.buttonStyle(HomeButton())
+                    .accessibilityLabel("\(isOpen ? "Close" : "Answer"): \(Self.title(g))")
+            }
+            .padding(.horizontal, 16).padding(.vertical, 6).frame(minHeight: S(44))
+            if isOpen {
+                Group {
+                    if g.count > 1 { AlertGroupDetail(items: g) } else { AlertDetail(item: a) }
+                }
+                .transition(.opacity)
+            }
+        }
+        .accessibilityElement(children: .contain)
     }
 }
 

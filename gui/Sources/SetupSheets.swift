@@ -288,7 +288,7 @@ struct ImportFileView: View {
                             ForEach(items) { row($0) }
                             if canClean, done.isEmpty {
                                 SheetRow(label: "Then", value: "Take them out of \(file)", mono: false, on: $clean) {
-                                    InfoDot("Its programs get the key from Ocluso instead. What changed is recorded without the keys, and ocluso says how to put it back.")
+                                    InfoDot("Its programs get the key from Ocluso instead. What changed is recorded without the keys, and Ocluso says how to put it back.")
                                 }
                             }
                         }

@@ -86,7 +86,7 @@ struct NeedRow: View {
         HStack(spacing: 12) {
             Circle().fill(bad ? Palette.red : Palette.amberFill).frame(width: 9, height: 9).accessibilityHidden(true)
             (Text(name).fontWeight(.semibold).foregroundColor(Palette.ink) + Text(" " + says).foregroundColor(Palette.soft))
-                .font(.ui(size: 13)).lineLimit(2).fixedSize(horizontal: false, vertical: true)
+                .font(.ui(size: 13)).lineLimit(3).fixedSize(horizontal: false, vertical: true) // a sentence ends; it isn't cut
                 .frame(maxWidth: .infinity, alignment: .leading).help("\(name) \(says)")
             later.opacity(over ? 1 : 0.75) // always in sight: nobody finds a button that shows only under the pointer
             Button(button, action: act).buttonStyle(HomeButton()).disabled(!enabled).accessibilityLabel("\(button), \(name.hasSuffix(":") ? String(name.dropLast()) : name)")

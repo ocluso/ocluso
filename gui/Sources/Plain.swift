@@ -125,6 +125,11 @@ struct PlainPage: View {
                 VStack(alignment: .leading, spacing: 6) {
                     MapHeadline(text: keys == 1 ? "1 key any program can read." : keys > 1 ? "\(keys) keys any program can read."
                         : all.isEmpty && rest.isEmpty ? "No key is in plain text." : all.count + rest.count == 1 ? "1 place to look at." : "\(all.count + rest.count) places to look at.")
+                    // The count includes SSH keys in ~/.ssh, which have their own line further down: say where
+                    // each part of the number is, so the first box holding fewer isn't a puzzle.
+                    if let w = Self.whereTheyAre(keys: keys, listed: all.reduce(0) { $0 + $1.count }, ssh: ssh.count) {
+                        Text(w).font(.ui(size: 13)).foregroundStyle(Palette.soft).fixedSize(horizontal: false, vertical: true)
+                    }
                     if all.isEmpty, rest.isEmpty, store.removedKeys > 0 {
                         Text("\(Fmt.count(store.removedKeys, "key")) taken out of files so far.").font(.ui(size: 13)).foregroundStyle(Palette.soft)
                     }
@@ -169,6 +174,15 @@ struct PlainPage: View {
         }
         .safeAreaInset(edge: .bottom, spacing: 0) { CleanUpBar() }
         .onDisappear { CleanUp.shared.leave() }
+    }
+
+    /// "1 is in the list below. The other 2 are SSH keys in ~/.ssh, under SSH keys." Nothing to say while
+    /// the list holds them all.
+    static func whereTheyAre(keys: Int, listed: Int, ssh: Int) -> String? {
+        guard keys > 0, ssh > 0 else { return nil }
+        let keysWord = ssh == 1 ? "is an SSH key" : "are SSH keys"
+        if listed == 0 { return ssh == 1 ? "It is an SSH key in ~/.ssh: see SSH keys below." : "All \(ssh) are SSH keys in ~/.ssh: sort them under SSH keys below." }
+        return "\(listed) \(listed == 1 ? "is" : "are") in the list below. The other \(ssh == 1 ? "one" : "\(ssh)") \(keysWord) in ~/.ssh, under SSH keys."
     }
 
     // MARK: The rest, a line each

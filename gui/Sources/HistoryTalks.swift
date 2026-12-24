@@ -51,6 +51,8 @@ struct HistoryTalk: Identifiable {
     /// "46× gh run list --limit 5 a loop, every 60 s", "8 commands with GITHUB_TOKEN and STRIPE_KEY 1 stopped".
     var says: Text {
         if kind == .own { return Text(ownWords) }
+        // Only stopped lines, as under the Stopped filter: what was stopped and why, not a count of lines.
+        if !entries.isEmpty, entries.allSatisfy({ $0.event == "denied" }) { return stoppedSays }
         let cmds = commands
         guard !cmds.isEmpty else { return Text(Fmt.count(entries.count, "line") + ": " + Set(entries.map(\.event)).sorted().prefix(3).joined(separator: ", ")) }
         let top = Dictionary(grouping: cmds, by: MinutePopover.command).sorted { ($0.value.count, $1.key) > ($1.value.count, $0.key) }
@@ -78,6 +80,18 @@ struct HistoryTalk: Identifiable {
         }
         let asked = entries.filter { $0.event == "request" }.count
         if asked > 0 { out = out + Text(" \(asked) asked").fontWeight(.semibold).foregroundColor(Palette.amber) }
+        return out
+    }
+
+    /// "cat .env stopped by the guard: prints a key · and 2 more"
+    private var stoppedSays: Text {
+        let e = entries[0] // the newest
+        let (label, tone) = HistoryPage.result(e, kind: .stopped)
+        let why = HistoryPage.reason(e), cmd = HistoryPage.command(e)
+        var out = (cmd == e.event ? Text("A request") : Self.mono(cmd))
+            + Text(" " + label.prefix(1).lowercased() + label.dropFirst()).fontWeight(.semibold).foregroundColor(tone == Palette.faint ? Palette.soft : tone)
+        if !why.isEmpty, !e.peopleOnly { out = out + Text(": " + Prose.lower(why)) }
+        if entries.count > 1 { out = out + Text(" \u{00B7} and \(entries.count - 1) more").foregroundColor(Palette.soft) }
         return out
     }
 
@@ -170,7 +184,7 @@ struct HistoryTalks: View {
         return Button { withAnimation(still ? nil : .easeOut(duration: 0.18)) { toggle(t) } } label: {
             HStack(spacing: 12) {
                 Text(t.who).font(.ui(size: 13, weight: t.kind == .own ? .regular : .semibold)).foregroundStyle(t.kind == .own ? Palette.faint : Palette.ink)
-                    .lineLimit(1).truncationMode(.tail).frame(width: S(wide ? 196 : 150), alignment: .leading)
+                    .lineLimit(1).truncationMode(.tail).frame(width: HistoryPage.whoWidth(nav.width, lines: false), alignment: .leading)
                 t.says.font(.ui(size: 13)).foregroundStyle(t.kind == .own ? Palette.faint : Palette.ink).lineLimit(1).truncationMode(.tail)
                     .frame(maxWidth: .infinity, alignment: .leading)
                 Text(t.times(wide: wide)).font(.ui(size: 11.5)).monospacedDigit().foregroundStyle(Palette.faint).fixedSize()
@@ -233,14 +247,14 @@ struct HistoryTalks: View {
         let ref = e.ref ?? "", isOpen = nav.historyOpen.contains(e.id)
         let row = HStack(spacing: 12) {
             Text(Lanes.clock(e.time)).font(.ui(size: 11.5)).monospacedDigit().foregroundStyle(Palette.faint).fixedSize().frame(width: S(38), alignment: .leading)
-            Text(HistoryPage.command(e)).font(.mono(size: 13)).foregroundStyle(Palette.ink).lineLimit(1).truncationMode(.middle).frame(maxWidth: .infinity, alignment: .leading)
+            HistoryWhat(e: e, stopped: k == .stopped, why: !isOpen || ref.isEmpty)
             if let key = (e.tokens ?? []).first {
                 Text(key).font(.mono(size: 11.5)).foregroundStyle(Palette.faint).lineLimit(1).truncationMode(.middle).frame(maxWidth: 200, alignment: .trailing)
             }
             Text(result.prefix(1).lowercased() + result.dropFirst()).font(.ui(size: 11.5)).foregroundStyle(tone == Palette.faint ? Palette.soft : tone).lineLimit(1).fixedSize()
                 .frame(minWidth: S(70), alignment: .trailing)
         }
-        .padding(.leading, 46).padding(.trailing, 14).frame(minHeight: S(32)).contentShape(Rectangle())
+        .padding(.leading, 46).padding(.trailing, 14).padding(.vertical, 4).frame(minHeight: S(32)).contentShape(Rectangle())
         return VStack(alignment: .leading, spacing: 0) {
             if ref.isEmpty {
                 row.accessibilityElement(children: .combine)
@@ -286,7 +300,7 @@ struct TraceWords: View {
     }
 
     @ViewBuilder private func said(_ lead: String, _ text: String) -> some View {
-        let words = Outside.text(text, max: 240)
+        let words = Prose.named(Outside.text(text, max: 240))
         if !words.isEmpty {
             (Text(lead + " ").fontWeight(.semibold).foregroundColor(Palette.ink) + Text(words.hasSuffix(".") ? words : words + ".").foregroundColor(Palette.soft))
                 .font(.ui(size: 13)).fixedSize(horizontal: false, vertical: true)

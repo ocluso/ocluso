@@ -222,7 +222,7 @@ struct ProjectTop: View {
     private func nodes(_ names: [String]) -> [MapNode] {
         let missing = Set(notStored)
         return names.map { k in
-            guard !missing.contains(k), let t = store.tokens.first(where: { $0.name == k }) else { return MapNode(id: k, name: k, state: "not in ocluso", tone: .bad) }
+            guard !missing.contains(k), let t = store.tokens.first(where: { $0.name == k }) else { return MapNode(id: k, name: k, state: "not in Ocluso", tone: .bad) }
             let p = places.first { $0.name == k }?.place
             if t.needsAttention { return MapNode(id: k, name: k, state: KeyWords.short(t), tone: t.rank == 0 ? .bad : .warn, openTitle: "Open \(k)") }
             return MapNode(id: k, name: k, state: p?.uses.map { "\(Fmt.count($0, "use")) here" } ?? "listed", tone: p?.uses == nil ? .quiet : .good, openTitle: "Open \(k)")
@@ -256,7 +256,7 @@ struct ProjectTop: View {
         let p = places.first { $0.name == k }?.place
         let missing = t == nil || notStored.contains(k)
         let tone: Color = missing ? Palette.red : t?.rank == 0 ? Palette.red : t?.needsAttention == true ? Palette.amberFill : Palette.green
-        let state = missing ? "not in ocluso" : [p?.uses.flatMap { $0 > 0 ? Fmt.count($0, "time") : nil }, p?.last.map { Fmt.ago($0) }].compactMap { $0 }.joined(separator: ", ")
+        let state = missing ? "not in Ocluso" : [p?.uses.flatMap { $0 > 0 ? Fmt.count($0, "time") : nil }, p?.last.map { Fmt.ago($0) }].compactMap { $0 }.joined(separator: ", ")
         return Button { if missing { store.show(sheet: .addNamed(k)) } else { nav.open(.key(k)) } } label: {
             HStack(spacing: 10) {
                 RoundedRectangle(cornerRadius: 2).fill(tone).frame(width: 8, height: 8)

@@ -79,7 +79,7 @@ struct ServerCard: View {
             ToolMark(id: app.lowercased().replacingOccurrences(of: " ", with: "-"), size: 28).accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 5) {
                 HStack(spacing: 8) {
-                    Text(server.title).font(.ui(size: 13, weight: .semibold)).foregroundStyle(Palette.ink).lineLimit(1).truncationMode(.middle)
+                    Text(server.heading).font(.ui(size: 13, weight: .semibold)).foregroundStyle(Palette.ink).lineLimit(1).truncationMode(.middle)
                     StateChip(text: Self.state(server).0, tone: Self.state(server).1)
                     Spacer(minLength: 0)
                 }
@@ -186,7 +186,7 @@ struct ServerCard: View {
         let colour: Color = plain ? Palette.amberFill : server.status == "protected" ? Palette.mintFill : Palette.line
         let started: String = starts.map { $0 == 0 ? " \u{00B7} not today" : " \u{00B7} \(Fmt.count($0, "time")) today" } ?? ""
         return DrawnIn { t in HStack(spacing: 0) {
-            box(server.title, "started by \(app)" + started, mono: false, tone: Palette.faint, edge: Palette.separator, height: boxH)
+            box(server.heading, "started by \(app)" + started, mono: false, tone: Palette.faint, edge: Palette.separator, height: boxH)
                 .frame(minWidth: 110, maxWidth: S(250))
             Canvas { ctx, size in
                 for i in 0..<top.count {

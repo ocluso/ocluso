@@ -395,17 +395,17 @@ struct DecoyHitPage: View {
             if let answer {
                 Text(answer).font(.ui(size: 13, weight: .semibold)).foregroundStyle(Palette.green)
             } else if d?.test == true {
-                Button("Got It") { Task { await AlertWatch.shared.ok([alert.id]); nav.close() } }.buttonStyle(MainButton(strong: false))
+                Button("Got it") { Task { await AlertWatch.shared.ok([alert.id]); nav.close() } }.buttonStyle(HomeButton())
             } else {
                 if paused, let s = alert.session {
-                    Button("Keep It Paused") { Task { await AlertWatch.shared.ok([alert.id]); answer = "Kept paused. Its keys are refused until you resume it." } }
-                        .buttonStyle(MainButton(strong: false))
-                    Button("Resume It, This Was Me Testing") { Task { await resume(s) } }.buttonStyle(MainButton(strong: false)).disabled(working)
+                    Button("Keep it paused") { Task { await AlertWatch.shared.ok([alert.id]); answer = "Kept paused. Its keys are refused until you resume it." } }
+                        .buttonStyle(HomeButton())
+                    Button("Resume it, this was me testing") { Task { await resume(s) } }.buttonStyle(HomeButton()).disabled(working)
                 } else {
-                    Button("That\u{2019}s Fine") { Task { await AlertWatch.shared.ok([alert.id]); answer = "Noted. The decoy stays where it is." } }
-                        .buttonStyle(MainButton(strong: false))
+                    Button("That\u{2019}s fine") { Task { await AlertWatch.shared.ok([alert.id]); answer = "Noted. The decoy stays where it is." } }
+                        .buttonStyle(HomeButton())
                 }
-                Button("Think Someone Got In?") { nav.go(.breakIn) }.buttonStyle(RedButton())
+                Button("Think someone got in?") { nav.go(.breakIn) }.buttonStyle(RedButton())
                     .help("Break-in: revoke the real keys it could have reached, and replace them. Ocluso never does this by itself")
             }
             Spacer(minLength: 8)

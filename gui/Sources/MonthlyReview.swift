@@ -88,7 +88,7 @@ struct MonthlyReview: View {
     static func doneWords(_ i: Review.Item) -> String {
         switch i.action {
         case "Take back": "Taken back"
-        case "Delete": "Deleted from ocluso"
+        case "Delete": "Deleted from Ocluso"
         case "Close": "Closed"
         case "Disconnect": "Disconnected"
         default: "Done"

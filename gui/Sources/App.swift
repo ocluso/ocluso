@@ -5,6 +5,7 @@ import UserNotifications
 /// item) alive after the window is closed, and handles notification clicks.
 final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCenterDelegate {
     func applicationWillFinishLaunching(_ notification: Notification) {
+        ViewMode.moveToWordsFirst()
         if Notifier.available { UNUserNotificationCenter.current().delegate = self }
     }
 
