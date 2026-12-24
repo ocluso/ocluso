@@ -1165,6 +1165,13 @@ func (a *App) cmdRemove(in []string) (err error) {
 		if err := kr.Delete(name); err != nil && !errors.Is(err, keyring.ErrNotFound) {
 			return err
 		}
+		if x := f.Get(name); x != nil && x.From != "" { // a new value that rotate --auto could not send there
+			if plain, err := kr.Backend(keyring.PlatformDefault()); err == nil {
+				if err := plain.Delete(name); err != nil && !errors.Is(err, keyring.ErrNotFound) {
+					return fmt.Errorf("a new value of %s that never reached %s is still on this computer: %w. Run this again", name, storeLabel(x.Store), err)
+				}
+			}
+		}
 		if isTouch(f.Get(name)) { // a copy that didn't ask, left by an interrupted --touch-id
 			if plain, err := kr.Backend(keyring.PlatformDefault()); err == nil {
 				if err := plain.Delete(name); err != nil && !errors.Is(err, keyring.ErrNotFound) {

@@ -1016,7 +1016,10 @@ A **place** is where several keys are kept, written like a reference without the
   adds a `file-encoding` tag.
 - **Infisical:** written with your own `infisical login` only. With `INFISICAL_TOKEN` set, its
   older `secrets set` would store the text after `=` as typed, so ocluso leaves that token out.
-- A provider that makes a new key itself (`rotate --auto`) is not combined with this yet.
+- **GitLab making the key itself** (`rotate --auto`): the new value is written there too. First the
+  manager is sent the value it already has, to prove it takes a write; only then is GitLab asked.
+  If the manager fails after GitLab has revoked the old key, the new one is kept on this computer,
+  and running `rotate NAME --auto` again sends it without asking GitLab a second time.
 - **Tried for real:** HashiCorp Vault 2.2.3, as a local dev server with KV version 2 and
   version 1 mounts, and AWS Secrets Manager and Parameter Store in a real account: reading,
   `rotate`, new keys at a place, `migrate`, `convert --vault`, names that are taken, deleted

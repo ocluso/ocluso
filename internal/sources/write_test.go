@@ -130,6 +130,33 @@ func TestWriteChangesAValueThatIsThere(t *testing.T) {
 	}
 }
 
+// Rewrite proves that a write is taken, and changes no value.
+func TestRewriteSendsTheSameValue(t *testing.T) {
+	for _, c := range stores {
+		t.Run(c.id, func(t *testing.T) {
+			o, calls, kept, dir := keeper(t, c.bin, c.script)
+			os.WriteFile(filepath.Join(dir, "kept"), []byte(secret), 0o600)
+			s, _, err := parse(c.ref)
+			if err != nil {
+				t.Fatal(err)
+			}
+			got, err := NewBackend(s, nil, o).Rewrite(c.ref)
+			if err != nil || got != secret || kept() != secret {
+				t.Fatalf("%v; returned %q, kept %q", err, got, kept())
+			}
+			if ran := calls(); !contains(ran, c.update) || strings.Contains(strings.Join(ran, "\n"), secret) {
+				t.Fatalf("ran\n  %s\nwant a call\n  %s, and the value in none", strings.Join(ran, "\n  "), c.update)
+			}
+		})
+	}
+	// Nothing there, or a manager that is only read: no proof, and nothing sent.
+	o, calls, _, _ := keeper(t, "vault", `echo "No value found at secret/data/api" >&2; exit 2`)
+	s, _, _ := parse("vault://secret/api#token")
+	if _, err := NewBackend(s, nil, o).Rewrite("vault://secret/api#token"); err == nil || len(calls()) != 1 {
+		t.Fatalf("a missing secret: %v, %d calls", err, len(calls()))
+	}
+}
+
 func contains(list []string, s string) bool {
 	for _, x := range list {
 		if x == s {
