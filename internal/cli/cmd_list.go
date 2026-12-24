@@ -62,7 +62,10 @@ func (a *App) cmdList(in []string) error {
 		sweepKeyDirs()
 		enc := json.NewEncoder(a.Stdout)
 		enc.SetIndent("", "  ")
-		if err := enc.Encode(map[string]any{"tokens": views, "worst": worst.String(), "agent_context": a.Agent, "removed_keys": removedKeys(f), "keys_to_replace": unrepKeys(f)}); err != nil {
+		// backend and keep_at: where new keys go, so that the app shows it as it is now, also after a
+		// change made in a terminal.
+		if err := enc.Encode(map[string]any{"tokens": views, "worst": worst.String(), "agent_context": a.Agent, "removed_keys": removedKeys(f), "keys_to_replace": unrepKeys(f),
+			"backend": firstNonEmpty(f.Settings.Backend, keyring.PlatformDefault()), "keep_at": f.Settings.KeepAt}); err != nil {
 			return err
 		}
 	case p.has("quiet"):

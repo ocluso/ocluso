@@ -723,7 +723,7 @@ func (a *App) storeRepoKeys(todo []*repoKey) error {
 		if name == "" || f.Conflict(t) != nil {
 			return fmt.Errorf("no free name for %s; add it yourself: ocluso add NAME --env VARIABLE", displayName(k.name))
 		}
-		if _, _, err := a.storeNewToken(t, k.value, "", true, "trust"); err != nil {
+		if _, _, err := a.storeKey(t, k.value, true, "trust"); err != nil {
 			return fmt.Errorf("%s: %w", displayName(k.name), err)
 		}
 		k.token = name

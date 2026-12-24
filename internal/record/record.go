@@ -94,6 +94,7 @@ type Settings struct {
 	Remote    string   `json:"remote,omitempty"`       // keys over SSH without a mark: "" alerts, "refuse"
 	SignIn    []string `json:"sign_in_apps,omitempty"` // apps that sign-ins go through: "WEB\x00KIND\x00CLIENT ID\x00NAME"
 	PlainKeys bool     `json:"plain_keys,omitempty"`   // Standard keys kept unencrypted (migrate --to keychain --plain)
+	KeepAt    string   `json:"keep_at,omitempty"`      // the place in another secret manager where added keys are sent
 }
 
 // Sum is the hex SHA-256 of b.

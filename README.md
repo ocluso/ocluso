@@ -140,7 +140,7 @@ secret managers, SSH keys, version managers, scripts and cron, and log tools:
 | `dotenv [FILE…] [--json]` | Which keys the env files here refer to, and which are still plain text |
 | `providers` | What ocluso can do with each service's keys: check, identity, scopes, expiry, rotate, cancel |
 | `rotate NAME --auto` | GitLab only: GitLab replaces the token itself and revokes the old value at once |
-| `rotate NAME [--check]` | Replace the value and record the rotation date. With `--check`, a rejected value is not stored |
+| `rotate NAME [--check]` | Replace the value and record the rotation date. With `--check`, a rejected value is not stored. A key kept in Vault, AWS, Google Cloud, Azure, Doppler or Infisical gets the new value [written there](#writing-to-a-manager) |
 | `replace [NAME…]` | Go through the keys that were taken out of plain-text files and never replaced: a new key, the old one ended, and the provider asked with the old value. `--list` only lists. Humans only. See [below](#replacing-keys-that-were-in-plain-text) |
 | `rm NAME` | Delete from the keychain and metadata |
 | `list [NAME…] [--all] [--quiet] [--json] [--exit-code]` | Does each key work, when does it run out, who uses it. `--all` shows every detail. No network calls |
@@ -950,6 +950,80 @@ ocluso run --file values.yaml -- helm upgrade app ./chart -f {}
 `kubectl apply` keeps a copy of what it applied in the object's annotations, and Helm keeps the
 values in the cluster, so anyone who can read Secrets there can read the key.
 
+#### Writing to a manager
+
+In Vault and OpenBao, AWS Secrets Manager and Parameter Store, Google Secret Manager, Azure Key
+Vault, Doppler and Infisical, ocluso can also write. The value goes to the manager's tool on its
+standard input, never as an argument, and is read back afterwards. 1Password as a store is
+[its own thing](#storing-values-in-1password); the other managers are only read.
+
+```bash
+ocluso rotate GITHUB_TOKEN                                # a key kept there: the new value is written there
+ocluso backend set 'vault://secret/team'                  # new keys are kept there from now on
+ocluso add STRIPE_KEY --store 'aws-sm://team/prod?region=eu-west-1'   # or just this one
+ocluso migrate --to 'vault://secret/team' NPM_TOKEN       # move one that ocluso has
+ocluso convert --vault 'vault://secret/team'              # find this project's keys there
+```
+
+A **place** is where several keys are kept, written like a reference without the key's name.
+`ocluso sources` shows one for each:
+
+| Manager | Place | A key called `NAME` is kept at |
+|---|---|---|
+| HashiCorp Vault, OpenBao | `vault://mount/folder` | `vault://mount/folder/NAME#value` |
+| AWS Secrets Manager | `aws-sm://prefix?region=…&profile=…` | `aws-sm://prefix/NAME?…` |
+| AWS Parameter Store | `aws-ssm://path?region=…&profile=…` | `aws-ssm://path/NAME?…`, as a SecureString |
+| Google Secret Manager | `gcp-sm://project` | `gcp-sm://project/NAME`, replicated automatically |
+| Azure Key Vault | `azure-kv://vault` | `azure-kv://vault/NAME`, with `_` and `.` as `-` |
+| Doppler | `doppler://project/config` | `doppler://project/config/NAME` |
+| Infisical | `infisical://project-id/env[/folder]` | `infisical://project-id/env[/folder]/NAME`, shared |
+
+- **`rotate`** takes the new value as usual and asks before it writes, because everyone who reads
+  that secret gets it (`--yes` skips the question; from a pipe it is required). Only what the
+  reference names changes: the other fields of a Vault secret or a JSON secret stay, in their
+  order. A secret that is gone is not made again. `rotate NAME --check` alone still only looks
+  whether the key was replaced there; with a value from `--stdin` or `--from-env`, `--check` asks
+  the provider first, and a rejected key is not written.
+- **New keys.** After `backend set PLACE`, the place is the default store. `ocluso add NAME` writes
+  the key there once and keeps the reference, so it is like any other key in that manager. So do
+  `start`, `convert` and `mcp-keys` for the keys they take out of your files, and the app for a key
+  you paste into it. Everyone who can read the place can read those keys, so choose one that is
+  meant for them. What is there already is never overwritten: `add` then writes nothing and says
+  so (`add NAME --from REFERENCE` uses what is there), and the other commands keep that key on this
+  computer and tell you. Program logins (`logins move`), key files, keys behind Touch ID and a key
+  an AI agent adds stay on this computer. `backend set keychain` stops it.
+- **`migrate --to PLACE NAME…`** moves named keys there, checked, then removes the copy here
+  (`--keep-old` leaves it). It never moves all keys at once. `rm` leaves the manager alone.
+- **`convert --vault PLACE`** and `convert --example --vault PLACE` list what is kept there and
+  match it to the project's variables by name (`STRIPE_KEY` fits a secret `stripe-key`, or a field
+  `key` of a secret `stripe`). Names are listed without values where the tool can: AWS, Google,
+  Azure and Doppler. For Vault fields, the one AWS secret named exactly like the place, and
+  Infisical, the tool's answer includes values, which ocluso does not keep. Folders inside the
+  place are not looked into. A value in `.env` is only given up if it is the one kept there.
+- Only a person can do any of this; an AI agent is refused.
+- **Vault:** changing a field needs KV version 2 (`vault kv patch`); on version 1 ocluso says so
+  and changes nothing. A token that may update but not patch still works: `vault` then reads the
+  secret and writes it back. A new secret is made with `-cas=0`, so a name that is taken, or that
+  was deleted there and can still be restored, is refused. On version 1 Vault has no such check,
+  and ocluso only looks first.
+- **AWS:** changing one field of a JSON secret reads the secret and writes it back, so a change a
+  teammate makes to another field in that same second is lost. A parameter is written by name, not
+  by ARN or `name:label`, and keeps its type. A secret that is scheduled for deletion keeps its
+  name until it is gone: ocluso says so and writes nothing. AWS's list of secrets can lag a few
+  minutes behind a new one, so `convert --vault` may not find a secret that was made just now.
+- **Google and Azure:** a reference that names a version can't be written to. Azure makes a new
+  version; ocluso gives it the content type and tags of the one before, and no end date. `az`
+  adds a `file-encoding` tag.
+- **Infisical:** written with your own `infisical login` only. With `INFISICAL_TOKEN` set, its
+  older `secrets set` would store the text after `=` as typed, so ocluso leaves that token out.
+- A provider that makes a new key itself (`rotate --auto`) is not combined with this yet.
+- **Tried for real:** HashiCorp Vault 2.2.3, as a local dev server with KV version 2 and
+  version 1 mounts, and AWS Secrets Manager and Parameter Store in a real account: reading,
+  `rotate`, new keys at a place, `migrate`, `convert --vault`, names that are taken, deleted
+  secrets, and for Vault tokens that may not write and a wrong mount. Google, Azure, Doppler and
+  Infisical were built from each tool's documentation and tried with stand-in tools, not yet with
+  real accounts. OpenBao's `bao` was not tried.
+
 ### Keys your team keeps in a secret manager
 
 A project can say where each key is kept. The address is safe to commit:
@@ -968,7 +1042,9 @@ STRIPE_KEY = "op://Engineering/Stripe/test key"
 Every manager in `ocluso sources` works. To set a project up, one person runs
 `ocluso convert --example --vault Engineering`, which finds the keys in that 1Password vault and
 writes their addresses into `.env.example`. `ocluso convert --vault Engineering` does the same for
-your `.env`; a value that differs from the vault's is kept.
+your `.env`; a value that differs from the vault's is kept. For Vault, AWS, Google Cloud, Azure,
+Doppler and Infisical, give [the place](#writing-to-a-manager) instead of a vault's name:
+`ocluso convert --vault 'vault://secret/team'`.
 
 Everybody else runs `ocluso trust` once. It lists every address in full and asks, with no as the
 default. Nothing is read from a manager before that.
@@ -1800,7 +1876,8 @@ ocluso migrate --to keychain GITHUB_TOKEN                     # copy it into the
   or ask for that password itself, which it never does. A database with only a key file or a
   YubiKey would work, but a key file next to the database protects little, and it would need file
   paths in references. If you use KeePassXC, keep the key in ocluso's own store.
-- To replace a key, change it in the manager, then run `ocluso rotate NAME --check`.
+- To replace a key in a manager ocluso only reads, change it there, then run `ocluso rotate NAME --check`.
+  For the others, see [Writing to a manager](#writing-to-a-manager).
 - Background work (the app's regular checks, cron, `seen`, MCP `check_tokens` without names) does
   not read these keys, nor those in the 1Password store, so nothing asks for Touch ID out of the
   blue. Run `ocluso check` in a terminal, or `ocluso check NAME`, to check them.

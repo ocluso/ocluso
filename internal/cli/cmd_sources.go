@@ -76,10 +76,12 @@ func (a *App) cmdSources(in []string) error {
 		Scheme    string `json:"scheme"`
 		Installed bool   `json:"installed"`
 		Example   string `json:"example"`
+		Writes    bool   `json:"writes"`          // rotate writes there, and keys can be kept there
+		Place     string `json:"place,omitempty"` // how a place for several keys is written
 	}
 	var vs []view
 	for _, s := range sources.All {
-		vs = append(vs, view{s.ID, s.Name, s.ID + "://", s.Installed(a.sourceOptions()), s.Example})
+		vs = append(vs, view{s.ID, s.Name, s.ID + "://", s.Installed(a.sourceOptions()), s.Example, s.Writes(), sources.PlaceExamples[s.ID]})
 	}
 	if p.has("json") {
 		return json.NewEncoder(a.Stdout).Encode(map[string]any{"sources": vs})
@@ -96,6 +98,14 @@ func (a *App) cmdSources(in []string) error {
 	}
 	a.printf("\nUse one: ocluso add NAME --from '%s'   (keep the quotes)\n", vs[0].Example)
 	a.printf("For 1Password you can also paste an item's private link, or give op://VAULT/ITEM.\n")
+	a.printf("\nIn these, ocluso can also write: `ocluso rotate NAME` puts the new value there, and a new key can be kept there.\nA place for several keys is written like this:\n\n")
+	for _, v := range vs {
+		if v.Writes {
+			a.printf("  %-22s %s\n", v.Name, v.Place)
+		}
+	}
+	a.printf("\nKeep the keys you add there: ocluso backend set '%s'   |   one key: ocluso add NAME --store '%s'\n", sources.PlaceExamples["vault"], sources.PlaceExamples["vault"])
+	a.printf("Find a project's keys there: ocluso convert --vault '%s'\n\n", sources.PlaceExamples["vault"])
 	a.printf("gcloud://, azure:// and github-app:// make a new key that ends within the hour each time. Terraform's azurerm and az itself can't use azure://'s: it is for scripts and REST calls.\n")
 	return nil
 }
@@ -352,19 +362,32 @@ func (a *App) finishFrom(p *args, t *store.Token, m *movedKey) error {
 	return nil
 }
 
-// rotateFrom explains where to replace the value. With --check it looks
-// whether that happened, and records the rotation only if it did.
+// rotateFrom replaces a key that is kept in another secret manager. Where
+// ocluso can write there, it takes the new value and writes it; with --check
+// and a value from a pipe or a variable, the provider is asked first, as for
+// any other key. Elsewhere, and with --check alone, it looks whether the value
+// was replaced there, and records the rotation only if it was.
 func (a *App) rotateFrom(t *store.Token, p *args) error {
 	label := storeLabel(t.Store)
-	if !p.has("check") || p.has("auto") || p.has("from-env") || p.has("stdin") {
-		return fmt.Errorf("%s is kept in %s, which ocluso only reads. Replace the value there (%s), then run: ocluso rotate %s --check", t.Name, label, printable(t.From), t.Name)
-	}
 	var expires *time.Time
 	if p.has("expires") {
 		var err error
 		if expires, err = parseExpiry(p.str("expires"), a.Now()); err != nil {
 			return usagef("%v", err)
 		}
+	}
+	src, wrote := sources.ByID(t.Store), false
+	gives := p.has("from-env") || p.has("stdin")
+	switch writes := src != nil && src.Writes(); {
+	case writes && !p.has("auto") && (!p.has("check") || gives):
+		var err error
+		if wrote, err = a.rotateInto(t, p, src); err != nil || !wrote {
+			return err
+		}
+	case writes && p.has("auto"):
+		return fmt.Errorf("%s is kept in %s (%s), and --auto can't write there yet. To write a new value there: ocluso rotate %s. To look whether it was replaced there: ocluso rotate %s --check", t.Name, label, printable(t.From), t.Name, t.Name)
+	case !p.has("check") || p.has("auto") || gives:
+		return fmt.Errorf("%s is kept in %s, which ocluso only reads. Replace the value there (%s), then run: ocluso rotate %s --check", t.Name, label, printable(t.From), t.Name)
 	}
 	kr, err := a.keyring()
 	if err != nil {
@@ -383,7 +406,7 @@ func (a *App) rotateFrom(t *store.Token, p *args) error {
 			return fmt.Errorf("%s was changed by another command just now; try again", t.Name)
 		}
 		changed, known = f.Note(x, v, now)
-		if !known && p.has("force") { // take the user's word for it
+		if !known && (p.has("force") || wrote) { // take the user's word for it, or our own
 			changed = true
 		}
 		if !changed {
@@ -417,4 +440,62 @@ func (a *App) rotateFrom(t *store.Token, p *args) error {
 		a.afterRotation(t.Name, v, now, !p.has("no-send") && (x == nil || x.LastCheck == nil || x.LastCheck.Status != "invalid"))
 	}
 	return err
+}
+
+// rotateInto takes a new value for a key kept in another secret manager and
+// writes it there. Everyone who reads that secret gets the new value, so a
+// person is asked first. It reports whether anything was written.
+func (a *App) rotateInto(t *store.Token, p *args, src *sources.Source) (bool, error) {
+	if err := src.Missing(a.sourceOptions()); err != nil { // before the new key is asked for
+		return false, fmt.Errorf("nothing was changed: %s is kept in %s, and %w", t.Name, src.Name, err)
+	}
+	if !p.has("yes") && !a.stdinTTY() { // before the value is taken from a pipe
+		return false, fmt.Errorf("nothing was changed: the new value of %s would be written to %s (%s), for everyone who reads it there. If that is what you want, run it again with --yes", t.Name, src.Name, printable(t.From))
+	}
+	if f, err := a.load(); err == nil && a.stdinTTY() && !p.has("stdin") && !p.has("from-env") {
+		a.impactBrief(f, t)
+	}
+	a.printf("%s is kept in %s, at %s. The new value is written there, for everyone who reads it there.\n", t.Name, src.Name, printable(t.From))
+	value, err := a.readValue(p, t.Name, t.Env)
+	if err != nil {
+		return false, err
+	}
+	if err := validateValue(value); err != nil {
+		return false, err
+	}
+	if !p.has("force") {
+		if err := a.refuseRetired(value); err != nil {
+			return false, err
+		}
+	}
+	// Asked for with a value: a key its provider rejects is not written where
+	// others read it.
+	if p.has("check") {
+		f, err := a.load()
+		if err != nil {
+			return false, err
+		}
+		kr, err := a.keyring()
+		if err != nil {
+			return false, err
+		}
+		if r := a.checkValue(f, kr, t, value, config.ShimDir()); r.Status == "invalid" && !r.Unsure && (t.Check == nil || len(t.Check.With) == 0) {
+			return false, fmt.Errorf("the new value was rejected, so %s was not changed: %s. To store it anyway, rotate without the check", t.Name, strings.TrimRight(r.Message, ": "))
+		}
+	}
+	if !p.has("yes") && !a.confirm(fmt.Sprintf("Write the new value of %s to %s?", t.Name, src.Name)) {
+		return false, errors.New("aborted; nothing changed")
+	}
+	wrote, err := sources.NewBackend(src, nil, a.sourceOptions()).Write(t.From, value, false)
+	switch {
+	case err != nil && wrote:
+		return false, fmt.Errorf("%s in %s: %w. When it is right there, record it with: ocluso rotate %s --check", t.Name, src.Name, err, t.Name)
+	case err != nil:
+		return false, fmt.Errorf("%s was not changed in %s: %w", t.Name, src.Name, err)
+	case !wrote:
+		a.printf("%s has that value in %s already. Nothing was changed.\n", t.Name, src.Name)
+		return false, nil
+	}
+	a.audit(audit.Entry{Event: "edit", Via: "cli", Tokens: []string{t.Name}, Result: "new value written to " + src.Name})
+	return true, nil
 }

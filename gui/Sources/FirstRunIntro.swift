@@ -9,7 +9,7 @@ struct WhatItDoes: View {
     @EnvironmentObject private var store: TokenStore
 
     var body: some View {
-        let place = Token.storeLabel(store.defaultStore)
+        let place = store.addedKeysLabel
         VStack(alignment: .leading, spacing: 20) {
             Text("Your keys are in files any program can read.\nOcluso moves them into \(place), and your tools work as before.")
                 .font(.ui(size: 24, weight: .bold)).tracking(-0.3).foregroundStyle(Palette.ink).fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader)

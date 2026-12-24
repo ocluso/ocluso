@@ -677,7 +677,7 @@ func (a *App) applyOneConfig(cc *configConvert, st *convertStore) error {
 		if err != nil {
 			return same(fmt.Errorf("%s: %w", c.Var, err))
 		}
-		if got, err := st.kr.Get(name); err != nil || got != c.value {
+		if !st.holds(name, c.value) {
 			return same(fmt.Errorf("the stored copy of %s could not be read back", c.Var))
 		}
 		if c.Token = name; isNew {

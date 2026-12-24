@@ -176,7 +176,7 @@ func (a *App) cmdStart(in []string) error {
 	}
 	a.printf("\nOcluso will:\n")
 	if n := countKeys(rows); n > 0 {
-		a.printf("  - move %s into %s, and give each only to what is after its arrow\n", plural(n, "key"), kr.Description())
+		a.printf("  - move %s into %s, and give each only to what is after its arrow\n", plural(n, "key"), whereNew(f, kr.Description()))
 		if linked > 0 {
 			a.printf("    (other scripts that read one need `ocluso run`)\n")
 		}
@@ -223,7 +223,7 @@ func (a *App) cmdStart(in []string) error {
 		done = append(done, firstNonEmpty(k.token, k.Name))
 		if k.token == "" {
 			t := &store.Token{Name: k.Name, Env: []string{k.Name}, Commands: k.commands, CreatedAt: a.Now().UTC()}
-			if _, _, err := a.storeNewToken(t, k.Value, "", true, "start"); err != nil {
+			if _, _, err := a.storeKey(t, k.Value, true, "start"); err != nil {
 				return fmt.Errorf("%s: %w (your shell files were not changed)", k.Name, err)
 			}
 			names = append(names, k.Name)
@@ -508,6 +508,18 @@ func (a *App) startClean(ks []*startKey) error {
 	stored, err := a.storedValues(f, &cleanupPlan{}, nil) // read back: proves each value is safely stored
 	if err != nil {
 		return err
+	}
+	// A key this run wrote into another secret manager was read back there
+	// when it was written, so its fingerprint is asked instead of the manager.
+	for _, k := range ks {
+		if k.skip != "" || k.token != "" || k.Value == "" {
+			continue
+		}
+		if t := f.Get(k.Name); t != nil && t.From != "" && f.Seen(t, k.Value) {
+			if _, ok := stored[t.Name]; !ok {
+				stored[t.Name] = k.Value
+			}
+		}
 	}
 	// Setup may have added lines, so find each key again by name and value.
 	byKey := map[string]bool{}

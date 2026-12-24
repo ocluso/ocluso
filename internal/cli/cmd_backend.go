@@ -72,11 +72,14 @@ func (a *App) cmdBackend(in []string) error {
 			return err
 		}
 		if len(p.pos) != 2 {
-			return usagef("usage: ocluso backend set keychain|1password [--vault NAME]")
+			return usagef("usage: ocluso backend set keychain|1password|PLACE [--vault NAME]")
+		}
+		if isPlace(p.pos[1]) {
+			return a.backendPlace(p.pos[1])
 		}
 		name := normalizeStore(p.pos[1])
 		if name == "" {
-			return usagef("unknown store %q (use keychain or 1password)", p.pos[1])
+			return usagef("unknown store %q (use keychain, 1password, or a place in another secret manager such as %s)", p.pos[1], sources.PlaceExamples["vault"])
 		}
 		if name == keyring.OnePasswordName {
 			if _, err := keyring.OnePasswordBinary(); err != nil {
@@ -91,6 +94,7 @@ func (a *App) cmdBackend(in []string) error {
 			if p.has("vault") {
 				f.Settings.OPVault = p.str("vault")
 			}
+			f.Settings.KeepAt = ""
 			return nil
 		})
 		if err != nil {
@@ -113,16 +117,25 @@ func (a *App) cmdBackend(in []string) error {
 		return nil
 	}
 	if len(p.pos) > 0 {
-		return usagef("usage: ocluso backend [set keychain|1password [--vault NAME]]")
+		return usagef("usage: ocluso backend [set keychain|1password|PLACE [--vault NAME]]")
 	}
 	def := f.Settings.Backend
 	if def == "" {
 		def = keyring.PlatformDefault()
 	}
 	if p.has("json") { // settings only: does not call op
-		return json.NewEncoder(a.Stdout).Encode(map[string]string{"default": def, "label": storeLabel(def), "vault": f.Settings.OPVault})
+		return json.NewEncoder(a.Stdout).Encode(map[string]string{"default": def, "label": storeLabel(def), "vault": f.Settings.OPVault, "keep_at": f.Settings.KeepAt})
 	}
-	a.printf("New tokens go to: %s", storeLabel(def))
+	if at := f.Settings.KeepAt; at != "" {
+		where := "another secret manager"
+		if src, err := sources.At(at); err == nil {
+			where = src.Name
+		}
+		a.printf("New tokens go to: %s, at %s\n", where, printable(at))
+		a.printf("Logins, key files and Touch ID keys go to: %s", storeLabel(def))
+	} else {
+		a.printf("New tokens go to: %s", storeLabel(def))
+	}
 	if def == keyring.OnePasswordName {
 		v := f.Settings.OPVault
 		if v == "" {
@@ -187,9 +200,12 @@ func (a *App) cmdMigrate(in []string) error {
 	if p.has("remove-old") {
 		return usagef("--remove-old only goes with --from-tokenward")
 	}
+	if isPlace(p.str("to")) {
+		return a.migrateInto(p)
+	}
 	to := normalizeStore(p.str("to"))
 	if to == "" {
-		return usagef("usage: ocluso migrate --to keychain|1password [NAME...] [--keep-old]")
+		return usagef("usage: ocluso migrate --to keychain|1password|PLACE [NAME...] [--keep-old]")
 	}
 	f, err := a.load()
 	if err != nil {
@@ -285,5 +301,29 @@ func (a *App) cmdMigrate(in []string) error {
 	if len(failed) > 0 {
 		return fmt.Errorf("could not migrate: %s", strings.Join(failed, ", "))
 	}
+	return nil
+}
+
+// backendPlace makes `add` keep new keys at a place in another secret manager.
+func (a *App) backendPlace(place string) error {
+	src, err := sources.At(place)
+	if err != nil {
+		return usagef("%v", err)
+	}
+	if err := src.Missing(a.sourceOptions()); err != nil {
+		return fmt.Errorf("nothing was changed: %s: %w", src.Name, err)
+	}
+	if err := a.update(func(f *store.File) error {
+		f.Settings.KeepAt = place
+		return nil
+	}); err != nil {
+		return err
+	}
+	a.audit(audit.Entry{Event: "edit", Via: "cli", Command: cmdline(), Result: "new keys go to " + src.Name})
+	a.printf("New keys will be kept in %s, at %s: written there once, and read there each time a command needs them.\n", src.Name, printable(place))
+	a.printf("  That goes for keys you add and for keys ocluso takes out of your files (start, convert, mcp-keys). Everyone who can read that place can read them.\n")
+	a.printf("  One key elsewhere: ocluso add NAME --store keychain. Program logins, key files, keys behind Touch ID and keys an AI agent adds stay on this computer.\n")
+	a.printf("  Existing keys stay where they are. Move one with: ocluso migrate --to %s NAME\n", shellQuote(place))
+	a.printf("  To stop: ocluso backend set keychain\n")
 	return nil
 }
