@@ -24,6 +24,7 @@ func TestReplaceWay(t *testing.T) {
 		{Name: "DB_PASSWORD"},
 		{Name: "GATEWAY_KEY", Provider: "openai", BaseURL: "https://ai.example/v1"},
 		{Name: "VAULT_KEY", Provider: "github", Store: "vault", From: "vault://secret/ci#token"},
+		{Name: "OP_KEY", Provider: "github", Store: "op", From: "op://Private/GitHub/token"},
 		{Name: "CERT", KeyFile: &store.KeyFile{}},
 	}}
 	want := map[string][2]string{
@@ -41,7 +42,8 @@ func TestReplaceWay(t *testing.T) {
 		"NPM_TOKEN":                 {"guided", "ocluso has npm end the old one"},
 		"DB_PASSWORD":               {"guided", "ocluso has no check for it"},
 		"GATEWAY_KEY":               {"guided", "ocluso can't check it"},
-		"VAULT_KEY":                 {"hand", "ocluso rotate VAULT_KEY --check"},
+		"VAULT_KEY":                 {"hand", "write it to HashiCorp Vault for everyone who reads it there: ocluso rotate VAULT_KEY"},
+		"OP_KEY":                    {"hand", "ocluso rotate OP_KEY --check"},
 		"CERT":                      {"hand", "ocluso keep FILE --replace CERT"},
 	}
 	for _, tok := range f.Tokens {
