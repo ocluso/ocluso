@@ -435,7 +435,6 @@ html:not(.js) .walk { display: block; }
 .shots { position: relative; padding-bottom: 7%; }
 .shots .a { width: 92%; }
 .shots .b { position: absolute; right: 0; bottom: 0; width: 30%; }
-.shots-note { margin-top: 16px; color: var(--soft); font-size: 0.88rem; }
 
 .faq { max-width: 780px; margin: 38px auto 0; }
 .faq details { border-bottom: 1px solid var(--line); }
