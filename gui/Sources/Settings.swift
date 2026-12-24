@@ -194,7 +194,7 @@ struct AccessSettings: View {
             SettingsGroup(title: "Every key") {
                 VStack(alignment: .leading, spacing: 10) {
                     SettingsRow(label: "Every key is at least", help: floorHelp)
-                    LevelPicker(value: $floor, compact: true).disabled(floorBusy).padding(.horizontal, 16).padding(.bottom, 12)
+                    LevelPicker(value: $floor, compact: true, kept: store.keptWhere == "the keychain" ? "your keychain" : store.keptWhere).disabled(floorBusy).padding(.horizontal, 16).padding(.bottom, 12)
                 }
                 if let e = floorError { InlineError(text: e).padding(12) }
             }

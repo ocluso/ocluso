@@ -315,3 +315,57 @@ func TestConvertKeepsKeysAtThePlace(t *testing.T) {
 	s.assertNoLeak(taken)
 	s.assertNoLeak(here)
 }
+
+// First run with a place chosen: the keys go there, and their lines leave the
+// shell file, though no copy on this computer can be read back.
+func TestStartMovesKeysIntoTheManager(t *testing.T) {
+	s := newSandbox(t)
+	standIns(t, s)
+	key := randomToken("zz", 30) + "2"
+	os.WriteFile(filepath.Join(s.fakebin, "mytool"), []byte("#!/bin/sh\necho \"my=${MY_API_KEY:+set}\"\n"), 0o755)
+	rc := filepath.Join(s.home, ".bashrc")
+	os.WriteFile(rc, []byte("export EDITOR=vim\nexport MY_API_KEY="+key+"\n"), 0o644)
+	_, errb, code := s.tw("", nil, "backend", "set", "vault://secret/team")
+	must(t, code == 0, "backend set: %s", errb)
+	out, errb, code := s.tw("", nil, "start", "--yes", "--no-check", "--for", "MY_API_KEY=mytool")
+	b, _ := os.ReadFile(rc)
+	must(t, code == 0 && s.inManager("secret_team_MY_API_KEYvalue") == key && strings.Contains(out, "move 1 key into HashiCorp Vault"), "start: %s %s", out, errb)
+	must(t, !strings.Contains(string(b), key) && strings.Contains(string(b), "EDITOR=vim"), "the line stayed: %s\n%s %s", b, out, errb)
+	for _, x := range s.list().Tokens {
+		must(t, x.From == "vault://secret/team/MY_API_KEY#value", "%s: %+v", x.Name, x)
+	}
+	out, _ = s.shell(s.home, "mytool")
+	must(t, strings.Contains(out, "my=set"), "new terminal: %s", out)
+	s.assertNoLeak(key)
+}
+
+// A key already kept at the place is known again by its fingerprint: a second
+// MCP server with the same key uses it, and no second copy is written.
+func TestMCPKeysKnowAKeyAtThePlace(t *testing.T) {
+	s := newSandbox(t)
+	standIns(t, s)
+	key := randomToken("sbp_", 40) + "2b"
+	os.WriteFile(filepath.Join(s.fakebin, "fakemcp"), []byte("#!/bin/sh\ncat >/dev/null\n"), 0o755)
+	_, errb, code := s.tw("", nil, "backend", "set", "vault://secret/team")
+	must(t, code == 0, "backend set: %s", errb)
+	cfg := filepath.Join(s.home, ".cursor", "mcp.json")
+	os.MkdirAll(filepath.Dir(cfg), 0o755)
+	server := map[string]any{"command": "fakemcp", "env": map[string]string{"SERVICE_API_KEY": key}}
+	b, _ := json.Marshal(map[string]any{"mcpServers": map[string]any{"one": server}})
+	os.WriteFile(cfg, b, 0o600)
+	_, errb, code = s.tw("", nil, "setup", "--yes", "--only", "cursor")
+	must(t, code == 0, "setup: %s", errb)
+	out, errb, code := s.tw("", nil, "mcp-keys", "move", "--yes")
+	must(t, code == 0 && s.inManager("secret_team_SERVICE_API_KEYvalue") == key, "move: %s %s", out, errb)
+
+	var doc map[string]map[string]any
+	b, _ = os.ReadFile(cfg)
+	must(t, json.Unmarshal(b, &doc) == nil && !strings.Contains(string(b), key), "config: %s", b)
+	doc["mcpServers"]["two"] = server
+	b, _ = json.Marshal(doc)
+	os.WriteFile(cfg, b, 0o600)
+	out, errb, code = s.tw("", nil, "mcp-keys", "move", "--yes")
+	b, _ = os.ReadFile(cfg)
+	must(t, code == 0 && !strings.Contains(string(b), key) && len(s.list().Tokens) == 1 && s.inManager("secret_team_TWO_SERVICE_API_KEYvalue") == "", "second server: %s %s\n%s", out, errb, b)
+	s.assertNoLeak(key)
+}

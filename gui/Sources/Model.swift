@@ -149,6 +149,8 @@ struct Token: Codable, Identifiable, Hashable {
         case let other?: return other
         }
     }
+    /// Where the value is kept, inside a sentence: "your keychain", or the manager's name.
+    var keptIn: String { isElsewhere || store == "1password" ? storeLabel : "your keychain" }
     /// False for AWS profiles, which have no value to copy or replace.
     var hasValue: Bool { aws_profile == nil }
     var canCopy: Bool { hasValue && !isElsewhere && !asksTouchID && key_file == nil && !isWholeLogin } // in a terminal: ocluso copy NAME
@@ -189,7 +191,11 @@ struct Token: Codable, Identifiable, Hashable {
     }
 }
 
-struct ListResponse: Codable { var tokens: [Token]; var removed_keys: Int? }
+struct ListResponse: Codable {
+    var tokens: [Token]; var removed_keys: Int?
+    /// Where new keys go, as `ocluso backend --json` says it: read with every list, so a change made in a terminal shows.
+    var backend: String?; var keep_at: String?
+}
 
 /// Mirrors `ocluso policy --json`, as far as the app needs it.
 struct PolicyResponse: Decodable {
@@ -893,6 +899,11 @@ final class TokenStore: ObservableObject {
             let resp = try Fmt.decoder().decode(ListResponse.self, from: Data(r.stdout.utf8))
             tokens = resp.tokens // also when nothing changed: "5 min ago" moves on
             if removedKeys != resp.removed_keys ?? 0 { removedKeys = resp.removed_keys ?? 0 }
+            if let b = resp.backend { // an older CLI doesn't say
+                let usual = b == "1password" ? "1password" : "keychain", at = resp.keep_at?.isEmpty == false ? resp.keep_at : nil
+                if defaultStore != usual { defaultStore = usual }
+                if keepAt != at { keepAt = at }
+            }
             if loadState != .loaded { loadState = .loaded }
             notifyTransitions()
         } catch {

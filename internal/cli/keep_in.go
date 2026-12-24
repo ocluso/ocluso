@@ -226,6 +226,17 @@ func (a *App) migrateInto(p *args) error {
 	return nil
 }
 
+// whereNew names where a new key will be kept: the place in another secret
+// manager, if one was chosen, else the store on this computer.
+func whereNew(f *store.File, local string) string {
+	if f != nil && f.Settings.KeepAt != "" {
+		if src, err := sources.At(f.Settings.KeepAt); err == nil {
+			return src.Name
+		}
+	}
+	return local
+}
+
 // storeKey stores a new key that a person handed to ocluso some other way
 // than `add`: found in a file, typed into ocluso's window, asked for by a
 // project they approved. It goes where added keys go: to the place in

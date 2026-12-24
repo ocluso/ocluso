@@ -181,7 +181,7 @@ struct KeySettings: View {
             Hairline()
             row("where", "Where", Self.place(token), button: "Change\u{2026}") { KeyWhere(token: token) }
             Hairline()
-            row("level", "How careful", Text(level.map(Self.careful) ?? ""), warn: level.map { $0.enforced != nil && $0.enforced != $0.level } ?? false,
+            row("level", "How careful", Text(level.map { Self.careful($0, kept: token.keptIn) } ?? ""), warn: level.map { $0.enforced != nil && $0.enforced != $0.level } ?? false,
                 art: level.map { AnyView(LevelMeter(level: $0.level)) }, button: level?.level == "standard" ? "Raise\u{2026}" : "Change\u{2026}") {
                 KeyLevelControl(token: token)
                 SealedOnKey(token: token)
@@ -247,12 +247,12 @@ struct KeySettings: View {
     }
 
     /// "Standard: in your keychain. Its commands get it without asking."
-    static func careful(_ l: SealedState.Level) -> String {
+    static func careful(_ l: SealedState.Level, kept: String = "your keychain") -> String {
         if let e = l.enforced, e != l.level {
             return "Set to \(LevelPicker.title(l.level)), but that can\u{2019}t work here yet, so " + (e == "refused" ? "commands are refused." : e == "ask" ? "it asks with \(Sensor.has ? "Touch ID" : "your Mac password")." : "it is at \(LevelPicker.title(e)).")
         }
         switch l.level {
-        case "standard": return "Standard: in your keychain. Its commands get it without asking."
+        case "standard": return "Standard: in \(kept). Its commands get it without asking."
         case "ask": return "Ask: \(Sensor.has ? "Touch ID" : "your Mac password") before it is used."
         case "never-handed-out": return "Never handed out: commands get a stand-in or a one-hour key, not the real one."
         case "sealed": return "Sealed: stays inside the Ocluso app on this Mac. No command ever holds it."

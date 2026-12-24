@@ -742,6 +742,7 @@ func (s *mcpServer) requestToken(ctx context.Context, a *App, raw json.RawMessag
 			where = b.Description()
 		}
 	}
+	where = whereNew(f, where)
 	msg := fmt.Sprintf("An AI agent (%s) is asking you to add a token.\n\nToken: %s\nInjected as: $%s",
 		a.agentLabel(), t.Name, strings.Join(t.Env, ", $"))
 	if len(t.Commands) > 0 {
