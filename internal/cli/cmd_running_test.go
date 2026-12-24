@@ -127,3 +127,38 @@ func TestRunningNoDocker(t *testing.T) {
 		t.Errorf("%s", s)
 	}
 }
+
+// A program with a reference where a key should be was started without
+// ocluso. It holds no key: listed with what to type, and not counted.
+func TestRunningStartedWithout(t *testing.T) {
+	a, out, _ := testApp(t)
+	shop := filepath.Join(config.Home(), "shop")
+	t0 := time.Now().Add(-time.Hour)
+	fakeRunning(t, []procscan.Process{
+		{PID: 10, PPID: 1, Name: "-zsh", Shell: true, Start: t0, Refs: []string{"STRIPE_KEY"}}, // direnv exported it there
+		{PID: 60, PPID: 10, Name: "node", Start: t0, Env: []string{"LANG"}, Refs: []string{"DATABASE_URL", "STRIPE_KEY"}},
+		{PID: 61, PPID: 60, Name: "node", Start: t0, Env: []string{"LANG"}, Refs: []string{"DATABASE_URL", "STRIPE_KEY"}},
+		{PID: 70, PPID: 10, Name: "less", Start: t0, Env: []string{"LANG"}},
+	}, map[int]string{60: shop, 61: shop}, "")
+	if err := a.cmdRunning([]string{"--json"}); err != nil {
+		t.Fatal(err)
+	}
+	var r runningResult
+	if err := json.Unmarshal(out.Bytes(), &r); err != nil {
+		t.Fatalf("%v: %s", err, out)
+	}
+	if r.Unfilled != 1 || r.NotGiven != 0 || len(r.Programs) != 2 || r.Programs[0].Kind != "started_without_ocluso" || strings.Join(r.Programs[0].Refs, ",") != "DATABASE_URL,STRIPE_KEY" ||
+		len(r.Programs[0].Fix) != 1 || len(r.Terminals) != 1 {
+		t.Errorf("got %s", out)
+	}
+	out.Reset()
+	if err := a.cmdRunning(nil); err != nil {
+		t.Fatal(err)
+	}
+	for _, w := range []string{"Started without ocluso: they have the text ocluso://… where a key should be: 1\n  node  pid 60, 61  DATABASE_URL, STRIPE_KEY  in ~/shop\n      Stop it and start it again as: cd ~/shop && ocluso run -- COMMAND\n",
+		"From an IDE's run button", "No program or container holds a key that ocluso didn't give it."} {
+		if !strings.Contains(out.String(), w) {
+			t.Errorf("missing %q in:\n%s", w, out)
+		}
+	}
+}

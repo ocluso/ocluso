@@ -105,6 +105,8 @@ func (a *App) Run(argv []string) int {
 		err = a.cmdPlainEnv(rest)
 	case "_refused":
 		err = a.cmdRefused(rest)
+	case "_start-hint":
+		return a.cmdStartHint(rest)
 	case "_sweep":
 		err = a.cmdSweep(rest)
 	case "_keychain-watch": // a prototype: docs/KEYCHAIN_WATCH.md

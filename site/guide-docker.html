@@ -151,6 +151,7 @@ ocluso convert                    # .env</code></pre></figure>
       - DATABASE_URL</code></pre></figure>
 <p>Compose's <code>env_file:</code> and <code>docker run --env-file .env</code> read the file themselves, so the container would get the text <code>ocluso://SHOP_STRIPE_KEY</code>. Give them the real file through a pipe instead:</p>
 <figure class="code"><pre><code>ocluso run --file .env -- docker run --env-file {} shop:latest</code></pre></figure>
+<p>If you type <code>docker run --env-file .env shop:latest</code> in zsh or bash, the terminal says that line before the container starts, once per project and terminal (releases after 0.15.0). <code>docker compose up</code> gets <code>ocluso run -- docker compose up</code>, unless <code>docker</code> is linked. A service with <code>env_file:</code> still gets the reference text either way, so list its keys under <code>environment:</code>.</p>
 <h2 id="one-container">One container</h2>
 <figure class="code"><pre><code>ocluso run -t STRIPE_KEY -- docker run -e STRIPE_KEY shop:latest</code></pre></figure>
 <p><code>-e STRIPE_KEY</code> without <code>=</code> takes the value from the environment, so the key never appears in the command line that other programs on your machine can see.</p>
