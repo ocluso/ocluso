@@ -1,6 +1,6 @@
 # Ocluso
 
-> Free, open-source command-line tool and macOS app that keeps API keys out of files, chats and logs. Commands and AI coding agents can use a key without it being pasted into a chat or left in a .env file. macOS and Linux. No account, no server, no telemetry.
+> Free, open-source command-line tool and macOS app that sits between AI coding agents and API keys on a developer's computer. It moves keys out of .env files, shell files and MCP settings into the keychain, hands each one only to the command that needs it, and records every use by agent and conversation. The user chooses how careful each key is and can pause an agent. macOS and Linux. No account, no server, no telemetry.
 
 Install: `brew install deeajayi/tap/ocluso` (the Mac app: `brew install --cask deeajayi/tap/ocluso-app`), then the user runs `ocluso` (it shows a plan and asks before changing anything).
 
@@ -10,6 +10,9 @@ Install: `brew install deeajayi/tap/ocluso` (the Mac app: `brew install --cask d
 - Someone wants to know which keys still work, when they expire and where they are used.
 - A laptop was broken into and the keys on it must be revoked quickly (`ocluso hacked`, run by the user).
 - A team wants a new member to run a project without sending .env files around.
+- Someone wants to know what an AI agent did with a key: which agent, conversation, folder and command, and what was stopped (`ocluso log`, the Mac app).
+- A production or billing key should ask first (Touch ID), or never reach the program at all (a stand-in for AI keys, a key that ends within the hour for AWS, Google Cloud and GitHub Apps).
+- Not released yet (0.16, on the main branch): one level of care per key from Standard to Vault (`ocluso level`), rules for what a key may do (`ocluso rules`), pausing or locking down an agent (`ocluso pause`, `ocluso lockdown`), decoy keys (`ocluso decoy`), and keys for the hour from GitHub and GitLab sign-in, Tailscale, Cloudflare, Vault, JFrog, Kubernetes and Azure.
 - A company wants a record of who used which key in its own log tool (Splunk, Datadog, Grafana Loki, Elasticsearch, OpenTelemetry). It is off unless switched on, and never contains a key.
 
 ## When it doesn't
@@ -18,8 +21,17 @@ Install: `brew install deeajayi/tap/ocluso` (the Mac app: `brew install --cask d
 - Stopping determined malware: a program running as the user can still reach the keychain.
 
 ## Docs
-- [Developer docs](https://ocluso.example.com/docs.html)
-- [Use it with gh, Terraform, npm, Docker, Kubernetes and more](https://ocluso.example.com/docs.html#tools)
+- [Developer docs](https://ocluso.example.com/docs.html), in ten parts:
+  - [Get started](https://ocluso.example.com/docs-start.html): install, quick start, how a command gets a key
+  - [Bring your keys in](https://ocluso.example.com/docs-bring.html): your tools, .env and shell files, config files, MCP settings, logins, SSH keys, Kubernetes, 1Password and other managers
+  - [Manage a key](https://ocluso.example.com/docs-manage.html): add, replace, remove, which projects get it, where it is used, checks, short-lived and stand-in keys
+  - [How careful](https://ocluso.example.com/docs-careful.html): Touch ID, levels (Sealed, Vault), rules
+  - [Projects and teams](https://ocluso.example.com/docs-projects.html): what a repository asks for, approving it, teams, company laptops
+  - [AI agents](https://ocluso.example.com/docs-agents.html): set up, what agents can and can't do, pause, ask each time, lock down, the MCP server
+  - [See what happened](https://ocluso.example.com/docs-log.html): the log, alerts, hosts, why something was blocked, decoys, sending the log elsewhere
+  - [When something goes wrong](https://ocluso.example.com/docs-trouble.html): troubleshooting, a leaked key, after a break-in
+  - [The Mac app](https://ocluso.example.com/docs-app.html): the window and the menu bar
+  - [Reference](https://ocluso.example.com/docs-reference.html): security model, every command, exit codes, JSON, files and variables
 - [Integration guides](https://ocluso.example.com/integrations.html):
   - [1Password with ocluso](https://ocluso.example.com/guide-1password.html)
   - [Claude Code, Codex, Cursor and other AI agents with ocluso](https://ocluso.example.com/guide-ai-agents.html)
@@ -43,5 +55,5 @@ Install: `brew install deeajayi/tap/ocluso` (the Mac app: `brew install --cask d
   - [Stripe keys, the Stripe CLI and webhooks with ocluso](https://ocluso.example.com/guide-stripe.html)
   - [Terraform and OpenTofu with ocluso](https://ocluso.example.com/guide-terraform.html)
   - [mise, asdf, nvm, pyenv, tfenv and direnv with ocluso](https://ocluso.example.com/guide-version-managers.html)
-- [Security model and limits](https://ocluso.example.com/docs.html#security)
+- [Security model and limits](https://ocluso.example.com/docs-reference.html#security)
 - [Source, Apache 2.0](https://github.com/DeeAjayi/ocluso)

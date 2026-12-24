@@ -1,0 +1,328 @@
+<!doctype html>
+<!--
+  ocluso developer docs. Written by site/docs.py from site/docs-src: edit those files, not this one.
+  Facts here mirror README.md and docs/*.md in the repository; update both together.
+  "?v=dev" on asset URLs is replaced with a content hash by site/deploy.sh.
+-->
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Bring your keys in · ocluso docs</title>
+  <meta name="description" content="Wherever a key lies today, in a .env file, a shell file, a config file or another secret manager, this is how Ocluso takes it over.">
+  <meta name="theme-color" content="#ffffff">
+  <meta name="color-scheme" content="light">
+  <link rel="canonical" href="https://ocluso.example.com/docs-bring.html">
+  <link rel="icon" href="favicon.svg?v=dev" type="image/svg+xml">
+  <link rel="icon" href="favicon-32.png?v=dev" sizes="32x32" type="image/png">
+  <link rel="apple-touch-icon" href="apple-touch-icon.png?v=dev">
+  <meta property="og:type" content="article">
+  <meta property="og:site_name" content="ocluso">
+  <meta property="og:title" content="Bring your keys in · ocluso docs">
+  <meta property="og:description" content="Wherever a key lies today, in a .env file, a shell file, a config file or another secret manager, this is how Ocluso takes it over.">
+  <meta property="og:url" content="https://ocluso.example.com/docs-bring.html">
+  <meta property="og:image" content="https://ocluso.example.com/og.png">
+  <link rel="stylesheet" href="styles.css?v=dev">
+  <link rel="stylesheet" href="docs.css?v=dev">
+  <script>document.documentElement.classList.add('js')</script>
+  <script src="script.js?v=dev" defer></script>
+  <script src="docs.js?v=dev" defer></script>
+  <script data-goatcounter="https://ocluso.goatcounter.com/count" async src="https://gc.zgo.at/count.js"></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
+  <symbol id="i-logo" viewBox="3 3 26 26"><path d="M16 3A13 13 0 0 0 3.35 13H28.65A13 13 0 0 0 16 3zM3 16A13 13 0 0 0 4.22 21.5H27.78A13 13 0 0 0 29 16zM6.16 24.5A13 13 0 0 0 16 29 13 13 0 0 0 25.84 24.5z" fill="currentColor"/></symbol>
+  <symbol id="i-copy" viewBox="0 0 24 24"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19.5 7"/></symbol>
+  <symbol id="i-branch" viewBox="0 0 24 24"><path d="M6 3v12"/><circle cx="18" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M18 9a9 9 0 0 1-9 9"/></symbol>
+</svg>
+
+<header class="nav">
+  <div class="wrap nav-inner">
+    <a class="brand" href="index.html"><svg aria-hidden="true"><use href="#i-logo"/></svg>Ocluso</a>
+    <nav aria-label="Primary"><ul class="nav-links">
+      <li class="wide"><a href="index.html#features">Features</a></li>
+      <li class="wide"><a href="index.html#agents">Agents</a></li>
+      <li><a href="docs.html" aria-current="page">Docs</a></li>
+      <li class="wide"><a href="integrations.html">Integrations</a></li>
+      <li class="wide"><a href="articles.html">Articles</a></li>
+      <li><a href="https://github.com/DeeAjayi/ocluso">GitHub</a></li>
+    </ul></nav>
+    <a class="btn main" href="index.html#install">Install</a>
+  </div>
+</header>
+
+<div class="wrap doc-wrap">
+
+<details class="toc" aria-label="Docs">
+  <summary>Docs: Bring your keys in</summary>
+  <div class="toc-body">
+    <ul class="toc-parts">
+      <li><a class="part" href="docs.html">Overview</a></li>
+      <li><a class="part" href="docs-start.html">Get started</a></li>
+      <li class="here"><a class="part" href="docs-bring.html" aria-current="page">Bring your keys in</a>
+        <ul>
+          <li><a href="#tools">Use it with your tools</a></li>
+          <li class="sub"><a href="#npm-credentials">Which credentials does npm install receive?</a></li>
+          <li><a href="#env-files">Keys in .env files</a></li>
+          <li><a href="#scan">Find keys in your shell files</a></li>
+          <li><a href="#cleanup">Remove plain-text copies</a></li>
+          <li><a href="#unset">Unset a key in every open terminal</a></li>
+          <li><a href="#new-plain-keys">New keys in plain text</a></li>
+          <li><a href="#config-files">Other config files</a></li>
+          <li><a href="#mcp-keys">Keys in MCP server settings</a></li>
+          <li><a href="#logins">Logins of gh, npm, docker…</a></li>
+          <li><a href="#key-files">SSH keys and key files</a></li>
+          <li class="sub"><a href="#ssh-keys">SSH keys</a></li>
+          <li class="sub"><a href="#ssh-new">A new SSH key</a></li>
+          <li class="sub"><a href="#other-key-files">Other key files</a></li>
+          <li><a href="#kubernetes">Kubernetes</a></li>
+          <li class="sub"><a href="#kube-secrets">Put a key into a Secret</a></li>
+          <li><a href="#managers">1Password, Vault and others</a></li>
+          <li><a href="#import">Import from credential files</a></li>
+          <li><a href="#aws">AWS profiles</a></li>
+        </ul>
+      </li>
+      <li><a class="part" href="docs-manage.html">Manage a key</a></li>
+      <li><a class="part" href="docs-careful.html">How careful</a></li>
+      <li><a class="part" href="docs-projects.html">Projects and teams</a></li>
+      <li><a class="part" href="docs-agents.html">AI agents</a></li>
+      <li><a class="part" href="docs-log.html">See what happened</a></li>
+      <li><a class="part" href="docs-trouble.html">When something goes wrong</a></li>
+      <li><a class="part" href="docs-app.html">The Mac app</a></li>
+      <li><a class="part" href="docs-reference.html">Reference</a></li>
+    </ul>
+  </div>
+</details>
+
+<main id="main" class="doc">
+  <h1 class="doc-title">Bring your keys in</h1>
+  <p class="doc-lede">Wherever a key lies today, in a .env file, a shell file, a config file or another secret manager, this is how Ocluso takes it over.</p>
+
+  <section id="tools" aria-labelledby="h-tools">
+    <h2 id="h-tools">Use it with your tools</h2>
+    <p>Set a key up once, then use the tool as usual. A command you linked with <code>--for</code> gets the key by itself; for anything else, start it with <code>ocluso run -t NAME --</code>.</p>
+    <div class="table-wrap">
+      <table>
+        <caption class="sr-only">How to set up and use common tools</caption>
+        <thead><tr><th scope="col">Tool</th><th scope="col">Once</th><th scope="col">Every day</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">GitHub CLI</th><td><code>ocluso add GITHUB_TOKEN --for gh</code></td><td><code>gh pr list</code></td></tr>
+          <tr><th scope="row">Terraform, OpenTofu, Terragrunt</th><td><code>ocluso add GITHUB_TOKEN --for tofu,terraform,terragrunt</code></td><td><code>tofu plan</code><br>Leave the provider block empty; it reads its own variable. For your own variable: <code>ocluso map DB_PASSWORD TF_VAR_db_password</code>, and delete it from <code>.tfvars</code>, which would win. Terraform can write it to its state file.</td></tr>
+          <tr><th scope="row">AWS CLI, with SSO</th><td><code>ocluso add aws-dev --aws-profile dev --for aws,tofu</code></td><td><code>aws s3 ls</code><br>Temporary credentials each time; sign in with <code>ocluso login aws-dev</code>.</td></tr>
+          <tr><th scope="row">npm, private packages</th><td>Choose how to supply the registry token.</td><td><code>npm install</code><br><a href="#npm-credentials">See which credentials npm receives</a>.</td></tr>
+          <tr><th scope="row">Node app (Next, Vite, Express)</th><td><code>ocluso convert</code> in the project</td><td><code>npm run dev</code><br>Same for pnpm, yarn and bun.</td></tr>
+          <tr><th scope="row">Python script</th><td><code>ocluso add OPENAI_API_KEY</code></td><td><code>ocluso run -t OPENAI_API_KEY -- python app.py</code><br>The prefix matters: a virtualenv's own <code>python</code> skips the wrapper. Add <code>--stand-in</code> so the script never holds the real key.</td></tr>
+          <tr><th scope="row">Docker, Compose</th><td><code>ocluso convert</code>, then list the keys under <code>environment:</code> as <code>- STRIPE_KEY</code></td><td><code>ocluso run -- docker compose up</code><br>For one container: <code>ocluso run -t STRIPE_KEY -- docker run -e STRIPE_KEY image</code>. <code>env_file:</code> passes the reference, not the key.</td></tr>
+          <tr><th scope="row">kubectl and Helm, AWS cluster (EKS)</th><td><code>ocluso add aws-dev --aws-profile dev --for aws,kubectl,helm</code></td><td><code>kubectl get pods</code><br>Each command gets short-lived AWS credentials. Keep production away from AI agents with <code>--no-agents</code>, and give agents a read-only login of their own.</td></tr>
+          <tr><th scope="row">Private Helm charts</th><td><code>ocluso add REGISTRY_TOKEN</code></td><td><code>ocluso run -t REGISTRY_TOKEN -- sh -c 'printf %s "$REGISTRY_TOKEN" | helm registry login ghcr.io -u me --password-stdin'</code><br>Helm then remembers that login itself.</td></tr>
+          <tr><th scope="row">A Kubernetes secret</th><td><code>ocluso add DB_PASSWORD</code></td><td><code>ocluso run -t DB_PASSWORD -- sh -c 'printf %s "$DB_PASSWORD" | kubectl create secret generic db --from-file=password=/dev/stdin'</code><br>The password isn't saved on your disk or in your history.</td></tr>
+          <tr><th scope="row">Inside the cluster</th><td>Not for ocluso</td><td>Keep the key in Vault or AWS. Let the cluster read it with External Secrets Operator, and developers with <code>ocluso add NAME --from</code>.</td></tr>
+          <tr><th scope="row">curl</th><td><code>ocluso add API_KEY</code></td><td><code>ocluso run -t API_KEY -- sh -c 'curl -H "Authorization: Bearer $API_KEY" https://api.example.com'</code><br>Single quotes, so your own shell doesn't fill it in. Other programs can see a command's arguments while it runs.</td></tr>
+          <tr><th scope="row">git over HTTPS</th><td><code>gh auth setup-git</code></td><td><code>ocluso run -t GITHUB_TOKEN -- git push</code><br>SSH is simpler if you can use it. Don't link <code>git</code> itself: many terminal prompts run it all the time. Never put a token in the remote's address, because git saves it.</td></tr>
+          <tr><th scope="row">GitLab CLI</th><td><code>ocluso add GITLAB_TOKEN --for glab</code></td><td><code>glab mr list</code></td></tr>
+          <tr><th scope="row">Make, just and scripts</th><td>Link the tools they call, such as <code>gh</code></td><td><code>make deploy</code><br>If a script reads a key itself: <code>ocluso run -t NAME -- make deploy</code>.</td></tr>
+          <tr><th scope="row">Cursor and Claude MCP servers</th><td><code>ocluso mcp-keys move</code></td><td>Restart the app<br><code>ocluso integrations</code> shows which are still missing.</td></tr>
+          <tr><th scope="row">cron</th><td>Link the command</td><td><code>ocluso run -t NAME -- /path/to/job</code><br>Use full paths. The Mac must be unlocked for the keychain to answer.</td></tr>
+          <tr><th scope="row">GitHub Actions and other CI</th><td>Not for ocluso</td><td>Use the CI's own secrets, or better its short-lived logins (OIDC).</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <h3 id="npm-credentials">Which credentials does npm install receive?</h3>
+    <ul>
+      <li><strong>A registry token linked to npm.</strong> With <code>ocluso add NPM_TOKEN --for npm</code>, <code>npm install</code> and its dependency scripts receive the token. Reference it as <code>${NPM_TOKEN}</code> in <code>.npmrc</code> and use a read-only registry token. To limit it to one project, see <a href="guide-node.html#a-private-registry-in-npmrc">a private registry in .npmrc</a>.</li>
+      <li><strong>App credentials moved from <code>.env</code>.</strong> Ocluso fills these references for app commands such as <code>npm run dev</code>. It withholds app credentials from package installs by default.</li>
+      <li><strong>A migrated <code>npm login</code> token.</strong> After <code>ocluso logins move npm</code>, Ocluso supplies this token to commands such as <code>npm publish</code> and <code>npm whoami</code>. To use it for a private package install, explicitly request it with <code>ocluso run -t NPM_LOGIN -- npm install</code>.</li>
+    </ul>
+    <p>Linked one tool and forgot another? ocluso names related commands you have installed when you link one.</p>
+    <p>Step-by-step guides, with a diagram of where the key goes: <a href="integrations.html">AWS, Google Cloud, Terraform, Pulumi, Kubernetes, Docker, GitHub, GitLab, Node, Python and AI SDKs, databases, Stripe, deploy platforms, Heroku, AI agents, IDEs, 1Password, Vault and cloud secret managers, SSH keys, version managers, scripts and cron, and log tools</a>.</p>
+  </section>
+
+  <section id="env-files" aria-labelledby="h-env-files">
+    <h2 id="h-env-files">Keys in .env files</h2>
+    <figure class="code">
+<pre><code><span class="p">$ </span>ocluso convert       <span class="cm"># shows the plan, asks once</span>
+<span class="p">$ </span>npm run dev          <span class="cm"># works as before, with the real keys</span></code></pre>
+    </figure>
+    <p>Each key is stored, and the file keeps a reference such as <code>STRIPE_KEY=ocluso://MY_APP_STRIPE_KEY</code>. Everything else in the file stays exactly as it was, and no plain copy is kept.</p>
+    <ul>
+      <li>Empty or placeholder lines use your stored key of that name, or ask you to paste one.</li>
+      <li>Ordinary settings stay. So does a variable that <code>.env.test</code> or another mode file also sets, because the stored key would win over it. The plan gives each reason; choose such variables with <code>--only VAR</code>.</li>
+      <li>The project's runner (npm, pnpm, yarn, bun, uv, poetry or docker) gets the keys by itself in approved folders. Ocluso withholds these app credentials from package installs because dependency scripts can read the command's environment. See <a href="#npm-credentials">which credentials npm receives</a>. For other commands, use <code>ocluso run -- COMMAND</code>.</li>
+      <li>In a project, <code>ocluso</code> also names keys the code or <code>.env.example</code> reads and that neither Ocluso nor the env files there have, with file and line. <code>ocluso convert --need STRIPE_KEY</code> asks for one and links it to the project.</li>
+      <li><code>ocluso convert --example</code> writes <code>.env.example</code> without values, for teammates.</li>
+      <li>A program started without ocluso gets the text <code>ocluso://…</code>. So do programs that read only the file, such as Docker's <code>env_file:</code>.</li>
+      <li><span class="ver">0.16</span> In zsh and bash, your terminal says so before such a program runs, with the command to type instead: <code>ocluso run -- node server.js</code>. Once per project and terminal, and only for the usual ways to start a program. <code>export OCLUSO_NO_START_HINT=1</code> switches it off. A program started by an IDE's run button, a script or CI, and any in fish, still gets only the provider's error; <code>ocluso running</code> lists those that have the reference in their environment.</li>
+    </ul>
+    <p><code>ocluso convert --dry-run</code> shows what the files here hold, and changes nothing. To go back: <code>ocluso copy NAME</code>, then paste it over the reference.</p>
+  </section>
+
+  <section id="scan" aria-labelledby="h-scan">
+    <h2 id="h-scan">Find keys in your shell files</h2>
+    <p><code>ocluso cleanup --dry-run</code> lists tokens exported in <code>~/.zshrc</code>, <code>~/.bashrc</code> and similar files, by file and line, and changes nothing. A key that isn't stored yet comes with the command that stores it: <code>ocluso add NAME --from-rc FILE:LINE</code>. Then run <code>ocluso cleanup</code>.</p>
+  </section>
+
+  <section id="cleanup" aria-labelledby="h-cleanup">
+    <h2 id="h-cleanup">Remove the plain-text copies</h2>
+    <figure class="code">
+<pre><code><span class="p">$ </span>ocluso cleanup --dry-run      <span class="cm"># what would go, and which programs still hold it</span>
+<span class="p">$ </span>ocluso cleanup                <span class="cm"># asks separately about each kind of place</span>
+<span class="p">$ </span>ocluso cleanup ~/.zshrc:19    <span class="cm"># just this line</span></code></pre>
+    </figure>
+    <ul>
+      <li>A shell-file line is removed only if it does nothing but set that variable to exactly the value ocluso stores, and nothing else in your startup files uses it. It becomes <code>: # NAME is now in ocluso</code>. Other lines are listed and left to you.</li>
+      <li>History entries (zsh, bash, fish) that contain a stored value are deleted for good. Only long, distinctive values are searched for. Open terminals keep their own copy, which Ctrl-R still finds: zsh and bash load the cleaned history at their next prompt. A key typed in an open terminal can be saved after the cleanup, so run it again to check.</li>
+      <li>“Yes, and don’t ask again” makes Claude Code write the whole command, with any key in it, to <code>.claude/settings.local.json</code>. Such commands are taken out of the <code>allow</code> list, and Claude Code asks again the next time. If the key is not in ocluso, you are asked separately. If git has the file, replace the key too: the history may keep it.</li>
+      <li>Open zsh and bash terminals unset the variable at their next prompt. If only a command in your history set it, <code>cleanup</code> asks first; <code>--yes</code> answers that too. Close fish terminals, and any opened before your last <code>ocluso setup</code>. Running programs keep their copy until you restart them.</li>
+      <li>Terminal scrollback cannot be reached. Clear it yourself.</li>
+    </ul>
+    <p>Programs that relied on the export stop getting it, so bind them first with <code>ocluso edit NAME --for COMMAND</code>. Then rotate the value, because it was in plain text.</p>
+  </section>
+
+  <section id="unset" aria-labelledby="h-unset">
+    <h2 id="h-unset">Unset a key in every open terminal</h2>
+    <p>If you exported a key by hand and only want it out of your terminals, type <code>ocluso unset NAME</code>, then press Enter in each one. Those that had it say so. Your history and shell files stay as they are, and the key stays in ocluso. Only variables of stored keys can be unset this way.</p>
+  </section>
+
+  <section id="new-plain-keys" aria-labelledby="h-new-plain-keys">
+    <h2 id="h-new-plain-keys">When a new key appears in plain text</h2>
+    <p>The Mac app tells you, once, when a key that wasn't there before turns up where any program can read it: shell files and history, commands Claude Code saved, <code>.env</code>, <code>.tfvars</code>, <code>.npmrc</code> and compose files and MCP settings in projects Ocluso or Claude Code knows, your own MCP settings, kubeconfig, <code>~/.netrc</code>, <code>~/.git-credentials</code>, and the logins AWS, Docker, Terraform, npm, gh and others keep in files. What was there at the first look is listed under <strong>Clean up</strong> instead. Switch it off in Settings &gt; Alerts.</p>
+    <p>An open zsh or bash terminal says it itself, at the next prompt after you export a key there, with the command that moves it. <code>export OCLUSO_NO_ENV_NOTE=1</code> in your shell file switches that off.</p>
+    <ul>
+      <li>Left out: temporary AWS keys, clusters on your own computer, keys direnv loads, temporary folders, and projects in Desktop, Documents or Downloads.</li>
+      <li>Only the app watches, and it can take a minute; a project new to Ocluso up to an hour. Ocluso remembers names and places only, never values.</li>
+    </ul>
+  </section>
+
+  <section id="config-files" aria-labelledby="h-config-files">
+    <h2 id="h-config-files">Keys in other config files</h2>
+    <figure class="code">
+<pre><code><span class="p">$ </span>ocluso convert terraform.tfvars              <span class="cm"># also a project's .npmrc, .yarnrc.yml, compose.yaml</span>
+<span class="p">$ </span>ocluso run --file config.yml -- myapp --config {}</code></pre>
+    </figure>
+    <p><code>convert</code> moves the key and leaves what that tool understands, such as <code>${NPM_TOKEN}</code>. The key goes only to that tool, in that folder. For any other file, write <code>ocluso://NAME</code> as the value and start the program with <code>--file</code>: it gets the filled-in file through a private pipe, and nothing is saved to disk. Programs that need a real file, or read it twice, don't work with that.</p>
+  </section>
+
+  <section id="mcp-keys" aria-labelledby="h-mcp-keys">
+    <h2 id="h-mcp-keys">Keys in MCP server settings</h2>
+    <p><code>ocluso mcp-keys</code> lists keys written in the MCP settings of Cursor, Claude, Windsurf and Gemini. <code>ocluso mcp-keys move</code> stores them and leaves a placeholder in the file; each server then gets its key when it starts. Quit the app first. Remote servers are only listed, because the app sends that key itself.</p>
+    <p>A server started with <code>npx</code> and no exact version runs whatever the registry has that day. <code>ocluso mcp-keys pin SERVER</code> writes the version npx has now into the file, and changes nothing else in it. It never asks the network: if no version is known here, write one by hand. A server that gets keys from ocluso then needs <code>ocluso mcp-keys approve</code> again.</p>
+  </section>
+
+  <section id="logins" aria-labelledby="h-logins">
+    <h2 id="h-logins">Logins of gh, npm, aws, docker and terraform</h2>
+    <p>These programs keep a login of their own where any program can take it.</p>
+    <figure class="code">
+<pre><code><span class="p">$ </span>ocluso logins                  <span class="cm"># what is there</span>
+<span class="p">$ </span>ocluso logins move             <span class="cm"># take them over; asks first</span>
+<span class="p">$ </span>ocluso logins move aws:dev     <span class="cm"># only one profile, registry or host</span>
+<span class="p">$ </span>ocluso logins restore gh       <span class="cm"># undo</span></code></pre>
+    </figure>
+    <ul>
+      <li><strong>gh</strong> and git work as before. <code>gh auth token</code> shows <code>[REDACTED]</code>, and programs that start gh by its full path are signed out.</li>
+      <li><strong>npm</strong> gets the migrated login token for <code>publish</code> and similar commands. Package installs require <a href="#npm-credentials">an explicit request for this token</a>. pnpm, yarn and bun are signed out.</li>
+      <li><strong>aws</strong> tools get a temporary key for an hour. Those can't use IAM, and regions you have to switch on first may refuse them.</li>
+      <li><strong>docker</strong>, podman and the like, and <strong>terraform</strong> and tofu, ask ocluso for the login of the registry or host they talk to. Python, Node or Java programs that read docker's file themselves are signed out. Not yet tried with real pushes and builds.</li>
+    </ul>
+    <p>Logins of Hugging Face, PyPI, uv, Vercel, Wrangler and gcloud can't be moved without breaking those programs. <code>ocluso logins</code> shows them, with a better way. The same goes for the logins of Claude Code, Codex and Gemini CLI, which renew themselves: on a Mac each can keep its login in the keychain instead of a file, and <code>ocluso logins</code> says how. AI agents that use Ocluso's guard can't read these files.</p>
+  </section>
+
+  <section id="key-files" aria-labelledby="h-key-files">
+    <h2 id="h-key-files">SSH keys and key files</h2>
+    <p>Some keys are files: SSH keys, <code>.pem</code>, <code>.p8</code>, <code>.p12</code>, Google service accounts, AWS <code>.csv</code> downloads.</p>
+    <figure class="code">
+<pre><code><span class="p">$ </span>ocluso keep --find                      <span class="cm"># key files in ~/.ssh and ~/Downloads</span>
+<span class="p">$ </span>ocluso keep ~/.ssh/id_ed25519           <span class="cm"># shows the plan, then asks</span>
+<span class="p">$ </span>ocluso keep --back ssh-ed25519          <span class="cm"># undo: write the file again</span></code></pre>
+    </figure>
+    <p>The file is stored, read back, and only then deleted, with identical copies in the same folder. If a settings file still points at it, it stays. Time Machine or your browser may keep a copy that ocluso can't reach.</p>
+    <h3 id="ssh-keys">SSH keys</h3>
+    <p>No program gets the key. <code>ssh</code> and <code>git</code> ask ocluso to sign, through a few lines in <code>~/.ssh/config</code> (undo: <code>ocluso ssh off</code>). Every use is in the log. <code>--no-agents</code> keeps AI agents out, and <code>ocluso edit NAME --touch-id</code> asks you each time. The SSH agent you had before is still asked, and commits signed with the key go on working. As with every SSH agent, programs running as you can ask for a signature.</p>
+    <p>Tools that read the file itself (Ansible, Terraform's <code>file()</code>, some Git apps) need <code>keep --back</code>. Keys on a security key stay where they are.</p>
+    <h3 id="ssh-new">A new SSH key</h3>
+    <figure class="code">
+<pre><code><span class="p">$ </span>ocluso ssh new</code></pre>
+    </figure>
+    <p>For GitHub, a server or signing commits. The private half is never a plain file. The app's <strong>New SSH Key</strong> walks you through it, tries the new key alone and shows each change to your settings first. <strong>Replace with a New Key</strong> does the same for an old key, which works until the new one does.</p>
+    <p>Many old keys? <strong>Clean up</strong> in the app shows which hosts each one is for and how old it is. Tick some, then protect them or move them to the Trash. Both can be undone.</p>
+    <h3 id="other-key-files">Other key files</h3>
+    <figure class="code">
+<pre><code><span class="p">$ </span>ocluso run -t APPLE_KEY_ABC123DEF4 -- xcrun notarytool submit App.zip --key {}</code></pre>
+    </figure>
+    <p><code>{}</code> becomes the path of a temporary copy, which goes when the command ends. While it runs, other programs of yours could read it. These files are off-limits to AI agents unless you add <code>--agents</code>. Certificates show their real end date; for the rest, <code>--remind 365d</code> reminds you.</p>
+    <p>All of them are kept encrypted in <code>~/.config/ocluso/keyfiles</code>, and the key to each is in your keychain. <code>ocluso move</code> doesn't take them to a new computer.</p>
+  </section>
+
+  <section id="kubernetes" aria-labelledby="h-kubernetes">
+    <h2 id="h-kubernetes">Kubernetes</h2>
+    <figure class="code">
+<pre><code><span class="p">$ </span>ocluso kube                     <span class="cm"># which cluster logins are in plain text?</span>
+<span class="p">$ </span>ocluso kube move                <span class="cm"># take them out of your kubeconfig (back: kube restore)</span>
+<span class="p">$ </span>ocluso kube protect prod        <span class="cm"># AI agents can't use this cluster through ocluso</span>
+<span class="p">$ </span>ocluso run --file secret.yaml -- kubectl apply -f {}</code></pre>
+    </figure>
+    <p>After <code>kube move</code>, kubectl and Helm ask ocluso for the login when they need it. <code>secret.yaml</code> can hold <code>password: ocluso://DB_PASSWORD</code> under <code>stringData:</code>, so it is safe to commit. A determined agent can still imitate kubectl; give agents a read-only login of their own.</p>
+    <p><strong>AKS without Entra sign-in:</strong> <code>az aks get-credentials</code> writes a certificate and a token, with full rights and valid for years. <code>kube move</code> takes both. <code>az</code> writes them again each time you run it, so run <code>kube move</code> again after that. Better, if the cluster is yours: turn on Entra sign-in, then turn off local accounts. Logins this large are kept encrypted in Ocluso's folder, with the key to them in your keychain.</p>
+    <h3 id="kube-secrets">Put a key into a Secret</h3>
+    <figure class="code">
+<pre><code><span class="p">$ </span>ocluso send DB_PASSWORD k8s:staging/shop/shop-db     <span class="cm"># context, namespace, Secret</span></code></pre>
+    </figure>
+    <p>Or <strong>Send to Kubernetes</strong> in a key's menu in the app. It shows the cluster and asks first. A missing Secret is created, and other values in it stay. When you replace the key, that copy is replaced too.</p>
+    <ul>
+      <li>kubectl gets the key through a pipe and signs in as you. No copy stays in an annotation, as with <code>kubectl apply</code>.</li>
+      <li>The copy is tied to the cluster's address. If the context later stands for another cluster, the key isn't sent.</li>
+      <li>Secrets that Argo CD, Flux, Helm, External Secrets or Sealed Secrets manage are left alone.</li>
+      <li>Whoever may read Secrets or start pods in that namespace can read the key. Pods that have it as a variable see a new one after a restart.</li>
+      <li><code>--as KEY</code> names it inside the Secret. <code>--dry-run</code> only shows what would happen.</li>
+    </ul>
+  </section>
+
+  <section id="managers" aria-labelledby="h-managers">
+    <h2 id="h-managers">Keys in 1Password, Vault and others</h2>
+    <p>If a key already lives in a secret manager, leave it there. ocluso keeps only its address and asks the manager's own command-line tool each time a command needs the key, with your own sign-in. Nothing is copied. This is new and was tested with stand-ins for those tools, so treat it as beta.</p>
+    <figure class="code">
+<pre><code><span class="p">$ </span>ocluso add STRIPE_KEY --from 'op://Engineering/Stripe/test key'
+<span class="p">$ </span>ocluso add GITHUB_TOKEN --from 'vault://secret/github#token' --for gh
+<span class="p">$ </span>ocluso sources        <span class="cm"># every manager, with an example</span></code></pre>
+    </figure>
+    <p>Supported: 1Password, HashiCorp Vault and OpenBao, AWS Secrets Manager and Parameter Store, Google Secret Manager, Azure Key Vault, Bitwarden, Doppler, Infisical, Keeper, Proton Pass, Dashlane and LastPass. The last four are new, and tested with stand-ins only, not yet with real accounts. For 1Password you can also paste an item's private link.</p>
+  </section>
+
+  <section id="import" aria-labelledby="h-import">
+    <h2 id="h-import">Import from credential files</h2>
+    <p><code>ocluso import</code> copies credentials from <code>.env</code>, <code>.npmrc</code> and <code>~/.aws/credentials</code> into the store. Preview with <code>--dry-run</code>, or pick some with <code>--only NAME</code>. The files are not changed, so the plain-text copies stay until you remove them. People only.</p>
+    <p>With <code>--clean</code> the values also leave the files, once ocluso has read each one back. npm's token leaves <code>~/.npmrc</code> as after <code>ocluso logins move npm</code>: <code>npm publish</code>, <code>npm whoami</code> and the like get it, an install doesn't, and pnpm, yarn and bun are signed out. Tokens for other registries stay there. <code>~/.aws/credentials</code> asks ocluso for temporary keys, as after <code>ocluso logins move aws</code>. <code>ocluso logins restore npm</code> or <code>aws</code> puts them back. A project's <code>.npmrc</code> keeps <code>${NAME}</code>, and npm gets the key in that folder only. <code>.env</code> keeps <code>ocluso://NAME</code>, as with <code>ocluso convert</code>. What can't be taken out safely stays, and <code>import</code> says why. A copy of the file is kept in ocluso's folder with the keys blanked out.</p>
+  </section>
+
+  <section id="aws" aria-labelledby="h-aws">
+    <h2 id="h-aws">AWS profiles</h2>
+    <p>For SSO, an assumed role or <code>credential_process</code>, let a token stand for an AWS profile. Each use gets temporary credentials through the <code>aws</code> CLI, and ocluso stores nothing.</p>
+    <figure class="code">
+<pre><code><span class="p">$ </span>ocluso aws-profiles                           <span class="cm"># the profiles on this machine</span>
+<span class="p">$ </span>ocluso add aws-dev --aws-profile dev --for tofu,aws
+<span class="p">$ </span>ocluso login aws-dev                          <span class="cm"># sign in again when the session ends</span></code></pre>
+    </figure>
+    <p>A shim leaves AWS alone when <code>AWS_PROFILE</code> or <code>AWS_ACCESS_KEY_ID</code> is already set.</p>
+  </section>
+
+  <nav class="next" aria-label="More of the docs">
+    <a href="docs-start.html">Get started<span>Before this</span></a>
+    <a href="docs-manage.html">Manage a key<span>Next</span></a>
+  </nav>
+</main>
+</div>
+
+<footer>
+  <div class="wrap foot">
+    <div><a class="brand" href="index.html"><svg aria-hidden="true"><use href="#i-logo"/></svg>Ocluso</a><p>Open source under Apache 2.0. This site counts visits with <a href="https://www.goatcounter.com">GoatCounter</a>: no cookies, nothing about you.</p></div>
+    <div><h3>Product</h3><ul><li><a href="index.html#features">Features</a></li><li><a href="index.html#install">Install</a></li><li><a href="https://github.com/DeeAjayi/ocluso/releases">Releases</a></li></ul></div>
+    <div><h3>Docs</h3><ul><li><a href="docs-start.html#quickstart">Quick start</a></li><li><a href="docs-reference.html#commands">Commands</a></li><li><a href="integrations.html">Integrations</a></li><li><a href="docs-reference.html#security">Security model</a></li><li><a href="articles.html">Articles</a></li></ul></div>
+    <div><h3>Project</h3><ul><li><a href="https://github.com/DeeAjayi/ocluso">GitHub</a></li><li><a href="https://github.com/DeeAjayi/ocluso/issues">Issues</a></li><li><a href="https://github.com/DeeAjayi/ocluso/blob/main/SECURITY.md">Report a vulnerability</a></li></ul></div>
+  </div>
+</footer>
+
+<div id="copy-status" class="sr-only" aria-live="polite"></div>
+</body>
+</html>

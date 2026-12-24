@@ -1,0 +1,204 @@
+  <section id="add" aria-labelledby="h-add">
+    <h2 id="h-add">Add a key</h2>
+    <p>A token has a <strong>name</strong> (how you refer to it), one or more <strong>environment variable names</strong> it is injected as (by default the name in upper case), and optional policy.</p>
+    <p>The value is never typed on a command line, so it cannot land in shell history.</p>
+    <figure class="code">
+<pre><code><span class="p">$ </span>ocluso add GITLAB_TOKEN                     <span class="cm"># hidden prompt</span>
+<span class="p">$ </span>pbpaste | ocluso add OPENAI_API_KEY         <span class="cm"># piped on standard input</span>
+<span class="p">$ </span>ocluso add ANTHROPIC_API_KEY --from-env     <span class="cm"># take it from this shell, then unset it there</span>
+<span class="p">$ </span>ocluso add AWS_KEY --from-rc ~/.zshrc:42    <span class="cm"># a line that `ocluso cleanup --dry-run` lists</span></code></pre>
+    </figure>
+    <p><span class="ver">0.16</span> A key of several parts is added in one go with <code>--pair</code>: it asks for each part and stores all of them or none. It knows AWS access keys, Azure service principals, Datadog, Docker Hub and Tailscale OAuth clients. The app's Add key sheet does the same.</p>
+    <figure class="code">
+<pre><code><span class="p">$ </span>ocluso add AWS_ACCESS_KEY_ID --pair --for aws   <span class="cm"># both halves</span>
+<span class="p">$ </span>ocluso add AZURE_CLIENT_ID --pair               <span class="cm"># client ID, secret and tenant ID</span></code></pre>
+    </figure>
+    <div class="table-wrap">
+      <table>
+        <caption class="sr-only">Options for ocluso add and edit</caption>
+        <thead><tr><th scope="col">Option</th><th scope="col">Meaning</th></tr></thead>
+        <tbody>
+          <tr><td class="nw"><code>--for tofu,gh</code></td><td>Inject automatically when these commands run. Creates the shims.</td></tr>
+          <tr><td class="nw"><code>--env VAR[,VAR]</code></td><td>Variable name(s) to inject as. Default: the token name in upper case.</td></tr>
+          <tr><td class="nw"><code>--provider P</code></td><td>Usually detected from the token's format, then from the variable name. <code>ocluso providers</code> lists all 45.</td></tr>
+          <tr><td class="nw"><code>--expires DATE|30d</code></td><td>Record an expiry by hand. Providers and JWTs fill this in when checked.</td></tr>
+          <tr><td class="nw"><code>--rotate-every 90d</code></td><td>Rotation policy. <code>--warn 14d</code> sets how early warnings start (default 14 days).</td></tr>
+          <tr><td class="nw"><code>--no-agents</code></td><td>Never give this token to an AI agent. Use it for production and billing keys.</td></tr>
+          <tr><td class="nw"><code>--agents=claude-code,codex</code></td><td>Let only these agents use the token. <code>--agents</code> alone allows all of them.</td></tr>
+          <tr><td class="nw"><code>--store 1password</code></td><td>Keep this token's value in 1Password instead of the default store.</td></tr>
+          <tr><td class="nw"><code>--api-url URL</code></td><td>Base URL for GitHub Enterprise or self-hosted GitLab.</td></tr>
+          <tr><td class="nw"><code>--check-cmd CMD</code></td><td>A custom validity check; exit 0 means valid. Add <code>--with OTHER</code> to inject a second token into it.</td></tr>
+          <tr><td class="nw"><code>--check-url URL</code></td><td>A custom HTTP check, with <code>--check-header 'X-Token: {{value}}'</code>.</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section id="change" aria-labelledby="h-change">
+    <h2 id="h-change">Change, rotate, remove</h2>
+    <figure class="code">
+<pre><code><span class="p">$ </span>ocluso edit GITHUB_TOKEN --for tofu,gh,glab   <span class="cm"># same options as add, plus --agents and --clear-check</span>
+<span class="p">$ </span>ocluso rotate GITHUB_TOKEN --check            <span class="cm"># replace the value; with --check a rejected value is not stored</span>
+<span class="p">$ </span>ocluso rotate GITLAB_TOKEN --auto             <span class="cm"># GitLab only: GitLab issues the new value and revokes the old one at once</span>
+<span class="p">$ </span>ocluso rm GITHUB_TOKEN                        <span class="cm"># delete the value and its metadata</span>
+<span class="p">$ </span>ocluso copy GITHUB_TOKEN                      <span class="cm"># clipboard, cleared after 30 seconds; people only</span></code></pre>
+    </figure>
+    <p>There is no command that prints a value. <code>ocluso get</code>, <code>show</code> and similar names exist only to explain that.</p>
+  </section>
+
+  <section id="env" aria-labelledby="h-env">
+    <h2 id="h-env">Variable names</h2>
+    <p>A token's name and the variable it is injected as are independent. One secret can appear under several variable names, and under a different name for a particular command.</p>
+    <figure class="code">
+<pre><code><span class="p">$ </span>ocluso add github-work --env GITHUB_TOKEN --for tofu,gh
+<span class="p">$ </span>ocluso map github-work GH_TOKEN --for gh     <span class="cm"># also $GH_TOKEN, only when gh runs</span>
+<span class="p">$ </span>ocluso map
+SECRET       ENV VAR        WHEN
+github-work  $GITHUB_TOKEN  always
+github-work  $GH_TOKEN      gh
+<span class="p">$ </span>ocluso unmap github-work GH_TOKEN --for gh</code></pre>
+    </figure>
+    <p>Two secrets cannot claim the same variable for the same command. Every mapped name is masked and guarded like the primary one. Agents cannot change mappings.</p>
+    <div class="note">
+      <p><strong>Prefer the provider's own variable.</strong> For OpenTofu and Terraform, inject <code>GITHUB_TOKEN</code> rather than <code>TF_VAR_github_token</code>. Input variables are written into saved plan files and can reach state; a provider reading its own environment variable keeps the value out of both.</p>
+    </div>
+  </section>
+
+  <section id="one-repo" aria-labelledby="h-one-repo">
+    <h2 id="h-one-repo">A different key in one repo</h2>
+    <figure class="code">
+<pre><code><span class="p">$ </span>ocluso add github-client
+<span class="p">$ </span>cd ~/client-repo &amp;&amp; ocluso use GITHUB_TOKEN=github-client</code></pre>
+    </figure>
+    <p>In that repo, everything that would get <code>GITHUB_TOKEN</code> or <code>GH_TOKEN</code> gets the client's token. The choice stays on your machine. If that token can't be used, the command doesn't run, so your usual account never steps in. It goes by the folder you are in.</p>
+  </section>
+
+  <section id="only" aria-labelledby="h-only">
+    <h2 id="h-only">A key for some projects only <span class="ver">0.16</span></h2>
+    <figure class="code">
+<pre><code><span class="p">$ </span>cd ~/client-repo &amp;&amp; ocluso add client-openai --env OPENAI_API_KEY --only .
+<span class="p">$ </span>ocluso edit client-openai --only ~/client-repo --elsewhere touch-id</code></pre>
+    </figure>
+    <p>The key is given only in those folders, the folders under them and their git worktrees. There it takes the place of your usual key for the same variable. Anywhere else it is refused, also with <code>ocluso run -t</code> and through MCP, and the refusal is logged. With <code>--elsewhere touch-id</code> it asks for Touch ID each time instead. <code>--everywhere</code> undoes it. Only you can change this, not an agent.</p>
+  </section>
+
+  <section id="which" aria-labelledby="h-which">
+    <h2 id="h-which">Which key does each folder get? <span class="ver">0.16</span></h2>
+    <p><code>ocluso which OPENAI_API_KEY</code> lists, per folder, the key, why, and which commands get it. The first of these decides: your choice with <code>ocluso use</code>, an approved <code>.env</code> file, a key kept to the folder (<code>--only</code>), the approved <code>.ocluso.toml</code>, then your key for every project.</p>
+  </section>
+
+  <section id="where" aria-labelledby="h-where">
+    <h2 id="h-where">Where is a key used?</h2>
+    <p><code>ocluso where</code> lists the folders, commands and MCP servers that use each key, and when they last did. Look there before you replace or delete one. Each folder says how ocluso knows (<em>declared</em> by a file or a choice, <em>seen</em> in the log), folders quiet for 90 days are marked, and <code>--json</code> adds the repository (<code>github.com/owner/name</code>, the same on every computer), the key's copies, and its id and version. Uses that have left the newest log files are kept in a summary next to the log, <code>audit-uses.json</code> (names and counts, never values), so a key used once a quarter isn't forgotten.</p>
+    <p><code>ocluso impact NAME</code> shows what replacing one key touches: the folders that use it, its copies elsewhere and which of those only you can change, and the steps for that kind of key. It is only what ocluso saw or was told about, so other uses are possible.</p>
+  </section>
+
+  <section id="send" aria-labelledby="h-send" data-nav="Copies in GitHub, Kubernetes…">
+    <h2 id="h-send">Copies in GitHub, Kubernetes and other places</h2>
+    <p>Cloud agents and CI can't reach your keychain, so they need a copy of the key. <code>ocluso send OPENAI_API_KEY github:acme/shop</code> puts it into GitHub's secrets for Actions, through GitHub's own tool, <code>gh</code>. It asks first. When you replace the key with <code>ocluso rotate</code>, the copy on GitHub is replaced too, unless somebody changed it there meanwhile. It works the same for a <a href="#kube-secrets">Kubernetes Secret</a>.</p>
+    <p>It also writes to Vercel, Cloudflare Workers, GitLab, Netlify, Fly.io, Railway and Supabase, for example <code>ocluso send STRIPE_API_KEY vercel:acme/shop</code>. There it signs in with a token you keep in ocluso, such as <code>VERCEL_TOKEN</code>. Before it asks, it says who can read the key there and whether you need a new deployment. Cloudflare and Supabase use a new value at once. <code>ocluso send --help</code> lists how each place is written. These places are new, and tested with stand-ins only, not yet with real accounts.</p>
+    <p>Did you paste a key into Cursor or Devin? Note it with <code>ocluso send OPENAI_API_KEY --by-hand Cursor</code>. Ocluso can't change it there, but reminds you after you replace the key. <code>ocluso send</code> lists every copy. A copy is out of ocluso's hands, so give each place its own key with as few rights as possible.</p>
+    <ul>
+      <li><code>--as NAME</code> gives it another name there. GitHub doesn't allow names that start with <code>GITHUB_</code>, so send <code>GITHUB_TOKEN</code> with <code>--as MY_TOKEN</code>, for example.</li>
+      <li><code>--env prod</code> is for one deployment environment. <code>--app dependabot</code> or <code>--app codespaces</code> is for those instead of Actions.</li>
+      <li><code>ocluso rotate NAME --no-send</code> leaves the copies alone. <code>ocluso send NAME</code> updates them later.</li>
+      <li><code>ocluso send NAME --forget Cursor</code> stops tracking a copy. Delete the key there yourself.</li>
+    </ul>
+  </section>
+
+  <section id="health" aria-labelledby="h-health">
+    <h2 id="h-health">Health, checks and cron</h2>
+    <p><code>ocluso list</code> works offline from recorded metadata. <code>ocluso check</code> contacts each token's own provider, and nothing else, to test it and record its real expiry.</p>
+    <div class="table-wrap">
+      <table>
+        <caption class="sr-only">Providers, how each is checked and where expiry comes from</caption>
+        <thead><tr><th scope="col">Provider</th><th scope="col">Check</th><th scope="col">Expiry</th></tr></thead>
+        <tbody>
+          <tr><td>GitHub, including Enterprise</td><td><code>GET /user</code></td><td>GitHub's token-expiration response header</td></tr>
+          <tr><td>GitLab, including self-hosted</td><td><code>GET /api/v4/personal_access_tokens/self</code></td><td><code>expires_at</code>; a revoked token is invalid</td></tr>
+          <tr><td>OpenAI, Anthropic, Gemini</td><td><code>GET …/models</code></td><td>None available</td></tr>
+          <tr><td>AWS, Slack, Stripe, npm, Cloudflare and others</td><td>Each provider's own API; see <code>ocluso providers</code></td><td>Where the provider reports it</td></tr>
+          <tr><td>JWT</td><td>Decoded locally, no network</td><td>The <code>exp</code> claim</td></tr>
+          <tr><td>Custom command</td><td><code>--check-cmd 'aws sts get-caller-identity'</code>; exit 0 is valid</td><td>Set with <code>--expires</code></td></tr>
+          <tr><td>Custom HTTP</td><td><code>--check-url</code> with <code>--check-header</code></td><td>Set with <code>--expires</code></td></tr>
+        </tbody>
+      </table>
+    </div>
+    <h3 id="exit-codes">Exit codes</h3>
+    <p><code>ocluso check</code> and <code>ocluso list --exit-code</code> exit with the worst state found.</p>
+    <div class="exit-codes">
+      <div class="exit e0"><b>0</b><span>OK</span></div>
+      <div class="exit e1"><b>1</b><span>Warning: expiring soon, or rotation due</span></div>
+      <div class="exit e2"><b>2</b><span>Critical: expired, invalid, or rotation overdue</span></div>
+      <div class="exit e3"><b>3</b><span>Unknown: the provider could not be reached</span></div>
+    </div>
+    <figure class="code">
+      <figcaption class="code-head"><span>crontab: weekday mornings</span></figcaption>
+<pre><code>0 8 * * 1-5  ~/.local/bin/ocluso check --quiet || osascript -e 'display notification "tokens need attention" with title "ocluso"'</code></pre>
+    </figure>
+    <p>On macOS the menu-bar app runs the same checks in the background (every 12 hours by default) and sends a notification when a token is expiring, expired, failing or due for rotation.</p>
+  </section>
+
+  <section id="review" aria-labelledby="h-review">
+    <h2 id="h-review">The monthly review <span class="ver">0.16</span></h2>
+    <figure class="code">
+<pre><code><span class="p">$ </span>ocluso review              <span class="cm"># what was left open, and how to tidy it</span>
+<span class="p">$ </span>ocluso review --keep ID    <span class="cm"># that one is fine, for 90 days</span>
+<span class="p">$ </span>ocluso review --done       <span class="cm"># through; the next one is a month later</span></code></pre>
+    </figure>
+    <p>It lists approvals and keys nothing used for 30 days, approvals for folders that are gone, Touch ID windows still open, agents that get keys in temporary folders without asking, and connected agents with no conversation for 30 days. Each says why in one sentence. Nothing is called unused before the log reaches back 30 days. In the app it is on the Agents page.</p>
+  </section>
+
+  <section id="old-keys" aria-labelledby="h-old-keys">
+    <h2 id="h-old-keys">Old keys</h2>
+    <p>When you rotate a key, ocluso keeps a fingerprint of the old one, never the value. If it turns up again in a shell file, an import or your own paste, ocluso says which token it was and when you replaced it. <code>rotate --check</code> also tells you if the old key still works.</p>
+  </section>
+
+  <section id="short-lived" aria-labelledby="h-short-lived">
+    <h2 id="h-short-lived">Short-lived credentials</h2>
+    <p>A stolen key that lasts an hour is worth little. Commands can get such a key, while the one it is made from stays in its secure store or with the provider.</p>
+    <figure class="code">
+<pre><code><span class="p">$ </span>ocluso edit AWS_SECRET_ACCESS_KEY --short-lived
+<span class="p">$ </span>ocluso add GOOGLE_OAUTH_ACCESS_TOKEN --from gcloud://active --for tofu
+<span class="p">$ </span>ocluso add GITHUB_TOKEN --from github-app://APP-ID/MY_APP/OWNER/REPO --for gh</code></pre>
+    </figure>
+    <p>For a GitHub App, store its key first: <code>ocluso keep my-app.private-key.pem --name MY_APP</code>. For AWS single sign-on, use <code>--aws-profile</code>. If no temporary key can be made, the command gets none, not the real one.</p>
+    <h3 id="short-lived-more">Seven more services <span class="ver">0.16</span></h3>
+    <figure class="code">
+<pre><code><span class="p">$ </span>ocluso edit GITHUB_TOKEN --short-lived                   <span class="cm"># sign in once; keys for 8 hours</span>
+<span class="p">$ </span>ocluso edit TAILSCALE_OAUTH_CLIENT_SECRET --short-lived  <span class="cm"># $TAILSCALE_API_KEY, for an hour</span>
+<span class="p">$ </span>ocluso edit CF_MAKER --short-lived --like CLOUDFLARE_API_TOKEN
+<span class="p">$ </span>ocluso edit VAULT_TOKEN --short-lived --api-url https://vault.example:8200
+<span class="p">$ </span>ocluso edit JFROG_ACCESS_TOKEN --short-lived --api-url https://acme.jfrog.io
+<span class="p">$ </span>ocluso edit kube-deployer --short-lived                  <span class="cm"># a service account that kube move took in</span>
+<span class="p">$ </span>ocluso add AZURE_ACCESS_TOKEN --from azure://arm         <span class="cm"># your az sign-in</span></code></pre>
+    </figure>
+    <ul>
+      <li><strong>GitHub and GitLab, by signing in.</strong> In place of a token, you sign in once in the browser through an app you name with <code>ocluso sign-in-app</code>. Commands get keys that end by themselves: after 8 hours from a GitHub App, after 2 hours from GitLab. The old token still works at the provider until you delete it there.</li>
+      <li><strong>Tailscale.</strong> From an OAuth client, commands get <code>TAILSCALE_API_KEY</code> for an hour, which the Terraform provider reads. Tools that need the client itself can't use it.</li>
+      <li><strong>Cloudflare.</strong> From a token that may create tokens, commands get one for the hour with the rights of the token you name with <code>--like</code>. Ocluso deletes each at the first use after it ends.</li>
+      <li><strong>Vault.</strong> Each command gets a token of its own, made from yours. It is revoked when the command ends, where Ocluso waits for the command, and ends after the hour otherwise.</li>
+      <li><strong>JFrog.</strong> Commands get a token for the hour with its user's permissions, so an admin's token gives them no admin rights.</li>
+      <li><strong>Kubernetes.</strong> A service account's token from a Secret never ends. Once <code>ocluso kube move</code> has it, <code>kubectl</code> gets one from the cluster's TokenRequest API that ends after an hour.</li>
+      <li><strong>Azure.</strong> <code>azure://</code> gives an access token from your <code>az</code> sign-in, for scripts and REST calls. Terraform's azurerm provider and <code>az</code> itself take no access token, and sign in themselves.</li>
+      <li>The key these are made from asks for Touch ID from then on: once an hour in each terminal or AI agent conversation. Without that, any program running as you could have Ocluso make new keys.</li>
+      <li>Limits: the key they are made from is still on this Mac, and a key made for the hour works anywhere until it ends.</li>
+    </ul>
+  </section>
+
+  <section id="stand-in" aria-labelledby="h-stand-in">
+    <h2 id="h-stand-in">Stand-in keys</h2>
+    <p>For OpenAI, Anthropic, Gemini and Groq, a program can work without ever holding the real key:</p>
+    <figure class="code">
+<pre><code><span class="p">$ </span>ocluso run --stand-in -t OPENAI_API_KEY -- python app.py
+<span class="p">$ </span>ocluso edit OPENAI_API_KEY --stand-in     <span class="cm"># always</span></code></pre>
+    </figure>
+    <p>It gets a random stand-in and talks to ocluso on your own machine, which puts in the real key and passes the request on to that provider only. When the command ends, the stand-in is worthless. While it runs, the program can still use the key and spend money. Code that sets its own API address won't work with it.</p>
+    <p>Each request is searched for your other keys before it leaves, and any it finds are removed (<code>--outgoing block</code> stops the request instead). Keys that only 1Password or another manager holds are found by their format or fingerprint where possible. <code>ocluso run --stand-in -t ANTHROPIC_API_KEY -- claude</code> runs Claude Code that way with your own API key.</p>
+    <p><code>ocluso run --clean-env</code> goes another way: the command gets the keys you name and the basics, and nothing else from your shell.</p>
+  </section>
+
+  <section id="move" aria-labelledby="h-move">
+    <h2 id="h-move">Move to a new computer</h2>
+    <p>On the old one, <code>ocluso move --save</code> writes a file with the names and settings of your keys, never a key itself. On the new one, <code>ocluso move ocluso-keys.json</code> sets them up. Keys in 1Password or another secret manager work again once you are signed in; for the rest, ocluso asks you to paste a new key.</p>
+  </section>

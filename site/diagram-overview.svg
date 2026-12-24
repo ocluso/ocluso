@@ -1,37 +1,37 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 460 526" width="460" height="526">
-<defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#1c1433"/></marker><marker id="r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#c2381b"/></marker><marker id="g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#0b7a57"/></marker></defs>
+<defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#0c1413"/></marker><marker id="r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#c4321f"/></marker><marker id="g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#0a7566"/></marker></defs>
 <rect x="16" y="12" width="428" height="64" rx="10" fill="#fff6e3" stroke="#a86f00" stroke-width="1.5"/>
 <text x="432" y="30" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="11" font-weight="600" fill="#a86f00" text-anchor="end">local</text>
-<text x="30" y="39" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="15" font-weight="650" fill="#1c1433" text-anchor="start">Your keychain, 1Password or Vault</text>
-<text x="30" y="61" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="13" font-weight="400" fill="#5e5671" text-anchor="start">where the key lives; ocluso reads it at the last moment</text>
-<line x1="52" y1="76" x2="52" y2="124" stroke="#1c1433" stroke-width="1.6" marker-end="url(#a)"/>
-<text x="66" y="106.0" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="12.5" font-weight="400" fill="#5e5671" text-anchor="start">read when a command starts</text>
-<rect x="16" y="126" width="428" height="64" rx="10" fill="#e7f4ef" stroke="#0b7a57" stroke-width="1.5"/>
-<text x="432" y="144" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="11" font-weight="600" fill="#0b7a57" text-anchor="end">ocluso</text>
-<text x="30" y="153" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="15" font-weight="650" fill="#1c1433" text-anchor="start">ocluso</text>
-<text x="30" y="175" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="13" font-weight="400" fill="#5e5671" text-anchor="start">checks who asks, for which command, in which folder</text>
-<path d="M52 190V226M52 226H394.25" fill="none" stroke="#1c1433" stroke-width="1.6"/>
-<line x1="65.75" y1="226" x2="65.75" y2="238" stroke="#1c1433" stroke-width="1.6" marker-end="url(#a)"/>
-<line x1="175.25" y1="226" x2="175.25" y2="238" stroke="#1c1433" stroke-width="1.6" marker-end="url(#a)"/>
-<line x1="284.75" y1="226" x2="284.75" y2="238" stroke="#1c1433" stroke-width="1.6" marker-end="url(#a)"/>
-<line x1="394.25" y1="226" x2="394.25" y2="238" stroke="#1c1433" stroke-width="1.6" marker-end="url(#a)"/>
-<text x="66" y="212" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="12.5" font-weight="400" fill="#5e5671" text-anchor="start">hands it over in one of four ways</text>
-<rect x="16.0" y="240" width="99.5" height="46" rx="10" fill="#e7f4ef" stroke="#0b7a57" stroke-width="1.5"/>
-<text x="65.75" y="268" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="14" font-weight="650" fill="#1c1433" text-anchor="middle">shim</text>
-<rect x="125.5" y="240" width="99.5" height="46" rx="10" fill="#e7f4ef" stroke="#0b7a57" stroke-width="1.5"/>
-<text x="175.25" y="268" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="14" font-weight="650" fill="#1c1433" text-anchor="middle">run</text>
-<rect x="235.0" y="240" width="99.5" height="46" rx="10" fill="#e7f4ef" stroke="#0b7a57" stroke-width="1.5"/>
-<text x="284.75" y="268" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="14" font-weight="650" fill="#1c1433" text-anchor="middle">helper</text>
-<rect x="344.5" y="240" width="99.5" height="46" rx="10" fill="#e7f4ef" stroke="#0b7a57" stroke-width="1.5"/>
-<text x="394.25" y="268" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="14" font-weight="650" fill="#1c1433" text-anchor="middle">reference</text>
-<line x1="52" y1="286" x2="52" y2="334" stroke="#1c1433" stroke-width="1.6" marker-end="url(#a)"/>
-<text x="66" y="316.0" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="12.5" font-weight="400" fill="#5e5671" text-anchor="start">in its environment, or as its login</text>
-<rect x="16" y="336" width="428" height="64" rx="10" fill="#ffffff" stroke="#1c1433" stroke-width="1.5"/>
-<text x="30" y="363" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="15" font-weight="650" fill="#1c1433" text-anchor="start">The one command that needs it</text>
-<text x="30" y="385" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="13" font-weight="400" fill="#5e5671" text-anchor="start">tofu, aws, kubectl, npm run dev, ssh…</text>
-<line x1="52" y1="400" x2="52" y2="448" stroke="#1c1433" stroke-width="1.6" marker-end="url(#a)"/>
-<text x="66" y="430.0" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="12.5" font-weight="400" fill="#5e5671" text-anchor="start">output, with the key hidden</text>
-<rect x="16" y="450" width="428" height="64" rx="10" fill="#ffffff" stroke="#1c1433" stroke-width="1.5"/>
-<text x="30" y="477" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="15" font-weight="650" fill="#1c1433" text-anchor="start">Your screen or the agent&#x27;s chat</text>
-<text x="30" y="499" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="13" font-weight="400" fill="#5e5671" text-anchor="start">shows [REDACTED:NAME] where the key would be</text>
+<text x="30" y="39" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="15" font-weight="650" fill="#0c1413" text-anchor="start">Your keychain, 1Password or Vault</text>
+<text x="30" y="61" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="13" font-weight="400" fill="#4f5d5a" text-anchor="start">where the key lives; ocluso reads it at the last moment</text>
+<line x1="52" y1="76" x2="52" y2="124" stroke="#0c1413" stroke-width="1.6" marker-end="url(#a)"/>
+<text x="66" y="106.0" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="12.5" font-weight="400" fill="#4f5d5a" text-anchor="start">read when a command starts</text>
+<rect x="16" y="126" width="428" height="64" rx="10" fill="#e8faf6" stroke="#0a7566" stroke-width="1.5"/>
+<text x="432" y="144" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="11" font-weight="600" fill="#0a7566" text-anchor="end">ocluso</text>
+<text x="30" y="153" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="15" font-weight="650" fill="#0c1413" text-anchor="start">ocluso</text>
+<text x="30" y="175" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="13" font-weight="400" fill="#4f5d5a" text-anchor="start">checks who asks, for which command, in which folder</text>
+<path d="M52 190V226M52 226H394.25" fill="none" stroke="#0c1413" stroke-width="1.6"/>
+<line x1="65.75" y1="226" x2="65.75" y2="238" stroke="#0c1413" stroke-width="1.6" marker-end="url(#a)"/>
+<line x1="175.25" y1="226" x2="175.25" y2="238" stroke="#0c1413" stroke-width="1.6" marker-end="url(#a)"/>
+<line x1="284.75" y1="226" x2="284.75" y2="238" stroke="#0c1413" stroke-width="1.6" marker-end="url(#a)"/>
+<line x1="394.25" y1="226" x2="394.25" y2="238" stroke="#0c1413" stroke-width="1.6" marker-end="url(#a)"/>
+<text x="66" y="212" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="12.5" font-weight="400" fill="#4f5d5a" text-anchor="start">hands it over in one of four ways</text>
+<rect x="16.0" y="240" width="99.5" height="46" rx="10" fill="#e8faf6" stroke="#0a7566" stroke-width="1.5"/>
+<text x="65.75" y="268" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="14" font-weight="650" fill="#0c1413" text-anchor="middle">shim</text>
+<rect x="125.5" y="240" width="99.5" height="46" rx="10" fill="#e8faf6" stroke="#0a7566" stroke-width="1.5"/>
+<text x="175.25" y="268" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="14" font-weight="650" fill="#0c1413" text-anchor="middle">run</text>
+<rect x="235.0" y="240" width="99.5" height="46" rx="10" fill="#e8faf6" stroke="#0a7566" stroke-width="1.5"/>
+<text x="284.75" y="268" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="14" font-weight="650" fill="#0c1413" text-anchor="middle">helper</text>
+<rect x="344.5" y="240" width="99.5" height="46" rx="10" fill="#e8faf6" stroke="#0a7566" stroke-width="1.5"/>
+<text x="394.25" y="268" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="14" font-weight="650" fill="#0c1413" text-anchor="middle">reference</text>
+<line x1="52" y1="286" x2="52" y2="334" stroke="#0c1413" stroke-width="1.6" marker-end="url(#a)"/>
+<text x="66" y="316.0" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="12.5" font-weight="400" fill="#4f5d5a" text-anchor="start">in its environment, or as its login</text>
+<rect x="16" y="336" width="428" height="64" rx="10" fill="#ffffff" stroke="#0c1413" stroke-width="1.5"/>
+<text x="30" y="363" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="15" font-weight="650" fill="#0c1413" text-anchor="start">The one command that needs it</text>
+<text x="30" y="385" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="13" font-weight="400" fill="#4f5d5a" text-anchor="start">tofu, aws, kubectl, npm run dev, ssh…</text>
+<line x1="52" y1="400" x2="52" y2="448" stroke="#0c1413" stroke-width="1.6" marker-end="url(#a)"/>
+<text x="66" y="430.0" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="12.5" font-weight="400" fill="#4f5d5a" text-anchor="start">output, with the key hidden</text>
+<rect x="16" y="450" width="428" height="64" rx="10" fill="#ffffff" stroke="#0c1413" stroke-width="1.5"/>
+<text x="30" y="477" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="15" font-weight="650" fill="#0c1413" text-anchor="start">Your screen or the agent&#x27;s chat</text>
+<text x="30" y="499" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="13" font-weight="400" fill="#4f5d5a" text-anchor="start">shows [REDACTED:NAME] where the key would be</text>
 </svg>
