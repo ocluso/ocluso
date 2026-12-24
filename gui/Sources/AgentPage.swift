@@ -253,7 +253,7 @@ struct AgentPage: View {
 
     /// "On. It stops commands that would print a key.", and what the CLI notes about it.
     private func guardSays(_ on: Bool) -> String {
-        let note = tool.note.map { n -> String in let t = KeyWords.sentence(Outside.text(n, max: 200)); return t.hasSuffix(".") ? t : t + "." }
+        let note = tool.note.map { n -> String in let t = Prose.named(KeyWords.sentence(Outside.text(n, max: 200))); return t.hasSuffix(".") ? t : t + "." }
         if on { return "On. It stops commands that would print a key." + (note.map { " " + $0 } ?? "") }
         return "Off. " + (note ?? "Commands that would print a key aren\u{2019}t stopped.")
     }
@@ -265,9 +265,9 @@ struct AgentPage: View {
         case "off":
             return "Not locked. Its commands may reach your keychain if they try. Lock down turns on \(tool.name)\u{2019}s own sandbox, so Ocluso is its only way to a key, and tests that from inside."
         case "unsupported":
-            return end(l.why ?? "Lock down isn\u{2019}t offered for \(tool.name) yet")
+            return end(l.why.map(Prose.named) ?? "Lock down isn\u{2019}t offered for \(tool.name) yet")
         default:
-            return l.title + ". " + end(l.sub.replacingOccurrences(of: "ocluso\u{2019}s", with: "Ocluso\u{2019}s"))
+            return l.title + ". " + end(Prose.named(l.sub))
         }
     }
 
@@ -297,7 +297,7 @@ struct AgentPage: View {
     private var itText: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text("What to ask IT").font(.ui(size: 13, weight: .semibold))
-            Text("Your company's settings for \(tool.name) switch off hooks, so ocluso's guard can't stop a command that would print a key. Ask whoever manages this Mac to allow ocluso's hooks in \(tool.name)'s managed settings.")
+            Text("Your company's settings for \(tool.name) switch off hooks, so Ocluso's guard can't stop a command that would print a key. Ask whoever manages this Mac to allow Ocluso's hooks in \(tool.name)'s managed settings.")
                 .font(.ui(size: 13)).foregroundStyle(Palette.soft).fixedSize(horizontal: false, vertical: true)
         }
         .padding(14).frame(width: 320)

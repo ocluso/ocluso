@@ -75,7 +75,11 @@ struct CancelResponse: Codable {
 
     var busy: Bool { !working.isEmpty }
 
+    /// For pictures: the list never arrives, so the page stays as it is while it loads.
+    nonisolated(unsafe) static var previewLoading = false
+
     func load() async {
+        if Self.previewLoading { return }
         if let p = Self.preview { loaded = true; take(p.list); asking = p.asking; return }
         let wanted = since
         let r = await CLI.run(["hacked", "--json", "--since", wanted])
@@ -192,6 +196,18 @@ struct BreakInPage: View {
                 top(left: board.keys.count - done.count, done: done.count, wide: wide)
                 StopEverything(wide: wide)
                 if !board.problem.isEmpty { InlineError(text: board.problem) }
+                if !board.loaded {
+                    // The list takes a while with many keys: the box the keys land in is there from the start.
+                    HStack(spacing: 10) {
+                        ProgressView().controlSize(.small)
+                        Text("Reading your keys and what used them. With many keys this can take 20 seconds.")
+                            .font(.ui(size: 13)).foregroundStyle(Palette.soft).fixedSize(horizontal: false, vertical: true)
+                    }
+                    .padding(.horizontal, 16).frame(maxWidth: .infinity, minHeight: S(96), alignment: .leading)
+                    .background(Palette.box, in: HomeTiles.shape)
+                    .overlay(HomeTiles.shape.strokeBorder(Palette.separator))
+                    .accessibilityElement(children: .combine)
+                }
                 if !ocluso.isEmpty {
                     VStack(spacing: 0) {
                         if !live.isEmpty || board.busy { main(live, wide: wide); Hairline() }
@@ -523,7 +539,7 @@ enum BreakInLookBack {
         let refused = of("refused").reduce(0) { $0 + $1.count }
         return [
             decoys > 0 ? (decoys == 1 ? "a decoy key was used" : "\(decoys) decoy keys were used") : "",
-            tamper > 0 ? (tamper == 1 ? "1 attempt" : "\(tamper) attempts") + " to get round ocluso" : "",
+            tamper > 0 ? (tamper == 1 ? "1 attempt" : "\(tamper) attempts") + " to get round Ocluso" : "",
             programs > 0 ? Fmt.count(programs, "new program") : "",
             places > 0 ? Fmt.count(places, "new place") : "",
             ssh > 0 ? Fmt.count(ssh, "use") + " over SSH" : "",

@@ -315,7 +315,7 @@ struct AlertSettings: View {
                 SettingsRow(label: "A key is added, replaced or deleted outside this app") { SettingsSwitch(label: "A key changes outside this app", on: $events.keyChanges) }
             }
             Text(switches.loaded
-                 ? "Kept by ocluso, where AI agents can\u{2019}t change them. Turning one off \(switches.touchID ? "takes Touch ID and " : "")is logged, and ocluso shows it until it\u{2019}s on again."
+                 ? "Kept by Ocluso, where AI agents can\u{2019}t change them. Turning one off \(switches.touchID ? "takes Touch ID and " : "")is logged, and Ocluso shows it until it\u{2019}s on again."
                  : "Update the ocluso command to change these. Until then they stay on.")
                 .font(.ui(size: 11.5)).foregroundStyle(Palette.faint).fixedSize(horizontal: false, vertical: true)
         }
@@ -445,13 +445,13 @@ struct LogSettings: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             SettingsGroup(title: "Where activity goes") {
-                SettingsRow(label: "On this Mac", help: "Always, in ocluso\u{2019}s own log.")
+                SettingsRow(label: "On this Mac", help: "Always, in Ocluso\u{2019}s own log.")
                 if store.logTo?.on != true { SettingsRow(label: "Another tool", help: "Not sending.") }
             }
             // Where it goes, what is waiting or refused, Send now, Change and Switch off.
             if let l = store.logTo, !l.places.isEmpty { LogCard(log: l).padding(.bottom, 18) } else {
             SettingsGroup(title: "Send to a log tool") {
-                SettingsRow(label: "Splunk, Datadog, Grafana Loki, Elasticsearch or OTLP", info: "Its key is kept in ocluso. In a terminal: ocluso log --to URL --level LEVEL.") {
+                SettingsRow(label: "Splunk, Datadog, Grafana Loki, Elasticsearch or OTLP", info: "Its key is kept in Ocluso. In a terminal: ocluso log --to URL --level LEVEL.") {
                     Button("Set Up\u{2026}") { store.show(sheet: .sendLog) }
                         .buttonStyle(PillButton())
                         .disabled(store.loadState == .cliMissing || store.logTo == nil)
@@ -483,13 +483,13 @@ struct GeneralSettings: View {
                 }
             }
             SettingsGroup(title: "Downloads") {
-                SafetyRow(id: "downloads", label: "Watch Downloads for key files", help: "Only while ocluso is open. SSH keys, AWS keys and files with a password always ask first.")
+                SafetyRow(id: "downloads", label: "Watch Downloads for key files", help: "Only while Ocluso is open. SSH keys, AWS keys and files with a password always ask first.")
                 SettingsRow(label: "Store them by itself, then tell me") {
                     SettingsSwitch(label: "Store them by itself", on: $store.autoKeep).disabled(!store.watchDownloads)
                 }
             }
             SettingsGroup(title: "App") {
-                SettingsRow(label: "Open ocluso from anywhere with \(HotKey.label)",
+                SettingsRow(label: "Open Ocluso from anywhere with \(HotKey.label)",
                             help: store.shortcutOn && !hotKey.active ? (hotKey.voiceOver ? "Off while VoiceOver is on, which uses these keys itself." : "Another app already uses this shortcut.") : "") {
                     SettingsSwitch(label: "Global shortcut", on: $store.shortcutOn)
                 }

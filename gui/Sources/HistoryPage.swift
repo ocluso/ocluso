@@ -114,8 +114,15 @@ struct HistoryPage: View {
     @MainActor static func who(_ e: AuditEntry) -> String {
         if e.actor == "human" { return e.parent?.hasPrefix("Ocluso[") == true ? "You · Ocluso app" : "You · Terminal" }
         let agent = Agents.label(e.client?.lowercased() ?? e.actor)
-        if let s = e.session, let n = SessionNames.shared.name(s) { return "\(agent) · \(Outside.name(n, max: 40))" }
+        if let s = e.session, let n = SessionNames.shared.name(s) { return "\(agent) · \(Outside.name(n, max: 60))" }
         return e.cwd.map { "\(agent) · \(Folder.name(Folder.short($0)))" } ?? agent
+    }
+
+    /// How wide the "who" column is: it grows with the window, so a conversation's name isn't cut while the row
+    /// has room. Less in the list of every line, where the command, its key and its result need the width.
+    @MainActor static func whoWidth(_ window: CGFloat, lines: Bool) -> CGFloat {
+        if window < 900 { return S(lines ? 150 : max(150, (window - 80) * 0.28)) }
+        return lines ? S(min(max(190, (window - 80) * 0.2), 250)) : S(min(max(196, (window - 80) * 0.28), 320))
     }
 
     private func filtered(_ all: [AuditEntry]) -> [AuditEntry] {
@@ -208,14 +215,14 @@ struct HistoryPage: View {
             HStack(spacing: 12) {
                 Text(f.string(from: e.time)).font(.ui(size: 11.5)).monospacedDigit().foregroundStyle(Palette.faint).fixedSize().frame(width: S(38), alignment: .leading)
                 HistoryMark(kind: k)
-                Text(Self.who(e)).font(.ui(size: 13, weight: .semibold)).foregroundStyle(Palette.ink).lineLimit(1).frame(width: 190, alignment: .leading)
-                Text(Self.command(e)).font(.mono(size: 13)).foregroundStyle(Palette.ink).lineLimit(1).truncationMode(.middle).frame(maxWidth: .infinity, alignment: .leading)
+                Text(Self.who(e)).font(.ui(size: 13, weight: .semibold)).foregroundStyle(Palette.ink).lineLimit(1).frame(width: Self.whoWidth(nav.width, lines: true), alignment: .leading)
+                HistoryWhat(e: e, stopped: k == .stopped, why: !isOpen)
                 if let key = (e.tokens ?? []).first {
                     Text(key).font(.mono(size: 11.5, weight: .medium)).foregroundStyle(Palette.soft).lineLimit(1)
                         .padding(.horizontal, 7).padding(.vertical, 2).background(Palette.field, in: RoundedRectangle(cornerRadius: 6))
                         .frame(maxWidth: 200, alignment: .trailing)
                 }
-                Text(result).font(.ui(size: 11.5)).foregroundStyle(tone).lineLimit(1).frame(width: 170, alignment: .trailing)
+                Text(result).font(.ui(size: 11.5)).foregroundStyle(tone).lineLimit(1).fixedSize().frame(minWidth: 120, alignment: .trailing)
                 if !ref.isEmpty {
                     Button(isOpen ? "Close" : "Trace") { if isOpen { nav.historyOpen.remove(e.id) } else { nav.historyOpen.insert(e.id) } }.buttonStyle(PillButton())
                 }
@@ -235,6 +242,17 @@ struct HistoryPage: View {
         }
     }
 
+    /// Why a stopped line was stopped, in a sentence: "Prints a key". Empty where the word at the end of the
+    /// line already says all of it ("Paused", "Refused by the provider").
+    static func reason(_ e: AuditEntry) -> String {
+        if e.peopleOnly { return "An agent ran an Ocluso command that is for people. Nothing was at risk" }
+        var r = e.result ?? ""
+        if r.contains("401") || r.contains("refused by") || r.hasPrefix("paused") || r.hasSuffix(" needs the key itself") { return "" }
+        if r.hasPrefix("guard: ") { r = String(r.dropFirst(7)) }
+        r = Prose.named(Outside.text(r, max: 160))
+        return r.prefix(1).uppercased() + r.dropFirst()
+    }
+
     static func result(_ e: AuditEntry, kind: Kind) -> (String, Color) {
         switch kind {
         case .touch:
@@ -250,7 +268,10 @@ struct HistoryPage: View {
             if r.contains("401") || r.contains("refused by") { return ("Refused by the provider", Palette.red) }
             if r.hasPrefix("paused") { return ("Paused", Palette.red) }
             if (e.result ?? "").hasSuffix(" needs the key itself") { return ("Needs the key itself", Palette.red) }
-            return ("Stopped" + (r.hasPrefix("guard") ? " by the guard" : r.isEmpty ? "" : ": " + Outside.text(r, max: 24)), Palette.red)
+            // An agent that ran a people-only command was told no; nothing was at risk, so it isn't red.
+            if e.peopleOnly { return ("For people only", Palette.faint) }
+            // The reason has its own line (`reason`): 24 characters of it here was a sentence cut short.
+            return ("Stopped" + (r.hasPrefix("guard") ? " by the guard" : ""), Palette.red)
         case .newPlace: return ("New place", Palette.blue)
         case .asked: return ("Asked", Palette.amber)
         case .use:
@@ -260,6 +281,29 @@ struct HistoryPage: View {
         case .change where e.via == "holder" && ["gateway", "sign"].contains(e.event): return ("No command seen", Palette.amber)
         case .change: return (Outside.text(e.result ?? e.event, max: 30), Palette.faint)
         }
+    }
+}
+
+/// A line's command and, under it, why it was stopped. A stopped line the log has no command for says the
+/// reason in the command's place.
+struct HistoryWhat: View {
+    let e: AuditEntry
+    let stopped: Bool
+    /// False while the line is open: its trace says why.
+    var why = true
+    var body: some View {
+        let cmd = HistoryPage.command(e), reason = stopped ? HistoryPage.reason(e) : ""
+        VStack(alignment: .leading, spacing: 1) {
+            if cmd == e.event, !reason.isEmpty {
+                Text(reason + ".").font(.ui(size: 13)).foregroundStyle(Palette.ink).lineLimit(2).fixedSize(horizontal: false, vertical: true)
+            } else {
+                Text(cmd).font(.mono(size: 13)).foregroundStyle(Palette.ink).lineLimit(1).truncationMode(.middle)
+                if why, !reason.isEmpty {
+                    Text(reason + ".").font(.ui(size: 11.5)).foregroundStyle(Palette.soft).lineLimit(2).fixedSize(horizontal: false, vertical: true)
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 

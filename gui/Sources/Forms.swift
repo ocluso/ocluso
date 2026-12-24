@@ -370,8 +370,9 @@ struct TokenForm: View {
                 }
                 VStack(alignment: .leading, spacing: 5) {
                     Text("Check").font(.ui(size: 11.5)).foregroundStyle(Palette.faint)
-                    Text(checkLine).font(.ui(size: 13)).foregroundStyle(Palette.soft).lineLimit(1)
-                        .padding(.horizontal, 10).frame(maxWidth: .infinity, minHeight: 30, alignment: .leading)
+                    // The whole sentence, on as many lines as it needs: one line cut it off.
+                    Text(checkLine).font(.ui(size: 13)).foregroundStyle(Palette.soft).lineLimit(4).fixedSize(horizontal: false, vertical: true)
+                        .padding(.horizontal, 10).padding(.vertical, 6).frame(maxWidth: .infinity, minHeight: 30, alignment: .leading)
                         .background(Palette.field, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
                 }
             }
@@ -420,7 +421,7 @@ struct TokenForm: View {
         if let from = found?.source { return ("Stays in \(from)", Palette.mint) }
         if let p = pair { return ("\(p.extra == nil ? "Half" : "Part") of \(p.aTitle)", Palette.green) }
         if let l = found?.label { return ("Looks like \(l.first.map { "AEIOU".contains($0) } == true ? "an" : "a") \(l) key", Palette.green) }
-        return ("Not a kind ocluso knows", Palette.faint)
+        return ("Not a kind Ocluso knows", Palette.faint)
     }
 
     /// Half of a key of two values was pasted: the sheet asks for the other half too, and stores both or neither.
@@ -465,8 +466,8 @@ struct TokenForm: View {
     }
 
     private var checkLine: String {
-        if let l = found?.label, foundFor == trimmed, !trimmed.isEmpty { return "Ocluso asks \(l) once it's added" }
-        return "Once it's added, where ocluso can"
+        if let l = found?.label, foundFor == trimmed, !trimmed.isEmpty { return "Ocluso asks \(l) once it\u{2019}s added" }
+        return "Checked once it\u{2019}s added, if Ocluso knows its provider"
     }
 
     private var commandsBox: some View {

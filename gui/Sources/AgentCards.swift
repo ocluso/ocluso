@@ -136,7 +136,7 @@ struct AgentCard: View {
     private var says: Text {
         if let t = agent.tool, off {
             let missing: [String] = (t.parts ?? []).filter { !$0.ok }.map { $0.name }
-            let note: String = t.note.map { KeyWords.sentence(Outside.name($0, max: 120)) } ?? "Its guard or hooks are missing."
+            let note: String = t.note.map { Prose.named(KeyWords.sentence(Outside.name($0, max: 120))) } ?? "Its guard or hooks are missing."
             // Without its commands it gets no key at all: say what connecting gives. Else name what is missing.
             let rest: String = missing.isEmpty ? note : missing.contains("commands") ? IntegrationWords.about(t) : "Missing: " + missing.formatted(.list(type: .and)) + "."
             let lead = Text(t.status == "missing" ? "Not connected." : "Partly connected.").fontWeight(.semibold).foregroundColor(Palette.amber)

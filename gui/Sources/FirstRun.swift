@@ -261,10 +261,10 @@ struct Welcome: View {
     }
 
     private func note(_ t: IntegrationsResponse.Tool) -> String {
-        if t.id == "codex", t.status == "connected" { return "Approve ocluso\u{2019}s hooks in Codex with /hooks." }
+        if t.id == "codex", t.status == "connected" { return "Approve Ocluso\u{2019}s hooks in Codex with /hooks." }
         if t.status == "connected" { return t.guarded ? "Guarded" : "No guard" }
         let missing = (t.parts ?? []).filter { !$0.ok }.map(\.name)
-        return missing.isEmpty ? (t.note.map { Outside.name($0, max: 140) } ?? "") : "Missing: " + missing.joined(separator: ", ")
+        return missing.isEmpty ? (t.note.map { Prose.named(Outside.name($0, max: 140)) } ?? "") : "Missing: " + missing.joined(separator: ", ")
     }
 
     // MARK: 5 · See it work

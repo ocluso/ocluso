@@ -88,7 +88,7 @@ struct AlertsResponse: Codable {
         var watchWarning: Bool { kind == "keychain" && (who ?? "").isEmpty && (from ?? "").isEmpty && command == nil }
         /// For a keychain read: what the watch saw, as a sentence.
         var readWhy: String {
-            let w = Outside.text(why ?? "", max: 200)
+            let w = Prose.named(Outside.text(why ?? "", max: 200))
             return w.isEmpty ? title + "." : w.prefix(1).uppercased() + w.dropFirst() + "."
         }
         /// What came in over SSH, in words: "from 192.0.2.7", "tmux attached over ssh".
@@ -114,8 +114,8 @@ struct AlertsResponse: Codable {
         var title: String {
             switch kind {
             case "refused": return "\(name) was stopped"
-            case "touch-id": return "A program that isn\u{2019}t ocluso tried to open a Touch ID key"
-            case "protection": return Outside.text(why ?? "Ocluso\u{2019}s protection changed", max: 100).replacingOccurrences(of: "'", with: "\u{2019}")
+            case "touch-id": return "A program that isn\u{2019}t Ocluso tried to open a Touch ID key"
+            case "protection": return whyParts.head
             case "host": return "\(program) with \(keys) reached a new host"
             case "proposal": return "\(name) wrote a rule for you"
             case "remote": return "\(keys) was \(wasRefused ? "refused" : "used") over SSH"
@@ -127,6 +127,26 @@ struct AlertsResponse: Codable {
                 return decoy?.signal == 1 ? "\(who) opened a decoy file, then searched for keys" : "\(who) used a decoy key"
             default: return "\(name) used \(keys) for the first time"
             }
+        }
+        /// A protection alert's reason in two parts: what happened, short enough to be a title, and the rest
+        /// of what the CLI said. The title used to be the first 100 characters, cut wherever they ended, and
+        /// the body the same words again.
+        var whyParts: (head: String, rest: String) {
+            let all = Prose.named(Outside.text(why ?? "", max: 600)).replacingOccurrences(of: "'", with: "\u{2019}").trimmingCharacters(in: .whitespaces)
+            guard !all.isEmpty else { return ("Ocluso\u{2019}s protection changed", "") }
+            // The first ": " or ". " ends what happened; a colon inside a path or a time doesn't.
+            let cut = [": ", ". "].compactMap { all.range(of: $0) }.min { $0.lowerBound < $1.lowerBound }
+            var head = cut.map { String(all[..<$0.lowerBound]) } ?? all
+            var rest = cut.map { String(all[$0.upperBound...]) } ?? ""
+            if head.hasSuffix(".") { head.removeLast() }
+            if head.count > 90 { // one long clause: the title stops at a word, and the body says all of it
+                let short = head.prefix(88)
+                head = String(short[..<(short.lastIndex(of: " ") ?? short.endIndex)]) + "\u{2026}"
+                rest = all
+            }
+            rest = rest.trimmingCharacters(in: .whitespaces)
+            if !rest.isEmpty { rest = rest.prefix(1).uppercased() + rest.dropFirst() + (rest.hasSuffix(".") ? "" : ".") }
+            return (head, rest)
         }
         /// The title of its notification: at most six words; the text names who and where.
         var notice: String {
@@ -154,13 +174,13 @@ struct AlertsResponse: Codable {
             if kind == "host" { return reached + (place.map { " \($0.says)." } ?? "") + (folder.map { " In \(Outside.name($0, max: 60))." } ?? "") }
             if kind == "remote" { return (wasRefused ? "Refused in " : "Handed out in ") + cameIn + "." + (wasRefused && why?.isEmpty == false ? " " + Outside.text(why ?? "", max: 120).prefix(1).uppercased() + Outside.text(why ?? "", max: 120).dropFirst() + "." : "") }
             if watchWarning { return Outside.text(why ?? "", max: 200).replacingOccurrences(of: "The keychain watch may miss reads: ", with: "").prefix(1).uppercased() + Outside.text(why ?? "", max: 200).replacingOccurrences(of: "The keychain watch may miss reads: ", with: "").dropFirst() + "." }
-            if kind == "refused" { return (tokens?.isEmpty == false ? "\(keys): " : "") + Outside.text(why ?? "", max: 120) }
+            if kind == "refused" { return (tokens?.isEmpty == false ? "\(keys): " : "") + Prose.named(Outside.text(why ?? "", max: 120)) }
             if kind == "decoy", let d = decoy {
                 if d.test == true { return "Nothing was touched. A real one names who, which decoy, where, and what it tried." }
                 let file = d.file.isEmpty ? "" : " in \(Outside.name(d.file, max: 80))"
                 return Outside.text(d.what, max: 120).prefix(1).uppercased() + Outside.text(d.what, max: 120).dropFirst() + file + "." + (d.paused == true ? " Its conversation is paused." : "")
             }
-            if serious { return "Check this: \(Outside.text(why ?? "", max: 120))." }
+            if serious { return "Check this: \(Prose.named(Outside.text(why ?? "", max: 120)))." }
             return (cluster?.name.map { "For the cluster \($0). " } ?? "") + (folder.map { "In \(Outside.name($0, max: 60)). " } ?? "")
         }
     }
@@ -358,7 +378,7 @@ struct AlertsResponse: Codable {
 
     /// What there is to know about it, a line each.
     static func lines(_ a: AlertsResponse.Item) -> [Line] {
-        var l = [Line("", a.kind == "host" ? a.reached : a.isKeychainRead ? a.readWhy : a.isTamper ? a.title + "." : a.kind == "remote" || a.watchWarning ? a.text : (a.serious ? a.text : "Was that you?"), odd: a.isKeychainRead)]
+        var l = [Line("", a.kind == "host" ? a.reached : a.isKeychainRead ? a.readWhy : a.kind == "protection" ? (a.whyParts.rest.isEmpty ? "Ocluso didn\u{2019}t make this change. Was it you?" : a.whyParts.rest) : a.isTamper ? a.title + "." : a.kind == "remote" || a.watchWarning ? a.text : (a.serious ? a.text : "Was that you?"), odd: a.isKeychainRead)]
         if a.kind == "remote", a.count > 1 { l.append(Line("Today", "\(a.count) times")) }
         if a.kind == "touch-id" { l.append(Line("Program", Outside.name(a.from ?? "", max: 200), mono: true, odd: true)) }
         if a.kind == "protection", let f = a.file { l.append(Line("File", Outside.name(f, max: 200), mono: true)) }
@@ -407,20 +427,20 @@ struct AlertDetail: View {
             if let a = watch.asking[item.id] { ClaudeSays(state: a, looked: looked) }
             if item.kind == "remote" { RemoteAnswers(item: item) } else if item.watchWarning { WarningAnswer(item: item) } else {
             HStack(spacing: 8) {
-                Button("That's Fine") { Task { await watch.ok([item.id]); watch.opened = nil } }.buttonStyle(MainButton(strong: false))
+                Button("That\u{2019}s fine") { Task { await watch.ok([item.id]); watch.opened = nil } }.buttonStyle(HomeButton())
                     .help("It was you or something you expect: don't mention it again")
-                Button("Not Me: Revoke Keys\u{2026}") { watch.opened = nil; Nav.shared.go(.breakIn) }.buttonStyle(MainButton(strong: false)).foregroundStyle(Theme.bad)
+                Button { watch.opened = nil; Nav.shared.go(.breakIn) } label: { Text("Not me: revoke keys\u{2026}").foregroundStyle(Palette.red) }.buttonStyle(HomeButton())
                     .help("Revoke the keys it could have used, and replace them")
                 if let who = AlertWatch.asker, canAsk {
-                    Button("Ask \(who)") { Task { await watch.ask(item.id) } }.buttonStyle(MainButton(strong: false))
+                    Button("Ask \(who)") { Task { await watch.ask(item.id) } }.buttonStyle(HomeButton())
                         .help("\(AlertWatch.program(who)) gives its opinion. It gets the address, the command, the folder and what else used keys around then, never a key")
                 }
                 Spacer(minLength: 8)
                 if let u = item.use, !u.isEmpty {
-                    Button(tracing ? "Hide Trace" : "Trace") { tracing.toggle() }.buttonStyle(LinkButton())
+                    Button(tracing ? "Hide trace" : "Trace") { tracing.toggle() }.buttonStyle(LinkButton())
                         .help("What happened around it: the rest of the conversation, and why Ocluso let it through")
                 }
-                Button("Decide Later") { watch.opened = nil; if case .alert = Nav.shared.opened { Nav.shared.close() } }.buttonStyle(LinkButton()).keyboardShortcut(.cancelAction)
+                Button("Decide later") { watch.opened = nil; if case .alert = Nav.shared.opened { Nav.shared.close() } }.buttonStyle(LinkButton()).keyboardShortcut(.cancelAction)
             }
             }
             if tracing, let u = item.use { InlineTrace(ref: u) }
@@ -442,20 +462,20 @@ struct RemoteAnswers: View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 8) {
                 if let k = key {
-                    Button("Allow Over SSH") { Task { await edit(k, "--remote") } }.buttonStyle(MainButton(strong: false)).disabled(working)
+                    Button("Allow over SSH") { Task { await edit(k, "--remote") } }.buttonStyle(HomeButton()).disabled(working)
                         .help("\(k) is handed out in SSH sessions without an alert from now on. Asks for Touch ID")
                     if !item.wasRefused {
-                        Button("Refuse Over SSH") { Task { await edit(k, "--no-remote") } }.buttonStyle(MainButton(strong: false)).disabled(working)
+                        Button("Refuse over SSH") { Task { await edit(k, "--no-remote") } }.buttonStyle(HomeButton()).disabled(working)
                             .help("\(k) is refused in SSH sessions from now on")
                     }
                 }
-                Button(item.wasRefused ? "Keep Refusing" : "Fine for Today") { Task { await watch.ok([item.id]); watch.opened = nil } }.buttonStyle(MainButton(strong: false)).disabled(working)
+                Button(item.wasRefused ? "Keep refusing" : "Fine for today") { Task { await watch.ok([item.id]); watch.opened = nil } }.buttonStyle(HomeButton()).disabled(working)
                     .help(item.wasRefused ? "Nothing changes" : "Nothing changes; the next use over SSH tomorrow alerts again")
                 if !item.wasRefused {
-                    Button("Not Me: Revoke Keys\u{2026}") { watch.opened = nil; Nav.shared.go(.breakIn) }.buttonStyle(MainButton(strong: false)).foregroundStyle(Theme.bad)
+                    Button { watch.opened = nil; Nav.shared.go(.breakIn) } label: { Text("Not me: revoke keys\u{2026}").foregroundStyle(Palette.red) }.buttonStyle(HomeButton())
                 }
                 Spacer(minLength: 8)
-                Button("Decide Later") { watch.opened = nil; if case .alert = Nav.shared.opened { Nav.shared.close() } }.buttonStyle(LinkButton()).keyboardShortcut(.cancelAction)
+                Button("Decide later") { watch.opened = nil; if case .alert = Nav.shared.opened { Nav.shared.close() } }.buttonStyle(LinkButton()).keyboardShortcut(.cancelAction)
             }
             if let error { InlineError(text: error) }
         }
@@ -477,9 +497,9 @@ struct WarningAnswer: View {
     @ObservedObject private var watch = AlertWatch.shared
     var body: some View {
         HStack(spacing: 8) {
-            Button("Got It") { Task { await watch.ok([item.id]); watch.opened = nil } }.buttonStyle(MainButton(strong: false))
+            Button("Got it") { Task { await watch.ok([item.id]); watch.opened = nil } }.buttonStyle(HomeButton())
             Spacer(minLength: 8)
-            Button("Decide Later") { watch.opened = nil; if case .alert = Nav.shared.opened { Nav.shared.close() } }.buttonStyle(LinkButton()).keyboardShortcut(.cancelAction)
+            Button("Decide later") { watch.opened = nil; if case .alert = Nav.shared.opened { Nav.shared.close() } }.buttonStyle(LinkButton()).keyboardShortcut(.cancelAction)
         }
     }
 }
@@ -502,7 +522,7 @@ struct InCloud: View {
         .font(.ui(size: 13)).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
     }
     private var button: some View {
-        Button("Look in My \(Outside.text(cloud, max: 20)) Account", action: look).buttonStyle(LinkButton())
+        Button("Look in my \(Outside.text(cloud, max: 20)) account", action: look).buttonStyle(LinkButton())
             .help("Looks whether your own account has this cluster, as you are signed in to it in the terminal. It only lists your clusters")
     }
 }
@@ -525,7 +545,7 @@ struct ClaudeSays: View {
                 Text(Outside.text(a.answer, lines: true, max: 1600)).foregroundStyle(Theme.ink).textSelection(.enabled)
                 HStack(spacing: 10) {
                     Text("\(a.by ?? "Claude")\u{2019}s opinion, which can be wrong").foregroundStyle(Theme.faint)
-                    Button(shows ? "Hide What It Got" : "Show What It Got") { shows.toggle() }.buttonStyle(LinkButton())
+                    Button(shows ? "Hide what it got" : "Show what it got") { shows.toggle() }.buttonStyle(LinkButton())
                 }
                 if shows {
                     ScrollView { Text(Outside.text(a.sent, lines: true, max: 20000)).font(.ui(size: 11.5, design: .monospaced)).foregroundStyle(Theme.soft).textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading) }
@@ -584,15 +604,15 @@ struct AlertGroupDetail: View {
             }
             if let s = watch.groupAsking[key] { ClaudeGroupSays(state: s) }
             HStack(spacing: 8) {
-                Button(covers ? "Fine: All \(label) for \(lead.program)" : "That\u{2019}s Fine: All \(items.count)") {
+                Button(covers ? "Fine: all \(label) for \(lead.program)" : "That\u{2019}s fine: all \(items.count)") {
                     Task { await watch.okGroup(lead.id); watch.opened = nil }
                 }
-                .buttonStyle(MainButton(strong: false))
+                .buttonStyle(HomeButton())
                 .help(covers
                     ? "These \(items.count), and from now on \(lead.program) with \(lead.keys) may reach \(label)\u{2019}s own services without an alert. Names its customers pick, such as buckets, still get one. Undo: ocluso alerts allowed"
                     : "These \(items.count). A new host there still gets an alert")
                 if !picked.isEmpty { // also all of them: answered, without allowing the company from now on
-                    Button("That\u{2019}s Fine (\(picked.count))") {
+                    Button("That\u{2019}s fine (\(picked.count))") {
                         let ids = Array(picked)
                         Task {
                             await watch.ok(ids)
@@ -600,23 +620,23 @@ struct AlertGroupDetail: View {
                             watch.opened = watch.items.first { $0.group == lead.group }?.id // the rest stay open in their row
                         }
                     }
-                    .buttonStyle(MainButton(strong: false)).help("Only the ticked ones. A new host there still gets an alert")
+                    .buttonStyle(HomeButton()).help("Only the ticked ones. A new host there still gets an alert")
                 }
-                Button("Not Me: Revoke Keys\u{2026}") { watch.opened = nil; Nav.shared.go(.breakIn) }.buttonStyle(MainButton(strong: false)).foregroundStyle(Theme.bad)
+                Button { watch.opened = nil; Nav.shared.go(.breakIn) } label: { Text("Not me: revoke keys\u{2026}").foregroundStyle(Palette.red) }.buttonStyle(HomeButton())
                     .help("Revoke the keys it could have used, and replace them")
                 if let who = AlertWatch.asker, canAsk {
                     Button("Ask \(who)") {
                         Task { if let x = await watch.askGroup(lead) { picked = Set(x.hosts.filter { $0.verdict == "expected" }.map(\.id)) } }
                     }
-                    .buttonStyle(MainButton(strong: false))
+                    .buttonStyle(HomeButton())
                     .help("\(AlertWatch.program(who)) gives its opinion on each host and ticks the ones it expects. Nothing is answered until you click. It gets the addresses, the command, the folder and what else used keys around then, never a key")
                 }
                 Spacer(minLength: 8)
                 if let u = lead.use, !u.isEmpty {
-                    Button(tracing ? "Hide Trace" : "Trace") { tracing.toggle() }.buttonStyle(LinkButton())
+                    Button(tracing ? "Hide trace" : "Trace") { tracing.toggle() }.buttonStyle(LinkButton())
                         .help("What happened around the newest one: the rest of the conversation, and why Ocluso let it through")
                 }
-                Button("Decide Later") { watch.opened = nil; if case .alert = Nav.shared.opened { Nav.shared.close() } }.buttonStyle(LinkButton()).keyboardShortcut(.cancelAction)
+                Button("Decide later") { watch.opened = nil; if case .alert = Nav.shared.opened { Nav.shared.close() } }.buttonStyle(LinkButton()).keyboardShortcut(.cancelAction)
             }
             if tracing, let u = lead.use { InlineTrace(ref: u) }
         }
@@ -659,7 +679,7 @@ struct ClaudeGroupSays: View {
                 Text(Outside.text(a.summary, lines: true, max: 800)).foregroundStyle(Theme.ink).textSelection(.enabled)
                 HStack(spacing: 10) {
                     Text("\(a.by ?? "Claude")\u{2019}s opinion, which can be wrong. It ticked what it expects; nothing is answered until you click").foregroundStyle(Theme.faint)
-                    Button(shows ? "Hide What It Got" : "Show What It Got") { shows.toggle() }.buttonStyle(LinkButton())
+                    Button(shows ? "Hide what it got" : "Show what it got") { shows.toggle() }.buttonStyle(LinkButton())
                 }
                 if shows {
                     ScrollView { Text(Outside.text(a.sent, lines: true, max: 20000)).font(.ui(size: 11.5, design: .monospaced)).foregroundStyle(Theme.soft).textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading) }
@@ -670,5 +690,22 @@ struct ClaudeGroupSays: View {
         .font(.ui(size: 13)).fixedSize(horizontal: false, vertical: true)
         .padding(10).frame(maxWidth: 620, alignment: .leading)
         .background(Theme.field, in: Theme.shape).overlay(Theme.shape.strokeBorder(Theme.edge, lineWidth: 1))
+    }
+}
+
+/// Text the CLI wrote, where it names the product in lower case ("was changed outside ocluso").
+enum Prose {
+    private static let name = try! NSRegularExpression(pattern:
+        "(?<!: )(?<![\\w/.`~-])ocluso(?![\\w/-]|\\.\\w)(?! (?:setup|changes|alerts|hacked|report|doctor|trust|add|rotate|run|list|check|edit|lock|unlock|pause|log|where|impact|project|start|programs|status|notify|guard|import|convert|seal|vault|broker|copy|rules|lockdown|agents|init|keep|fix|scan)\\b)")
+    /// A sentence's first letter in lower case, to go on after a colon. A key's name ("GITHUB_TOKEN may not
+    /// push") or an acronym keeps its capitals.
+    static func lower(_ s: String) -> String {
+        guard let a = s.first, a.isUppercase, let b = s.dropFirst().first, b.isLowercase || b == " " else { return s }
+        return a.lowercased() + s.dropFirst()
+    }
+
+    /// "Ocluso" where a sentence means the product; a command ("ocluso changes"), a path or a file name stays as typed.
+    static func named(_ s: String) -> String {
+        name.stringByReplacingMatches(in: s, range: NSRange(s.startIndex..., in: s), withTemplate: "Ocluso")
     }
 }

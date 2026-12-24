@@ -1172,7 +1172,7 @@ final class TokenStore: ObservableObject {
 
     func copy(_ t: Token) async {
         notice = nil
-        guard await loadPolicy() else { return failed("Not copied, because ocluso could not say whether your company allows it. Try again.") }
+        guard await loadPolicy() else { return failed("Not copied, because Ocluso could not say whether your company allows it. Try again.") }
         guard !noCopy.contains(t.name) else { return failed("Your company's policy doesn't allow copying \(t.name). Programs can still use it. For details, type: ocluso policy") }
         // 1Password asks by itself.
         if authBeforeCopy, !t.inOnePassword, await !Self.authenticate("copy \(t.name) to the clipboard") { return }

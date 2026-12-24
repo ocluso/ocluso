@@ -67,6 +67,16 @@ enum ViewMode: String {
     static let standard = ViewMode.simple
     /// The one-time "Switch to Simple" hint has been answered.
     static let hintKey = "simpleHintDone"
+    /// Set once the reset below has run.
+    static let movedKey = "wordsFirstMoved"
+    /// Before words first, the timeline was what every page opened on, so a stored "detailed" from then is
+    /// the old default and not a choice. It is cleared once, at the first start of a build that has words
+    /// first; whatever is chosen after that stays.
+    static func moveToWordsFirst(_ d: UserDefaults = .standard) {
+        guard !d.bool(forKey: movedKey) else { return }
+        d.set(true, forKey: movedKey)
+        if d.string(forKey: key) == ViewMode.detailed.rawValue { d.removeObject(forKey: key) }
+    }
 }
 
 // MARK: - Toolbar
@@ -103,6 +113,7 @@ struct SectionSwitch: View {
         HStack(spacing: 2) {
             ForEach(Nav.Section.allCases) { s in segment(s) }
         }
+        .fixedSize() // never squeezed: under 940 points the names go, they are not cut
         .segmentGroup()
         .accessibilityElement(children: .contain).accessibilityLabel("Sections")
     }
@@ -113,7 +124,13 @@ struct SectionSwitch: View {
         return Button { store.show(); nav.go(section: s) } label: {
             HStack(spacing: 6) {
                 SVGIcon(d: s.svg, lineWidth: 1.8).frame(width: 15, height: 15)
-                if nav.width >= Self.namesFrom { Text(s.rawValue).font(.system(size: 13, weight: on ? .medium : .regular)) }
+                if nav.width >= Self.namesFrom {
+                    // Always as wide as its medium weight, whichever section is chosen: the toolbar keeps the
+                    // width it first measured, so a name that grew when chosen ("Projects", the longest) pushed
+                    // the last one out of it, and "Agents" was cut to "Age…".
+                    Text(s.rawValue).font(.system(size: 13, weight: .medium)).lineLimit(1).fixedSize().hidden()
+                        .overlay { Text(s.rawValue).font(.system(size: 13, weight: on ? .medium : .regular)).lineLimit(1).fixedSize() }
+                }
                 if n > 0 { Text("\(n)").font(.system(size: 11, weight: .semibold)).monospacedDigit().foregroundStyle(Palette.amber) }
             }
             .foregroundStyle(on ? Palette.ink : Palette.soft)
@@ -360,7 +377,7 @@ struct SectionTabs: View {
 
     var body: some View {
         let p = store.plainKeys
-        let tabs = Self.tabs(nav.section, plain: p.shell + p.env + p.mcp + p.files, mcp: p.mcp, alerts: alerts.items.filter { $0.open != false }.count)
+        let tabs = Self.tabs(nav.section, plain: p.shell + p.env + p.mcp + p.files, mcp: p.mcp, alerts: AlertsPage.groups(alerts.items.filter { $0.open != false }).count)
         if !tabs.isEmpty {
             VStack(spacing: 0) {
                 HStack(spacing: 22) {

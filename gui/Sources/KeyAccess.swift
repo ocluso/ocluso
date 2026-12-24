@@ -121,7 +121,7 @@ struct KeyWho: View {
             }
         }
         HStack(spacing: 6) {
-            Text(plain ? "ocluso can't tell a read from a change for this key's commands." : "Agents name themselves, so this isn't a wall.").font(.ui(size: 11.5)).foregroundStyle(Palette.faint)
+            Text(plain ? "Ocluso can't tell a read from a change for this key's commands." : "Agents name themselves, so this isn't a wall.").font(.ui(size: 11.5)).foregroundStyle(Palette.faint)
             InfoDot("The strictest setting wins: an agent is held to the You row too. Over SSH, Touch ID can't be asked, so it counts as Never.")
         }
         .padding(.horizontal, bare ? 14 : 0)
@@ -370,7 +370,7 @@ struct KeyLevelControl: View {
     struct Levels: Decodable { var keys: [Info] }
 
     var body: some View {
-        panel("How careful ocluso is with it") {
+        panel("How careful Ocluso is with it") {
             VStack(alignment: .leading, spacing: 10) {
                 if let i = info {
                     LevelPicker(value: Binding(get: { i.level }, set: { l in Task { await set(l) } }),

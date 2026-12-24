@@ -619,7 +619,7 @@ final class Nav: ObservableObject {
                 let one = p.notStored.count == 1
                 out.append(Tip(id: "missing-\(p.path)", symbol: "folder", title: "\(name) lists \(one ? "a key" : "\(p.notStored.count) keys") you don\u{2019}t have", short: p.notStored.joined(separator: ", "),
                                text: p.notStored.joined(separator: ", "), button: one ? "Add" : "Show",
-                               line: (name, one ? "lists \(Outside.name(k, max: 60)), which ocluso doesn\u{2019}t have" : "lists \(p.notStored.count) keys ocluso doesn\u{2019}t have")) { [store] in if one { store.show(sheet: .addNamed(k)) } else { open() } })
+                               line: (name, one ? "lists \(Outside.name(k, max: 60)), which Ocluso doesn\u{2019}t have" : "lists \(p.notStored.count) keys Ocluso doesn\u{2019}t have")) { [store] in if one { store.show(sheet: .addNamed(k)) } else { open() } })
             }
             return out
         }

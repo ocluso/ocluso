@@ -66,8 +66,12 @@ struct ConversationPage: View {
                     if lane != nil, topKey != nil { BackToDetailed() }
                     commands(all, loops: loops, newHosts: newHosts)
                     story(all, loops: loops, newHosts: newHosts)
-                    if first.actor != "human" {
+                    // The hint names a button, so it shows only where that button is: an agent's conversation
+                    // that said which session it is. One that didn't can only be paused with every agent.
+                    if first.isAgent, first.session != nil {
                         PageHint("conversation", "Pause this conversation and it gets no key until you resume it. Your terminals keep working.")
+                    } else if first.actor != "human" {
+                        PageHint("conversation-all", "This agent didn\u{2019}t say which conversation its commands belong to, so it can\u{2019}t be paused alone. The Agents page has \u{201C}Pause all agents\u{201D}.")
                     }
                 }
                 .page()

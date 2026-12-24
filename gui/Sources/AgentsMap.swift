@@ -112,7 +112,7 @@ struct AgentsMap: View {
         let none = used == 0 && !list.isEmpty && off.count == list.count
         HStack(alignment: .firstTextBaseline, spacing: 12) {
             MapHeadline(text: none ? (list.count == 1 ? "1 agent on this Mac." : "\(list.count) agents on this Mac.") : Self.headline(list, used: used, paused: pause.all),
-                        warn: pause.all != nil ? nil : none ? (list.count == 1 ? "It isn\u{2019}t connected." : "None is connected.") : Self.warn(far: far.count, off: off))
+                        warn: pause.all != nil ? nil : none ? Self.warnNone(off) : Self.warn(far: far.count, off: off))
             Spacer(minLength: 8)
             // Nothing to pause while no agent can get a key.
             if pause.all != nil || list.contains(where: { $0.tool?.status == "connected" || $0.tool?.status == "partial" || (lanes[$0.id]?.total ?? 0) > 0 }) {
@@ -159,8 +159,17 @@ struct AgentsMap: View {
     /// The one thing to say in amber: "1 is far above its usual rate.", else "Gemini CLI isn't connected." The cards say the rest.
     static func warn(far: Int, off: [Agent]) -> String? {
         if far > 0 { return far == 1 ? "1 is far above its usual rate." : "\(far) are far above their usual rate." }
-        if off.count == 1 { return "\(off[0].name) isn\u{2019}t connected." }
-        return off.isEmpty ? nil : "\(off.count) aren\u{2019}t connected."
+        // "Partly connected" on a card is not "isn't connected" up here: the two have to say the same.
+        let partly = off.contains { $0.tool?.status == "partial" }
+        if off.count == 1 { return partly ? "\(off[0].name) is only partly connected." : "\(off[0].name) isn\u{2019}t connected." }
+        return off.isEmpty ? nil : partly ? "\(off.count) aren\u{2019}t fully connected." : "\(off.count) aren\u{2019}t connected."
+    }
+
+    /// The same, where no agent is fully connected and none used a key.
+    static func warnNone(_ off: [Agent]) -> String {
+        let partly = off.contains { $0.tool?.status == "partial" }
+        if off.count == 1 { return partly ? "It is only partly connected." : "It isn\u{2019}t connected." }
+        return partly ? "None is fully connected." : "None is connected."
     }
 
     /// By agent: today's commands the guard stopped, and those refused a key.
@@ -287,7 +296,7 @@ struct AgentsMap: View {
         var uses: [String: Reach] = [:]
         for l in lanes.values { for (k, r) in l.reach { uses[k, default: Reach()].uses += r.uses; uses[k, default: Reach()].stopped += r.stopped } }
         return uses.sorted { ($0.value.uses, $1.key) > ($1.value.uses, $0.key) }.map { k, r in
-            guard let t = store.tokens.first(where: { $0.name == k }) else { return MapNode(id: k, name: k, state: "not in ocluso", tone: .quiet) }
+            guard let t = store.tokens.first(where: { $0.name == k }) else { return MapNode(id: k, name: k, state: "not in Ocluso", tone: .quiet) }
             if t.needsAttention { return MapNode(id: k, name: k, state: KeyWords.short(t), tone: t.rank == 0 ? .bad : .warn, openTitle: "Open \(k)") }
             if r.uses == 0 { return MapNode(id: k, name: k, state: "refused \(Fmt.count(r.stopped, "time"))", tone: .bad, openTitle: "Open \(k)") }
             return MapNode(id: k, name: k, state: "\(Fmt.count(r.uses, "use")) by agents today", tone: .good, openTitle: "Open \(k)")
@@ -307,7 +316,7 @@ struct AgentsMap: View {
         for t in store.tools where t.id != "shell" && (t.status == "partial" || t.status == "missing") {
             let action = nav.toolAction(t)
             let missing = (t.parts ?? []).filter { !$0.ok }.map(\.name)
-            let detail = missing.isEmpty ? (t.note.map { Outside.name($0, max: 120) } ?? "") : "Missing: " + missing.joined(separator: ", ")
+            let detail = missing.isEmpty ? (t.note.map { Prose.named(Outside.name($0, max: 120)) } ?? "") : "Missing: " + missing.joined(separator: ", ")
             out.append(Card(id: "tool-" + t.id, view: NeedCard(title: t.status == "missing" ? "\(t.name) isn\u{2019}t connected" : "\(t.name) is only partly connected",
                                                              detail: detail.isEmpty ? "Its guard or hooks are missing" : detail,
                                                              button: action?.title ?? "Show", act: { if let action { action.run() } else { nav.open(.tool(t.id)) } },

@@ -129,6 +129,9 @@ struct IntegrationsResponse: Codable, Equatable {
         /// The file itself is the problem: it could not be read.
         var isWholeFile: Bool { server == "(whole file)" }
         var title: String { Outside.name(isWholeFile ? (file.map { ($0 as NSString).lastPathComponent } ?? "Settings file") : server) }
+        /// The same name where it stands alone, as a card's or a row's title: no quote marks, which are for a
+        /// name inside a sentence.
+        var heading: String { Outside.shorten(Outside.text(isWholeFile ? (file.map { ($0 as NSString).lastPathComponent } ?? "Settings file") : server), 40) }
         var appName: String? { app.map { Outside.shorten($0, 30) } }
         /// The CLI's own command for moving the key, as arguments. nil if it offers none.
         var move: (args: [String], cwd: String?)? {
