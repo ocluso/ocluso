@@ -54,8 +54,8 @@ chrome --headless=new --window-size=1280,13250 --virtual-time-budget=2500 \
 
 `<span class="ver">0.16</span>` marks a part that is on main and in no release. When 0.16 is out,
 take the marks out of `index.html` and `docs.html`, with the `.ver-note` line, the note under the
-home page's first picture, the "What is 0.16" question and the "Pictured: 0.15" note (and replace
-the `app-*.webp` pictures, which show 0.15).
+home page's first picture, the "What is 0.16" question and the "0.16 is pictured" note under the app's
+pictures (the `app-*.webp` pictures already show 0.16).
 
 ## Before publishing
 
