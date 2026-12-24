@@ -28,7 +28,7 @@
   <script src="script.js?v=dev" defer></script>
   <script src="docs.js?v=dev" defer></script>
   <meta name="twitter:card" content="summary_large_image">
-  <script type="application/ld+json">{"@context": "https://schema.org", "@type": "TechArticle", "headline": "Claude Code, Codex, Cursor and other AI agents with ocluso", "description": "Let AI coding agents run commands that need API keys without ever seeing one. What ocluso setup adds to each agent, the guard hooks, the MCP server, keys in MCP settings, and how to check what an agent saw.", "url": "https://ocluso.example.com/guide-ai-agents.html", "datePublished": "2026-12-10", "dateModified": "2026-12-10", "author": {"@type": "Organization", "name": "Ocluso", "url": "https://ocluso.example.com/"}, "mainEntityOfPage": "https://ocluso.example.com/guide-ai-agents.html", "image": "https://ocluso.example.com/og.png"}</script>
+  <script type="application/ld+json">{"@context": "https://schema.org", "@type": "TechArticle", "headline": "Claude Code, Codex, Cursor and other AI agents with ocluso", "description": "Let AI coding agents run commands that need API keys without ever seeing one. What ocluso setup adds to each agent, the guard hooks, the MCP server, keys in MCP settings, and how to check what an agent saw.", "url": "https://ocluso.example.com/guide-ai-agents.html", "datePublished": "2026-12-24", "dateModified": "2026-12-24", "author": {"@type": "Organization", "name": "Ocluso", "url": "https://ocluso.example.com/"}, "mainEntityOfPage": "https://ocluso.example.com/guide-ai-agents.html", "image": "https://ocluso.example.com/og.png"}</script>
   <script data-goatcounter="https://ocluso.goatcounter.com/count" async src="https://gc.zgo.at/count.js"></script>
 </head>
 <body>
@@ -80,6 +80,7 @@
           <li class="sub2"><a href="#what-it-can-t-do">What it can't do</a></li>
           <li class="sub2"><a href="#when-a-key-is-missing">When a key is missing</a></li>
           <li class="sub2"><a href="#keys-an-agent-must-not-use">Keys an agent must not use</a></li>
+          <li class="sub2"><a href="#pause-an-agent-or-lock-one-down">Pause an agent, or lock one down</a></li>
           <li class="sub2"><a href="#keys-written-in-mcp-server-settings">Keys written in MCP server settings</a></li>
           <li class="sub2"><a href="#claude-code-with-your-own-anthropic-api-key">Claude Code with your own Anthropic API key</a></li>
           <li class="sub2"><a href="#has-an-agent-already-seen-a-key">Has an agent already seen a key?</a></li>
@@ -93,6 +94,7 @@
           <li><a href="integrations.html#keys-that-are-files">Keys that are files</a></li>
           <li><a href="integrations.html#your-shell-and-scripts">Your shell and scripts</a></li>
           <li><a href="integrations.html#your-company-s-log-tools">Your company&#x27;s log tools</a></li>
+          <li><a href="integrations.html#every-service-ocluso-knows">Every service ocluso knows</a></li>
         </ul>
       </li>
       <li><a class="part" href="docs-bring.html">Bring your keys in</a></li>
@@ -109,7 +111,7 @@
 </details>
 
 <main id="main" class="doc guide">
-  <p class="meta"><a href="integrations.html">Integrations</a> · <time datetime="2026-12-10">10 December 2026</time> · 11 min read</p>
+  <p class="meta"><a href="integrations.html">Integrations</a> · <time datetime="2026-12-24">24 December 2026</time> · 12 min read</p>
   <h1 class="doc-title">Claude Code, Codex, Cursor and other AI agents with ocluso</h1>
   <p class="doc-lede">An AI coding agent runs commands on your machine, reads your files, and sends what it sees to a model provider. Ocluso lets the agent use a key — run <code>tofu plan</code>, call an API — while the key itself stays out of the conversation.</p>
 <figure class="diagram"><img src="diagram-ai-agents.svg?v=dev" alt="An AI agent&#x27;s command passes ocluso&#x27;s guard hook first. Commands that read a key, such as echo $TOKEN or op read, are refused. Commands that use one, such as tofu plan, run through the shim, and only masked output reaches the agent&#x27;s conversation." width="460" height="544" loading="lazy"></figure>
@@ -146,6 +148,13 @@ ocluso edit OPENAI_API_KEY --agents=claude-code      # only this one
 ocluso edit PROD_DB_URL --touch-id                   # you approve every use
 ocluso kube protect production                       # no agent in this cluster context</code></pre></figure>
 <p>Agent names are reported by the agents themselves, so <code>--agents=</code> keeps well-behaved agents apart rather than being a security boundary. Touch ID is the strong one: the prompt says which command and folder ask, and a no blocks the agent from asking again for two minutes.</p>
+<h2 id="pause-an-agent-or-lock-one-down">Pause an agent, or lock one down<span class="ver">0.16</span></h2>
+<figure class="code"><pre><code>ocluso pause --agents                # no agent gets a key, new conversations included
+ocluso resume --agents               # only you can resume
+ocluso lockdown claude               # make ocluso the agent's only way to a key
+ocluso lockdown test claude          # prove it from inside the agent's sandbox</code></pre></figure>
+<p>A paused agent gets no key from shims, <code>ocluso run</code>, MCP, git, AWS, Kubernetes or SSH, and the log says <code>paused</code>. Your own terminals keep working. An agent may pause, and only you can resume. A command that already has a key keeps it.</p>
+<p><code>lockdown</code> turns on the agent's own sandbox, for Claude Code and Codex, so that its commands can't read your keychain or ocluso's folder, and then tests that from inside the sandbox. <code>ocluso edit DEPLOY_KEY --locked-agents</code> gives a key to locked agents only. Claude Code's own docs say its sandbox isn't a full security boundary: a container is stronger.</p>
 <h2 id="keys-written-in-mcp-server-settings">Keys written in MCP server settings</h2>
 <p>Many MCP servers are set up with a key pasted into a settings file such as <code>~/.cursor/mcp.json</code>:</p>
 <figure class="code"><pre><code>ocluso mcp-keys                  # list them: Cursor, Claude Code, Claude Desktop, Windsurf, Gemini, Junie, Zed, Cline, Amp
@@ -185,7 +194,7 @@ ocluso seen                              # which keys appeared in conversations<
 <h2 id="what-ocluso-doesn-t-do">What ocluso doesn't do</h2>
 <ul><li>A command an agent runs with a key can do whatever that key allows. Give agents keys with few rights.</li><li>A program running as you can still reach your keychain. The guard stops the usual ways; only Touch ID and stand-ins stop the rest. See the <a href="https://github.com/DeeAjayi/ocluso/blob/main/docs/THREAT_MODEL.md">threat model</a>.</li><li>Agents without hooks (Zed, Cline, Amp, goose, opencode) get instructions and the MCP server, but nothing refuses a command they choose to run.</li></ul>
 <h2 id="in-the-docs">In the docs</h2>
-<ul><li><a href="docs-agents.html#agents">Set up agents</a></li><li><a href="docs-agents.html#guard">What agents can and can't do</a></li><li><a href="docs-agents.html#agent-limits">Pause, ask each time, lock down <span class="ver">0.16</span></a></li><li><a href="docs-agents.html#mcp">MCP server</a></li><li><a href="docs-bring.html#mcp-keys">Keys in MCP server settings</a></li><li><a href="docs-agents.html#seen">Has an AI agent already seen a key?</a></li></ul>
+<ul><li><a href="docs-agents.html#agents">Set up agents</a></li><li><a href="docs-agents.html#guard">What agents can and can't do</a></li><li><a href="docs-agents.html#agent-limits">Pause, ask each time, lock down <span class="ver">0.16</span></a></li><li><a href="docs-agents.html#pause">Pause an agent's keys</a></li><li><a href="docs-agents.html#lockdown">Lock down an agent</a></li><li><a href="docs-agents.html#mcp">MCP server</a></li><li><a href="docs-bring.html#mcp-keys">Keys in MCP server settings</a></li><li><a href="docs-agents.html#seen">Has an AI agent already seen a key?</a></li></ul>
 <aside class="try-it"><h2>See what's lying around on your computer</h2><p>Free and open source. It changes nothing and sends nothing.</p><pre><code>brew install deeajayi/tap/ocluso
 ocluso report</code></pre></aside>
   <nav class="next" aria-label="More guides">

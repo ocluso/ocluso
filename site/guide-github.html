@@ -28,7 +28,7 @@
   <script src="script.js?v=dev" defer></script>
   <script src="docs.js?v=dev" defer></script>
   <meta name="twitter:card" content="summary_large_image">
-  <script type="application/ld+json">{"@context": "https://schema.org", "@type": "TechArticle", "headline": "GitHub CLI, git and GitHub Actions with ocluso", "description": "Keep your GitHub token out of gh's config, your shell and the remote URL. One token per client repository, Actions secrets that follow a rotation, and GitHub App tokens for one repository.", "url": "https://ocluso.example.com/guide-github.html", "datePublished": "2026-12-10", "dateModified": "2026-12-10", "author": {"@type": "Organization", "name": "Ocluso", "url": "https://ocluso.example.com/"}, "mainEntityOfPage": "https://ocluso.example.com/guide-github.html", "image": "https://ocluso.example.com/og.png"}</script>
+  <script type="application/ld+json">{"@context": "https://schema.org", "@type": "TechArticle", "headline": "GitHub CLI, git and GitHub Actions with ocluso", "description": "Keep your GitHub token out of gh's config, your shell and the remote URL. One token per client repository, Actions secrets that follow a rotation, and GitHub App tokens for one repository.", "url": "https://ocluso.example.com/guide-github.html", "datePublished": "2026-12-24", "dateModified": "2026-12-24", "author": {"@type": "Organization", "name": "Ocluso", "url": "https://ocluso.example.com/"}, "mainEntityOfPage": "https://ocluso.example.com/guide-github.html", "image": "https://ocluso.example.com/og.png"}</script>
   <script data-goatcounter="https://ocluso.goatcounter.com/count" async src="https://gc.zgo.at/count.js"></script>
 </head>
 <body>
@@ -78,6 +78,8 @@
           <li class="sub2"><a href="#git-over-https">git over HTTPS</a></li>
           <li class="sub2"><a href="#a-different-token-in-one-repository">A different token in one repository</a></li>
           <li class="sub2"><a href="#github-actions-secrets-that-follow-a-rotation">GitHub Actions secrets that follow a rotation</a></li>
+          <li class="sub2"><a href="#sign-in-instead-of-keeping-a-token">Sign in instead of keeping a token</a></li>
+          <li class="sub2"><a href="#reads-go-through-a-push-asks">Reads go through, a push asks</a></li>
           <li class="sub2"><a href="#tokens-that-last-an-hour-github-apps">Tokens that last an hour: GitHub Apps</a></li>
           <li class="sub2"><a href="#after-a-break-in">After a break-in</a></li>
           <li class="sub2"><a href="#stop-a-token-from-being-committed">Stop a token from being committed</a></li>
@@ -92,6 +94,7 @@
           <li><a href="integrations.html#keys-that-are-files">Keys that are files</a></li>
           <li><a href="integrations.html#your-shell-and-scripts">Your shell and scripts</a></li>
           <li><a href="integrations.html#your-company-s-log-tools">Your company&#x27;s log tools</a></li>
+          <li><a href="integrations.html#every-service-ocluso-knows">Every service ocluso knows</a></li>
         </ul>
       </li>
       <li><a class="part" href="docs-bring.html">Bring your keys in</a></li>
@@ -108,7 +111,7 @@
 </details>
 
 <main id="main" class="doc guide">
-  <p class="meta"><a href="integrations.html">Integrations</a> · <time datetime="2026-12-10">10 December 2026</time> · 6 min read</p>
+  <p class="meta"><a href="integrations.html">Integrations</a> · <time datetime="2026-12-24">24 December 2026</time> · 8 min read</p>
   <h1 class="doc-title">GitHub CLI, git and GitHub Actions with ocluso</h1>
   <p class="doc-lede">A GitHub token can push code, read private repositories and change workflow files. <code>gh auth token</code> hands it to any program that asks. Ocluso keeps it in your keychain, gives it to <code>gh</code> and git when they talk to GitHub, and keeps copies in Actions in step.</p>
 <figure class="diagram"><img src="diagram-github.svg?v=dev" alt="You rotate a key once. Ocluso checks and stores it, then gh replaces every copy it sent to GitHub: Actions, Dependabot and environment secrets. A copy that someone changed on GitHub is left alone." width="460" height="412" loading="lazy"></figure>
@@ -116,7 +119,7 @@
 <div class="table-wrap"><table><tbody><tr><th scope="row">Works with</th><td><code>gh</code>, git over HTTPS, GitHub Actions secrets, Dependabot and Codespaces secrets, GitHub Enterprise, the Terraform GitHub provider</td></tr><tr><th scope="row">What ocluso keeps</th><td>a personal access token, gh's own login, or a GitHub App's private key</td></tr><tr><th scope="row">What a command gets</th><td>the token, only in <code>gh</code>'s environment or as git's answer for github.com</td></tr><tr><th scope="row">Set up in</th><td>1 minute</td></tr></tbody></table></div>
 <h2 id="if-you-keep-the-default">If you keep the default</h2>
 <p><code>gh auth login</code> and a classic personal access token give broad, long-lasting access, and any program can ask for it.</p>
-<ul><li>**<code>gh auth token</code> prints it.** gh may keep the token in your system keychain, but any program you run can call <code>gh auth token</code> and get it in plain text. Without a keychain, gh writes it to <code>~/.config/gh/hosts.yml</code>.</li><li><strong>The scope is everything.</strong> gh's default login asks for <code>repo</code>, <code>read:org</code> and <code>gist</code>: read and write access to every repository you can reach, private ones included, in every organisation you belong to.</li><li><strong>Classic tokens may never expire.</strong> One made with "No expiration" works until someone deletes it.</li><li><strong>Tokens end up in remotes.</strong> <code>git clone https://TOKEN@github.com/…</code> saves the token in <code>.git/config</code>, which travels with the folder.</li><li><strong>Copies in Actions fall behind.</strong> After you replace a token, the copy in a repository's secrets is still the old one, so either a workflow breaks or the old token is never revoked.</li><li><strong>Every workflow can read a repository secret</strong>, including one a collaborator changes in a branch.</li></ul>
+<ul><li><strong><code>gh auth token</code> prints it.</strong> gh may keep the token in your system keychain, but any program you run can call <code>gh auth token</code> and get it in plain text. Without a keychain, gh writes it to <code>~/.config/gh/hosts.yml</code>.</li><li><strong>The scope is everything.</strong> gh's default login asks for <code>repo</code>, <code>read:org</code> and <code>gist</code>: read and write access to every repository you can reach, private ones included, in every organisation you belong to.</li><li><strong>Classic tokens may never expire.</strong> One made with "No expiration" works until someone deletes it.</li><li><strong>Tokens end up in remotes.</strong> <code>git clone https://TOKEN@github.com/…</code> saves the token in <code>.git/config</code>, which travels with the folder.</li><li><strong>Copies in Actions fall behind.</strong> After you replace a token, the copy in a repository's secrets is still the old one, so either a workflow breaks or the old token is never revoked.</li><li><strong>Every workflow can read a repository secret</strong>, including one a collaborator changes in a branch.</li></ul>
 <h2 id="option-1-gh-s-own-login">Option 1: gh's own login</h2>
 <p>If you signed in with <code>gh auth login</code>, move that login:</p>
 <figure class="code"><pre><code>ocluso logins                    # what is there
@@ -149,6 +152,18 @@ ocluso send NPM_TOKEN github:acme/shop --app dependabot      # for Dependabot
 ocluso send                                                  # every copy, and which are out of date</code></pre></figure>
 <p><strong>What ocluso does.</strong> GitHub's own tool, <code>gh</code>, encrypts the key with the repository's public key and sends it; the value reaches gh through a pipe. Ocluso shows the repository and asks the first time, and only replaces an existing secret if you say so. When you later run <code>ocluso rotate OPENAI_API_KEY</code>, the copy on GitHub is replaced too, unless somebody changed it there meanwhile. <code>ocluso hacked</code>, <code>where</code> and <code>rm</code> name the copies.</p>
 <p>GitHub Enterprise Server: <code>github:HOST/OWNER/REPO</code>. The repository in the current folder: just <code>github</code>.</p>
+<h2 id="sign-in-instead-of-keeping-a-token">Sign in instead of keeping a token<span class="ver">0.16</span></h2>
+<p>In place of a token, you sign in once in the browser through a GitHub App, and commands get keys that GitHub ends after 8 hours.</p>
+<figure class="code"><pre><code>ocluso sign-in-app github Iv23abc... --name my-app     # the app, named once
+ocluso edit GITHUB_TOKEN --short-lived                 # sign in; keys for 8 hours</code></pre></figure>
+<p><strong>What ocluso does.</strong> It shows an address and a code, and you approve in the browser. Ocluso keeps what the sign-in gave in a sealed file, behind what guarded the token before, and refreshes it when needed. Once ocluso knows an app, <code>ocluso add</code>, <code>ocluso logins move</code> and <code>ocluso report</code> offer this for GitHub tokens, gh's own sign-in included.</p>
+<p><strong>The app.</strong> A GitHub App with *Enable Device Flow* ticked and expiring user tokens, which is the default, and with the permissions your commands need. A key from it reaches only repositories where the app is installed, and only what both you and the app may do. An organization's owner installs or approves it. No client secret is needed or kept, and AI agents can't change which app is used.</p>
+<p><strong>After.</strong> The old token still works at GitHub until you delete it there. If the sign-in ends, because it went unused for 6 months or you took back the app's access, commands get nothing and are told to sign in again. A key from the sign-in works anywhere until it ends, with everything the app may do.</p>
+<h2 id="reads-go-through-a-push-asks">Reads go through, a push asks<span class="ver">0.16</span></h2>
+<p>Someone who takes a GitHub key that can push code or change workflows can have a workflow print your repositories' secrets. So for such a key ocluso has rules of its own: reads go through, a push or a pull request asks for Touch ID once an hour, and admin actions such as <code>gh secret set</code>, a release or a force push ask every time.</p>
+<figure class="code"><pre><code>ocluso edit GITHUB_TOKEN --read-only          # this key can't push, so nothing asks
+ocluso edit GITHUB_TOKEN --no-ask-to-push     # off for this key</code></pre></figure>
+<p>It counts for a classic or OAuth key whose last check showed it can write, and for fine-grained keys, which don't say what they may do. gh's own login, once <code>ocluso logins move gh</code> has it, asks for Touch ID once an hour for any use. Over SSH nothing can ask: reads go through, and a push is refused until you make it at the Mac. Rules you signed that name the key take the place of ocluso's, and AI agents can't switch any of this off.</p>
 <h2 id="tokens-that-last-an-hour-github-apps">Tokens that last an hour: GitHub Apps</h2>
 <p>A GitHub App's private key can make installation tokens that end after an hour and reach only the repositories you choose:</p>
 <figure class="code"><pre><code>ocluso keep ~/Downloads/my-app.2026-12-01.private-key.pem --name MY_APP
@@ -169,11 +184,11 @@ ocluso log GITHUB_TOKEN        # who used it, when, from which folder</code></pr
 <h2 id="what-ocluso-doesn-t-do">What ocluso doesn't do</h2>
 <ul><li>It can't limit what <code>gh</code> does with the token once it runs. Use fine-grained tokens with few rights.</li><li>A secret in Actions is out of ocluso's hands: code in a workflow can read it, and ocluso's log doesn't see it being used. In CI, prefer OIDC and GitHub's own <code>GITHUB_TOKEN</code>.</li><li>Several gh accounts and GitHub Enterprise logins are left alone by <code>logins move</code>. Use <code>ocluso use</code> per folder instead.</li></ul>
 <h2 id="in-the-docs">In the docs</h2>
-<ul><li><a href="docs-manage.html#short-lived">Short-lived credentials</a></li><li><a href="docs-careful.html#push-keys">GitHub keys that can push <span class="ver">0.16</span></a></li><li><a href="docs-manage.html#send">Copies in GitHub, Kubernetes…</a></li><li><a href="docs-bring.html#logins">Logins of gh, npm, docker…</a></li></ul>
+<ul><li><a href="docs-manage.html#short-lived">Short-lived credentials</a></li><li><a href="docs-manage.html#short-lived-more">Seven more services <span class="ver">0.16</span></a></li><li><a href="docs-careful.html#push-keys">GitHub keys that can push <span class="ver">0.16</span></a></li><li><a href="docs-manage.html#send">Copies in GitHub, Kubernetes…</a></li><li><a href="docs-bring.html#logins">Logins of gh, npm, docker…</a></li></ul>
 <aside class="try-it"><h2>See what's lying around on your computer</h2><p>Free and open source. It changes nothing and sends nothing.</p><pre><code>brew install deeajayi/tap/ocluso
 ocluso report</code></pre></aside>
   <nav class="next" aria-label="More guides">
-    <a href="guide-docker.html">Docker, Compose and container registries with ocluso<span>Before this</span></a>
+    <a href="guide-tailscale.html">Tailscale API keys and OAuth clients with ocluso<span>Before this</span></a>
     <a href="guide-gitlab.html">GitLab, glab and self-hosted GitLab with ocluso<span>Next</span></a>
   </nav>
 </main>

@@ -28,7 +28,7 @@
   <script src="script.js?v=dev" defer></script>
   <script src="docs.js?v=dev" defer></script>
   <meta name="twitter:card" content="summary_large_image">
-  <script type="application/ld+json">{"@context": "https://schema.org", "@type": "TechArticle", "headline": "Heroku, DigitalOcean and Render CLIs with ocluso", "description": "Replace the login files of the heroku, doctl and render CLIs with a token from your keychain, give each CLI only its own token, and keep AI agents from deploying or deleting apps.", "url": "https://ocluso.example.com/guide-heroku-digitalocean-render.html", "datePublished": "2026-12-10", "dateModified": "2026-12-10", "author": {"@type": "Organization", "name": "Ocluso", "url": "https://ocluso.example.com/"}, "mainEntityOfPage": "https://ocluso.example.com/guide-heroku-digitalocean-render.html", "image": "https://ocluso.example.com/og.png"}</script>
+  <script type="application/ld+json">{"@context": "https://schema.org", "@type": "TechArticle", "headline": "Heroku, DigitalOcean and Render CLIs with ocluso", "description": "Replace the login files of the heroku, doctl and render CLIs with a token from your keychain, give each CLI only its own token, and keep AI agents from deploying or deleting apps.", "url": "https://ocluso.example.com/guide-heroku-digitalocean-render.html", "datePublished": "2026-12-24", "dateModified": "2026-12-24", "author": {"@type": "Organization", "name": "Ocluso", "url": "https://ocluso.example.com/"}, "mainEntityOfPage": "https://ocluso.example.com/guide-heroku-digitalocean-render.html", "image": "https://ocluso.example.com/og.png"}</script>
   <script data-goatcounter="https://ocluso.goatcounter.com/count" async src="https://gc.zgo.at/count.js"></script>
 </head>
 <body>
@@ -90,6 +90,7 @@
           <li><a href="integrations.html#keys-that-are-files">Keys that are files</a></li>
           <li><a href="integrations.html#your-shell-and-scripts">Your shell and scripts</a></li>
           <li><a href="integrations.html#your-company-s-log-tools">Your company&#x27;s log tools</a></li>
+          <li><a href="integrations.html#every-service-ocluso-knows">Every service ocluso knows</a></li>
         </ul>
       </li>
       <li><a class="part" href="docs-bring.html">Bring your keys in</a></li>
@@ -106,14 +107,14 @@
 </details>
 
 <main id="main" class="doc guide">
-  <p class="meta"><a href="integrations.html">Integrations</a> · <time datetime="2026-12-10">10 December 2026</time> · 3 min read</p>
+  <p class="meta"><a href="integrations.html">Integrations</a> · <time datetime="2026-12-24">24 December 2026</time> · 3 min read</p>
   <h1 class="doc-title">Heroku, DigitalOcean and Render CLIs with ocluso</h1>
   <p class="doc-lede">Each of these CLIs signs in once and keeps a token on disk that can do anything your account can: deploy, scale, read config vars, delete apps. Ocluso keeps the token in your keychain and hands it to that one CLI.</p>
 <figure class="diagram"><img src="diagram-heroku-digitalocean-render.svg?v=dev" alt="You type heroku. Ocluso&#x27;s shim reads HEROKU_API_KEY from the keychain and starts the real heroku CLI with it, so no token sits in ~/.netrc. doctl and render work the same way with their own variables." width="460" height="544" loading="lazy"></figure>
 <h2 id="at-a-glance">At a glance</h2>
 <div class="table-wrap"><table><tbody><tr><th scope="row">Works with</th><td><code>heroku</code>, <code>doctl</code>, <code>render</code>, the Terraform providers for all three</td></tr><tr><th scope="row">What ocluso keeps</th><td><code>HEROKU_API_KEY</code>, <code>DIGITALOCEAN_ACCESS_TOKEN</code>, <code>RENDER_API_KEY</code></td></tr><tr><th scope="row">What a command gets</th><td>its own token, in its environment only; ocluso checks each with its provider</td></tr><tr><th scope="row">Set up in</th><td>1 minute per CLI</td></tr></tbody></table></div>
 <h2 id="if-you-keep-the-default">If you keep the default</h2>
-<ul><li>**<code>heroku login</code> writes your API token to <code>~/.netrc</code>**, a plain file that other tools read too, often next to passwords for other hosts. The token is your whole account.</li><li>**<code>doctl auth init</code> saves the token in doctl's config file**, in plain text. A DigitalOcean token with write scope can create and destroy droplets, databases and DNS.</li><li>**<code>render login</code> keeps a token in Render's CLI config**, with access to every service in the workspace.</li><li><strong>Config vars are readable through the CLI.</strong> <code>heroku config</code> and similar commands print every secret your apps use, so the CLI token is also a key to all of them.</li><li><strong>These tokens rarely expire.</strong> They work until someone revokes them.</li></ul>
+<ul><li><strong><code>heroku login</code> writes your API token to <code>~/.netrc</code></strong>, a plain file that other tools read too, often next to passwords for other hosts. The token is your whole account.</li><li><strong><code>doctl auth init</code> saves the token in doctl's config file</strong>, in plain text. A DigitalOcean token with write scope can create and destroy droplets, databases and DNS.</li><li><strong><code>render login</code> keeps a token in Render's CLI config</strong>, with access to every service in the workspace.</li><li><strong>Config vars are readable through the CLI.</strong> <code>heroku config</code> and similar commands print every secret your apps use, so the CLI token is also a key to all of them.</li><li><strong>These tokens rarely expire.</strong> They work until someone revokes them.</li></ul>
 <h2 id="set-it-up">Set it up</h2>
 <figure class="code"><pre><code>heroku logout                                                   # removes the token from ~/.netrc
 ocluso add HEROKU_API_KEY --for heroku,tofu,terraform           # make one with: heroku authorizations:create

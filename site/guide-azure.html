@@ -1,0 +1,191 @@
+<!doctype html>
+<!--
+  ocluso developer docs. Written by site/docs.py from site/docs-src: edit those files, not this one.
+  Facts here mirror README.md and docs/*.md in the repository; update both together.
+  "?v=dev" on asset URLs is replaced with a content hash by site/deploy.sh.
+-->
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Azure, az and Terraform&#x27;s azurerm with ocluso · Ocluso</title>
+  <meta name="description" content="Keep a service principal&#x27;s client secret out of your shell and out of az&#x27;s plain-text file, give scripts an Azure token that ends within the hour, and read Key Vault with your own sign-in.">
+  <meta name="theme-color" content="#ffffff">
+  <meta name="color-scheme" content="light">
+  <link rel="canonical" href="https://ocluso.example.com/guide-azure.html">
+  <link rel="icon" href="favicon.svg?v=dev" type="image/svg+xml">
+  <link rel="icon" href="favicon-32.png?v=dev" sizes="32x32" type="image/png">
+  <link rel="apple-touch-icon" href="apple-touch-icon.png?v=dev">
+  <meta property="og:type" content="article">
+  <meta property="og:site_name" content="ocluso">
+  <meta property="og:title" content="Azure, az and Terraform&#x27;s azurerm with ocluso">
+  <meta property="og:description" content="Keep a service principal&#x27;s client secret out of your shell and out of az&#x27;s plain-text file, give scripts an Azure token that ends within the hour, and read Key Vault with your own sign-in.">
+  <meta property="og:url" content="https://ocluso.example.com/guide-azure.html">
+  <meta property="og:image" content="https://ocluso.example.com/og.png">
+  <link rel="stylesheet" href="styles.css?v=dev">
+  <link rel="stylesheet" href="docs.css?v=dev">
+  <script>document.documentElement.classList.add('js')</script>
+  <script src="script.js?v=dev" defer></script>
+  <script src="docs.js?v=dev" defer></script>
+  <meta name="twitter:card" content="summary_large_image">
+  <script type="application/ld+json">{"@context": "https://schema.org", "@type": "TechArticle", "headline": "Azure, az and Terraform's azurerm with ocluso", "description": "Keep a service principal's client secret out of your shell and out of az's plain-text file, give scripts an Azure token that ends within the hour, and read Key Vault with your own sign-in.", "url": "https://ocluso.example.com/guide-azure.html", "datePublished": "2026-12-24", "dateModified": "2026-12-24", "author": {"@type": "Organization", "name": "Ocluso", "url": "https://ocluso.example.com/"}, "mainEntityOfPage": "https://ocluso.example.com/guide-azure.html", "image": "https://ocluso.example.com/og.png"}</script>
+  <script data-goatcounter="https://ocluso.goatcounter.com/count" async src="https://gc.zgo.at/count.js"></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
+  <symbol id="i-logo" viewBox="3 3 26 26"><path d="M16 3A13 13 0 0 0 3.35 13H28.65A13 13 0 0 0 16 3zM3 16A13 13 0 0 0 4.22 21.5H27.78A13 13 0 0 0 29 16zM6.16 24.5A13 13 0 0 0 16 29 13 13 0 0 0 25.84 24.5z" fill="currentColor"/></symbol>
+  <symbol id="i-copy" viewBox="0 0 24 24"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19.5 7"/></symbol>
+  <symbol id="i-branch" viewBox="0 0 24 24"><path d="M6 3v12"/><circle cx="18" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M18 9a9 9 0 0 1-9 9"/></symbol>
+</svg>
+
+<header class="nav">
+  <div class="wrap nav-inner">
+    <a class="brand" href="index.html"><svg aria-hidden="true"><use href="#i-logo"/></svg>Ocluso</a>
+    <nav aria-label="Primary"><ul class="nav-links">
+      <li class="wide"><a href="index.html#features">Features</a></li>
+      <li class="wide"><a href="index.html#agents">Agents</a></li>
+      <li><a href="docs.html">Docs</a></li>
+      <li class="wide"><a href="integrations.html" aria-current="page">Integrations</a></li>
+      <li class="wide"><a href="articles.html">Articles</a></li>
+      <li><a href="https://github.com/DeeAjayi/ocluso">GitHub</a></li>
+    </ul></nav>
+    <a class="btn main" href="index.html#install">Install</a>
+  </div>
+</header>
+
+<div class="wrap doc-wrap">
+
+<details class="toc" aria-label="Docs">
+  <summary>Docs: Azure, az and Terraform&#x27;s azurerm with ocluso</summary>
+  <div class="toc-body">
+    <ul class="toc-parts">
+      <li><a class="part" href="docs.html">Overview</a></li>
+      <li><a class="part" href="docs-start.html">Get started</a></li>
+      <li class="here"><a class="part" href="integrations.html">Integrations</a>
+        <ul>
+          <li><a href="integrations.html#tools">Common tools</a></li>
+          <li><a href="integrations.html#how-ocluso-reaches-a-tool">How ocluso reaches a tool</a></li>
+          <li><a href="integrations.html#cloud-and-infrastructure">Cloud and infrastructure</a></li>
+          <li class="sub"><a href="guide-aws.html">AWS CLI, SDKs and ~/.aws</a></li>
+          <li class="sub"><a href="guide-google-cloud.html">Google Cloud, gcloud and GKE</a></li>
+          <li class="sub"><a href="guide-azure.html" aria-current="page">Azure, az and azurerm</a></li>
+          <li class="sub2"><a href="#at-a-glance">At a glance</a></li>
+          <li class="sub2"><a href="#if-you-keep-the-default">If you keep the default</a></li>
+          <li class="sub2"><a href="#pick-the-path-that-fits">Pick the path that fits</a></li>
+          <li class="sub2"><a href="#a-service-principal-three-values-kept-together">A service principal: three values, kept together</a></li>
+          <li class="sub2"><a href="#your-az-sign-in-as-a-token-for-scripts">Your az sign-in as a token for scripts</a></li>
+          <li class="sub2"><a href="#key-vault">Key Vault</a></li>
+          <li class="sub2"><a href="#what-az-keeps-itself">What az keeps itself</a></li>
+          <li class="sub2"><a href="#aks">AKS</a></li>
+          <li class="sub2"><a href="#check-it-works">Check it works</a></li>
+          <li class="sub2"><a href="#ocluso-s-defaults-and-when-to-tighten-them">Ocluso's defaults, and when to tighten them</a></li>
+          <li class="sub2"><a href="#what-ocluso-doesn-t-do">What ocluso doesn't do</a></li>
+          <li class="sub2"><a href="#in-the-docs">In the docs</a></li>
+          <li class="sub"><a href="guide-terraform.html">Terraform and OpenTofu</a></li>
+          <li class="sub"><a href="guide-pulumi.html">Pulumi</a></li>
+          <li class="sub"><a href="guide-kubernetes.html">kubectl, Helm and kubeconfig</a></li>
+          <li class="sub"><a href="guide-docker.html">Docker, Compose and registries</a></li>
+          <li class="sub"><a href="guide-jfrog.html">JFrog Artifactory</a></li>
+          <li class="sub"><a href="guide-tailscale.html">Tailscale</a></li>
+          <li><a href="integrations.html#code-hosting">Code hosting</a></li>
+          <li><a href="integrations.html#building-apps">Building apps</a></li>
+          <li><a href="integrations.html#ai-agents">AI agents</a></li>
+          <li><a href="integrations.html#secret-managers">Secret managers</a></li>
+          <li><a href="integrations.html#keys-that-are-files">Keys that are files</a></li>
+          <li><a href="integrations.html#your-shell-and-scripts">Your shell and scripts</a></li>
+          <li><a href="integrations.html#your-company-s-log-tools">Your company&#x27;s log tools</a></li>
+          <li><a href="integrations.html#every-service-ocluso-knows">Every service ocluso knows</a></li>
+        </ul>
+      </li>
+      <li><a class="part" href="docs-bring.html">Bring your keys in</a></li>
+      <li><a class="part" href="docs-manage.html">Manage a key</a></li>
+      <li><a class="part" href="docs-careful.html">How careful</a></li>
+      <li><a class="part" href="docs-projects.html">Projects and teams</a></li>
+      <li><a class="part" href="docs-agents.html">AI agents</a></li>
+      <li><a class="part" href="docs-log.html">See what happened</a></li>
+      <li><a class="part" href="docs-trouble.html">When something goes wrong</a></li>
+      <li><a class="part" href="docs-app.html">The Mac app</a></li>
+      <li><a class="part" href="docs-reference.html">Reference</a></li>
+    </ul>
+  </div>
+</details>
+
+<main id="main" class="doc guide">
+  <p class="meta"><a href="integrations.html">Integrations</a> · <time datetime="2026-12-24">24 December 2026</time> · 6 min read</p>
+  <h1 class="doc-title">Azure, az and Terraform&#x27;s azurerm with ocluso</h1>
+  <p class="doc-lede">Azure's own tools keep what signs you in as plain text: <code>az login</code> writes your sign-ins, and any service principal's secret, to files in <code>~/.azure</code>. Ocluso keeps a service principal's three values together in your keychain, gives scripts a token that ends within the hour, and shows you which of az's files it has to leave alone.</p>
+<figure class="diagram"><img src="diagram-azure.svg?v=dev" alt="az keeps and renews your sign-in. When a script starts, ocluso asks az for an access token, which Microsoft makes for at most an hour, and gives it to that one command as AZURE_ACCESS_TOKEN. No client secret is involved." width="460" height="658" loading="lazy"></figure>
+<h2 id="at-a-glance">At a glance</h2>
+<div class="table-wrap"><table><tbody><tr><th scope="row">Works with</th><td>the Terraform and OpenTofu azurerm provider, Azure's SDKs, scripts and REST calls, <code>az</code>, <code>kubectl</code> on AKS, Key Vault</td></tr><tr><th scope="row">What ocluso keeps</th><td>a service principal's client ID, secret and tenant ID; references to Key Vault; nothing for your az sign-in, which az keeps itself</td></tr><tr><th scope="row">What a command gets</th><td>the three values of a service principal, or an access token for at most 60 minutes</td></tr><tr><th scope="row">Needs</th><td>ocluso<span class="ver">0.16</span></td></tr><tr><th scope="row">Set up in</th><td>3 minutes</td></tr></tbody></table></div>
+<h2 id="if-you-keep-the-default">If you keep the default</h2>
+<ul><li><strong><code>az login</code> writes your sign-ins to a plain file.</strong> <code>~/.azure/msal_token_cache.json</code> holds what az needs to keep signing in as you. On a Mac and on Linux it is plain text, and any program can read it.</li><li><strong>A service principal's secret is in a file too.</strong> After <code>az login --service-principal</code>, the secret is in <code>~/.azure/service_principal_entries.json</code>, and az reads it from there each time.</li><li><strong><code>ARM_CLIENT_SECRET</code> in your shell file</strong> goes to every program you start, not just Terraform.</li><li><strong>A client secret works from anywhere</strong> until its end date, or until someone deletes it.</li><li><strong>Three values travel apart.</strong> The client ID, the secret and the tenant ID end up in different notes and files, and one without the others is of no use.</li><li><strong>Agents read files.</strong> An AI agent asked to "fix the Azure auth error" opens <code>~/.azure</code>, and what it reads goes to the model provider.</li></ul>
+<h2 id="pick-the-path-that-fits">Pick the path that fits</h2>
+<div class="table-wrap"><table><thead><tr><th scope="col">You have</th><th scope="col">Run</th><th scope="col">Commands get</th></tr></thead><tbody><tr><th scope="row">Terraform or OpenTofu, and you sign in with <code>az login</code></th><td>nothing: azurerm uses az's sign-in itself</td><td>no secret from ocluso</td></tr><tr><th scope="row">A service principal with a secret</th><td><code>ocluso add ARM_CLIENT_ID --pair --for tofu,terraform</code></td><td>its three values, for that run</td></tr><tr><th scope="row">A script or curl that calls Azure's REST APIs</th><td><code>ocluso add AZURE_ACCESS_TOKEN --from azure://arm</code></td><td>a token for at most 60 minutes</td></tr><tr><th scope="row">App secrets in Key Vault</th><td><code>ocluso add NAME --from 'azure-kv://VAULT/SECRET'</code></td><td>the secret, read with your own az sign-in</td></tr></tbody></table></div>
+<h2 id="a-service-principal-three-values-kept-together">A service principal: three values, kept together</h2>
+<figure class="code"><pre><code>ocluso add ARM_CLIENT_ID --pair --for tofu,terraform     # asks for all three
+tofu plan</code></pre></figure>
+<p><strong>What ocluso does.</strong> <code>--pair</code> asks for all three values and stores all of them or none. In the app, paste one into <strong>Add Key</strong> and it asks for the others. When <code>tofu</code> starts, the shim gives it <code>ARM_CLIENT_ID</code>, <code>ARM_CLIENT_SECRET</code> and <code>ARM_TENANT_ID</code> for that run. <code>ARM_SUBSCRIPTION_ID</code> is no secret: leave it in the provider block or in your shell.</p>
+<p>Azure's SDKs read the same three values under other names:</p>
+<figure class="code"><pre><code>ocluso add AZURE_CLIENT_ID --pair
+ocluso run -t AZURE_CLIENT_ID -t AZURE_CLIENT_SECRET -t AZURE_TENANT_ID \
+  -- python deploy.py</code></pre></figure>
+<p>A second service principal gets a suffix, and its parts stay together: <code>AZURE_CLIENT_ID_CI</code> goes with <code>AZURE_CLIENT_SECRET_CI</code> and <code>AZURE_TENANT_ID_CI</code>.</p>
+<p><strong>Then take the secret out of az's file</strong>, if az had it:</p>
+<figure class="code"><pre><code>az logout --username APP_ID</code></pre></figure>
+<h2 id="your-az-sign-in-as-a-token-for-scripts">Your az sign-in as a token for scripts</h2>
+<figure class="code"><pre><code>az login                                              # as usual
+ocluso add AZURE_ACCESS_TOKEN --from azure://arm
+ocluso run -t AZURE_ACCESS_TOKEN -- sh -c \
+  'curl -s -H "Authorization: Bearer $AZURE_ACCESS_TOKEN" \
+     "https://management.azure.com/subscriptions?api-version=2022-12-01"'</code></pre></figure>
+<p><strong>What ocluso does.</strong> When the command starts, ocluso runs <code>az account get-access-token</code> with your own sign-in and gives the token to that one command. Microsoft ends it after at most 60 minutes. Nothing is stored: the reference is all ocluso keeps, so a fresh token is made each time.</p>
+<p>The word after <code>azure://</code> says what the token is for:</p>
+<div class="table-wrap"><table><thead><tr><th scope="col">Reference</th><th scope="col">A token for</th></tr></thead><tbody><tr><th scope="row"><code>azure://arm</code></th><td>Azure Resource Manager</td></tr><tr><th scope="row"><code>azure://graph</code></th><td>Microsoft Graph</td></tr><tr><th scope="row"><code>azure://storage</code>, <code>azure://keyvault</code>, <code>azure://sql</code>, <code>azure://devops</code></th><td>those services</td></tr><tr><th scope="row"><code>azure://batch</code>, <code>azure://data-lake</code>, <code>azure://media</code>, <code>azure://oss-rdbms</code></th><td>those services</td></tr><tr><th scope="row"><code>azure://management.azure.com</code></th><td>any host, for its <code>.default</code> scope</td></tr></tbody></table></div>
+<p>Add <code>?tenant=…</code> or <code>?subscription=…</code> for another tenant or subscription than az's current one.</p>
+<p><strong>Only scripts and REST calls can use it.</strong> Terraform's azurerm provider and az itself take no access token. They sign in themselves, azurerm through az with <code>ARM_USE_CLI</code>.</p>
+<h2 id="key-vault">Key Vault</h2>
+<p>Your app's own secrets can stay in Azure Key Vault:</p>
+<figure class="code"><pre><code>ocluso add STRIPE_KEY --from 'azure-kv://shop-vault/stripe-key'
+ocluso run -t STRIPE_KEY -- npm run dev</code></pre></figure>
+<p>Ocluso keeps the reference and runs <code>az keyvault secret show</code> with your sign-in each time. It can also write there<span class="ver">0.16</span>: <code>ocluso rotate STRIPE_KEY</code> puts the new value in the vault as a new version, after asking. See <a href="guide-secret-managers.html#writing-to-a-manager">secret managers</a>.</p>
+<h2 id="what-az-keeps-itself">What az keeps itself</h2>
+<p>Some of az's files can't be moved without breaking az. <code>ocluso logins</code> and <code>ocluso report</code> show them, with the reason:</p>
+<div class="table-wrap"><table><thead><tr><th scope="col">File</th><th scope="col">Why it stays</th><th scope="col">Better</th></tr></thead><tbody><tr><th scope="row"><code>~/.azure/msal_token_cache.json</code>, your sign-ins</th><td>az renews them and writes them back</td><td>on a Mac with Company Portal: <code>az config set core.enable_broker_on_mac=true</code> (az 2.91 or later, a preview), <code>az account clear</code>, then <code>az login</code>, and the broker keeps them. Otherwise <code>az logout</code> where you don't need it</td></tr><tr><th scope="row"><code>~/.azure/service_principal_entries.json</code></th><td>az reads the secret from the file itself, and can't ask another program</td><td><code>az logout --username APP_ID</code>, and give Terraform and the SDKs the secret from ocluso, as above</td></tr><tr><th scope="row"><code>~/.azure/accessTokens.json</code></th><td>left over from az before 2.30, which no newer az reads</td><td>delete it</td></tr></tbody></table></div>
+<p>AI agents that use ocluso's guard are stopped from reading these files.</p>
+<h2 id="aks">AKS</h2>
+<p>What <code>az aks get-credentials</code> writes depends on the cluster. With Entra sign-in it is a command, <code>kubelogin</code>, and there is no key to move. Without it, the kubeconfig holds a certificate and a token with full rights over the cluster, and <code>ocluso kube move</code> takes both. See <a href="guide-kubernetes.html#aks">Kubernetes</a>.</p>
+<h2 id="check-it-works">Check it works</h2>
+<figure class="code"><pre><code>ocluso check ARM_CLIENT_SECRET          # asks Microsoft for a token
+ocluso check AZURE_ACCESS_TOKEN         # asks az for a token now
+ocluso logins                           # az's files still on disk
+ocluso log --since 1h</code></pre></figure>
+<h2 id="ocluso-s-defaults-and-when-to-tighten-them">Ocluso's defaults, and when to tighten them</h2>
+<div class="table-wrap"><table><thead><tr><th scope="col">By default</th><th scope="col">What that leaves open</th><th scope="col">Tighten it</th></tr></thead><tbody><tr><th scope="row">Linked commands get the service principal in every folder</th><td>any repository's <code>tofu</code> uses it</td><td>link only what needs it; <code>ocluso use</code> per folder</td></tr><tr><th scope="row">AI agents may use the service principal</th><td>an agent's <code>tofu apply</code> runs with its rights</td><td><code>ocluso edit ARM_CLIENT_SECRET --no-agents</code>, and a principal with few rights for agents</td></tr><tr><th scope="row">The <code>azure://</code> token is made with your own sign-in</th><td>a script can do anything you can</td><td>sign in to az with a less powerful account for everyday work</td></tr><tr><th scope="row">A command gets the client secret itself</th><td>a copied secret works from anywhere until its end date</td><td>a short end date in Entra, and <code>ocluso rotate</code> when you replace it</td></tr><tr><th scope="row">az's own sign-in stays in <code>~/.azure</code>, in plain text</th><td>any program can use az as you, or copy the file</td><td>the broker, on a Mac with Company Portal; <code>az logout</code> on machines you don't use for Azure</td></tr></tbody></table></div>
+<h2 id="what-ocluso-doesn-t-do">What ocluso doesn't do</h2>
+<ul><li>It can't take over az's own sign-in, and it can't give az or azurerm an access token.</li><li>It makes no short-lived key from a service principal's secret: a command that needs the principal gets the secret.</li><li><code>ocluso check</code> says whether a service principal works, not what it may do or when its secret ends. Look those up in Entra.</li><li>In CI, use <a href="https://learn.microsoft.com/entra/workload-id/workload-identity-federation">workload identity federation</a> so no secret exists at all.</li></ul>
+<h2 id="in-the-docs">In the docs</h2>
+<ul><li><a href="docs-manage.html#short-lived">Short-lived credentials</a></li><li><a href="docs-bring.html#managers">1Password, Vault and others</a></li><li><a href="docs-bring.html#logins">Logins of gh, npm, docker…</a></li></ul>
+<aside class="try-it"><h2>See what's lying around on your computer</h2><p>Free and open source. It changes nothing and sends nothing.</p><pre><code>brew install deeajayi/tap/ocluso
+ocluso report</code></pre></aside>
+  <nav class="next" aria-label="More guides">
+    <a href="guide-google-cloud.html">Google Cloud, gcloud and GKE with ocluso<span>Before this</span></a>
+    <a href="guide-terraform.html">Terraform and OpenTofu with ocluso<span>Next</span></a>
+  </nav>
+</main>
+</div>
+
+<footer>
+  <div class="wrap foot">
+    <div><a class="brand" href="index.html"><svg aria-hidden="true"><use href="#i-logo"/></svg>Ocluso</a><p>Open source under Apache 2.0. This site counts visits with <a href="https://www.goatcounter.com">GoatCounter</a>: no cookies, nothing about you.</p></div>
+    <div><h3>Product</h3><ul><li><a href="index.html#features">Features</a></li><li><a href="index.html#install">Install</a></li><li><a href="https://github.com/DeeAjayi/ocluso/releases">Releases</a></li></ul></div>
+    <div><h3>Docs</h3><ul><li><a href="docs-start.html#quickstart">Quick start</a></li><li><a href="docs-reference.html#commands">Commands</a></li><li><a href="integrations.html">Integrations</a></li><li><a href="docs-reference.html#security">Security model</a></li><li><a href="articles.html">Articles</a></li></ul></div>
+    <div><h3>Project</h3><ul><li><a href="https://github.com/DeeAjayi/ocluso">GitHub</a></li><li><a href="https://github.com/DeeAjayi/ocluso/issues">Issues</a></li><li><a href="https://github.com/DeeAjayi/ocluso/blob/main/SECURITY.md">Report a vulnerability</a></li></ul></div>
+  </div>
+</footer>
+
+<div id="copy-status" class="sr-only" aria-live="polite"></div>
+</body>
+</html>
