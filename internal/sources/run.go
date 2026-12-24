@@ -427,6 +427,15 @@ func (s *Source) find(path []string) string {
 // Installed reports whether the manager's tool is there. It runs nothing.
 func (s *Source) Installed(o Options) bool { return s.mint || s.find(searchPath(o)) != "" }
 
+// Missing says which tool to install if the manager's is not there, or nil.
+// It runs nothing: for asking before the user is asked for anything.
+func (s *Source) Missing(o Options) error {
+	if s.Installed(o) {
+		return nil
+	}
+	return s.notInstalled()
+}
+
 // baseEnv is what any tool may see. Everything else is left out, because
 // other tools' keys may be in the environment.
 var baseEnv = []string{"HOME", "USER", "LOGNAME", "SHELL", "TMPDIR", "TERM", "TZ", "LANG", "LC_*", "XDG_*", "DISPLAY", "WAYLAND_DISPLAY", "DBUS_SESSION_BUS_ADDRESS",

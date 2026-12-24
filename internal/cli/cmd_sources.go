@@ -446,6 +446,9 @@ func (a *App) rotateFrom(t *store.Token, p *args) error {
 // writes it there. Everyone who reads that secret gets the new value, so a
 // person is asked first. It reports whether anything was written.
 func (a *App) rotateInto(t *store.Token, p *args, src *sources.Source) (bool, error) {
+	if err := src.Missing(a.sourceOptions()); err != nil { // before the new key is asked for
+		return false, fmt.Errorf("nothing was changed: %s is kept in %s, and %w", t.Name, src.Name, err)
+	}
 	if !p.has("yes") && !a.stdinTTY() { // before the value is taken from a pipe
 		return false, fmt.Errorf("nothing was changed: the new value of %s would be written to %s (%s), for everyone who reads it there. If that is what you want, run it again with --yes", t.Name, src.Name, printable(t.From))
 	}

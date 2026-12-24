@@ -54,6 +54,9 @@ func (a *App) addInto(p *args, name, place string) error {
 	if err != nil {
 		return usagef("%v", err)
 	}
+	if err := src.Missing(a.sourceOptions()); err != nil { // before the key is asked for
+		return fmt.Errorf("%s was not added: it would be kept in %s, and %w. To keep this one on this computer: ocluso add %s --store keychain", name, src.Name, err, name)
+	}
 	ref, err := sources.Child(place, name)
 	if err != nil {
 		return fmt.Errorf("%s was not added: %w. To keep this one on this computer: ocluso add %s --store keychain", name, err, name)
@@ -139,6 +142,9 @@ func (a *App) migrateInto(p *args) error {
 	}
 	if len(p.pos) == 0 {
 		return usagef("name the keys to move there: ocluso migrate --to %s NAME...   (a place others can read is not filled with all your keys at once)", shellQuote(place))
+	}
+	if err := src.Missing(a.sourceOptions()); err != nil {
+		return fmt.Errorf("nothing was moved: %s: %w", src.Name, err)
 	}
 	f, err := a.load()
 	if err != nil {
@@ -242,6 +248,9 @@ func (a *App) storeKey(t *store.Token, value string, detect bool, via string) (b
 	src, err := sources.At(place)
 	if err != nil {
 		return local()
+	}
+	if err := src.Missing(a.sourceOptions()); err != nil { // before anything is written anywhere
+		return "", "", fmt.Errorf("new keys are kept in %s, and %w. Or keep them on this computer: ocluso backend set keychain", src.Name, err)
 	}
 	here := storeLabel(firstNonEmpty(f.Settings.Backend, keyring.PlatformDefault()))
 	ref, err := sources.Child(place, t.Name)

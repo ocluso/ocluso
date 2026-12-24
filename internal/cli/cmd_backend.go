@@ -310,8 +310,8 @@ func (a *App) backendPlace(place string) error {
 	if err != nil {
 		return usagef("%v", err)
 	}
-	if !src.Installed(a.sourceOptions()) {
-		return fmt.Errorf("the command-line tool of %s is not installed or not on PATH, so nothing was changed", src.Name)
+	if err := src.Missing(a.sourceOptions()); err != nil {
+		return fmt.Errorf("nothing was changed: %s: %w", src.Name, err)
 	}
 	if err := a.update(func(f *store.File) error {
 		f.Settings.KeepAt = place

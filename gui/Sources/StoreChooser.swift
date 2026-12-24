@@ -65,7 +65,7 @@ struct StoreChooser: View {
                     .textFieldStyle(.roundedBorder).font(.ui(size: 13, design: .monospaced)).autocorrectionDisabled().labelsHidden()
                     .onSubmit(usePlace)
                     .accessibilityLabel("Place in \(managerName)")
-                Button(store.keepAt.map(Self.scheme) == choice ? "Change" : "Use") { usePlace() }.disabled(busy || typed.isEmpty || typed == store.keepAt)
+                Button(store.keepAt.map(Self.scheme) == choice ? "Change" : "Use") { usePlace() }.disabled(busy || typed.isEmpty || typed == store.keepAt || manager?.installed == false)
             }
             Group {
                 if let at = store.keepAt, typed == at {
