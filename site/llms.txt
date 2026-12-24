@@ -7,7 +7,7 @@ Install: `brew install deeajayi/tap/ocluso` (the Mac app: `brew install --cask d
 ## What setup changes
 - It asks first. `ocluso setup` lists every file it would change (one line in the shell file, and each AI tool's own settings), shows a diff on request, and changes nothing until the user says yes. It keeps a backup of each file.
 - One command undoes it. `ocluso teardown` puts the files back as they were; the keys stay in the keychain.
-- The terminal is a choice. At that question the user can leave their terminal as it is (`ocluso setup --agents-only`): only their AI tools are connected, the shell file is not changed, and in a terminal they start what needs a key with `ocluso run -- COMMAND`. Then Claude Code still gets keys for linked commands by itself; other AI tools use `ocluso run` or Ocluso's MCP tool.
+- The terminal is a choice. At that question, in `ocluso setup` and in the first run (plain `ocluso`), the user can leave their terminal as it is (`ocluso setup --agents-only`, `ocluso start --agents-only`): only their AI tools are connected, the shell file is not changed, and in a terminal they start what needs a key with `ocluso run -- COMMAND`. Then Claude Code still gets keys for linked commands by itself; other AI tools use `ocluso run` or Ocluso's MCP tool.
 - A wrapper exists only for a command the user linked a key to (`gh`, `tofu`), not for other programs. With `mise activate`, which puts its own folder first on PATH, such a command runs without its key: use `mise activate --shims` or `ocluso run -- COMMAND`.
 
 ## When it fits

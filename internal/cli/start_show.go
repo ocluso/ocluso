@@ -95,24 +95,33 @@ func (a *App) printStartRows(rows []startRow) {
 	}
 }
 
-// confirmPlan asks once. "d" lists the settings files first.
-func (a *App) confirmPlan(changes []setup.Change) bool {
+// confirmPlan asks once: "y", or "" for no. "d" lists the settings files
+// first. also, when set, is one more way to say yes, answered with "a".
+func (a *App) confirmPlan(changes []setup.Change, also string) string {
 	tty, err := os.OpenFile("/dev/tty", os.O_RDWR, 0)
 	if err != nil {
-		return false
+		return ""
 	}
 	defer tty.Close()
 	in := bufio.NewReader(tty)
 	for {
-		more := ""
-		if len(changes) > 0 {
-			more = " (d lists the settings files)"
+		if also != "" { // one more way to say yes: each answer is spelled out
+			fmt.Fprintf(tty, "\nGo ahead?  [y] yes   [a] %s   [d] list the settings files   [N] no: ", also)
+		} else {
+			more := ""
+			if len(changes) > 0 {
+				more = " (d lists the settings files)"
+			}
+			fmt.Fprintf(tty, "\nGo ahead?%s [y/N] ", more)
 		}
-		fmt.Fprintf(tty, "\nGo ahead?%s [y/N] ", more)
 		line, err := in.ReadString('\n')
 		switch strings.ToLower(strings.TrimSpace(line)) {
 		case "y", "yes":
-			return true
+			return "y"
+		case "a":
+			if also != "" {
+				return "a"
+			}
 		case "d":
 			if err == nil && len(changes) > 0 {
 				a.printf("\n")
@@ -120,7 +129,7 @@ func (a *App) confirmPlan(changes []setup.Change) bool {
 				continue
 			}
 		}
-		return false
+		return ""
 	}
 }
 

@@ -1322,8 +1322,10 @@ If you'd rather nothing changed PATH in your terminal:
   file, so they are not there.
 - In your terminal, start what needs a key with `ocluso run -t NAME -- COMMAND`, or declare
   the keys once in the repository's `.ocluso.toml` and use `ocluso run -- COMMAND`.
-- Plain `ocluso`, the first-run command, doesn't offer that answer, because it also takes keys out
-  of your shell files. Run `ocluso setup --agents-only` first, and it keeps to it.
+- Plain `ocluso`, the first-run command, offers the same answer at its `Go ahead?`, and
+  `ocluso start --agents-only` gives it without asking. It still moves the keys it found out of
+  your shell files, so there the answer reads "yes, but leave ocluso out of my terminal": your
+  terminal no longer gets those keys by itself, and it tells you so.
 - `ocluso shims rm COMMAND` removes one shim. `ocluso convert --no-shim` doesn't add one.
 
 ### Stop a key from being committed

@@ -111,3 +111,72 @@ func TestSetupOffersTheChoiceOnlyWhereItFits(t *testing.T) {
 		"yes connects both: %d\n%s", code, out)
 	must(t, strings.Contains(s.read(rc), ">>> ocluso"), "yes did not connect the shell")
 }
+
+// The first run asks the same thing, since that is the setup a new user
+// meets. Their keys still leave the shell file, so the answer says what stays
+// out, and the end says what the terminal no longer gets by itself.
+func TestStartLeavesTheTerminalWhenAsked(t *testing.T) {
+	s, rc, mine := agentsOnlyHome(t)
+	gh := randomToken("gh"+"p_", 35) + "1"
+	os.WriteFile(filepath.Join(s.fakebin, "gh"), []byte("#!/bin/sh\necho \"gh=${GITHUB_TOKEN:+set}\"\n"), 0o755)
+	os.WriteFile(filepath.Join(s.home, rc), []byte(mine+"export GITHUB_TOKEN="+gh+"\n"), 0o644)
+
+	out := onTTY(t, s, s.home, []string{"GITHUB_TOKEN=" + gh}, [][2]string{{"Go ahead?", "a\n"}, {"Done.", ""}}, "start", "--no-check")
+	must(t, strings.Contains(out, "[a] yes, but leave ocluso out of my terminal") && strings.Contains(out, "Left out:") && strings.Contains(out, rc),
+		"the answer is offered, and the shell file is named as left out:\n%s", out)
+	must(t, strings.Contains(out, "no longer gets the keys it moved by itself") && strings.Contains(out, "ocluso run -- COMMAND") && strings.Contains(out, "ocluso setup --only shell"),
+		"it says what that means and the way back:\n%s", out)
+	must(t, strings.Contains(out, "unset GITHUB_TOKEN") && !strings.Contains(out, "New terminals are ready"), "this terminal still holds the key:\n%s", out)
+	want := mine + ": # GITHUB_TOKEN is now in ocluso\n" // the key's line, and nothing of ocluso's own
+	must(t, s.read(rc) == want, "the key is gone and nothing was added:\n%s", s.read(rc))
+	must(t, strings.Contains(s.read(".claude/settings.json"), "ocluso"), "Claude Code was not connected")
+	s.assertNoLeak(gh)
+	st, _, _ := s.tw("", nil, "setup", "--status")
+	must(t, strings.Contains(st, "left out"), "status:\n%s", st)
+	run, errb, code := s.tw("", nil, "run", "--", "gh")
+	must(t, code == 0 && strings.Contains(run, "gh=set"), "ocluso run gives the key: %d %s %s", code, run, errb)
+
+	// Later runs keep to it.
+	out, errb, code = s.tw("", nil, "start", "--yes", "--no-check")
+	must(t, code == 0 && s.read(rc) == want, "a later start changed the shell file: %d %s %s\n%s", code, out, errb, s.read(rc))
+}
+
+// With no key in a shell file, the terminal does stay as it is, and the
+// answer says so in setup's words.
+func TestStartLeavesTheTerminalWithNoKeysThere(t *testing.T) {
+	s, rc, mine := agentsOnlyHome(t)
+	out := onTTY(t, s, s.home, nil, [][2]string{{"Go ahead?", "a\n"}, {"op://Private/GitHub/token: ", "\n"}}, "start", "--no-check")
+	must(t, strings.Contains(out, "[a] yes, but leave my terminal as it is") && strings.Contains(out, "Your terminal is left as it is: ocluso is not in your shell file"),
+		"setup's words:\n%s", out)
+	must(t, s.read(rc) == mine && strings.Contains(s.read(".claude/settings.json"), "ocluso"), "shell file:\n%s", s.read(rc))
+
+	// Yes alone connects both, as before.
+	s2, rc2, _ := agentsOnlyHome(t)
+	out = onTTY(t, s2, s2.home, nil, [][2]string{{"Go ahead?", "y\n"}, {"op://Private/GitHub/token: ", "\n"}}, "start", "--no-check")
+	must(t, strings.Contains(s2.read(rc2), ">>> ocluso") && !strings.Contains(out, "left as it is:"), "yes:\n%s", out)
+
+	// Nothing to choose with no AI tool to connect.
+	s3 := newSandbox(t)
+	out = onTTY(t, s3, s3.home, nil, [][2]string{{"Go ahead?", "n\n"}}, "start", "--no-check")
+	must(t, !strings.Contains(out, "[a]"), "no AI tool here:\n%s", out)
+}
+
+// The same for the app and for scripts, which don't answer questions.
+func TestStartAgentsOnlyOption(t *testing.T) {
+	s, rc, mine := agentsOnlyHome(t)
+	gh := randomToken("gh"+"p_", 35) + "1"
+	os.WriteFile(filepath.Join(s.fakebin, "gh"), []byte("#!/bin/sh\n"), 0o755)
+	os.WriteFile(filepath.Join(s.home, rc), []byte(mine+"export GITHUB_TOKEN="+gh+"\n"), 0o644)
+
+	out, _, code := s.tw("", nil, "start", "--dry-run", "--agents-only")
+	must(t, code == 0 && strings.Contains(out, "connect Claude Code") && !strings.Contains(out, "your shell"), "the plan leaves the shell out:\n%s", out)
+	out, errb, code := s.tw("", nil, "start", "--yes", "--no-check", "--agents-only")
+	must(t, code == 0 && s.read(rc) == mine+": # GITHUB_TOKEN is now in ocluso\n" && strings.Contains(out, "no longer gets the keys it moved by itself"),
+		"start --agents-only: %d %s %s\n%s", code, out, errb, s.read(rc))
+	st, _, _ := s.tw("", nil, "setup", "--status")
+	must(t, strings.Contains(st, "left out"), "status:\n%s", st)
+
+	s.tw("", nil, "setup", "--only", "shell", "--yes")
+	_, errb, code = s.tw("", nil, "start", "--yes", "--agents-only")
+	must(t, code != 0 && strings.Contains(errb, "connected already"), "connected: %d %s", code, errb)
+}

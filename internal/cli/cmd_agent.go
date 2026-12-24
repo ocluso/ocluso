@@ -99,7 +99,7 @@ func (a *App) cmdSetup(in []string, isSetup bool) error {
 		case len(o.Only) > 0:
 			return usagef("--agents-only and --only say two different things: give one")
 		case terminalConnected(o):
-			return errors.New("your terminal is connected already, and setup takes nothing away. To have ocluso for your AI agents only: ocluso teardown --only shell")
+			return errors.New(terminalAlready)
 		}
 		o.Skip = []string{"shell"}
 	}
@@ -199,17 +199,9 @@ func (a *App) cmdSetup(in []string, isSetup bool) error {
 				continue
 			}
 			if ans == "a" && agentsOnly {
-				var left []string
-				for _, c := range changes {
-					if c.Component == "shell" {
-						left = append(left, c.Display)
-					}
-				}
-				leaveTerminal(&o)
-				if changes, err = setup.PlanSetup(o); err != nil {
+				if changes, err = a.leaveTerminalOut(&o, changes); err != nil {
 					return err
 				}
-				a.printf("Left out: %s\n", strings.Join(left, ", "))
 				break
 			}
 			if ans != "y" && ans != "yes" {
@@ -292,6 +284,27 @@ func leaveTerminal(o *setup.Options) {
 	o.Only = rest
 }
 
+// terminalAlready answers --agents-only where the terminal is connected.
+const terminalAlready = "your terminal is connected already, and setup takes nothing away. To have ocluso for your AI agents only: ocluso teardown --only shell"
+
+// leaveTerminalOut is the answer "yes, but not my terminal" to a plan: it
+// names the shell files that stay as they are and plans the rest again.
+func (a *App) leaveTerminalOut(o *setup.Options, changes []setup.Change) ([]setup.Change, error) {
+	var left []string
+	for _, c := range changes {
+		if c.Component == "shell" {
+			left = append(left, c.Display)
+		}
+	}
+	leaveTerminal(o)
+	rest, err := setup.PlanSetup(*o)
+	if err != nil {
+		return nil, err
+	}
+	a.printf("Left out: %s\n", strings.Join(left, ", "))
+	return rest, nil
+}
+
 // terminalLeft reports whether a setup with o leaves the user's terminal alone.
 func terminalLeft(o setup.Options) bool { return !setup.Wanted(o)["shell"] }
 
@@ -331,11 +344,31 @@ func (a *App) sayTerminalLeftOut(o setup.Options) {
 	a.terminalLeftWords(o)
 }
 
-// terminalLeftWords says what a left-out terminal means, also for the AI
-// tools that find ocluso's commands through the shell file: all but Claude
-// Code, which puts them first itself.
-func (a *App) terminalLeftWords(o setup.Options) {
-	a.printf("Your terminal is left as it is: ocluso is not in your shell file. There, start what needs a key with: ocluso run -- COMMAND\n")
+// terminalLeftWords says what a left-out terminal means, and the way back.
+func (a *App) terminalLeftWords(o setup.Options) { a.printf("%s", terminalLeftText(o, nil)) }
+
+// terminalLeftText is what a left-out terminal means, also for the AI tools
+// that find ocluso's commands through the shell file: all but Claude Code,
+// which puts them first itself. moved names the keys that `start` took out of
+// the shell files just now: the terminal had those by itself until then.
+func terminalLeftText(o setup.Options, moved []string) string {
+	text := "Your terminal is left as it is: ocluso is not in your shell file. There, start what needs a key with: ocluso run -- COMMAND\n"
+	if len(moved) > 0 {
+		text = "Ocluso is not in your shell file, so your terminal no longer gets the keys it moved by itself. There, start what needs one with: ocluso run -- COMMAND\n"
+		var held []string
+		for _, n := range moved {
+			if os.Getenv(n) != "" && !contains(held, n) {
+				held = append(held, n)
+			}
+		}
+		if len(held) > 0 {
+			them := "them"
+			if len(held) == 1 {
+				them = "it"
+			}
+			text += "This terminal still holds " + plural(len(held), "key") + " until you close it. To drop " + them + " now, paste:\n\n  unset " + strings.Join(held, " ") + "\n\n"
+		}
+	}
 	var through []string
 	for _, t := range setup.Tools(o) {
 		if setup.UsesShell(t.ID) && t.Status != "not_installed" {
@@ -347,9 +380,9 @@ func (a *App) terminalLeftWords(o setup.Options) {
 		if len(through) > 1 {
 			verb = "find"
 		}
-		a.printf("%s %s ocluso's commands through your shell file, so there too a command gets its key with `ocluso run -- COMMAND` or ocluso's own tool. Claude Code needs no shell file for that.\n", andList(through), verb)
+		text += fmt.Sprintf("%s %s ocluso's commands through your shell file, so there too a command gets its key with `ocluso run -- COMMAND` or ocluso's own tool. Claude Code needs no shell file for that.\n", andList(through), verb)
 	}
-	a.printf("To connect it after all: ocluso setup --only shell\n")
+	return text + "To connect it after all: ocluso setup --only shell\n"
 }
 
 // shownTool is a component's name in a sentence.

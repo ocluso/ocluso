@@ -49,7 +49,7 @@ func (a *App) cmdStart(in []string) error {
 	if err := a.refuseAgent("first-time setup"); err != nil {
 		return err
 	}
-	p, err := parse(in, []spec{{"yes", "y", kBool}, {"dry-run", "n", kBool}, {"no-check", "", kBool}, {"json", "", kBool}, {"skip", "", kMulti}, {"for", "", kString}}, false)
+	p, err := parse(in, []spec{{"yes", "y", kBool}, {"dry-run", "n", kBool}, {"no-check", "", kBool}, {"json", "", kBool}, {"skip", "", kMulti}, {"for", "", kString}, {"agents-only", "", kBool}}, false)
 	if err != nil {
 		return err
 	}
@@ -90,6 +90,12 @@ func (a *App) cmdStart(in []string) error {
 	o, err := a.setupOptions(p)
 	if err != nil {
 		return err
+	}
+	if p.has("agents-only") {
+		if terminalConnected(o) {
+			return errors.New(terminalAlready)
+		}
+		leaveTerminal(&o)
 	}
 	changes, skipped, err := a.planStartSetup(&o)
 	if err != nil {
@@ -161,6 +167,11 @@ func (a *App) cmdStart(in []string) error {
 		default:
 			a.printf("Everything is set up already. Your keys: ocluso list\n")
 		}
+		if contains(o.Skip, "shell") && !p.has("dry-run") { // --agents-only, with nothing else to do
+			if err := a.keepTerminalChoice(o, true); err != nil {
+				return err
+			}
+		}
 		if first {
 			_, err := a.firstKey(!p.has("no-check"))
 			return err
@@ -204,8 +215,25 @@ func (a *App) cmdStart(in []string) error {
 		a.printf("\nDry run: nothing was changed.\n")
 		return nil
 	}
-	if ask && !a.confirmPlan(changes) {
-		return errors.New("aborted; nothing changed")
+	if ask {
+		// Offered where the plan connects the terminal beside an AI tool. With
+		// keys leaving the shell files, the terminal does not stay as it is.
+		also := ""
+		if canLeaveTerminal(o, changes) {
+			also = "yes, but leave my terminal as it is"
+			if linked > 0 {
+				also = "yes, but leave ocluso out of my terminal"
+			}
+		}
+		switch a.confirmPlan(changes, also) {
+		case "y":
+		case "a":
+			if changes, err = a.leaveTerminalOut(&o, changes); err != nil {
+				return err
+			}
+		default:
+			return errors.New("aborted; nothing changed")
+		}
 	}
 	a.printf("\n")
 
@@ -250,6 +278,11 @@ func (a *App) cmdStart(in []string) error {
 		}
 		noteVersion()
 		a.audit(audit.Entry{Event: "setup", Via: "cli", Result: plural(len(changes), "file") + " changed"})
+	}
+	if contains(o.Skip, "shell") { // remembered, so that a later setup keeps to it
+		if err := a.keepTerminalChoice(o, false); err != nil {
+			return fmt.Errorf("%w (your keys are stored; your shell files still have them)", err)
+		}
 	}
 	if err := a.startClean(ks); err != nil {
 		a.eprintf("ocluso: warning: %v\n", err)
@@ -305,7 +338,9 @@ func (a *App) cmdStart(in []string) error {
 		a.showMasked(f, done)
 	}
 	end := a.paint(a.Stdout, bold, "Done.") + " New terminals are ready"
-	if !terminalConnected(o) && setup.LeftOut(o, "shell") { // a choice made with `ocluso setup`
+	if contains(o.Skip, "shell") { // chosen just now: what it means, once
+		end = a.paint(a.Stdout, bold, "Done.") + "\n" + terminalLeftText(o, moved)
+	} else if !terminalConnected(o) && setup.LeftOut(o, "shell") { // chosen earlier
 		end = a.paint(a.Stdout, bold, "Done.") + " Your terminal is left as it is: there, start what needs a key with `ocluso run -- COMMAND`.\n"
 	} else if line := refreshLine(moved); line != "" && (len(changes) > 0 || len(moved) > 0) {
 		end += "; for this one, paste:\n\n  " + line + "\n"

@@ -122,7 +122,7 @@ shim dir: /Users/you/.config/ocluso/shims
       <li><strong>Claude Code</strong> puts Ocluso's shims first by itself at the start of a session, so <code>gh</code> and <code>tofu</code> get their keys there as before. <strong>Every other AI tool</strong> finds the shims through your shell file. Without it, a command they run gets its key with <code>ocluso run -- COMMAND</code> or through Ocluso's MCP tool.</li>
       <li>The hooks that stop a command which would read a key are in each tool's own settings, so they work either way. The <code>security</code> and <code>secret-tool</code> wrappers that back them up are in the shell file, so they are not there.</li>
       <li>In your terminal, start what needs a key with <code>ocluso run -t NAME -- COMMAND</code>, or declare the keys once in the repository's <code>.ocluso.toml</code> and use <code>ocluso run -- COMMAND</code>.</li>
-      <li>Plain <code>ocluso</code>, the first-run command, doesn't offer that answer, because it also takes keys out of your shell files. Run <code>ocluso setup --agents-only</code> first, and it keeps to it.</li>
+      <li>Plain <code>ocluso</code>, the first-run command, offers the same answer at its <code>Go ahead?</code>, and <code>ocluso start --agents-only</code> gives it without asking. It still moves the keys it found out of your shell files, so there the answer reads "yes, but leave ocluso out of my terminal": your terminal no longer gets those keys by itself, and it tells you so. <span class="ver">0.16</span></li>
       <li><code>ocluso shims rm COMMAND</code> removes one shim. <code>ocluso convert --no-shim</code> doesn't add one.</li>
     </ul>
     <h3 id="masking">What masking covers</h3>

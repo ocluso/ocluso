@@ -94,9 +94,10 @@ func with(a []option, b ...option) []option { return append(append([]option{}, a
 var commands = []*command{
 	{name: "start", group: gStart, main: true, short: "move your keys into ocluso and connect your tools",
 		usage: []string{"", "start [options]"}, human: true, also: "begin init onboard install",
-		long: "Finds the keys in your shell files, this folder's .env and your MCP settings. Shows one plan and asks once. Run it again any time: it only does what is left.",
+		long: "Finds the keys in your shell files, this folder's .env and your MCP settings. Shows one plan and asks once; answer `a` there to leave ocluso out of your terminal. Run it again any time: it only does what is left.",
 		opts: []option{oYes, oDry, {"for", "", "NAME=COMMAND,...", "which commands use a key; NAME= means only `ocluso run`", ""}, {"skip", "", "NAME,...", "leave these keys where they are", ""},
-			{"no-check", "", "", "don't ask the providers whether the keys work", ""}, {"json", "", "", "print the plan as JSON (with --dry-run)", ""}},
+			{"no-check", "", "", "don't ask the providers whether the keys work", ""}, {"json", "", "", "print the plan as JSON (with --dry-run)", ""},
+			{"agents-only", "", "", "connect your AI tools, and leave ocluso out of your terminal", ""}},
 		ex: [][2]string{{"Set everything up", "ocluso"}, {"See the plan, change nothing", "ocluso start --dry-run"}}, see: "doctor, teardown"},
 	{name: "report", group: gStart, main: true, short: "which of your keys could any program read right now?",
 		usage: []string{"report [--share | --summary] [--json]"}, also: "scan audit-keys",
