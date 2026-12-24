@@ -66,6 +66,16 @@ A program started without ocluso gets the text `ocluso://SHOP_STRIPE_SECRET_KEY`
 
 The plan warns about those it finds in the folder. To start anything with the references filled in: `ocluso run -- COMMAND`.
 
+In zsh and bash your terminal says so before the program runs, once per project and terminal (releases after 0.15.0):
+
+```
+$ node server.js
+ocluso: started this way, node gets no keys: .env has references (ocluso://…) that only ocluso fills in. Type instead:
+  ocluso run -- node server.js      To have plain `node` get them: ocluso shims add node
+```
+
+`npm install`, `node --version` and other commands that don't start your app get no hint. `npx` gets one without the second half: ocluso gives a linked `npx` no keys, because it runs packages from the internet. `export OCLUSO_NO_START_HINT=1` switches the hint off. A program started by an IDE's run button, a script or CI gets no hint: see [the README](../../README.md#keys-in-env-files) for the list.
+
 ## Installs get no keys
 
 `npm install`, `npx`, `yarn add`, `pnpm add` and `bun install` run code from every dependency. Without a prefix they get none of your app's keys. If an install really needs one, say so: `ocluso run -t NAME -- npm install`.

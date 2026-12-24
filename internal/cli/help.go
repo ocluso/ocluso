@@ -278,7 +278,9 @@ func manPage() string {
 			b.WriteString(".fi\n")
 		}
 	}
-	b.WriteString(".SH EXIT STATUS\n.nf\n" + esc(exitCodes) + "\n.fi\n.SH ENVIRONMENT\n.TP\n.B NO_COLOR\nNo colours.\n.TP\n.B OCLUSO_HOME\nWhere ocluso keeps names and settings, never values (default: ~/.config/ocluso).\n")
+	b.WriteString(".SH EXIT STATUS\n.nf\n" + esc(exitCodes) + "\n.fi\n.SH ENVIRONMENT\n.TP\n.B NO_COLOR\nNo colours.\n.TP\n.B OCLUSO_HOME\nWhere ocluso keeps names and settings, never values (default: ~/.config/ocluso).\n" +
+		".TP\n.B OCLUSO_NO_START_HINT\nSet in your shell file: the terminal no longer says what to type when a program is started without ocluso in a folder whose .env has references.\n" +
+		".TP\n.B OCLUSO_NO_ENV_NOTE\nSet in your shell file: the terminal no longer says when a key was exported in it.\n")
 	b.WriteString(".SH SEE ALSO\nhttps://github.com/DeeAjayi/ocluso\n")
 	return b.String()
 }

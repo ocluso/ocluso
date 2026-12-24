@@ -56,9 +56,9 @@ func TestHolding(t *testing.T) {
 
 func TestNames(t *testing.T) {
 	env := []byte("A=1\x00TW_EMPTY=\x00OCLUSO_ACTIVE=1\x00OCLUSO_INJECTED=GH_TOKEN,NPM_TOKEN\x00REF=ocluso://X\x00B=x=y\x00=odd\x00")
-	got, active, injected := names(env)
-	if strings.Join(got, ",") != "A,B" || !active || strings.Join(injected, ",") != "GH_TOKEN,NPM_TOKEN" {
-		t.Fatalf("got %v %v %v", got, active, injected)
+	got, active, injected, refs := names(env)
+	if strings.Join(got, ",") != "A,B" || !active || strings.Join(injected, ",") != "GH_TOKEN,NPM_TOKEN" || strings.Join(refs, ",") != "REF" {
+		t.Fatalf("got %v %v %v %v", got, active, injected, refs)
 	}
 }
 

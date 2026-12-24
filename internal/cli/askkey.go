@@ -213,6 +213,13 @@ func (a *App) hintOnce(in map[string]any, failed bool) string {
 	if err != nil {
 		return ""
 	}
+	// Started without ocluso where the .env has references: that explains more
+	// than what the provider answered. Once per conversation and folder.
+	cwd, _ := in["cwd"].(string)
+	if adv := a.startAdvice(firstNonEmpty(cwd, a.workDir()), command, true, false); adv.text != "" && os.Getenv(noStartHint) == "" &&
+		firstHint(session, "started without ocluso\x00"+adv.root, a.Now()) {
+		return adv.text
+	}
 	key, hint := a.keyHint(f, command, out)
 	if hint == "" || !firstHint(session, key, a.Now()) {
 		return ""

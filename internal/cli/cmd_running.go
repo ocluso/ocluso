@@ -44,7 +44,7 @@ type runningProgram struct {
 
 // programGroup puts the helpers of one program together.
 func programGroup(x runningProgram) string {
-	return fmt.Sprint(x.Kind, "\x00", x.Stored, "\x00", x.Name, "\x00", strings.Join(x.Vars, ","))
+	return fmt.Sprint(x.Kind, "\x00", x.Stored, "\x00", x.Name, "\x00", strings.Join(x.Vars, ","), "\x00", strings.Join(x.Refs, ","))
 }
 
 type runningContainer struct {
@@ -64,6 +64,10 @@ type runningResult struct {
 	// ocluso gave them their keys, and containers with a variable named like a
 	// key. Helpers of one program count once.
 	NotGiven int `json:"not_from_ocluso"`
+	// Unfilled counts the programs started without ocluso that hold a reference
+	// (ocluso://NAME) where a key should be. They hold no key, so they are not
+	// in NotGiven. Helpers of one program count once.
+	Unfilled int `json:"started_without_ocluso"`
 }
 
 func (a *App) cmdRunning(in []string) error {
@@ -151,7 +155,13 @@ func (a *App) scanRunning(f *store.File) runningResult {
 		}
 		h.Dir = runningDir(h.PID)
 		x := runningProgram{Holder: h, Fix: []string{}}
-		if h.Kind != running.Given {
+		if h.Kind == running.Unfilled {
+			x.Fix = unfilledFix(h)
+			if k := programGroup(x); !groups[k] {
+				groups[k] = true
+				r.Unfilled++
+			}
+		} else if h.Kind != running.Given {
 			for _, n := range h.Vars {
 				x.Stored = x.Stored || stored[n]
 			}
@@ -314,6 +324,15 @@ func programFix(h running.Holder, stored, exported map[string]bool, envFile stri
 	return fix
 }
 
+// unfilledFix is for a program that has a reference where a key should be.
+func unfilledFix(h running.Holder) []string {
+	in := ""
+	if h.Dir != "" && h.Dir != "/" {
+		in = "cd " + cdArg(h.Dir) + " && "
+	}
+	return []string{"Stop it and start it again as: " + in + "ocluso run -- COMMAND"}
+}
+
 func containerFix(c running.Container, envFile string, envKeys int) []string {
 	var fix []string
 	if envKeys > 0 {
@@ -432,7 +451,7 @@ func (a *App) printRunningResult(r runningResult) {
 					where += fmt.Sprintf(" and %s", plural(len(g.dirs)-1, "other folder"))
 				}
 			}
-			a.printf("  %s  %s  %s%s\n", printable(g.x.Name), pidList(g.pids), strings.Join(g.x.Vars, ", "), where)
+			a.printf("  %s  %s  %s%s\n", printable(g.x.Name), pidList(g.pids), strings.Join(append(append([]string{}, g.x.Vars...), unfilledRefs(g.x)...), ", "), where)
 			for _, f := range g.fix {
 				if fixes || strings.Contains(f, "ocluso convert") {
 					a.printf("      %s\n", printable(f))
@@ -450,6 +469,10 @@ func (a *App) printRunningResult(r runningResult) {
 			a.printf("  Often an app's own login for its helpers. If one is your key: ocluso add NAME, then restart the program through ocluso\n\n")
 			break
 		}
+	}
+	show("Started without ocluso: they have the text ocluso://… where a key should be", func(x runningProgram) bool { return x.Kind == running.Unfilled }, true)
+	if r.Unfilled > 0 {
+		a.printf("  From an IDE's run button, put that command in the run configuration, or start the program in the IDE's terminal.\n  A program that never uses those keys can stay as it is.\n\n")
 	}
 	var mine []string
 	n := 0
@@ -494,6 +517,15 @@ func (a *App) printRunningResult(r runningResult) {
 		a.printf("Docker's containers could not be read.\n")
 	}
 	a.printf("\nNames only, never values, and nothing was changed. Not seen: keys a program read from a file, keys a terminal\nexported after it started, other users' programs, macOS's own (such as /bin/zsh), and containers while Docker isn't running.\n")
+}
+
+// unfilledRefs are the variables to show for a program started without
+// ocluso; for any other, its keys are what matters.
+func unfilledRefs(x runningProgram) []string {
+	if x.Kind != running.Unfilled {
+		return nil
+	}
+	return x.Refs
 }
 
 func countNotGiven(cs []runningContainer) (n int) {
