@@ -1,6 +1,7 @@
 package eswatch
 
 import (
+	"fmt"
 	"os"
 	"slices"
 	"strings"
@@ -135,7 +136,7 @@ func TestFixture(t *testing.T) {
 	if !slices.Equal(chain, []string{"/usr/bin/python3", "/bin/zsh"}) {
 		t.Errorf("chain: %v", chain)
 	}
-	if found[4].Ocluso != "asked" || found[6].Ocluso != "item" || found[5].Ocluso != "" || found[0].Ocluso != "" {
+	if found[4].Ocluso != "asked" || found[6].Ocluso != "item" || found[5].Ocluso != "unproven" || found[0].Ocluso != "" {
 		t.Errorf("started by ocluso: %q %q %q", found[4].Ocluso, found[6].Ocluso, found[5].Ocluso)
 	}
 	if found[7].Quiet == "" || found[7].Repeats != 0 {
@@ -144,7 +145,11 @@ func TestFixture(t *testing.T) {
 	if found[11].UID != 501 || found[11].Args != nil {
 		t.Errorf("no arguments: %+v", found[11])
 	}
-	if st.Findings != 12 || st.Ours != 2 || st.NoValue != 2 || st.Quiet != 1 || st.Malformed != 2 || st.Missing != 2 || st.Dropped != 3 || st.Other != 1 {
+	// The reader's start: es_process_t's start_time, else when its exec was seen.
+	if !py.Reader.Start.Equal(time.Date(2026, 12, 21, 9, 0, 0, 0, time.UTC)) || found[5].Reader.Start.IsZero() {
+		t.Errorf("start times: %v %v", py.Reader.Start, found[5].Reader.Start)
+	}
+	if st.Findings != 12 || st.Ours != 2 || st.NoValue != 2 || st.Quiet != 1 || st.Malformed != 2 || st.Missing != 2 || st.Dropped != 3 || st.Other != 1 || st.Unproven != 1 {
 		t.Errorf("stats: %+v", st)
 	}
 	if st.Schemas[1] == 0 || st.Schemas[2] != 2 {
@@ -169,7 +174,7 @@ func TestTrustByPathOnly(t *testing.T) {
 	f, _ := os.ReadFile("testdata/handwritten.jsonl")
 	n := 0
 	w.Run(strings.NewReader(string(f)), func(Finding) { n++ }, nil)
-	if st := w.Stats(); n != 13 || st.Ours != 1 {
+	if st := w.Stats(); n != 13 || st.Ours != 1 || st.Unproven != 2 {
 		t.Errorf("found %d, stats %+v", n, st)
 	}
 	// Nor is a signature from another team ocluso's.
@@ -229,5 +234,31 @@ func TestLongLine(t *testing.T) {
 	}
 	if st := w.Stats(); n != 1 || st.Malformed != 1 || st.Lines != 2 {
 		t.Errorf("found %d, %+v", n, st)
+	}
+}
+
+// A file of ocluso's that the person could replace is no proof: its reads of
+// ocluso's items are marked for the log to decide, and others are any program's.
+func TestUnproven(t *testing.T) {
+	line := func(pid int, exe string, args string) string {
+		return fmt.Sprintf(`{"schema_version":1,"time":"2026-12-21T10:00:00Z","process":{"audit_token":{"pid":%d,"ruid":501},"ppid":1,"start_time":"2026-12-21T09:59:58Z","executable":{"path":%q}},`+
+			`"event":{"exec":{"target":{"audit_token":{"pid":%d,"ruid":501},"ppid":%d,"executable":{"path":"/usr/bin/security"}},"args":%s}}}`, pid, exe, pid+1, pid, args)
+	}
+	own := `["security","find-generic-password","-s","ocluso","-a","K","-w"]`
+	other := `["security","find-generic-password","-s","Chrome Safe Storage","-w"]`
+	tr := Trust{Services: []string{"ocluso"}, Unproven: []string{"/opt/homebrew/bin/oc"}}
+	var got []Finding
+	w := New(tr)
+	for _, l := range []string{line(10, "/opt/homebrew/bin/oc", own), line(20, "/tmp/ocluso", own), line(30, "/opt/homebrew/bin/oc", other), line(40, "/usr/bin/python3", own)} {
+		w.Line([]byte(l), func(f Finding) { got = append(got, f) }, nil)
+	}
+	if len(got) != 4 || got[0].Ocluso != "unproven" || got[1].Ocluso != "unproven" || got[2].Ocluso != "" || got[3].Ocluso != "" {
+		t.Fatalf("%+v", got)
+	}
+	if !got[0].Reader.Start.Equal(time.Date(2026, 12, 21, 9, 59, 58, 0, time.UTC)) || got[0].Reader.PID != 10 {
+		t.Errorf("reader: %+v", got[0].Reader)
+	}
+	if st := w.Stats(); st.Unproven != 2 || st.Ours != 0 {
+		t.Errorf("stats: %+v", st)
 	}
 }

@@ -260,7 +260,16 @@ ocluso) and `ocluso_version` (yours), `up_to_date`, `touch_id` (it can ask for T
 that moves things on, when there is one) and `keys`: for each, `hosts`, `methods`, `paths`,
 `agent_allowed`, `require_presence`, `in_policy`, `stored` (the broker has a value) and `moved`
 (ocluso has it as moved to the broker). A key that moved but that the policy no longer names is
-listed with `in_policy: false`. Never a value.
+listed with `in_policy: false`. Never a value. `keychain_watch` is the keychain watch's state
+(docs/KEYCHAIN_WATCH.md): `installed`, `on`, `reason` (why it is off, in words), `since`,
+`checked` (its daemon's last word), `reads` (found since it went on), `warning` and `fix`.
+
+`ocluso broker install --keychain-watch` adds the keychain watch to the install: a second
+LaunchDaemon, run as root, with its own root-owned copy of ocluso. The app asks for it with
+`"keychain_watch": true` in the setup request. `update` replaces its copy when it is there, and
+the uninstall takes it away with the broker. It needs Full Disk Access, which only an
+administrator can give; until then `broker status` says "Keychain watch off: eslogger has no
+Full Disk Access".
 
 **In the app** (decided 20 Dec 2026): the app guides the install, and the admin password is
 typed in macOS's own window, not in Terminal. (The person's MDM may block `osascript`, so not

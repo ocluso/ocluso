@@ -103,8 +103,13 @@ func (a *App) sweep(readLog bool) {
 		a.clockCheck() // the app runs this every minute
 	}
 	if readLog {
-		a.lockdownSweep("") // a locked agent whose settings loosened: within the app's minute
-		a.recordSweep()     // ocluso's record of its settings, checked with the Touch ID helper
+		a.lockdownSweep("")    // a locked agent whose settings loosened: within the app's minute
+		a.recordSweep()        // ocluso's record of its settings, checked with the Touch ID helper
+		if keychainWatchOn() { // what the root side's keychain watch found since the last look
+			if _, _, err := a.collectKeychainReads(keychainSpool(), keychainWatchDir() == systemWatchDir); err != nil {
+				fmt.Fprintf(a.Stderr, "ocluso: keychain watch: %v\n", err)
+			}
+		}
 	}
 	var items []alerts.Item
 	_ = updateSweep(func(st *sweepState) {

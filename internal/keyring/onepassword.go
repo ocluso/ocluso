@@ -75,6 +75,7 @@ func (o *onePassword) run(stdin []byte, args ...string) ([]byte, string, error) 
 	if o.vault != "" {
 		args = append(args, "--vault", o.vault)
 	}
+	beforeRead()
 	cmd := exec.Command(o.bin, args...)
 	if stdin != nil {
 		cmd.Stdin = bytes.NewReader(stdin)
