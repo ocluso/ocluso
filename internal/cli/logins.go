@@ -719,12 +719,17 @@ func (a *App) ghOwnLogin(f *store.File, cmd string, args []string, sel selection
 		}
 		out.aliases[k] = v
 	}
-	var left []string
+	var left, cmds []string
 	for _, n := range sel.names {
 		t := findToken(f, n)
 		if aliased[n] || t != nil && (contains(t.EnvFor("gh"), "GH_TOKEN") || contains(t.EnvFor("gh"), "GITHUB_TOKEN")) {
 			if t != nil && !contains(left, t.Name) {
 				left = append(left, t.Name)
+				for _, c := range t.Commands {
+					if !contains(cmds, c) {
+						cmds = append(cmds, c)
+					}
+				}
 			}
 			continue
 		}
@@ -732,6 +737,20 @@ func (a *App) ghOwnLogin(f *store.File, cmd string, args []string, sel selection
 	}
 	if signsIn && len(left) > 0 && !ghAuth(args, "logout") {
 		a.eprintf("ocluso: this is gh's own login. Other gh commands keep using %s, which is linked to gh.\n", strings.Join(left, ", "))
+	}
+	// A person who asks gh for its login gets it as it is: ocluso does not keep
+	// it, so can't hide it. `export GITHUB_TOKEN=$(gh auth token)` then leaves it
+	// in the terminal for every program started there, and for an echo. Say so
+	// where a person reads it, not to a program that asks (git does, all day).
+	if e, ok := a.Stderr.(*os.File); ok && ghAuth(args, "token") && len(left) > 0 && isTerminal(e) && os.Getenv("OCLUSO_NO_ENV_NOTE") == "" {
+		if slices.Sort(cmds); len(cmds) == 0 { // the folder's file asked for it
+			cmds = []string{"gh"}
+		}
+		gets := " already get "
+		if len(cmds) == 1 {
+			gets = " already gets "
+		}
+		a.eprintf("ocluso: this is gh's own login, which ocluso does not keep, so it is not hidden. No need to put it in a variable: %s.\n", andList(cmds)+gets+andList(left))
 	}
 	return out
 }
