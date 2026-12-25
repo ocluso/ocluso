@@ -28,8 +28,12 @@ logtools-down:
 	$(LOGTOOLS) down -v
 app: build
 	gui/build-app.sh build/ocluso
-# The app for other people's Macs, in two steps. The second sends it to Apple
-# and needs the notary key, which AI agents can't use.
+# The app for other people's Macs. A release makes it by itself: pushing a v* tag
+# builds, signs, notarizes and publishes it (.github/workflows/release.yml, job "app"),
+# and the Homebrew tap then reads the release. These three do the same by hand, on a
+# checkout of the tag, for when that workflow can't.
+# In two steps: the second sends it to Apple and needs the notary key, which AI agents
+# can't use.
 app-signed:
 	gui/release-app.sh build
 app-release: app-signed

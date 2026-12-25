@@ -1,15 +1,37 @@
 name: Release
 
-# Push a tag like v0.1.0 to build the CLI archives and publish a GitHub release.
-# The macOS app is not built here: gui/release-app.sh signs and notarizes it on a Mac.
+# Push a tag like v0.1.0 to build the CLI archives and the macOS app, and publish a GitHub
+# release with all of them. Nothing is done by hand, and nothing is published before every
+# file is there: the website links to releases/latest/download/Ocluso.zip, which answers
+# 404 for as long as the latest release has no app.
 #
-# Every archive gets an attestation: GitHub's signed statement that this workflow built
+# A release, start to end:
+#   1. Push the tag. A tag with a hyphen (v0.17.0-rc1) makes a prerelease, which "latest"
+#      skips: the way to try this workflow.
+#   2. Wait for the run. GitHub often has no Mac to give: a Mac job that is cancelled after
+#      15 minutes with no steps ("not acquired by Runner") only needs
+#        gh run rerun RUN --failed --repo ocluso/ocluso
+#      That is safe for every job here, and leaves the tag alone. A new try of the job "app"
+#      sends a new build to Apple.
+#   3. The Homebrew tap reads the release by itself within the hour (ocluso/homebrew-tap,
+#      .github/workflows/update.yml). To have it now:
+#        gh workflow run update.yml --repo ocluso/homebrew-tap
+#
+# Every file gets an attestation: GitHub's signed statement that this workflow built
 # that very file, from this commit. checksums.txt alone proves nothing, as whoever can
 # replace an archive can replace it too. To check one:
-#   gh attestation verify FILE --repo DeeAjayi/ocluso
+#   gh attestation verify FILE --repo ocluso/ocluso
 #
-# The Mac archives are signed with the Developer ID if the environment "release" has the
-# secrets MACOS_CERT_P12 and MACOS_CERT_PASSWORD (release/import-cert.sh).
+# The secrets are in the environment "release", which gives them only to a run that a v*
+# tag started. Set one without it passing through a chat or the shell's history:
+#   gh secret set NAME --env release --repo ocluso/ocluso < FILE
+#   MACOS_CERT_P12, MACOS_CERT_PASSWORD   the Developer ID certificate (release/import-cert.sh).
+#                                         Without them the Mac CLI is signed ad hoc.
+#   APPLE_NOTARY_KEY                      the App Store Connect API key that speaks to Apple's
+#                                         notary service: the .p8 file (release/notary-key.sh)
+#   APPLE_NOTARY_KEY_ID                   that key's id, KEY_ID in gui/release.env
+#   APPLE_NOTARY_ISSUER                   its issuer id, ISSUER in gui/release.env
+# The job "app" needs all five, and stops in its first step if one is missing.
 on:
   push:
     tags: ["v*"]
@@ -63,9 +85,110 @@ jobs:
           name: mac
           path: dist/*.tar.gz
           if-no-files-found: error
+  # The Mac app: built, signed with the Developer ID, notarized by Apple and stapled, as
+  # gui/release-app.sh does on a Mac. This job has the certificate and then the notary key.
+  # It compiles, signs and packs, and runs nothing that it built: the version comes from the
+  # tag, and the checks only read signatures. Its actions are named by commit, so a version
+  # tag that is moved later changes nothing here.
+  app:
+    runs-on: macos-latest
+    timeout-minutes: 90
+    environment: release
+    env:
+      VERSION: ${{ github.ref_name }}
+    steps:
+      - name: the secrets are set
+        env:
+          MACOS_CERT_P12: ${{ secrets.MACOS_CERT_P12 != '' }}
+          MACOS_CERT_PASSWORD: ${{ secrets.MACOS_CERT_PASSWORD != '' }}
+          APPLE_NOTARY_KEY: ${{ secrets.APPLE_NOTARY_KEY != '' }}
+          APPLE_NOTARY_KEY_ID: ${{ secrets.APPLE_NOTARY_KEY_ID != '' }}
+          APPLE_NOTARY_ISSUER: ${{ secrets.APPLE_NOTARY_ISSUER != '' }}
+        # Only whether each one is set reaches this step, not what it holds.
+        run: |
+          missing=
+          for name in MACOS_CERT_P12 MACOS_CERT_PASSWORD APPLE_NOTARY_KEY APPLE_NOTARY_KEY_ID APPLE_NOTARY_ISSUER; do
+            eval "have=\$$name"
+            [ "$have" = true ] || missing="$missing $name"
+          done
+          if [ -n "$missing" ]; then
+            echo "::error::The environment \"release\" lacks:$missing. Set them (see the top of release.yml), then: gh run rerun $GITHUB_RUN_ID --failed --repo $GITHUB_REPOSITORY"
+            exit 1
+          fi
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
+        with:
+          go-version-file: go.mod
+          cache: false # a release is not built from what another run left behind
+      - name: certificate
+        env:
+          MACOS_CERT_P12: ${{ secrets.MACOS_CERT_P12 }}
+          MACOS_CERT_PASSWORD: ${{ secrets.MACOS_CERT_PASSWORD }}
+        run: release/import-cert.sh
+      - name: build and sign
+        run: gui/release-app.sh build
+      - name: remove the certificate
+        if: always()
+        run: security delete-keychain "$RUNNER_TEMP/release.keychain-db" 2>/dev/null || true
+      - name: check what was built
+        run: |
+          APP=build/Ocluso.app
+          codesign --verify --deep --strict "$APP"
+          team() { codesign -dv "$1" 2>&1 | sed -n 's/^TeamIdentifier=//p'; }
+          want=$(printf %s "$SIGN" | sed -n 's/.*(\([A-Z0-9]\{10\}\))$/\1/p')
+          [ -n "$want" ]
+          for f in "$APP" "$APP/Contents/MacOS/Ocluso" "$APP/Contents/Resources/ocluso" \
+            "$APP/Contents/Resources/ocluso-touch-id" "$APP/Contents/Resources/ocluso-holder" \
+            "$APP/Contents/Library/LaunchServices/dev.ocluso.installer"; do
+            [ "$(team "$f")" = "$want" ] || { echo "$f is not signed by the Developer ID's team"; exit 1; }
+          done
+          for f in MacOS/Ocluso Resources/ocluso Resources/ocluso-touch-id Resources/ocluso-holder \
+            Library/LaunchServices/dev.ocluso.installer; do
+            lipo "$APP/Contents/$f" -verify_arch arm64 x86_64
+          done
+          # The version the CLI inside will say, read from the file and not by running it.
+          grep -aq "$VERSION" "$APP/Contents/Resources/ocluso"
+      - name: notary key
+        env:
+          APPLE_NOTARY_KEY: ${{ secrets.APPLE_NOTARY_KEY }}
+        run: release/notary-key.sh
+      - name: send it to Apple and wait
+        env:
+          KEY_ID: ${{ secrets.APPLE_NOTARY_KEY_ID }}
+          ISSUER: ${{ secrets.APPLE_NOTARY_ISSUER }}
+        run: gui/release-app.sh submit
+      - name: remove the notary key
+        if: always()
+        run: rm -f "$RUNNER_TEMP/notary.p8"
+      - name: staple, check and zip
+        run: |
+          gui/release-app.sh finish
+          APP=build/Ocluso.app
+          xcrun stapler validate "$APP"
+          # Accepted because Apple notarized it, not because this machine accepts everything.
+          spctl --assess --type execute -vv "$APP" 2>&1 | tee build/spctl.txt
+          grep -q '^source=Notarized Developer ID$' build/spctl.txt
+          # The asset has one name in every release, so the website can link to
+          # releases/latest/download/Ocluso.zip.
+          mkdir -p dist
+          cp "build/Ocluso_${VERSION#v}.zip" dist/Ocluso.zip
+          # What people get: the zip, unpacked, still carries Apple's ticket.
+          mkdir build/unzipped
+          ditto -x -k dist/Ocluso.zip build/unzipped
+          xcrun stapler validate build/unzipped/Ocluso.app
+          codesign --verify --deep --strict build/unzipped/Ocluso.app
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: app
+          path: dist/Ocluso.zip
+          if-no-files-found: error
+          overwrite: true # a new try of this job replaces what an earlier one left
   # The only job that can write to the repository or sign a statement. It runs no code of ours.
+  # It waits for the app: a release is published whole or not at all.
   publish:
-    needs: [linux, mac]
+    needs: [linux, mac, app]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -80,18 +203,21 @@ jobs:
         run: |
           cd dist
           [ "$(ls ./*.tar.gz | wc -l)" -eq 4 ]
+          [ -s Ocluso.zip ]
           sha256sum ./*.tar.gz > checksums.txt
           cat checksums.txt
+          sha256sum Ocluso.zip
       - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
           subject-path: |
             dist/*.tar.gz
             dist/checksums.txt
+            dist/Ocluso.zip
       - name: publish
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
-          gh release create "$GITHUB_REF_NAME" dist/*.tar.gz dist/checksums.txt \
+          gh release create "$GITHUB_REF_NAME" dist/*.tar.gz dist/checksums.txt dist/Ocluso.zip \
             --verify-tag --title "$GITHUB_REF_NAME" --generate-notes \
             $(case "$GITHUB_REF_NAME" in *-*) echo --prerelease;; esac)

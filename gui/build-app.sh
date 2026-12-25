@@ -21,7 +21,7 @@ if [ -x "$CLI" ]; then
   touchid/build.sh "$OUT/Contents/Resources/ocluso-touch-id" # must sit next to the CLI
   # The key holder (docs/HOLDER.md): needs cgo for the Security framework.
   # Next to the Touch ID helper, which it asks before a held key moves.
-  HV=$(git describe --tags --always --dirty 2>/dev/null || echo dev)
+  HV=${VERSION:-$(git describe --tags --always --dirty 2>/dev/null || echo dev)} # VERSION: the tag, in a release
   for arch in ${ARCHS:-$(uname -m)}; do
     goarch=$arch; [ "$arch" = x86_64 ] && goarch=amd64
     CGO_ENABLED=1 GOOS=darwin GOARCH=$goarch go build -trimpath -ldflags "-s -w -X main.version=$HV" -o "$T/holder-$arch" ./cmd/ocluso-holder
