@@ -42,6 +42,15 @@ const grokAgent = "GROK_AGENT"
 // another reason, so only a plain name or "1" counts there.
 var sharedMarkers = []string{"AI_AGENT", "AGENT"}
 
+// harness is how an AI tool ends AI_AGENT on what its own program starts, as
+// opposed to a command its model runs: the Claude app asks gh for its login
+// with "claude-desktop_1-5-2_harness", and Claude Code's commands have
+// "claude-code_2-1-0_agent". It names no agent, so it counts as much as no
+// AI_AGENT at all, which is what a command gets that removes the variable:
+// every other marker, and an agent's program above the command, decide as
+// they did.
+const harness = "harness"
+
 // AllMarkers are every variable Detect reads. The Mac app drops them all for
 // the commands it runs (gui/Sources/CLI.swift), being a person's.
 func AllMarkers() []string {
@@ -71,6 +80,9 @@ func sharedName(env, v string) string {
 		return Unnamed
 	}
 	if env == "AI_AGENT" { // "claude-code_2-1-0_agent", "goose/1.9", "Some Tool"
+		if i := strings.LastIndex(v, "_"); i > 0 && v[i+1:] == harness {
+			return ""
+		}
 		v = strings.ReplaceAll(v, " ", "-")
 		if i := strings.IndexAny(v, "_/@:"); i > 0 {
 			v = v[:i]
