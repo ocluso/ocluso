@@ -141,7 +141,7 @@ ocluso run -t GCP_DEPLOY -- python deploy.py</code></pre></figure>
 ocluso add DB_PASSWORD --from 'gcp-sm://acme-shop/db-password/7'      # a fixed version
 ocluso run -t STRIPE_KEY -t DB_PASSWORD -- npm run dev</code></pre></figure>
 <p>Ocluso keeps the reference and runs <code>gcloud secrets versions access</code> with your sign-in each time. See <a href="guide-secret-managers.html">secret managers</a>.</p>
-<p>Ocluso can also write there<span class="ver">0.16</span>, which adds a new version: see <a href="guide-secret-managers.html#writing-to-a-manager">writing to a manager</a>. That was tried with a stand-in for gcloud, not yet with a real account.</p>
+<p>Ocluso can also write there, which adds a new version: see <a href="guide-secret-managers.html#writing-to-a-manager">writing to a manager</a>. That was tried with a stand-in for gcloud, not yet with a real account.</p>
 <h2 id="gke">GKE</h2>
 <p>A GKE kubeconfig signs in with <code>gke-gcloud-auth-plugin</code>, which uses your gcloud sign-in. That is already a command rather than a stored token, so <code>ocluso kube move</code> leaves it alone. To keep AI agents out of a production cluster, give them a separate, read-only login; see <a href="guide-kubernetes.html">Kubernetes</a>.</p>
 <h2 id="ocluso-s-defaults-and-when-to-tighten-them">Ocluso's defaults, and when to tighten them</h2>

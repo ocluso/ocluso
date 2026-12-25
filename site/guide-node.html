@@ -140,7 +140,7 @@ OPENAI_API_KEY=ocluso://OPENAI_API_KEY</code></pre></figure>
 <p>A program started without ocluso gets the text <code>ocluso://SHOP_STRIPE_SECRET_KEY</code>, and so do programs that read only the file:</p>
 <ul><li><code>dotenv</code> with <code>override: true</code></li><li>Docker Compose's <code>env_file:</code> (see <a href="guide-docker.html">Docker</a>)</li><li>a Makefile, direnv or script that sources <code>.env</code></li></ul>
 <p>The plan warns about those it finds in the folder. To start anything with the references filled in: <code>ocluso run -- COMMAND</code>.</p>
-<p>In zsh and bash your terminal says so before the program runs, once per project and terminal (releases after 0.15.0):</p>
+<p>In zsh and bash your terminal says so before the program runs, once per project and terminal (0.16 and later):</p>
 <figure class="code"><pre><code>$ node server.js
 ocluso: this way node gets no keys: .env has only references (ocluso://…). Type instead:
   ocluso run -- node server.js      To have plain `node` get them: ocluso shims add node</code></pre></figure>

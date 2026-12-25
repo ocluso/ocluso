@@ -196,7 +196,7 @@ cd ~/work/client &amp;&amp; ocluso use aws-dev=aws-client   # in this folder onl
 ocluso add DB_URL     --from 'aws-ssm://myapp/dev/db-url?region=eu-west-1&amp;profile=dev'
 ocluso run -t STRIPE_KEY -t DB_URL -- npm run dev</code></pre></figure>
 <p>Ocluso keeps only the reference and runs <code>aws secretsmanager get-secret-value</code> or <code>aws ssm get-parameter</code> with your own login each time. <code>#field</code> picks one field of a JSON secret, and a Parameter Store name gets its leading <code>/</code> by itself. Add <code>profile=</code> so the same account is always used.</p>
-<p>Ocluso can also write there<span class="ver">0.16</span>: <code>ocluso rotate STRIPE_KEY</code> puts the new value in the secret, after asking, and leaves a JSON secret's other fields as they are. See <a href="guide-secret-managers.html#writing-to-a-manager">writing to a manager</a>.</p>
+<p>Ocluso can also write there: <code>ocluso rotate STRIPE_KEY</code> puts the new value in the secret, after asking, and leaves a JSON secret's other fields as they are. See <a href="guide-secret-managers.html#writing-to-a-manager">writing to a manager</a>.</p>
 <h2 id="eks">EKS</h2>
 <p>The <code>aws eks get-token</code> line in your kubeconfig needs AWS credentials. Link kubectl to the profile key:</p>
 <figure class="code"><pre><code>ocluso edit aws-dev --for aws,tofu,kubectl,helm

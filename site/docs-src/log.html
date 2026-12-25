@@ -30,8 +30,8 @@
       <li><strong>Ask Claude</strong>, or <code>ocluso alerts ask</code>, gives Claude Code the address, the command, the folder, what started it and what else used keys around then. It gets names of keys, never a key, and can search the web and nothing else. It is an opinion: the command in an alert was written by the program in question, and can try to mislead Claude.</li>
       <li>Everything else stays on your computer.</li>
     </ul>
-    <p><span class="ver">0.16</span> The app's alert switches are kept in Ocluso's own settings. <code>ocluso notify</code> shows them, AI agents can't change them, and turning one off takes Touch ID.</p>
-    <h3 id="alert-groups">Many new hosts at once <span class="ver">0.16</span></h3>
+    <p>The app's alert switches are kept in Ocluso's own settings. <code>ocluso notify</code> shows them, AI agents can't change them, and turning one off takes Touch ID.</p>
+    <h3 id="alert-groups">Many new hosts at once</h3>
     <p>One <code>tofu plan</code> over three regions can reach a dozen AWS addresses. New hosts of one program with one key at one company are one alert: <em>tofu with GITHUB_TOKEN reached 13 AWS addresses</em>.</p>
     <figure class="code">
 <pre><code><span class="p">$ </span>ocluso alerts ok --group ID   <span class="cm"># answer all of them</span>
@@ -64,13 +64,13 @@
   </section>
 
   <section id="running" aria-labelledby="h-running" data-nav="What holds a key now?">
-    <h2 id="h-running">What holds a key right now? <span class="ver">0.16</span></h2>
+    <h2 id="h-running">What holds a key right now?</h2>
     <p><code>ocluso running</code> lists your programs and Docker containers that were started with a variable named like a key, and that Ocluso didn't give it to, with the fix for each. It changes nothing and never reads a key, so AI agents may run it too. <code>ocluso report</code> shows the number.</p>
     <p>Not seen: keys a program read from a file, other users' programs and macOS's own, and containers while Docker isn't running.</p>
   </section>
 
   <section id="remote" aria-labelledby="h-remote">
-    <h2 id="h-remote">Keys used over SSH <span class="ver">0.16</span></h2>
+    <h2 id="h-remote">Keys used over SSH</h2>
     <p>Someone who gets into your Mac over SSH can run <code>gh</code> there as you. Ocluso looks at the programs that led to each command: one typed in an SSH session counts as over SSH, and so does one in mosh, or in a tmux or screen session with a client attached over SSH.</p>
     <figure class="code">
 <pre><code><span class="p">$ </span>ocluso remote                       <span class="cm"># what each key gets over SSH, and how this terminal came in</span>
@@ -87,7 +87,7 @@
   </section>
 
   <section id="decoys" aria-labelledby="h-decoys">
-    <h2 id="h-decoys">Decoy keys <span class="ver">0.16</span></h2>
+    <h2 id="h-decoys">Decoy keys</h2>
     <p>Ocluso can't see a program read a file. Decoys turn that blind spot into a signal: fake keys that look real and work nowhere, put where malware and nosy agents look first. Nothing legitimate uses them, so any use is worth telling you about. They are off until you plant them.</p>
     <figure class="code">
 <pre><code><span class="p">$ </span>ocluso decoy plant --dry-run   <span class="cm"># every file and line first</span>

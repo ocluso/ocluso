@@ -76,6 +76,6 @@ Ocluso recognises a key of these services by its form or its usual name, and can
 
 <!-- services -->
 
-A `*` means not for every key, or that it needs more, such as the other half of a key of two parts. "Replaces it" is `ocluso rotate NAME --auto`, and "cancels it" is `ocluso hacked --cancel`. Keys that end by themselves come with ocluso (0.16), except for AWS; Kubernetes service accounts and your gcloud and az sign-ins can give them too.
+A `*` means not for every key, or that it needs more, such as the other half of a key of two parts. "Replaces it" is `ocluso rotate NAME --auto`, and "cancels it" is `ocluso hacked --cancel`. Keys that end by themselves come with ocluso, except for AWS; Kubernetes service accounts and your gcloud and az sign-ins can give them too.
 
 A key of any other service works like the rest: ocluso stores it, hands it to commands and hides it in their output, and checks it with a command or an address of your own (`--check-cmd`, `--check-url`).

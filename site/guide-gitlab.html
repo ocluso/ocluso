@@ -130,7 +130,7 @@ tofu plan</code></pre></figure>
 <figure class="code"><pre><code>ocluso add GITLAB_WORK --provider gitlab --api-url https://gitlab.acme.com --env GITLAB_TOKEN --for glab</code></pre></figure>
 <p>Use <code>--env</code> so glab still finds it as <code>GITLAB_TOKEN</code>. In a repository that talks to that server only, you can swap tokens per folder:</p>
 <figure class="code"><pre><code>cd ~/work/acme-repo &amp;&amp; ocluso use GITLAB_TOKEN=GITLAB_WORK</code></pre></figure>
-<h2 id="sign-in-instead-of-keeping-a-token">Sign in instead of keeping a token<span class="ver">0.16</span></h2>
+<h2 id="sign-in-instead-of-keeping-a-token">Sign in instead of keeping a token</h2>
 <p>In place of a token, you sign in once in the browser through a GitLab application, and commands get keys that GitLab ends after 2 hours.</p>
 <figure class="code"><pre><code>ocluso sign-in-app gitlab 8f3c... --host https://gitlab.example.com    # once
 ocluso edit GITLAB_TOKEN --short-lived                                 # sign in</code></pre></figure>
@@ -160,7 +160,7 @@ ocluso send          # every copy, and which are out of date</code></pre></figur
 <h2 id="what-ocluso-doesn-t-do">What ocluso doesn't do</h2>
 <ul><li>It doesn't shorten a token's rights. Prefer project or group tokens with the narrowest scope.</li><li>A CI/CD variable can be read by the jobs that use it and by maintainers. Ocluso keeps it current, not secret from them.</li></ul>
 <h2 id="in-the-docs">In the docs</h2>
-<ul><li><a href="docs-manage.html#short-lived-more">Seven more services <span class="ver">0.16</span></a></li><li><a href="docs-manage.html#send">Copies in GitHub, Kubernetes…</a></li></ul>
+<ul><li><a href="docs-manage.html#short-lived-more">Seven more services</a></li><li><a href="docs-manage.html#send">Copies in GitHub, Kubernetes…</a></li></ul>
 <aside class="try-it"><h2>See what's lying around on your computer</h2><p>Free and open source. It changes nothing and sends nothing.</p><pre><code>brew install ocluso/tap/ocluso
 ocluso report</code></pre></aside>
   <nav class="next" aria-label="More guides">

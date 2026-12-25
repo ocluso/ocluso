@@ -19,13 +19,13 @@
 <span class="p">$ </span>ocluso lock --list                           <span class="cm"># what asks, and what is open</span></code></pre>
     </figure>
     <p>One approval then covers the terminal or AI agent conversation that asked, and nobody else, until the time is up, the screen locks or the Mac sleeps. In a folder, every key used there asks, also the ones in the plain keychain. While a window is open, a program running as you that passes for that terminal or agent can get those keys, so leave the most dangerous keys asking every time.</p>
-    <p><span class="ver">0.16</span> An agent conversation's approvals also end when the conversation does (Claude Code says when; for other agents, when the agent quits). <code>ocluso lock --session ID</code> closes one conversation's only. To make agents ask at every use in some folders, see <a href="#agents-each">Agents ask each time</a>.</p>
+    <p>An agent conversation's approvals also end when the conversation does (Claude Code says when; for other agents, when the agent quits). <code>ocluso lock --session ID</code> closes one conversation's only. To make agents ask at every use in some folders, see <a href="#agents-each">Agents ask each time</a>.</p>
     <h3 id="protect">Production and admin keys</h3>
     <p>When you type a live Stripe key, an OpenAI or Anthropic admin key, or a key with PROD, LIVE, ADMIN or ROOT in its name into <code>ocluso add</code>, it gets Touch ID by itself. Without Touch ID it gets a <a href="#stand-in">stand-in</a>, or is off-limits to AI agents. For the keys you already have, <code>ocluso protect</code> lists them and asks. Such a key doesn't work in jobs that run while you are away.</p>
   </section>
 
   <section id="levels" aria-labelledby="h-levels">
-    <h2 id="h-levels">Levels: Standard, Sealed and Vault <span class="ver">0.16</span></h2>
+    <h2 id="h-levels">Levels: Standard, Sealed and Vault</h2>
     <p>Instead of choosing between flags, choose one level per key. Each level up protects more and costs more.</p>
     <div class="table-wrap">
       <table>
@@ -71,7 +71,7 @@
   </section>
 
   <section id="rules" aria-labelledby="h-rules">
-    <h2 id="h-rules">Rules: what a key may do <span class="ver">0.16</span></h2>
+    <h2 id="h-rules">Rules: what a key may do</h2>
     <p>A command either gets a key or it doesn't. Rules, in <code>~/.config/ocluso/rules.toml</code>, go further: <code>gh pr list</code> goes through, <code>gh secret set</code> asks for Touch ID, and an AI agent may read but not push.</p>
     <figure class="code">
 <pre><code><span class="p">$ </span>ocluso rules init                 <span class="cm"># writes rules.toml, in watch mode</span>
@@ -110,7 +110,7 @@ decision = "deny"</code></pre>
     <div class="note">
       <p>Ocluso sorts <code>gh</code> and <code>git</code> commands into read, write and admin. Every other program is "unknown" for now. Sorting a command line is a guess, and a program that has a key can do whatever the key allows. Times follow the Mac's own time zone, never <code>TZ</code>. <a href="https://github.com/ocluso/ocluso#rules-what-a-key-may-do">Every setting</a></p>
     </div>
-    <h3 id="push-keys">GitHub keys that can push <span class="ver">0.16</span></h3>
+    <h3 id="push-keys">GitHub keys that can push</h3>
     <p>Someone who takes a GitHub key that can push code or change workflows can have a workflow print your repositories' secrets. So for such a key Ocluso has rules of its own, where yours say nothing about it: reads go through, a push or a pull request asks for Touch ID once an hour, and admin actions such as <code>gh secret set</code>, a release or a force push ask every time.</p>
     <ul>
       <li>It counts for a classic or OAuth key whose last check showed it can write, and for fine-grained keys, which don't say what they may do. Mark one that can't push with <code>ocluso edit NAME --read-only</code>.</li>
@@ -122,7 +122,7 @@ decision = "deny"</code></pre>
   </section>
 
   <section id="programs" aria-labelledby="h-programs">
-    <h2 id="h-programs">Is it still the same program? <span class="ver">0.16</span></h2>
+    <h2 id="h-programs">Is it still the same program?</h2>
     <p>A key is linked to a name such as <code>gh</code>, and your PATH decides which program that is. When you link the key, Ocluso remembers the program by its place and checksum. Another program with that name asks for Touch ID once, and shows where it is and where the old one was. In a temporary folder or the current repository it gets no key.</p>
     <ul>
       <li>You are not asked about updates by Homebrew or a version manager, new versions signed by the same developer, scripts you edit, or programs only an administrator can change.</li>

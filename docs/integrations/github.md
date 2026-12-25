@@ -96,7 +96,7 @@ ocluso send                                                  # every copy, and w
 
 GitHub Enterprise Server: `github:HOST/OWNER/REPO`. The repository in the current folder: just `github`.
 
-## Sign in instead of keeping a token (0.16)
+## Sign in instead of keeping a token
 
 In place of a token, you sign in once in the browser through a GitHub App, and commands get keys that GitHub ends after 8 hours.
 
@@ -111,7 +111,7 @@ ocluso edit GITHUB_TOKEN --short-lived                 # sign in; keys for 8 hou
 
 **After.** The old token still works at GitHub until you delete it there. If the sign-in ends, because it went unused for 6 months or you took back the app's access, commands get nothing and are told to sign in again. A key from the sign-in works anywhere until it ends, with everything the app may do.
 
-## Reads go through, a push asks (0.16)
+## Reads go through, a push asks
 
 Someone who takes a GitHub key that can push code or change workflows can have a workflow print your repositories' secrets. So for such a key ocluso has rules of its own: reads go through, a push or a pull request asks for Touch ID once an hour, and admin actions such as `gh secret set`, a release or a force push ask every time.
 

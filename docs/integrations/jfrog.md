@@ -16,7 +16,7 @@ A JFrog access token can read and publish your company's packages, and one made 
 | Works with | scripts, curl and build tools that take `JFROG_ACCESS_TOKEN`, `JF_ACCESS_TOKEN`, `JFROG_CLI_ACCESS_TOKEN` or `ARTIFACTORY_ACCESS_TOKEN` |
 | What ocluso keeps | your access token, and the address of your JFrog platform |
 | What a command gets | the token; with `--short-lived`, one for the same user that ends after an hour |
-| Needs | ocluso (0.16) |
+| Needs | ocluso |
 | Set up in | 2 minutes |
 
 ## If you keep the default

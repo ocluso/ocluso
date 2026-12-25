@@ -16,7 +16,7 @@ A Tailscale key can change who is on your network: devices, access rules and the
 | Works with | the Terraform and OpenTofu Tailscale provider, scripts and curl against Tailscale's API |
 | What ocluso keeps | an API key, or an OAuth client's ID and secret together |
 | What a command gets | the key or the client; with `--short-lived`, an access token for an hour as `TAILSCALE_API_KEY` |
-| Needs | ocluso (0.16) |
+| Needs | ocluso |
 | Set up in | 2 minutes |
 
 ## If you keep the default

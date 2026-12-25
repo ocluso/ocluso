@@ -152,14 +152,14 @@ ocluso send NPM_TOKEN github:acme/shop --app dependabot      # for Dependabot
 ocluso send                                                  # every copy, and which are out of date</code></pre></figure>
 <p><strong>What ocluso does.</strong> GitHub's own tool, <code>gh</code>, encrypts the key with the repository's public key and sends it; the value reaches gh through a pipe. Ocluso shows the repository and asks the first time, and only replaces an existing secret if you say so. When you later run <code>ocluso rotate OPENAI_API_KEY</code>, the copy on GitHub is replaced too, unless somebody changed it there meanwhile. <code>ocluso hacked</code>, <code>where</code> and <code>rm</code> name the copies.</p>
 <p>GitHub Enterprise Server: <code>github:HOST/OWNER/REPO</code>. The repository in the current folder: just <code>github</code>.</p>
-<h2 id="sign-in-instead-of-keeping-a-token">Sign in instead of keeping a token<span class="ver">0.16</span></h2>
+<h2 id="sign-in-instead-of-keeping-a-token">Sign in instead of keeping a token</h2>
 <p>In place of a token, you sign in once in the browser through a GitHub App, and commands get keys that GitHub ends after 8 hours.</p>
 <figure class="code"><pre><code>ocluso sign-in-app github Iv23abc... --name my-app     # the app, named once
 ocluso edit GITHUB_TOKEN --short-lived                 # sign in; keys for 8 hours</code></pre></figure>
 <p><strong>What ocluso does.</strong> It shows an address and a code, and you approve in the browser. Ocluso keeps what the sign-in gave in a sealed file, behind what guarded the token before, and refreshes it when needed. Once ocluso knows an app, <code>ocluso add</code>, <code>ocluso logins move</code> and <code>ocluso report</code> offer this for GitHub tokens, gh's own sign-in included.</p>
 <p><strong>The app.</strong> A GitHub App with *Enable Device Flow* ticked and expiring user tokens, which is the default, and with the permissions your commands need. A key from it reaches only repositories where the app is installed, and only what both you and the app may do. An organization's owner installs or approves it. No client secret is needed or kept, and AI agents can't change which app is used.</p>
 <p><strong>After.</strong> The old token still works at GitHub until you delete it there. If the sign-in ends, because it went unused for 6 months or you took back the app's access, commands get nothing and are told to sign in again. A key from the sign-in works anywhere until it ends, with everything the app may do.</p>
-<h2 id="reads-go-through-a-push-asks">Reads go through, a push asks<span class="ver">0.16</span></h2>
+<h2 id="reads-go-through-a-push-asks">Reads go through, a push asks</h2>
 <p>Someone who takes a GitHub key that can push code or change workflows can have a workflow print your repositories' secrets. So for such a key ocluso has rules of its own: reads go through, a push or a pull request asks for Touch ID once an hour, and admin actions such as <code>gh secret set</code>, a release or a force push ask every time.</p>
 <figure class="code"><pre><code>ocluso edit GITHUB_TOKEN --read-only          # this key can't push, so nothing asks
 ocluso edit GITHUB_TOKEN --no-ask-to-push     # off for this key</code></pre></figure>
@@ -184,7 +184,7 @@ ocluso log GITHUB_TOKEN        # who used it, when, from which folder</code></pr
 <h2 id="what-ocluso-doesn-t-do">What ocluso doesn't do</h2>
 <ul><li>It can't limit what <code>gh</code> does with the token once it runs. Use fine-grained tokens with few rights.</li><li>A secret in Actions is out of ocluso's hands: code in a workflow can read it, and ocluso's log doesn't see it being used. In CI, prefer OIDC and GitHub's own <code>GITHUB_TOKEN</code>.</li><li>Several gh accounts and GitHub Enterprise logins are left alone by <code>logins move</code>. Use <code>ocluso use</code> per folder instead.</li></ul>
 <h2 id="in-the-docs">In the docs</h2>
-<ul><li><a href="docs-manage.html#short-lived">Short-lived credentials</a></li><li><a href="docs-manage.html#short-lived-more">Seven more services <span class="ver">0.16</span></a></li><li><a href="docs-careful.html#push-keys">GitHub keys that can push <span class="ver">0.16</span></a></li><li><a href="docs-manage.html#send">Copies in GitHub, Kubernetes…</a></li><li><a href="docs-bring.html#logins">Logins of gh, npm, docker…</a></li></ul>
+<ul><li><a href="docs-manage.html#short-lived">Short-lived credentials</a></li><li><a href="docs-manage.html#short-lived-more">Seven more services</a></li><li><a href="docs-careful.html#push-keys">GitHub keys that can push</a></li><li><a href="docs-manage.html#send">Copies in GitHub, Kubernetes…</a></li><li><a href="docs-bring.html#logins">Logins of gh, npm, docker…</a></li></ul>
 <aside class="try-it"><h2>See what's lying around on your computer</h2><p>Free and open source. It changes nothing and sends nothing.</p><pre><code>brew install ocluso/tap/ocluso
 ocluso report</code></pre></aside>
   <nav class="next" aria-label="More guides">

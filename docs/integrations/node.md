@@ -66,7 +66,7 @@ A program started without ocluso gets the text `ocluso://SHOP_STRIPE_SECRET_KEY`
 
 The plan warns about those it finds in the folder. To start anything with the references filled in: `ocluso run -- COMMAND`.
 
-In zsh and bash your terminal says so before the program runs, once per project and terminal (releases after 0.15.0):
+In zsh and bash your terminal says so before the program runs, once per project and terminal (0.16 and later):
 
 ```
 $ node server.js

@@ -27,7 +27,7 @@
       <li><code>./install.sh --no-gui</code> installs the CLI only.</li>
       <li><code>PREFIX=/some/dir ./install.sh</code> installs to <code>/some/dir/bin</code> instead of <code>~/.local/bin</code>.</li>
       <li>Prebuilt CLI binaries for macOS and Linux are attached to each <a href="https://github.com/ocluso/ocluso/releases">GitHub release</a>.</li>
-      <li>To check that an archive was built by this repository's release workflow and not changed since: <code>gh attestation verify ocluso_*.tar.gz --repo ocluso/ocluso</code>. For releases after 0.15.0. <span class="ver">0.16</span></li>
+      <li>To check that an archive was built by this repository's release workflow and not changed since: <code>gh attestation verify ocluso_*.tar.gz --repo ocluso/ocluso</code>. From 0.16.0 on.</li>
     </ul>
     <h3 id="update">Update</h3>
     <figure class="code">
@@ -62,7 +62,7 @@ ocluso log GITHUB_TOKEN</code></pre>
     </figure>
     <p>Review the preview, then run <code>ocluso start</code> and approve the plan to store the keys and remove eligible plaintext copies. Ocluso reports anything it leaves in place, such as duplicate definitions, files tracked by Git, and settings another tool still needs.</p>
     <p>For a read-only inventory of plaintext credentials, use <code>ocluso report</code>. Its <code>--share</code> option prints counts without credential names.</p>
-    <p><span class="ver">0.16</span> The report counts a key only when Ocluso is sure of it: it is the value of a key you stored, it has a service's key format, or it is a private key. A value that only its variable's name says is a key is listed apart under <strong>Possible keys</strong>, with why, and is not counted.</p>
+    <p>The report counts a key only when Ocluso is sure of it: it is the value of a key you stored, it has a service's key format, or it is a private key. A value that only its variable's name says is a key is listed apart under <strong>Possible keys</strong>, with why, and is not counted.</p>
     <div class="next">
       <a href="#tools">Use Ocluso with other tools<span>Find examples for your CLI, language, or platform.</span></a>
       <a href="#agents">Set up an AI coding agent<span>Connect Claude Code, Codex, or Cursor.</span></a>

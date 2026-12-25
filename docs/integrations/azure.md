@@ -16,7 +16,7 @@ Azure's own tools keep what signs you in as plain text: `az login` writes your s
 | Works with | the Terraform and OpenTofu azurerm provider, Azure's SDKs, scripts and REST calls, `az`, `kubectl` on AKS, Key Vault |
 | What ocluso keeps | a service principal's client ID, secret and tenant ID; references to Key Vault; nothing for your az sign-in, which az keeps itself |
 | What a command gets | the three values of a service principal, or an access token for at most 60 minutes |
-| Needs | ocluso (0.16) |
+| Needs | ocluso |
 | Set up in | 3 minutes |
 
 ## If you keep the default
@@ -97,7 +97,7 @@ ocluso add STRIPE_KEY --from 'azure-kv://shop-vault/stripe-key'
 ocluso run -t STRIPE_KEY -- npm run dev
 ```
 
-Ocluso keeps the reference and runs `az keyvault secret show` with your sign-in each time. It can also write there (0.16): `ocluso rotate STRIPE_KEY` puts the new value in the vault as a new version, after asking. See [secret managers](secret-managers.md#writing-to-a-manager).
+Ocluso keeps the reference and runs `az keyvault secret show` with your sign-in each time. It can also write there: `ocluso rotate STRIPE_KEY` puts the new value in the vault as a new version, after asking. See [secret managers](secret-managers.md#writing-to-a-manager).
 
 ## What az keeps itself
 
