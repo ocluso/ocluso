@@ -1,11 +1,17 @@
 #!/bin/sh
-# Puts the notarized app on the GitHub release and in the Homebrew tap.
-# Run after `make app-release` (gui/release-app.sh), with a GitHub token:
+# Puts the notarized app on the GitHub release and in the Homebrew tap, by hand.
+# A release does both by itself: .github/workflows/release.yml attaches Ocluso.zip
+# with a signed statement of where it was built, and the tap writes its own cask from
+# the release (ocluso/homebrew-tap, update.sh). This is for an app made on a Mac with
+# `make app-release` (gui/release-app.sh), with a GitHub token:
 #   ocluso run -t GITHUB_TOKEN -- gui/publish-app.sh
 # It attaches build/Ocluso.zip to the release of the app's version, then writes
 # Casks/ocluso-app.rb in ocluso/homebrew-tap, so that
 #   brew install --cask ocluso/tap/ocluso-app
 # installs the app and, through the formula, the CLI.
+# A zip attached this way has no such statement: gh attestation verify finds nothing
+# for it, and the tap takes no cask from it by itself, which is why this writes one.
+# Keep the cask below the same as the one in the tap's update.sh.
 set -eu
 cd "$(dirname "$0")/.."
 APP=build/Ocluso.app
