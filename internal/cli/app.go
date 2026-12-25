@@ -89,6 +89,8 @@ type App struct {
 	behind                 *agent.Behind     // who is behind this command (loosen.go), once looked at
 	personSeen             bool              // a person was seen behind it, or said yes (loosen.go)
 	personAsked            bool              // with Touch ID: the next question about the same command is skipped
+	hostsAsked             map[string]bool   // this command's keys that ask before a new host (hostask.go): no alert about a host afterwards
+	hostsPassed            hostYes           // which earlier yes let this command reach a host unasked (hostask.go, earlier.go)
 	recState, recWhy       string            // how ocluso's record of its settings stands (record.go), once looked at
 	recAt                  time.Time         // when
 	came                   *agent.Where      // how this command came in: at the Mac or over SSH (remote.go)
@@ -152,6 +154,14 @@ func (a *App) audit(e audit.Entry, secrets ...redact.Secret) {
 		if w := a.where(); w.SSH {
 			e.Remote = remoteText(w)
 		}
+	}
+	switch e.Event {
+	case "access":
+		if w := a.earlierYes(e.Tokens); e.Earlier == "" {
+			e.Earlier = w
+		}
+	case "denied": // the use never started: what was noted for it is over
+		a.earlierYes(e.Tokens)
 	}
 	a.addKeys(&e)
 	a.addProject(&e)

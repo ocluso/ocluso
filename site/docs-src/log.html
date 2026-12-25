@@ -53,6 +53,22 @@
 <span class="p">$ </span>ocluso where STRIPE_KEY                 <span class="cm"># show the observed hosts</span></code></pre>
     </figure>
     <p>The <strong>Connected to</strong> label in the CLI and app (<strong>Sent to</strong> before 0.15) lists these connections. Whether the key itself went there is not known. You can also see them in the audit log and command traces. After three days of learning, a newly observed host triggers an alert. Recording covers only connections through Ocluso's proxy. Programs that ignore the proxy variables and connections through your own proxy are outside this record. Only a person can turn recording off.</p>
+    <h3 id="ask-new-hosts">Ask before a new host <span class="ver">0.16</span></h3>
+    <p>With <code>--ask-new-hosts</code>, a command that has the key connects to a host that is new for the key only after you said yes, in Ocluso's own window, with Touch ID or your password. A yes is kept with the key, so each host asks once.</p>
+    <figure class="code">
+<pre><code><span class="p">$ </span>ocluso edit STRIPE_KEY --ask-new-hosts   <span class="cm"># off again: --no-ask-new-hosts</span>
+<span class="p">$ </span>ocluso edit STRIPE_KEY --allow-host api.example.com
+<span class="p">$ </span>ocluso edit STRIPE_KEY --forget-host api.example.com
+<span class="p">$ </span>ocluso where STRIPE_KEY                  <span class="cm"># what it may reach without a question</span></code></pre>
+    </figure>
+    <ul>
+      <li><strong>What passes without a question:</strong> the key's own provider and the address you set for it, the hosts its commands connected to before you switched this on, and every host you said yes to. A yes for a company's own service, such as <code>ec2.eu-west-1.amazonaws.com</code>, covers that company's services for this key, never a name a customer picked there, such as a bucket.</li>
+      <li><strong>What it costs:</strong> a host the key may reach passes with one look in a list in memory. Measured on an M-series Mac, a connection through the proxy takes 0.2 ms with or without the question, and a command starts 3 to 4 ms later than with a plain key. Only a new host waits, for your answer.</li>
+      <li><strong>Claude's opinion:</strong> where Claude Code or Gemini CLI is installed, the window also says what it makes of the host, and why. It is asked as <code>ocluso alerts ask</code> asks it: no tool but a web search, no key, and at most 15 seconds, during which the command waits. It is an opinion and can be wrong. Only your answer counts.</li>
+      <li><strong>A no, or nobody to ask:</strong> the command gets no connection to that host, and Ocluso says so when the command has ended, with the <code>--allow-host</code> line that would allow it. Nobody is asked in the background, through the broker, or where Ocluso has no signed window to ask in (Linux, a build from source): there a new host is refused until you allow it.</li>
+      <li><strong>AI agents</strong> can't switch it off or allow a host, and a host written into <code>tokens.json</code> by another program doesn't count.</li>
+      <li><strong>Limits:</strong> this sees what goes through Ocluso's proxy. A program that ignores or clears <code>HTTPS_PROXY</code>, opens its own sockets, or runs behind a proxy you set yourself is not asked about. A host that passes can still be a way out: a key for GitHub can write a gist. For a key that must go to one place only, use a <a href="#stand-in">stand-in</a>.</li>
+    </ul>
   </section>
 
   <section id="trace" aria-labelledby="h-trace" data-nav="Why was it blocked?">
@@ -61,6 +77,22 @@
     <img class="app-shot" src="app-trace.webp?v=dev" width="1840" height="1800" loading="lazy" alt="History in the app, with a Claude Code conversation in shop-api open. The guard stopped two commands that would have shown STRIPE_KEY. Under the first one: why it was stopped (rule print-token), and what came of it: blocked, then allowed 3 minutes later, because the next command only used the key. That command is marked new place.">
     <p>The trace flags activity worth reviewing, such as a command with a credential contacting an unfamiliar host, repeated attempts to see or copy keys, a key used in a new folder, four or more keys used in one session, or a key masked in command output. These signals describe activity Ocluso observed.</p>
     <p>In the app, each line in Activity has <strong>Trace</strong> (<strong>Why?</strong> on a block): what happened, and the whole session on a line of time, with a dashed line from a block to the use that got the key later. With <code>--level trace</code>, OpenTelemetry records also carry a trace id per AI session and a span id per use, so Grafana or Datadog can show a session as one trace.</p>
+  </section>
+
+  <section id="earlier-yes" aria-labelledby="h-earlier-yes" data-nav="What went through unasked?">
+    <h2 id="h-earlier-yes">What went through while you were away? <span class="ver">0.16</span></h2>
+    <p>A key that asks doesn't ask every time. A Touch ID approval can last for a while, and a yes for a host is kept with the key. What passes that way is what you said yes to, but you didn't see it happen. Each such use is marked in the log with the yes that covered it:</p>
+    <figure class="code">
+<pre><code><span class="p">$ </span>ocluso log --earlier-yes --since 24h  <span class="cm"># only those uses</span>
+<span class="p">$ </span>ocluso log --trace REF                <span class="cm"># why nobody was asked</span></code></pre>
+    </figure>
+    <ul>
+      <li><strong>What a line says:</strong> who, the key, the command, and the yes that covered it, such as <code>on your yes for ~/infra, open until 15:04</code>.</li>
+      <li><strong>What is in it:</strong> a use that nobody was asked about, of a key that asks. A use you were asked about is not in it, and neither is a key that never asks.</li>
+      <li><strong>A new host</strong> is in it the first time a command with the key reaches it and an earlier yes covered it: a yes for the company's own services, or a host you allowed by hand. See <a href="#ask-new-hosts">ask before a new host</a>.</li>
+      <li><strong>In the app</strong>, Home has one line while there is something you haven't looked at. <strong>Review</strong> opens History with only those lines, and the line goes.</li>
+      <li>The mark stays in the log on this computer. The copy sent with <code>ocluso log --to</code> doesn't carry it.</li>
+    </ul>
   </section>
 
   <section id="running" aria-labelledby="h-running" data-nav="What holds a key now?">

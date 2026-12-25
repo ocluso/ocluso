@@ -57,7 +57,7 @@
     <p class="eyebrow"><i></i>For Claude Code, Codex, Cursor and the rest</p>
     <h1>AI agents use your keys. <em>You decide how.</em></h1>
     <p class="lead">Ocluso takes your API keys out of the files your agent reads, so it doesn't come across them by accident. Then you choose how careful each key is, and see every use.</p>
-    <div class="row"><div class="cmd"><code><span class="p" aria-hidden="true">$ </span>brew install ocluso/tap/ocluso</code><button class="copy" type="button" data-copy="brew install ocluso/tap/ocluso" aria-label="Copy the install command"><svg class="icon i-copy" aria-hidden="true"><use href="#i-copy"/></svg><svg class="icon i-check" aria-hidden="true"><use href="#i-check"/></svg></button></div><a class="btn mint" href="https://github.com/ocluso/ocluso/releases/latest/download/Ocluso.zip">Download the Mac app</a><a class="btn" href="#features">See how it works</a></div>
+    <div class="row"><div class="cmd"><code><span class="p" aria-hidden="true">$ </span>brew install ocluso/tap/ocluso</code><button class="copy" type="button" data-copy="brew install ocluso/tap/ocluso" aria-label="Copy the install command"><svg class="icon i-copy" aria-hidden="true"><use href="#i-copy"/></svg><svg class="icon i-check" aria-hidden="true"><use href="#i-check"/></svg></button></div><a class="btn mint" href="download.html">Download the Mac app</a><a class="btn" href="#features">See how it works</a></div>
     <p class="fine">Free and open source. For macOS and Linux. No account, no server.</p>
   </div>
   <div class="stage">
@@ -330,7 +330,7 @@ OPENAI_API_KEY   <span class="bad">SEEN by Claude Code in 1 conversation,
 []
 <span class="dim">$</span> gh auth token
 <span class="good">[REDACTED:GITHUB_TOKEN]</span></pre></div>
-      <div><h3>A seatbelt, not a wall</h3><p>Agents go through the same shim. A second check looks at each command before it runs, and stops the ones that ask for the key itself, like <code>gh auth token</code> or a keychain lookup.</p><p>That check catches the obvious ways, not every way. The real program has the key while it runs and can send it anywhere, so link keys only to programs you trust, and raise the level of the keys that matter most. <a href="docs-reference.html#security">Read the security model</a></p></div>
+      <div><h3>A seatbelt, not a wall</h3><p>Agents go through the same shim. For most agents the rule is enforced in code, not asked for in the prompt: a check looks at each command before it runs, and stops the ones that ask for the key itself, like <code>gh auth token</code> or a keychain lookup.</p><p>That check catches the obvious ways, not every way. The real program has the key while it runs and can send it anywhere, so link keys only to programs you trust, and raise the level of the keys that matter most. <a href="docs-reference.html#security">Read the security model</a></p></div>
     </div>
   </div>
 </section>
@@ -398,7 +398,7 @@ Go ahead? [y/N] y
           <li>Replace a key in four guided steps, its copies included.</li>
           <li>Keys still in plain text, each with its own button.</li>
         </ul>
-        <div class="row"><a class="btn main" href="https://github.com/ocluso/ocluso/releases/latest/download/Ocluso.zip">Download the Mac app</a><a class="btn" href="docs-app.html#app">What it shows</a></div>
+        <div class="row"><a class="btn main" href="download.html">Download the Mac app</a><a class="btn" href="docs-app.html#app">What it shows</a></div>
       </div>
       <div>
         <div class="shots">
@@ -447,14 +447,14 @@ Go ahead? [y/N] y
 </div></section>
 
 <section class="end" id="install">
-  <div class="wrap"><h2>Free and open source</h2><div class="row"><div class="cmd"><code><span class="p" aria-hidden="true">$ </span>brew install ocluso/tap/ocluso</code><button class="copy" type="button" data-copy="brew install ocluso/tap/ocluso" aria-label="Copy the install command"><svg class="icon i-copy" aria-hidden="true"><use href="#i-copy"/></svg><svg class="icon i-check" aria-hidden="true"><use href="#i-check"/></svg></button></div></div><p>For macOS and Linux. No account, no server, no telemetry. Then type <code>ocluso</code>: it shows a plan and asks before it changes anything. The Mac app: <code>brew install --cask ocluso/tap/ocluso-app</code> or <a href="https://github.com/ocluso/ocluso/releases/latest/download/Ocluso.zip">download it</a>. <a href="docs-start.html#install">Other ways to install</a></p></div>
+  <div class="wrap"><h2>Free and open source</h2><div class="row"><div class="cmd"><code><span class="p" aria-hidden="true">$ </span>brew install ocluso/tap/ocluso</code><button class="copy" type="button" data-copy="brew install ocluso/tap/ocluso" aria-label="Copy the install command"><svg class="icon i-copy" aria-hidden="true"><use href="#i-copy"/></svg><svg class="icon i-check" aria-hidden="true"><use href="#i-check"/></svg></button></div></div><p>For macOS and Linux. No account, no server, no telemetry. Then type <code>ocluso</code>: it shows a plan and asks before it changes anything. The Mac app: <code>brew install --cask ocluso/tap/ocluso-app</code> or <a href="download.html">download it</a>. <a href="docs-start.html#install">Other ways to install</a></p></div>
 </section>
 </main>
 
 <footer>
   <div class="wrap foot">
     <div><a class="brand" href="#main"><svg aria-hidden="true"><use href="#i-logo"/></svg>Ocluso</a><p>Open source under Apache 2.0. This site counts visits with <a href="https://www.goatcounter.com">GoatCounter</a>: no cookies, nothing about you.</p></div>
-    <div><h3>Product</h3><ul><li><a href="#features">Features</a></li><li><a href="#install">Install</a></li><li><a href="https://github.com/ocluso/ocluso/releases">Releases</a></li></ul></div>
+    <div><h3>Product</h3><ul><li><a href="#features">Features</a></li><li><a href="#install">Install</a></li><li><a href="download.html">Download</a></li><li><a href="https://github.com/ocluso/ocluso/releases">Releases</a></li></ul></div>
     <div><h3>Docs</h3><ul><li><a href="docs-start.html#quickstart">Quick start</a></li><li><a href="docs-reference.html#commands">Commands</a></li><li><a href="integrations.html">Integrations</a></li><li><a href="docs-reference.html#security">Security model</a></li><li><a href="articles.html">Articles</a></li></ul></div>
     <div><h3>Project</h3><ul><li><a href="https://github.com/ocluso/ocluso">GitHub</a></li><li><a href="https://github.com/ocluso/ocluso/issues">Issues</a></li><li><a href="https://github.com/ocluso/ocluso/blob/main/SECURITY.md">Report a vulnerability</a></li></ul></div>
   </div>

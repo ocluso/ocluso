@@ -1,0 +1,146 @@
+<!doctype html>
+<!-- ocluso download page. Static, like index.html: styles.css + script.js, no build step.
+     One button, then what happens after you open the app. -->
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Download Ocluso for Mac and Linux</title>
+  <meta name="description" content="Download the Ocluso Mac app, signed and notarized by Apple, or install it with Homebrew on macOS and Linux. Free and open source. No account, no server, no telemetry.">
+  <meta name="theme-color" content="#0b1211">
+  <meta name="color-scheme" content="light">
+  <link rel="canonical" href="https://ocluso.example.com/download.html">
+  <link rel="icon" href="favicon.svg?v=dev" type="image/svg+xml">
+  <link rel="icon" href="favicon-32.png?v=dev" sizes="32x32" type="image/png">
+  <link rel="apple-touch-icon" href="apple-touch-icon.png?v=dev">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Ocluso">
+  <meta property="og:title" content="Download Ocluso">
+  <meta property="og:description" content="The Mac app, or Homebrew on macOS and Linux. Free and open source. No account, no server, no telemetry.">
+  <meta property="og:url" content="https://ocluso.example.com/download.html">
+  <meta property="og:image" content="https://ocluso.example.com/og.png">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="stylesheet" href="styles.css?v=dev">
+  <!-- Linux and Windows visitors get their own first lines. Without this script the Mac download shows. -->
+  <script>(function (d) { d.classList.add('js'); var p = (navigator.userAgentData && navigator.userAgentData.platform) || navigator.platform || ''; if (/android|iphone|ipad/i.test(navigator.userAgent)) return; if (/linux/i.test(p)) d.classList.add('linux'); else if (/win/i.test(p)) d.classList.add('windows'); })(document.documentElement)</script>
+  <script src="script.js?v=dev" defer></script>
+  <script data-goatcounter="https://ocluso.goatcounter.com/count" async src="https://gc.zgo.at/count.js"></script>
+</head>
+<body class="home">
+<a class="skip" href="#main">Skip to content</a>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
+  <symbol id="i-logo" viewBox="3 3 26 26"><path d="M16 3A13 13 0 0 0 3.35 13H28.65A13 13 0 0 0 16 3zM3 16A13 13 0 0 0 4.22 21.5H27.78A13 13 0 0 0 29 16zM6.16 24.5A13 13 0 0 0 16 29 13 13 0 0 0 25.84 24.5z" fill="currentColor"/></symbol>
+  <symbol id="i-copy" viewBox="0 0 24 24"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19.5 7"/></symbol>
+  <symbol id="i-down" viewBox="0 0 24 24"><path d="M12 4v11M7 10.5l5 5 5-5M5 20h14"/></symbol>
+</svg>
+
+<header class="nav">
+  <div class="wrap nav-inner">
+    <a class="brand" href="index.html"><svg aria-hidden="true"><use href="#i-logo"/></svg>Ocluso</a>
+    <nav aria-label="Primary"><ul class="nav-links">
+      <li class="wide"><a href="index.html#features">Features</a></li>
+      <li class="wide"><a href="index.html#agents">Agents</a></li>
+      <li><a href="docs.html">Docs</a></li>
+      <li class="wide"><a href="integrations.html">Integrations</a></li>
+      <li class="wide"><a href="articles.html">Articles</a></li>
+      <li><a href="https://github.com/ocluso/ocluso">GitHub</a></li>
+    </ul></nav>
+  </div>
+</header>
+
+<main id="main">
+<section class="hero get">
+  <div class="wrap">
+    <p class="eyebrow"><i></i>Free and open source</p>
+    <h1>Download <em>Ocluso</em></h1>
+    <p class="lead">It takes your API keys out of the files your AI agent reads, and shows you every use of them.</p>
+
+    <p class="os-note for-windows">Ocluso doesn't run on Windows yet. It runs on macOS and Linux.</p>
+
+    <div class="for-linux">
+      <p class="os-note">On Linux, Ocluso is a command-line tool. Install it with <a href="https://brew.sh">Homebrew</a>, and <code>secret-tool</code> with <code>apt install libsecret-tools</code>. The app is for macOS.</p>
+      <div class="row"><div class="cmd"><code><span class="p" aria-hidden="true">$ </span>brew install ocluso/tap/ocluso</code><button class="copy" type="button" data-copy="brew install ocluso/tap/ocluso" aria-label="Copy the install command"><svg class="icon i-copy" aria-hidden="true"><use href="#i-copy"/></svg><svg class="icon i-check" aria-hidden="true"><use href="#i-check"/></svg></button></div></div>
+    </div>
+
+    <div class="for-mac">
+      <div class="row"><a class="btn mint get-btn" href="https://github.com/ocluso/ocluso/releases/latest/download/Ocluso.zip"><svg class="icon" aria-hidden="true"><use href="#i-down"/></svg>Download for Mac</a></div>
+      <p class="fine">macOS 14 or later <span aria-hidden="true">·</span> Signed and notarized by Apple <span aria-hidden="true">·</span> No account, no telemetry</p>
+      <p class="or">Or with Homebrew, which also adds the <code>ocluso</code> command to your terminal</p>
+      <div class="row"><div class="cmd"><code><span class="p" aria-hidden="true">$ </span>brew install --cask ocluso/tap/ocluso-app</code><button class="copy" type="button" data-copy="brew install --cask ocluso/tap/ocluso-app" aria-label="Copy the app's install command"><svg class="icon i-copy" aria-hidden="true"><use href="#i-copy"/></svg><svg class="icon i-check" aria-hidden="true"><use href="#i-check"/></svg></button></div></div>
+    </div>
+  </div>
+</section>
+
+<section class="band" id="next" aria-labelledby="h-next">
+  <div class="wrap">
+    <div class="center"><h2 id="h-next">After you open it</h2><p class="lead">Unzip it, move Ocluso to Applications and open it. It asks before it changes anything.</p></div>
+    <ol class="cards3 opens">
+      <li class="card">
+        <i aria-hidden="true">1</i><h3>It looks for your keys</h3><p>In your shell files, history and MCP settings. It only reads.</p>
+        <div class="pic" aria-hidden="true">
+          <div><span><b>OPENAI_API_KEY</b><small>~/.zshrc</small></span><em class="bad">plain text</em></div>
+          <div><span><b>STRIPE_KEY</b><small>~/.zsh_history</small></span><em class="bad">plain text</em></div>
+          <div><span><b>GITHUB_TOKEN</b><small>~/.cursor/mcp.json</small></span><em class="bad">plain text</em></div>
+        </div>
+      </li>
+      <li class="card">
+        <i aria-hidden="true">2</i><h3>You choose what moves</h3><p>Ticked keys go into your keychain. Untick one to leave it where it is.</p>
+        <div class="pic" aria-hidden="true">
+          <div><span class="tick on"></span><b>OPENAI_API_KEY</b><em class="good">keychain</em></div>
+          <div><span class="tick on"></span><b>STRIPE_KEY</b><em class="good">keychain</em></div>
+          <div><span class="tick"></span><b>GITHUB_TOKEN</b><em>stays</em></div>
+          <strong>Move 2 keys</strong>
+        </div>
+      </li>
+      <li class="card">
+        <i aria-hidden="true">3</i><h3>Your agent works as before</h3><p>Claude Code, Codex and Cursor run the same commands. A key in the output is replaced before they read it.</p>
+        <pre class="pic" aria-hidden="true"><span class="dim">$</span> npm test
+  key: <span class="good">[REDACTED:STRIPE_KEY]</span>
+  ✓ 42 passed
+
+<span class="dim">$</span> gh pr create --fill
+  github.com/you/app/pull/43</pre>
+      </li>
+    </ol>
+    <p class="under center">A seatbelt, not a wall. <a href="docs-reference.html#security">What it stops and what it doesn't</a></p>
+  </div>
+</section>
+
+<section class="band alt" id="other" aria-labelledby="h-other">
+  <div class="wrap">
+    <div class="center"><h2 id="h-other">Other ways to install</h2></div>
+    <ul class="other">
+      <li>
+        <div><h3>Command line only</h3><p>macOS and Linux, with <a href="https://brew.sh">Homebrew</a>. On Linux, also <code>apt install libsecret-tools</code>.</p></div>
+        <div class="cmd"><code><span class="p" aria-hidden="true">$ </span>brew install ocluso/tap/ocluso</code><button class="copy" type="button" data-copy="brew install ocluso/tap/ocluso" aria-label="Copy the command-line install command"><svg class="icon i-copy" aria-hidden="true"><use href="#i-copy"/></svg><svg class="icon i-check" aria-hidden="true"><use href="#i-check"/></svg></button></div>
+      </li>
+      <li>
+        <div><h3>From source</h3><p>Needs Go, and on macOS the Xcode Command Line Tools. <a href="docs-start.html#from-source">Options</a></p></div>
+        <div class="cmd"><code><span class="p" aria-hidden="true">$ </span>git clone https://github.com/ocluso/ocluso &amp;&amp; cd ocluso &amp;&amp; ./install.sh</code><button class="copy" type="button" data-copy="git clone https://github.com/ocluso/ocluso &amp;&amp; cd ocluso &amp;&amp; ./install.sh" aria-label="Copy the build-from-source command"><svg class="icon i-copy" aria-hidden="true"><use href="#i-copy"/></svg><svg class="icon i-check" aria-hidden="true"><use href="#i-check"/></svg></button></div>
+      </li>
+      <li>
+        <div><h3>Prebuilt binaries</h3><p>The command-line tool for macOS and Linux is attached to each release.</p></div>
+        <a class="btn" href="https://github.com/ocluso/ocluso/releases">See the releases</a>
+      </li>
+    </ul>
+    <p class="under center"><a href="docs-start.html#update">Update</a> <span aria-hidden="true">·</span> <a href="docs-start.html#uninstall">Remove it</a> <span aria-hidden="true">·</span> <a href="docs-start.html#quickstart">Quick start</a></p>
+  </div>
+</section>
+
+<section class="end">
+  <div class="wrap"><h2>Free and open source</h2><div class="row"><a class="btn mint get-btn" href="https://github.com/ocluso/ocluso/releases/latest/download/Ocluso.zip"><svg class="icon" aria-hidden="true"><use href="#i-down"/></svg>Download for Mac</a></div><p>No account, no server, no telemetry. <a href="https://github.com/ocluso/ocluso">Read the source</a></p></div>
+</section>
+</main>
+
+<footer>
+  <div class="wrap foot">
+    <div><a class="brand" href="index.html"><svg aria-hidden="true"><use href="#i-logo"/></svg>Ocluso</a><p>Open source under Apache 2.0. This site counts visits with <a href="https://www.goatcounter.com">GoatCounter</a>: no cookies, nothing about you.</p></div>
+    <div><h3>Product</h3><ul><li><a href="index.html#features">Features</a></li><li><a href="download.html" aria-current="page">Download</a></li><li><a href="https://github.com/ocluso/ocluso/releases">Releases</a></li></ul></div>
+    <div><h3>Docs</h3><ul><li><a href="docs-start.html#quickstart">Quick start</a></li><li><a href="docs-reference.html#commands">Commands</a></li><li><a href="integrations.html">Integrations</a></li><li><a href="docs-reference.html#security">Security model</a></li><li><a href="articles.html">Articles</a></li></ul></div>
+    <div><h3>Project</h3><ul><li><a href="https://github.com/ocluso/ocluso">GitHub</a></li><li><a href="https://github.com/ocluso/ocluso/issues">Issues</a></li><li><a href="https://github.com/ocluso/ocluso/blob/main/SECURITY.md">Report a vulnerability</a></li></ul></div>
+  </div>
+</footer>
+<div id="copy-status" class="sr-only" aria-live="polite"></div>
+</body>
+</html>

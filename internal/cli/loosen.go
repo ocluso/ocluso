@@ -145,7 +145,7 @@ func (a *App) guardSetup(isSetup bool) error {
 // looseEdits are the options of `ocluso edit` that let more programs or agents
 // have a key, ask less, or send it somewhere else. The others only make a key
 // stricter or say something about it.
-var looseEdits = []string{"agents", "no-locked-agents", "no-stand-in", "no-short-lived", "no-touch-id", "every", "no-record-hosts",
+var looseEdits = []string{"agents", "no-locked-agents", "no-stand-in", "no-short-lived", "no-touch-id", "every", "no-record-hosts", "no-ask-new-hosts", "allow-host",
 	"for", "env", "command-env", "only", "elsewhere", "from", "field", "keep-in", "provider",
 	"check-cmd", "check-url", "check-header", "with", "api-url", "base-url", "ca-file", "header"}
 

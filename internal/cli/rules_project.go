@@ -250,13 +250,14 @@ func (a *App) askVisit(t *store.Token, tied, home, what string, deny func(string
 	if err != nil {
 		return refuse(what + ": " + err.Error())
 	}
-	if _, held, err := unlock.Get(unlockSocket(), a.holderScope(scope)); err == nil {
+	if until, held, err := unlock.Get(unlockSocket(), a.holderScope(scope)); err == nil {
 		if k, ok := held[t.Name]; ok && isTouch(t) {
 			b.Give(t.Name, k.Sum, k.Value)
 		}
 		if a.timed != nil {
 			a.timed.allow(a.stateKey(scope), t.Name)
 		}
+		a.passedOn(passVisit, []string{t.Name}, openUntil(a, "this conversation in "+tilde(tied), until))
 		return nil
 	}
 	q := a.windowAsk([]string{t.Name})

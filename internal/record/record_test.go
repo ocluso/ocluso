@@ -123,6 +123,30 @@ func TestStricterKey(t *testing.T) {
 			t.Errorf("%s: %+v %q", c.what, got, why)
 		}
 	}
+	// Asking before a new host: switched off outside ocluso, it stays on, and
+	// a host written into the file doesn't count. Fewer hosts is stricter.
+	asks := Key{Created: at, AskHosts: true, Hosts: []string{"api.example.com", "owner:aws"}}
+	for _, c := range []struct {
+		what string
+		file Key
+		want Key
+		told int
+	}{
+		{"as recorded", asks, asks, 0},
+		{"switched off", Key{Created: at, Hosts: asks.Hosts}, asks, 1},
+		{"a host added", Key{Created: at, AskHosts: true, Hosts: []string{"api.example.com", "owner:aws", "evil.example"}}, asks, 1},
+		{"off, and a host added", Key{Created: at, Hosts: []string{"evil.example"}}, Key{Created: at, AskHosts: true}, 2},
+		{"a host forgotten", Key{Created: at, AskHosts: true, Hosts: []string{"owner:aws"}}, Key{Created: at, AskHosts: true, Hosts: []string{"owner:aws"}}, 0},
+	} {
+		got, why := StricterKey(asks, true, c.file)
+		if !Same(&Snapshot{Keys: map[string]Key{"k": got}}, &Snapshot{Keys: map[string]Key{"k": c.want}}) || len(why) != c.told {
+			t.Errorf("hosts, %s: %+v %q", c.what, got, why)
+		}
+	}
+	// A key that doesn't ask keeps whatever list it has: it means nothing.
+	if _, why := StricterKey(Key{Created: at}, true, Key{Created: at, Hosts: []string{"evil.example"}}); len(why) != 0 {
+		t.Errorf("a list on a key that doesn't ask is no news: %q", why)
+	}
 	// A key the record doesn't have: no agent's until a person says so.
 	got, why := StricterKey(Key{}, false, Key{Created: at, Agents: []string{"codex"}, NoAgents: true})
 	if !got.NoAgents || len(got.Agents) != 0 || len(why) != 1 {

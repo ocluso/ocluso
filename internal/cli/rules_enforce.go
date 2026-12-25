@@ -213,13 +213,14 @@ func (a *App) ruleAsk(t *store.Token, sets []*rules.Set, u rules.Use, r rules.Re
 	}
 	window := r.Decision.Kind == rules.TouchID && !a.noWindows
 	if window {
-		if _, held, err := unlock.Get(unlockSocket(), a.holderScope(scope)); err == nil {
+		if until, held, err := unlock.Get(unlockSocket(), a.holderScope(scope)); err == nil {
 			if k, ok := held[t.Name]; ok && isTouch(t) {
 				b.Give(t.Name, k.Sum, k.Value)
 			}
 			if a.timed != nil {
 				a.timed.allow(a.stateKey(scope), t.Name)
 			}
+			a.passedOn(passRule, []string{t.Name}, openUntil(a, fmt.Sprintf("%s for %s actions", t.Name, act.Class), until))
 			return nil
 		}
 	}

@@ -80,7 +80,8 @@ func samePath(a, b string) bool { return filepath.Clean(a) == filepath.Clean(b) 
 func keySnap(t *store.Token) record.Key {
 	return record.Key{Created: t.CreatedAt, NoAgents: t.AgentDenied, Agents: t.AgentsAllowed, Level: store.LevelRank(t.Level),
 		StandIn: t.StandIn, ShortLived: t.ShortLived, LockedOnly: t.LockedOnly, Only: t.Only, AsksOut: t.Elsewhere != "", Commands: t.Commands,
-		AskToPush: t.AskToPush, ReadOnly: t.ReadOnly, Remote: t.Remote, ShortRight: compactJSON(t.ShortPolicies), ShortAt: shortAt(t)}
+		AskToPush: t.AskToPush, ReadOnly: t.ReadOnly, Remote: t.Remote, ShortRight: compactJSON(t.ShortPolicies), ShortAt: shortAt(t),
+		AskHosts: t.AskHosts, Hosts: t.Hosts}
 }
 
 // shortAt is where a short-lived key's parent is sent to make keys, for the
@@ -182,6 +183,7 @@ func applyKey(t *store.Token, k record.Key) {
 		t.Elsewhere = ""
 	}
 	t.AskToPush, t.ReadOnly, t.Remote = k.AskToPush, k.ReadOnly, k.Remote
+	t.AskHosts, t.Hosts = k.AskHosts, k.Hosts
 	if k.ShortRight != "" {
 		t.ShortPolicies = json.RawMessage(k.ShortRight)
 	}

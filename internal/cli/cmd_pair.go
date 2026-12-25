@@ -17,7 +17,7 @@ import (
 // pairOptions refuses the add options that don't fit a key of two halves.
 func pairOptions(p *args) error {
 	for _, o := range []string{"from-env", "from-rc", "from", "field", "aws-profile", "force", "env", "command-env", "provider",
-		"check-cmd", "check-url", "check-header", "with", "stand-in", "base-url", "ca-file", "header", "record-hosts", "keep-in", "every"} {
+		"check-cmd", "check-url", "check-header", "with", "stand-in", "base-url", "ca-file", "header", "record-hosts", "ask-new-hosts", "allow-host", "keep-in", "every"} {
 		if p.has(o) {
 			return usagef("--%s does not go with --pair", o)
 		}
