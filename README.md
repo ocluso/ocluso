@@ -27,6 +27,9 @@ check whether a credential works and see when Ocluso supplied it.
 brew install ocluso/tap/ocluso     # macOS and Linux
 ```
 
+Installed from `deeajayi/tap`, before the project moved? Homebrew moves the tap to the new name by itself.
+Homebrew 7 then wants it trusted once more: `brew trust ocluso/tap`.
+
 On Linux, also install `secret-tool` (`apt install libsecret-tools`). Binaries are attached to
 each [GitHub release](https://github.com/ocluso/ocluso/releases).
 

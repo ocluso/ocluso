@@ -3,6 +3,9 @@
 Ocluso has a home of its own: the code is at `github.com/ocluso/ocluso`, the website at <https://ocluso.com>, and the
 install line is `brew install ocluso/tap/ocluso`. The old addresses are forwarded, so an installed copy keeps updating.
 
+If you installed with Homebrew before: it moves the tap from `deeajayi/tap` to the new name by itself. Homebrew 7 then
+wants the tap trusted once more, or it won't load the update: `brew trust ocluso/tap`.
+
 - **A level of care for each key.** `ocluso level` sets one of five: Standard, Ask, Never handed out, Sealed and Vault,
   with `--floor` for the least any key gets.
   - **Sealed (preview):** the signed Mac app keeps the key in a keychain of its own and adds it to requests for the
