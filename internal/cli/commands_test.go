@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/DeeAjayi/ocluso/internal/store"
+	"github.com/ocluso/ocluso/internal/store"
 )
 
 // testApp is a person's ocluso in an empty home folder.

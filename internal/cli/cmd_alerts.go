@@ -7,10 +7,10 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/DeeAjayi/ocluso/internal/alerts"
-	"github.com/DeeAjayi/ocluso/internal/audit"
-	"github.com/DeeAjayi/ocluso/internal/checks"
-	"github.com/DeeAjayi/ocluso/internal/store"
+	"github.com/ocluso/ocluso/internal/alerts"
+	"github.com/ocluso/ocluso/internal/audit"
+	"github.com/ocluso/ocluso/internal/checks"
+	"github.com/ocluso/ocluso/internal/store"
 )
 
 // alertView is an alert with what can be said now about the host in it.

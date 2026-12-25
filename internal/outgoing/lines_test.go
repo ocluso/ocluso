@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/DeeAjayi/ocluso/internal/redact"
+	"github.com/ocluso/ocluso/internal/redact"
 )
 
 // A private key is recognised, all of it, however a tool shows its lines:

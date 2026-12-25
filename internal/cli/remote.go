@@ -6,11 +6,11 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/DeeAjayi/ocluso/internal/agent"
-	"github.com/DeeAjayi/ocluso/internal/alerts"
-	"github.com/DeeAjayi/ocluso/internal/audit"
-	"github.com/DeeAjayi/ocluso/internal/store"
-	"github.com/DeeAjayi/ocluso/internal/touchid"
+	"github.com/ocluso/ocluso/internal/agent"
+	"github.com/ocluso/ocluso/internal/alerts"
+	"github.com/ocluso/ocluso/internal/audit"
+	"github.com/ocluso/ocluso/internal/store"
+	"github.com/ocluso/ocluso/internal/touchid"
 )
 
 // Keys used in an SSH session. Someone who got into the Mac over SSH can run

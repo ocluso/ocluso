@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/DeeAjayi/ocluso/internal/redact"
+	"github.com/ocluso/ocluso/internal/redact"
 )
 
 func TestCommand(t *testing.T) {

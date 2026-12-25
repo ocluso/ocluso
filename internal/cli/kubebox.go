@@ -6,9 +6,9 @@ import (
 	"errors"
 	"os"
 
-	"github.com/DeeAjayi/ocluso/internal/audit"
-	"github.com/DeeAjayi/ocluso/internal/keyfile"
-	"github.com/DeeAjayi/ocluso/internal/store"
+	"github.com/ocluso/ocluso/internal/audit"
+	"github.com/ocluso/ocluso/internal/keyfile"
+	"github.com/ocluso/ocluso/internal/store"
 )
 
 // kubeSecret is what a Kubernetes login keeps secret. Azure's AKS writes both

@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/DeeAjayi/ocluso/internal/commitcheck"
+	"github.com/ocluso/ocluso/internal/commitcheck"
 )
 
 func TestSavedNames(t *testing.T) {

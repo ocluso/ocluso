@@ -23,7 +23,7 @@ SITE = pathlib.Path(__file__).resolve().parent
 SRC = SITE.parent / "docs" / "integrations"
 DATE = "2026-12-24"
 DATE_TEXT = "24 December 2026"
-REPO = "https://github.com/DeeAjayi/ocluso"
+REPO = "https://github.com/ocluso/ocluso"
 BASE = "https://ocluso.example.com/"
 
 # The order of the guides on the index page and in "More guides".
@@ -202,7 +202,7 @@ def parse(path):
     return meta, " ".join(lede), lines
 
 
-TRY = """<aside class="try-it"><h2>See what's lying around on your computer</h2><p>Free and open source. It changes nothing and sends nothing.</p><pre><code>brew install deeajayi/tap/ocluso
+TRY = """<aside class="try-it"><h2>See what's lying around on your computer</h2><p>Free and open source. It changes nothing and sends nothing.</p><pre><code>brew install ocluso/tap/ocluso
 ocluso report</code></pre></aside>"""
 
 

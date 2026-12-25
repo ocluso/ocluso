@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/DeeAjayi/ocluso/internal/keyformat"
+	"github.com/ocluso/ocluso/internal/keyformat"
 )
 
 // A company's own format is taken out of what goes to an AI provider.

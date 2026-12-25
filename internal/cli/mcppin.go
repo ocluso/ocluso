@@ -7,9 +7,9 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/DeeAjayi/ocluso/internal/config"
-	"github.com/DeeAjayi/ocluso/internal/fileview"
-	"github.com/DeeAjayi/ocluso/internal/setup"
+	"github.com/ocluso/ocluso/internal/config"
+	"github.com/ocluso/ocluso/internal/fileview"
+	"github.com/ocluso/ocluso/internal/setup"
 )
 
 // An MCP server started with npx, uvx and the like downloads its package at

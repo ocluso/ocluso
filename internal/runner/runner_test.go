@@ -10,8 +10,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/DeeAjayi/ocluso/internal/redact"
 	"github.com/creack/pty"
+	"github.com/ocluso/ocluso/internal/redact"
 )
 
 const secret = "glpat-" + "Q7wE9rT2yU4iO6pA8sD0"

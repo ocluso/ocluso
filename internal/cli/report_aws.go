@@ -9,8 +9,8 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/DeeAjayi/ocluso/internal/commitcheck"
-	"github.com/DeeAjayi/ocluso/internal/decoy"
+	"github.com/ocluso/ocluso/internal/commitcheck"
+	"github.com/ocluso/ocluso/internal/decoy"
 )
 
 // ~/.aws holds more than credentials: the AWS CLI's and SSO's caches, and

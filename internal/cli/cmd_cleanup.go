@@ -10,11 +10,11 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/DeeAjayi/ocluso/internal/audit"
-	"github.com/DeeAjayi/ocluso/internal/config"
-	"github.com/DeeAjayi/ocluso/internal/procscan"
-	"github.com/DeeAjayi/ocluso/internal/rcscan"
-	"github.com/DeeAjayi/ocluso/internal/store"
+	"github.com/ocluso/ocluso/internal/audit"
+	"github.com/ocluso/ocluso/internal/config"
+	"github.com/ocluso/ocluso/internal/procscan"
+	"github.com/ocluso/ocluso/internal/rcscan"
+	"github.com/ocluso/ocluso/internal/store"
 )
 
 // rcLine is one exported token found in a shell file and what cleanup does

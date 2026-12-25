@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/DeeAjayi/ocluso/internal/testing/speed"
+	"github.com/ocluso/ocluso/internal/testing/speed"
 )
 
 // A settings file can have megabytes, and be written to slow us down.

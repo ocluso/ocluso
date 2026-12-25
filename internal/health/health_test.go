@@ -4,7 +4,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/DeeAjayi/ocluso/internal/store"
+	"github.com/ocluso/ocluso/internal/store"
 )
 
 var now = time.Date(2026, 6, 1, 12, 0, 0, 0, time.UTC)

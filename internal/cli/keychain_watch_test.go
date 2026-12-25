@@ -7,8 +7,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/DeeAjayi/ocluso/internal/alerts"
-	"github.com/DeeAjayi/ocluso/internal/eswatch"
+	"github.com/ocluso/ocluso/internal/alerts"
+	"github.com/ocluso/ocluso/internal/eswatch"
 )
 
 func readRec(uid int, verb, item, reader string) watchRecord {

@@ -14,7 +14,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/DeeAjayi/ocluso/internal/audit"
+	"github.com/ocluso/ocluso/internal/audit"
 )
 
 // A trace answers, for one entry of the log: what happened, why Ocluso let it

@@ -11,13 +11,13 @@ import (
 	"sync"
 	"time"
 
-	"github.com/DeeAjayi/ocluso/internal/audit"
-	"github.com/DeeAjayi/ocluso/internal/awsprofile"
-	"github.com/DeeAjayi/ocluso/internal/checks"
-	"github.com/DeeAjayi/ocluso/internal/config"
-	"github.com/DeeAjayi/ocluso/internal/decoy"
-	"github.com/DeeAjayi/ocluso/internal/fileview"
-	"github.com/DeeAjayi/ocluso/internal/rcscan"
+	"github.com/ocluso/ocluso/internal/audit"
+	"github.com/ocluso/ocluso/internal/awsprofile"
+	"github.com/ocluso/ocluso/internal/checks"
+	"github.com/ocluso/ocluso/internal/config"
+	"github.com/ocluso/ocluso/internal/decoy"
+	"github.com/ocluso/ocluso/internal/fileview"
+	"github.com/ocluso/ocluso/internal/rcscan"
 )
 
 // `ocluso logins check aws` asks AWS about each key in ~/.aws/credentials. On

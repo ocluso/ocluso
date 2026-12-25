@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/DeeAjayi/ocluso/internal/store"
+	"github.com/ocluso/ocluso/internal/store"
 )
 
 // Level follows Nagios plugin conventions, so `ocluso check` exit codes

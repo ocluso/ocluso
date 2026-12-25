@@ -9,7 +9,7 @@ import (
 	"strings"
 	"syscall"
 
-	"github.com/DeeAjayi/ocluso/internal/project"
+	"github.com/ocluso/ocluso/internal/project"
 )
 
 // tmpMark is in the name of the temporary file a write goes through. The name

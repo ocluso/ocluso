@@ -8,13 +8,13 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/DeeAjayi/ocluso/internal/awsprofile"
-	"github.com/DeeAjayi/ocluso/internal/checks"
-	"github.com/DeeAjayi/ocluso/internal/dotenv"
-	"github.com/DeeAjayi/ocluso/internal/project"
-	"github.com/DeeAjayi/ocluso/internal/rcscan"
-	"github.com/DeeAjayi/ocluso/internal/runner"
-	"github.com/DeeAjayi/ocluso/internal/store"
+	"github.com/ocluso/ocluso/internal/awsprofile"
+	"github.com/ocluso/ocluso/internal/checks"
+	"github.com/ocluso/ocluso/internal/dotenv"
+	"github.com/ocluso/ocluso/internal/project"
+	"github.com/ocluso/ocluso/internal/rcscan"
+	"github.com/ocluso/ocluso/internal/runner"
+	"github.com/ocluso/ocluso/internal/store"
 )
 
 // A key in a .env file reaches only what reads that file. The same key in a

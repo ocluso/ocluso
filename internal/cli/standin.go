@@ -7,10 +7,10 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/DeeAjayi/ocluso/internal/redact"
-	"github.com/DeeAjayi/ocluso/internal/runner"
-	"github.com/DeeAjayi/ocluso/internal/standin"
-	"github.com/DeeAjayi/ocluso/internal/store"
+	"github.com/ocluso/ocluso/internal/redact"
+	"github.com/ocluso/ocluso/internal/runner"
+	"github.com/ocluso/ocluso/internal/standin"
+	"github.com/ocluso/ocluso/internal/store"
 )
 
 // Stand-ins: the program gets a key that only works through ocluso, and only

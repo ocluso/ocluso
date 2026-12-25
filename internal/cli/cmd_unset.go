@@ -5,10 +5,10 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/DeeAjayi/ocluso/internal/audit"
-	"github.com/DeeAjayi/ocluso/internal/config"
-	"github.com/DeeAjayi/ocluso/internal/procscan"
-	"github.com/DeeAjayi/ocluso/internal/rcscan"
+	"github.com/ocluso/ocluso/internal/audit"
+	"github.com/ocluso/ocluso/internal/config"
+	"github.com/ocluso/ocluso/internal/procscan"
+	"github.com/ocluso/ocluso/internal/rcscan"
 )
 
 // cmdUnset makes open terminals drop the variables of stored keys. A shell

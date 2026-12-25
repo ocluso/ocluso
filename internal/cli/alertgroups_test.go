@@ -3,7 +3,7 @@ package cli
 import (
 	"testing"
 
-	"github.com/DeeAjayi/ocluso/internal/alerts"
+	"github.com/ocluso/ocluso/internal/alerts"
 )
 
 // What the user allowed for a company covers its services, for that program

@@ -41,7 +41,7 @@
       <li><a href="docs.html">Docs</a></li>
       <li class="wide"><a href="integrations.html">Integrations</a></li>
       <li class="wide"><a href="articles.html" aria-current="page">Articles</a></li>
-      <li><a href="https://github.com/DeeAjayi/ocluso">GitHub</a></li>
+      <li><a href="https://github.com/ocluso/ocluso">GitHub</a></li>
     </ul></nav>
     <a class="btn main" href="index.html#install">Install</a>
   </div>
@@ -60,20 +60,20 @@
   ~/Library/Application\ Support/Claude/claude_desktop_config.json 2&gt;/dev/null | sort -u</code></pre></figure><h2>5. Other programs' sign-ins</h2>
 <p>These files commonly hold a login in plain text. See which you have:</p><figure class="code"><pre><code>ls ~/.npmrc ~/.aws/credentials ~/.netrc ~/.git-credentials ~/.pypirc ~/.kube/config ~/.docker/config.json 2&gt;/dev/null</code></pre></figure><h2>6. Git history</h2>
 <p>A key you deleted is still in old commits. <a href="https://github.com/gitleaks/gitleaks">Gitleaks</a> searches all of them; <code>--redact</code> hides the values:</p><figure class="code"><pre><code>gitleaks git --redact</code></pre></figure><h2>Or do it in one go</h2>
-<p>We make a free tool that checks the first five, counts each key once and changes nothing:</p><figure class="code"><pre><code>brew install deeajayi/tap/ocluso
+<p>We make a free tool that checks the first five, counts each key once and changes nothing:</p><figure class="code"><pre><code>brew install ocluso/tap/ocluso
 ocluso report</code></pre></figure><h2>What to do with what you found</h2>
 <ol><li><strong>Replace the risky ones first:</strong> cloud, code hosting, payments. Anything that was in a Git repository or a chat counts as leaked. <a href="api-key-leaked.html">Here is how</a>.</li><li><strong>Delete the ones you don't use</strong> at the provider, not only in the file.</li><li><strong>Move the rest</strong> into a keychain or secret manager, so the list stays short.</li></ol>
 
-<aside class="try-it"><h2>See what's lying around on your computer</h2><p>Free and open source. It changes nothing and sends nothing.</p><pre><code>brew install deeajayi/tap/ocluso
+<aside class="try-it"><h2>See what's lying around on your computer</h2><p>Free and open source. It changes nothing and sends nothing.</p><pre><code>brew install ocluso/tap/ocluso
 ocluso report</code></pre></aside>
 <h2>Read next</h2><ul><li><a href="api-key-leaked.html">Your API key leaked. What to do, in order</a></li><li><a href="terraform-secrets.html">Terraform secrets: where they leak and what to use instead</a></li><li><a href="share-env-file-with-team.html">How to share a .env file with your team (without Slack)</a></li></ul>
 </article></main>
 <footer>
   <div class="wrap foot">
     <div><a class="brand" href="index.html"><svg aria-hidden="true"><use href="#i-logo"/></svg>Ocluso</a><p>Open source under Apache 2.0. This site counts visits with <a href="https://www.goatcounter.com">GoatCounter</a>: no cookies, nothing about you.</p></div>
-    <div><h3>Product</h3><ul><li><a href="index.html#features">Features</a></li><li><a href="index.html#install">Install</a></li><li><a href="https://github.com/DeeAjayi/ocluso/releases">Releases</a></li></ul></div>
+    <div><h3>Product</h3><ul><li><a href="index.html#features">Features</a></li><li><a href="index.html#install">Install</a></li><li><a href="https://github.com/ocluso/ocluso/releases">Releases</a></li></ul></div>
     <div><h3>Docs</h3><ul><li><a href="docs-start.html#quickstart">Quick start</a></li><li><a href="docs-reference.html#commands">Commands</a></li><li><a href="docs-reference.html#security">Security model</a></li></ul></div>
-    <div><h3>Project</h3><ul><li><a href="https://github.com/DeeAjayi/ocluso">GitHub</a></li><li><a href="https://github.com/DeeAjayi/ocluso/issues">Issues</a></li><li><a href="https://github.com/DeeAjayi/ocluso/blob/main/SECURITY.md">Report a vulnerability</a></li></ul></div>
+    <div><h3>Project</h3><ul><li><a href="https://github.com/ocluso/ocluso">GitHub</a></li><li><a href="https://github.com/ocluso/ocluso/issues">Issues</a></li><li><a href="https://github.com/ocluso/ocluso/blob/main/SECURITY.md">Report a vulnerability</a></li></ul></div>
   </div>
 </footer>
 </body>

@@ -21,7 +21,7 @@ for target; do
   out="dist/$name"
   rm -rf "$out"; mkdir -p "$out"
   GOOS=$os GOARCH=$arch CGO_ENABLED=0 go build -trimpath \
-    -ldflags "-s -w -X github.com/DeeAjayi/ocluso/internal/cli.Version=$VERSION" \
+    -ldflags "-s -w -X github.com/ocluso/ocluso/internal/cli.Version=$VERSION" \
     -o "$out/ocluso" ./cmd/ocluso
   if [ "$os" = darwin ]; then
     [ -f dist/ocluso-touch-id ] || touchid/build.sh dist/ocluso-touch-id # signs it, with SIGN if set

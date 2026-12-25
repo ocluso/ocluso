@@ -4,7 +4,7 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/DeeAjayi/ocluso/internal/rules"
+	"github.com/ocluso/ocluso/internal/rules"
 )
 
 func TestRuleWords(t *testing.T) {

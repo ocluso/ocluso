@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/DeeAjayi/ocluso/internal/dotenv"
+	"github.com/ocluso/ocluso/internal/dotenv"
 )
 
 func TestOfficialImage(t *testing.T) {

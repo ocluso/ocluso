@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/DeeAjayi/ocluso/internal/redact"
+	"github.com/ocluso/ocluso/internal/redact"
 )
 
 func TestLogReadFilterAndMask(t *testing.T) {

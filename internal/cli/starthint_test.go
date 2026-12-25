@@ -6,12 +6,12 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/DeeAjayi/ocluso/internal/config"
-	"github.com/DeeAjayi/ocluso/internal/project"
-	"github.com/DeeAjayi/ocluso/internal/setup"
-	"github.com/DeeAjayi/ocluso/internal/shims"
-	"github.com/DeeAjayi/ocluso/internal/sources"
-	"github.com/DeeAjayi/ocluso/internal/store"
+	"github.com/ocluso/ocluso/internal/config"
+	"github.com/ocluso/ocluso/internal/project"
+	"github.com/ocluso/ocluso/internal/setup"
+	"github.com/ocluso/ocluso/internal/shims"
+	"github.com/ocluso/ocluso/internal/sources"
+	"github.com/ocluso/ocluso/internal/store"
 )
 
 func TestParseTyped(t *testing.T) {

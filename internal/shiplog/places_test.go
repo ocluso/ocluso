@@ -18,7 +18,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/DeeAjayi/ocluso/internal/audit"
+	"github.com/ocluso/ocluso/internal/audit"
 )
 
 // product plays one log product the way its documentation describes it.

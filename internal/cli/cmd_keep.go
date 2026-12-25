@@ -11,11 +11,11 @@ import (
 	"strings"
 	"time"
 
-	"github.com/DeeAjayi/ocluso/internal/audit"
-	"github.com/DeeAjayi/ocluso/internal/config"
-	"github.com/DeeAjayi/ocluso/internal/keyfile"
-	"github.com/DeeAjayi/ocluso/internal/rcscan"
-	"github.com/DeeAjayi/ocluso/internal/store"
+	"github.com/ocluso/ocluso/internal/audit"
+	"github.com/ocluso/ocluso/internal/config"
+	"github.com/ocluso/ocluso/internal/keyfile"
+	"github.com/ocluso/ocluso/internal/rcscan"
+	"github.com/ocluso/ocluso/internal/store"
 	"golang.org/x/crypto/ssh"
 	"golang.org/x/term"
 )

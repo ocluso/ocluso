@@ -10,8 +10,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/DeeAjayi/ocluso/internal/audit"
-	"github.com/DeeAjayi/ocluso/internal/rules"
+	"github.com/ocluso/ocluso/internal/audit"
+	"github.com/ocluso/ocluso/internal/rules"
 )
 
 // `ocluso rules suggest` drafts rules from what the log says keys were used

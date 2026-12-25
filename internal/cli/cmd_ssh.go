@@ -10,7 +10,7 @@ import (
 	"strings"
 	"syscall"
 
-	"github.com/DeeAjayi/ocluso/internal/config"
+	"github.com/ocluso/ocluso/internal/config"
 )
 
 // ssh finds ocluso through a few lines in ~/.ssh/config. They only count while

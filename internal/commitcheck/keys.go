@@ -4,7 +4,7 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/DeeAjayi/ocluso/internal/redact"
+	"github.com/ocluso/ocluso/internal/redact"
 )
 
 var oneLineKey = regexp.MustCompile(`^[A-Za-z0-9+/]{128,}={0,2}$`)

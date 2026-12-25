@@ -25,7 +25,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/DeeAjayi/ocluso/internal/audit"
+	"github.com/ocluso/ocluso/internal/audit"
 )
 
 const (

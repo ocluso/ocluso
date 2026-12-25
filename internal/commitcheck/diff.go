@@ -8,7 +8,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/DeeAjayi/ocluso/internal/decoy"
+	"github.com/ocluso/ocluso/internal/decoy"
 )
 
 // Hit is a key in a line that would be committed.

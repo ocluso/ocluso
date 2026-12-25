@@ -5,7 +5,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/DeeAjayi/ocluso/internal/dotenv"
+	"github.com/ocluso/ocluso/internal/dotenv"
 )
 
 // A folder's keys are for the program that works in that folder. Many

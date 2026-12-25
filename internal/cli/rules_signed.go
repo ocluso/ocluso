@@ -12,11 +12,11 @@ import (
 	"strings"
 	"time"
 
-	"github.com/DeeAjayi/ocluso/internal/audit"
-	"github.com/DeeAjayi/ocluso/internal/config"
-	"github.com/DeeAjayi/ocluso/internal/policy"
-	"github.com/DeeAjayi/ocluso/internal/rules"
-	"github.com/DeeAjayi/ocluso/internal/touchid"
+	"github.com/ocluso/ocluso/internal/audit"
+	"github.com/ocluso/ocluso/internal/config"
+	"github.com/ocluso/ocluso/internal/policy"
+	"github.com/ocluso/ocluso/internal/rules"
+	"github.com/ocluso/ocluso/internal/touchid"
 )
 
 // Signed rules. rules.toml is a file in the user's home folder, and anything

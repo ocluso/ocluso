@@ -2,6 +2,6 @@
 // AI agents use them without ever reading the values.
 package main
 
-import "github.com/DeeAjayi/ocluso/internal/cli"
+import "github.com/ocluso/ocluso/internal/cli"
 
 func main() { cli.Exit() }

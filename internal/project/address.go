@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/DeeAjayi/ocluso/internal/sources"
+	"github.com/ocluso/ocluso/internal/sources"
 )
 
 // A repository may say where a key is kept, by its address in a secret

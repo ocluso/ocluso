@@ -13,5 +13,5 @@
     <text x="600" y="356" text-anchor="middle" font-size="96" font-weight="700" letter-spacing="-4" fill="#5eead4">You decide how.</text>
   </g>
   <rect x="285" y="430" width="630" height="84" rx="16" fill="#18221f" stroke="#3b4947" stroke-width="2"/>
-  <text x="600" y="482" text-anchor="middle" font-family="Menlo, monospace" font-size="28" fill="#eef4f2">brew install deeajayi/tap/ocluso</text>
+  <text x="600" y="482" text-anchor="middle" font-family="Menlo, monospace" font-size="28" fill="#eef4f2">brew install ocluso/tap/ocluso</text>
 </svg>

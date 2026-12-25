@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/DeeAjayi/ocluso/internal/store"
+	"github.com/ocluso/ocluso/internal/store"
 )
 
 // How each kind of key is replaced, from what ocluso has noted about it:

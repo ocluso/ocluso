@@ -12,9 +12,9 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/DeeAjayi/ocluso/internal/audit"
-	"github.com/DeeAjayi/ocluso/internal/kubeconf"
-	"github.com/DeeAjayi/ocluso/internal/rcscan"
+	"github.com/ocluso/ocluso/internal/audit"
+	"github.com/ocluso/ocluso/internal/kubeconf"
+	"github.com/ocluso/ocluso/internal/rcscan"
 )
 
 // Test clusters on this computer (kind, k3d, Docker Desktop and the like)

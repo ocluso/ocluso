@@ -86,11 +86,11 @@ Trust this file? [y/N]</code></pre>
     <h3 id="company-rules">For IT and security teams</h3>
     <ul>
       <li><strong>Numbers only.</strong> <code>ocluso report --summary --json</code> counts the keys in plain text on a laptop, without names. Your device management can collect it; ocluso sends nothing itself.</li>
-      <li><strong>Rules.</strong> A policy file that only root can write can keep agents away from some keys, let them have others only after a <a href="https://github.com/DeeAjayi/ocluso/blob/main/docs/APPROVALS.md">person said yes</a>, require stand-ins or send the <a href="#log-to">activity log</a> to you. <code>ocluso policy</code> shows what applies. The rules bind ocluso, not the laptop.</li>
+      <li><strong>Rules.</strong> A policy file that only root can write can keep agents away from some keys, let them have others only after a <a href="https://github.com/ocluso/ocluso/blob/main/docs/APPROVALS.md">person said yes</a>, require stand-ins or send the <a href="#log-to">activity log</a> to you. <code>ocluso policy</code> shows what applies. The rules bind ocluso, not the laptop.</li>
       <li><strong>Your own AI gateway.</strong> Programs get a stand-in, and ocluso sends the key only to your address. Add <code>--ca-file FILE</code> for your own certificates and <code>--header 'Name: value'</code> for a header the gateway wants:</li>
     </ul>
     <figure class="code">
 <pre><code><span class="p">$ </span>ocluso add CORP_AI --env OPENAI_API_KEY --provider openai --base-url https://ai.example.com/v1</code></pre>
     </figure>
-    <p>Every rule, and a script for collecting the numbers: <a href="https://github.com/DeeAjayi/ocluso/blob/main/docs/COMPANIES.md">Ocluso for companies</a>.</p>
+    <p>Every rule, and a script for collecting the numbers: <a href="https://github.com/ocluso/ocluso/blob/main/docs/COMPANIES.md">Ocluso for companies</a>.</p>
   </section>

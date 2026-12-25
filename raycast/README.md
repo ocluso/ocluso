@@ -2,7 +2,7 @@
 
 See which of your API keys need attention, check them, and add or replace a key, from Raycast.
 It is a small front end for the `ocluso` program, which has to be installed first
-(`brew install deeajayi/tap/ocluso`, or the Mac app).
+(`brew install ocluso/tap/ocluso`, or the Mac app).
 
 ## Commands
 

@@ -5,7 +5,7 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/DeeAjayi/ocluso/internal/setup"
+	"github.com/ocluso/ocluso/internal/setup"
 )
 
 // Claude Code: the settings under "sandbox" in ~/.claude/settings.json, as

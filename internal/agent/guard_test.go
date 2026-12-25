@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/DeeAjayi/ocluso/internal/testing/speed"
+	"github.com/ocluso/ocluso/internal/testing/speed"
 )
 
 func TestGuard(t *testing.T) {

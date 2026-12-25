@@ -19,7 +19,7 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/DeeAjayi/ocluso/internal/standin"
+	"github.com/ocluso/ocluso/internal/standin"
 )
 
 // Dest is where the log goes.

@@ -25,7 +25,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/DeeAjayi/ocluso/internal/redact"
+	"github.com/ocluso/ocluso/internal/redact"
 )
 
 const real = "sk-" + "real-key-0123456789abcdefghij"
