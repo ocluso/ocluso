@@ -422,7 +422,7 @@ func (a *App) convertOne(cf *convertFile, st *convertStore) error {
 		if l := f.Locked(c.value); l != nil && l.Name == c.Token {
 			continue
 		}
-		if got, err := st.kr.Get(c.Token); err != nil || got != c.value {
+		if !st.holds(c.Token, c.value) {
 			return same(fmt.Errorf("the stored copy of %s could not be read back", c.Var))
 		}
 	}
@@ -539,8 +539,28 @@ func (s *convertStore) known(value string) string {
 		if t := f.Locked(value); t != nil {
 			return t.Name
 		}
+		// One kept in another secret manager is not read here either: its
+		// fingerprint, noted when it was written or last used, tells.
+		for _, t := range f.Tokens {
+			if t.From != "" && len(value) >= 20 && f.Seen(t, value) {
+				return t.Name
+			}
+		}
 	}
 	return ""
+}
+
+// holds reports whether the key stored as name is value, before a file gives
+// its copy up. A key kept in another secret manager was read back there when
+// it was written, so its fingerprint is asked instead of the manager.
+func (s *convertStore) holds(name, value string) bool {
+	if f, err := s.a.load(); err == nil {
+		if t := f.Get(name); t != nil && t.From != "" {
+			return f.Seen(t, value)
+		}
+	}
+	got, err := s.kr.Get(name)
+	return err == nil && got == value
 }
 
 // folderName puts the folder before a name. API_KEY in a folder called openai
@@ -615,7 +635,7 @@ func (s *convertStore) put(dir, variable, value string, own bool) (name string, 
 			return "", false, err
 		}
 		t := &store.Token{Name: name, Env: []string{store.DefaultEnvName(name)}, CreatedAt: s.a.Now().UTC()}
-		if _, _, err := s.a.storeNewToken(t, value, "", true, "convert"); err != nil {
+		if _, _, err := s.a.storeKey(t, value, true, "convert"); err != nil {
 			return "", false, err
 		}
 		s.names[value] = name

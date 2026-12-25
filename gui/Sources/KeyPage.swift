@@ -24,7 +24,8 @@ struct KeyPage: View {
                     unfinished(t)
                     SSHUnfinished(token: t)
                     if t.isElsewhere, t.needsAttention {
-                        Text("Change this key in \(t.storeLabel). Then press “I've changed it”, and Ocluso checks the new one.").font(.ui(size: 13)).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
+                        Text(t.writesElsewhere ? "Replace it here, and Ocluso writes the new key to \(t.storeLabel). If you changed it there yourself, choose “I've changed it” from the key's menu."
+                             : "Change this key in \(t.storeLabel). Then press “I've changed it”, and Ocluso checks the new one.").font(.ui(size: 13)).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
                     }
                     if t.hasValue || t.isElsewhere { KeySettings(token: t).id("level") }
                     used(t)

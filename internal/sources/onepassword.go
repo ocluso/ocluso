@@ -457,6 +457,21 @@ func Find(vault string, wanted []string, o Options) (*Matches, error) {
 			}
 		}
 	}
+	its := make([]Item, len(items))
+	for i, x := range items {
+		its[i] = x.item(account)
+	}
+	found := matchAll(wanted, its, func(i int, f Field) string {
+		return its[i].readable(f, titles[strings.ToLower(items[i].Title)] == 1, account)
+	})
+	m.Found, m.Ambiguous, m.Missing = found.Found, found.Ambiguous, found.Missing
+	return m, nil
+}
+
+// matchAll finds, for each wanted variable, the fields of items that could be
+// meant. ref gives the reference to write down for a field of items[i].
+func matchAll(wanted []string, items []Item, ref func(i int, f Field) string) *Matches {
+	m := &Matches{Ambiguous: map[string][]Match{}}
 	names := append([]string{}, wanted...)
 	sort.Strings(names)
 	for i, n := range names {
@@ -465,12 +480,11 @@ func Find(vault string, wanted []string, o Options) (*Matches, error) {
 		}
 		var hits []Match
 		certain := true
-		for _, x := range items {
-			it := x.item(account)
-			fs, ok := it.forName(n)
+		for j := range items {
+			fs, ok := items[j].forName(n)
 			certain = certain && ok
 			for _, f := range fs {
-				hits = append(hits, Match{n, it.readable(f, titles[strings.ToLower(x.Title)] == 1, account), it.Title, f.Name()})
+				hits = append(hits, Match{n, ref(j, f), items[j].Title, f.Name()})
 			}
 		}
 		switch {
@@ -482,7 +496,7 @@ func Find(vault string, wanted []string, o Options) (*Matches, error) {
 			m.Ambiguous[n] = hits
 		}
 	}
-	return m, nil
+	return m
 }
 
 // forName returns the fields that may be meant for the variable n, and
@@ -573,7 +587,7 @@ func Ready(id string, background bool, o Options) State {
 	// https://www.1password.dev/cli/reference/commands/whoami/ fails if no
 	// account is signed in. With the app integration that is normal before
 	// the first read in a terminal, as long as there is an account.
-	_, _, err := s.run(bin, []string{"whoami", "--format", "json"}, env, o)
+	_, _, err := s.run(bin, []string{"whoami", "--format", "json"}, env, o, nil)
 	if err == nil {
 		return State{Status: Usable}
 	}
@@ -583,7 +597,7 @@ func Ready(id string, background bool, o Options) State {
 	if os.Getenv("OP_SERVICE_ACCOUNT_TOKEN") != "" {
 		return State{Status: SignedOut, Fix: "replace the service account token in OP_SERVICE_ACCOUNT_TOKEN, or unset it"}
 	}
-	out, _, err := s.run(bin, []string{"account", "list", "--format", "json"}, env, o)
+	out, _, err := s.run(bin, []string{"account", "list", "--format", "json"}, env, o, nil)
 	var accounts []struct {
 		URL string `json:"url"`
 	}

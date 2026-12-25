@@ -111,10 +111,12 @@ import SwiftUI
 }
 
 extension TokenStore {
-    /// Moves the key itself between the keychain and 1Password. One kept in another manager is copied from there.
+    /// Moves the key itself between the keychain and 1Password, or to a place in another secret manager
+    /// (written like "vault://secret/team"). One kept in another manager is copied from there.
     func move(_ t: Token, to place: String) async {
         let r = await perform(["migrate", "--to", place, t.name])
-        if r.ok { succeeded("\(t.name) is kept in \(Token.storeLabel(place)) now") } else { failed(r.stderr.isEmpty ? r.message : KeyWords.sentence(r.stderr.components(separatedBy: "\n").first { !$0.trimmingCharacters(in: .whitespaces).isEmpty } ?? r.message)) }
+        let moved = tokens.first { $0.name == t.name }.map { place.contains("://") ? $0.isElsewhere : true } ?? false // the CLI names a key it left behind, and still exits 0 for one that was there already
+        if r.ok, moved { succeeded("\(t.name) is kept in \(place.contains("://") ? Token.managerLabel(place) : Token.storeLabel(place)) now") } else { failed(r.stderr.isEmpty ? r.message : KeyWords.sentence(r.stderr.components(separatedBy: "\n").first { !$0.trimmingCharacters(in: .whitespaces).isEmpty } ?? r.message)) }
     }
 }
 

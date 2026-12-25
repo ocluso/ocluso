@@ -77,7 +77,7 @@ struct TokenForm: View {
     var close: (() -> Void)? // in the menu bar panel: goes back to the list
     var done: ((String) -> Void)? // on the first-run page: what comes after
     var preset: Preset? // for the previews: what was pasted, and what the CLI said of it
-    struct Preset { var key = "", half = "", extra = "", name = "", commands = "", more = false, found = DetectResponse(), oneHour: Bool? }
+    struct Preset { var key = "", half = "", extra = "", name = "", commands = "", more = false, found = DetectResponse(), oneHour: Bool?, keep = "", place = "" }
     @EnvironmentObject var store: TokenStore
     @Environment(\.dismiss) private var dismiss
 
@@ -98,6 +98,7 @@ struct TokenForm: View {
     @State private var oneHour = true
     @FocusState private var halving: Bool
     @FocusState private var extring: Bool
+    @FocusState private var placing: Bool
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var elsewhere = false // the value stays in another secret manager
     @State private var reference = ""
@@ -123,7 +124,8 @@ struct TokenForm: View {
     @State private var picking = false
     @State private var pickQuery = ""
     @State private var onPath: [String] = []
-    @State private var keepIn = "" // keychain | touch | 1password
+    @State private var keepIn = "" // "": the usual store | keychain | touch | 1password | a manager's id, such as "vault"
+    @State private var keepPlace = "" // in that manager, as typed
     @State private var clearClip = true
     @State private var scope = "all" // all | some | here: Where can it be used?
     @State private var scopeFolders: Set<String> = [] // full paths
@@ -137,6 +139,7 @@ struct TokenForm: View {
         _extraValue = State(initialValue: p.extra)
         _oneHour = State(initialValue: p.oneHour ?? (p.found.pair?.one_hour_touch != true))
         (_more, _found, _foundFor) = (State(initialValue: p.more), State(initialValue: p.found), State(initialValue: p.key))
+        (_keepIn, _keepPlace) = (State(initialValue: p.keep), State(initialValue: p.place))
     }
 
     private var isAdd: Bool { if case .add = mode { return true }; return false }
@@ -190,7 +193,7 @@ struct TokenForm: View {
                             if p.one_hour == true { Toggle("Commands get a one-hour key", isOn: $oneHour).help(oneHourMeans) }
                         }
                         Picker("Store in", selection: $storeChoice) {
-                            Text("Default (\(Token.storeLabel(store.defaultStore)))").tag("default")
+                            Text("Default (\(store.addedKeysLabel))").tag("default")
                             Text("macOS Keychain").tag("keychain")
                             Text("1Password").tag("1password")
                         }
@@ -305,13 +308,74 @@ struct TokenForm: View {
     /// The window's Add key sheet. The panel, the first run and the full form keep their own look.
     private var canvas: Bool { isAdd && !more && close == nil && !embedded && done == nil }
     private var cmdList: [String] { commands.split { $0 == "," || $0.isWhitespace }.map(String.init) }
+    /// Where a key added here goes when nothing else is picked: the place Settings chose, else this Mac's own store.
+    /// A key of two halves is not kept at a place.
+    private var usualKeep: String { store.keepAt != nil && !isPair ? "place" : store.defaultStore == "1password" ? "1password" : "keychain" }
+    /// Every store but the usual one and this Mac, by name: 1Password, and the managers Ocluso can write a new key to.
+    /// Each is ready once its own command-line tool is on this Mac.
+    private var otherStores: [(id: String, name: String, ready: Bool)] {
+        var out: [(id: String, name: String, ready: Bool)] = usualKeep == "1password" ? [] : [("1password", "1Password", store.sources.first { $0.id == "op" }?.installed != false)]
+        guard !isPair else { return out }
+        let usual = store.keepAt.map(StoreChooser.scheme)
+        return out + store.sources.filter { $0.writes == true && $0.id != usual }.map { ($0.id, $0.name, $0.installed != false) }
+    }
     private var keepChoice: Binding<String> {
-        let usual = store.defaultStore == "1password" ? "1password" : "keychain"
-        return Binding(get: { keepIn.isEmpty ? usual : keepIn }, set: { v in
+        Binding(get: {
+            // What was picked, while it is still offered: pasting half of a pair takes the managers away.
+            keepIn == "keychain" || keepIn == "touch" || otherStores.contains { $0.id == keepIn } ? keepIn : usualKeep
+        }, set: { v in
+            if v != keepIn { keepPlace = UserDefaults.standard.string(forKey: "keepPlace." + v) ?? "" } // the place used there last time
             keepIn = v
-            let place = v == "touch" ? "keychain" : v
-            storeChoice = place == usual ? "default" : place
         })
+    }
+    /// The manager picked under Other: the key is written to a place in it.
+    private var keptManager: SourcesResponse.Source? { store.sources.first { $0.writes == true && $0.id == keepChoice.wrappedValue } }
+    private var keepPlaceText: String { keepPlace.trimmingCharacters(in: .whitespacesAndNewlines) }
+    /// Written like a place in that manager. The CLI checks the rest.
+    private func placeFits(_ m: SourcesResponse.Source) -> Bool { keepPlaceText.hasPrefix(m.id + "://") && keepPlaceText.count > m.id.count + 3 }
+    /// What the window's sheet tells `add` about where the key goes: nothing for the usual store.
+    private var keepArgs: [String] {
+        let v = keepChoice.wrappedValue
+        if v == "touch" { return ["--touch-id"] } // Touch ID picks its own store; the CLI takes no --store with it
+        if v == usualKeep { return [] }
+        return ["--store", keptManager == nil ? v : keepPlaceText]
+    }
+
+    /// The row's segments: the usual store, this Mac, and a menu of every other store.
+    private func keepSegments(short: Bool) -> some View {
+        let others = otherStores, v = keepChoice.wrappedValue
+        let named = { (id: String, full: String) in short && id != "1password" ? Token.managerShort(id + ":") : full }
+        var options: [(String, String)] = []
+        if usualKeep == "place", let at = store.keepAt { options.append(("place", short ? Token.managerShort(at) : Token.managerLabel(at))) }
+        if usualKeep == "1password" { options.append(("1password", "1Password")) }
+        options += [("keychain", "This Mac"), ("touch", "This Mac + Touch ID")]
+        if others.count == 1 { options.append((others[0].id, others[0].name)) } // one more store needs no menu
+        return SettingsChoice(options: options, value: keepChoice) {
+            if others.count > 1 {
+                let picked = others.first { $0.id == v }
+                Menu {
+                    ForEach(others.filter(\.ready), id: \.id) { o in Button(o.name) { keepChoice.wrappedValue = o.id } }
+                    let rest = others.filter { !$0.ready }
+                    if !rest.isEmpty { Section("Needs its command-line tool on this Mac") { ForEach(rest, id: \.id) { o in Button(o.name) {}.disabled(true) } } }
+                } label: { ChoiceSegment(text: picked.map { named($0.id, $0.name) } ?? "Other", on: picked != nil, opens: true) }
+                .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
+                .accessibilityLabel(picked.map { "Keep it in \($0.name)" } ?? "Other stores")
+            }
+        }
+    }
+
+    /// Under the row, once a manager is picked from Other: where in it the key goes.
+    private func keepPlaceField(_ m: SourcesResponse.Source) -> some View {
+        let wrong = !keepPlaceText.isEmpty && !placeFits(m)
+        return VStack(alignment: .leading, spacing: 5) {
+            TextField("Place", text: $keepPlace, prompt: Text(m.place ?? m.id + "://")).textFieldStyle(.plain).font(.ui(size: 13, design: .monospaced)).autocorrectionDisabled()
+                .focused($placing).accessibilityLabel("Place in \(m.name)")
+                .padding(.horizontal, 10).frame(height: 30)
+                .background(Palette.window, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: 7, style: .continuous).strokeBorder(placing ? Palette.mintFill : Palette.separator))
+            Text(wrong ? "A place in \(m.name) is written like \(m.place ?? m.id + "://")" : "Where in \(m.name) this key goes. Everyone who can read that place can read it.")
+                .font(.ui(size: 11.5)).foregroundStyle(wrong ? Palette.amber : Palette.faint).fixedSize(horizontal: false, vertical: true)
+        }
     }
 
     private var canvasAdd: some View {
@@ -380,11 +444,17 @@ struct TokenForm: View {
             commandsBox.padding(.top, 14)
             whereBox.padding(.top, 14)
             HStack {
-                Text("Keep it in").font(.ui(size: 13)).foregroundStyle(Palette.ink)
-                Spacer()
-                SettingsChoice(options: [("keychain", "Keychain"), ("touch", "Keychain + Touch ID"), ("1password", "1Password")], value: keepChoice)
+                Text("Keep it in").font(.ui(size: 13)).foregroundStyle(Palette.ink).fixedSize()
+                Spacer(minLength: 8)
+                // Each store's whole name where the row has room, its short one where it has not.
+                ViewThatFits(in: .horizontal) { keepSegments(short: false); keepSegments(short: true) }.layoutPriority(1)
             }
             .padding(.top, 14)
+            if let at = store.keepAt, keepChoice.wrappedValue == "place" {
+                Text(at).font(.ui(size: 11.5, design: .monospaced)).foregroundStyle(Palette.faint).lineLimit(1).truncationMode(.middle)
+                    .frame(maxWidth: .infinity, alignment: .trailing).padding(.top, 5)
+            }
+            if let m = keptManager { keepPlaceField(m).padding(.top, 8).transition(.opacity) }
             HStack {
                 Text("AI agents").font(.ui(size: 13)).foregroundStyle(Palette.ink)
                 Spacer()
@@ -643,8 +713,8 @@ struct TokenForm: View {
         guard found?.source != nil, foundFor == trimmed else { return false }
         return trimmed.hasPrefix("https://start.1password.com/open/i") || store.sources.contains { trimmed.hasPrefix($0.id + "://") }
     }
-    private var targetStore: String { Token.storeLabel(storeChoice == "default" ? store.defaultStore : storeChoice) }
-    private var canSave: Bool { !(saving || name.isEmpty || (isPair && (pairNote == nil || pairNote?.warn == true || foundFor != trimmed || pair?.extra != nil && extraNote?.warn != false)) || isAdd && KeyShape.matches(name) || (isAdd && !elsewhere && trimmed.isEmpty) || (elsewhere && refText.isEmpty) || (agentAccess == "some" && chosenAgents.isEmpty) || (scope == "some" && scopeFolders.isEmpty && (canvas || more || !isAdd))) }
+    private var targetStore: String { storeChoice == "default" ? store.addedKeysLabel : Token.storeLabel(storeChoice) }
+    private var canSave: Bool { !(saving || name.isEmpty || (isPair && (pairNote == nil || pairNote?.warn == true || foundFor != trimmed || pair?.extra != nil && extraNote?.warn != false)) || isAdd && KeyShape.matches(name) || (isAdd && !elsewhere && trimmed.isEmpty) || (elsewhere && refText.isEmpty) || (agentAccess == "some" && chosenAgents.isEmpty) || (scope == "some" && scopeFolders.isEmpty && (canvas || more || !isAdd)) || (canvas && !isReference && keptManager.map(placeFits) == false)) }
     private var refText: String { reference.trimmingCharacters(in: .whitespacesAndNewlines) }
     private var trimmed: String { value.trimmingCharacters(in: .whitespacesAndNewlines) }
 
@@ -725,10 +795,10 @@ struct TokenForm: View {
             if !apiURL.isEmpty || !isAdd { args += ["--api-url", apiURL] }
         }
         if !note.isEmpty || !isAdd { args += ["--note", note] }
-        if isAdd && !elsewhere && !ref && storeChoice != "default" { args += ["--store", storeChoice] }
+        let kept = canvas && !ref ? keptManager : nil // written to a place in this manager
+        if canvas { if !ref { args += keepArgs } } else if isAdd && !elsewhere && !ref && storeChoice != "default" { args += ["--store", storeChoice] }
         if ref { args += ["--from", trimmed] }
         if elsewhere || (existing?.isElsewhere == true && !refText.isEmpty && refText != existing?.from) { args += ["--from", refText] }
-        if canvas && keepIn == "touch" && !ref { args.append("--touch-id") }
         if canvas || more || !isAdd { args += KeyScopeChoice.args(scope: scope, dirs: scopeDirs, elsewhere: elsewhereMode, was: existing) }
         if isAdd && !elsewhere && !ref { args.append("--stdin") }
         let r = await store.perform(args, stdin: isAdd && !elsewhere && !ref ? (pair == nil ? trimmed : trimmed + "\n" + halfTrimmed + (half?.extra == nil ? "" : "\n" + extraTrimmed)) : nil)
@@ -737,6 +807,7 @@ struct TokenForm: View {
         otherHalf = ""
         extraValue = ""
         if clearClip { pasted.clear(); pastedHalf.clear() }
+        if let kept { UserDefaults.standard.set(keepPlaceText, forKey: "keepPlace." + kept.id) } // offered there the next time
         if let convert { store.addedFor[convert.path, default: []].insert(args[1]) }
         store.succeeded(pair.map { o in half?.extraName(for: args[1]).map { "Added \(args[1]), \(o) and \($0)" } ?? "Added \(args[1]) and \(o)" } ?? (isAdd ? "Added \(args[1])" : "Saved \(args[1])"))
         if let convert { store.sheet = .convert(convert); return }

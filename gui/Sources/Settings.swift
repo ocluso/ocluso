@@ -143,23 +143,24 @@ struct SettingsSwitch: View {
 }
 
 /// The canvas's choice of a few: segments in a field-coloured box.
-struct SettingsChoice<Value: Hashable>: View {
+struct SettingsChoice<Value: Hashable, More: View>: View {
     let options: [(Value, String)]
     @Binding var value: Value
+    /// A last segment that is more than one choice, such as a menu of the rest.
+    let more: More
+    init(options: [(Value, String)], value: Binding<Value>, @ViewBuilder more: () -> More) {
+        (self.options, self._value, self.more) = (options, value, more())
+    }
     var body: some View {
         HStack(spacing: 2) {
             ForEach(options.indices, id: \.self) { i in
                 let (v, t) = options[i]
                 let on = value == v
-                Button { value = v } label: {
-                    Text(t).font(.ui(size: 11.5)).foregroundStyle(on ? Palette.ink : Palette.faint)
-                        .padding(.horizontal, 10).frame(height: 26)
-                        .background { if on { SettingsTabBox().clipShape(RoundedRectangle(cornerRadius: 6)) } }
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityAddTraits(on ? [.isButton, .isSelected] : .isButton)
+                Button { value = v } label: { ChoiceSegment(text: t, on: on) }
+                    .buttonStyle(.plain)
+                    .accessibilityAddTraits(on ? [.isButton, .isSelected] : .isButton)
             }
+            more
         }
         .padding(2)
         .background(Palette.field, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
@@ -168,14 +169,31 @@ struct SettingsChoice<Value: Hashable>: View {
     }
 }
 
+extension SettingsChoice where More == EmptyView {
+    init(options: [(Value, String)], value: Binding<Value>) { self.init(options: options, value: value) { EmptyView() } }
+}
+
+/// One segment of a `SettingsChoice`, as drawn.
+struct ChoiceSegment: View {
+    let text: String
+    let on: Bool
+    /// It opens a menu.
+    var opens = false
+    var body: some View {
+        // One text, arrow and all: as two views, a menu's label is two buttons to a screen reader.
+        (opens ? Text(text).font(.ui(size: 11.5)) + Text("  \(Image(systemName: "chevron.down"))").font(.ui(size: 8.5, weight: .bold)) : Text(text).font(.ui(size: 11.5)))
+            .foregroundStyle(on ? Palette.ink : Palette.faint)
+        .padding(.horizontal, 10).frame(height: 26)
+        .background { if on { SettingsTabBox().clipShape(RoundedRectangle(cornerRadius: 6)) } }
+        .contentShape(Rectangle())
+    }
+}
+
 // MARK: - Access
 
 struct AccessSettings: View {
     @EnvironmentObject var store: TokenStore
-    @State private var backend = "keychain"
-    @State private var savedBackend = "keychain" // what the CLI last reported
-    @State private var backendBusy = true // until the first load finishes, and while saving
-    @State private var backendError: String?
+
     @State private var floor = "standard"
     @State private var savedFloor = "standard"
     @State private var floorBusy = true
@@ -197,7 +215,7 @@ struct AccessSettings: View {
             SettingsGroup(title: "Every key") {
                 VStack(alignment: .leading, spacing: 10) {
                     SettingsRow(label: "Every key is at least", help: floorHelp)
-                    LevelPicker(value: $floor, compact: true).disabled(floorBusy).padding(.horizontal, 16).padding(.bottom, 12)
+                    LevelPicker(value: $floor, compact: true, kept: store.keptWhere == "the keychain" ? "your keychain" : store.keptWhere).disabled(floorBusy).padding(.horizontal, 16).padding(.bottom, 12)
                 }
                 if let e = floorError { InlineError(text: e).padding(12) }
             }
@@ -211,19 +229,7 @@ struct AccessSettings: View {
                 }
             }
             SettingsGroup(title: "Storage") {
-                SettingsRow(label: "Keep new keys in", info: "1Password needs its command-line tool with \u{201C}Integrate with 1Password CLI\u{201D} on. To move the keys you have: ocluso migrate --to 1password") {
-                    SettingsChoice(options: [("keychain", "macOS Keychain"), ("1password", "1Password")], value: $backend).disabled(backendBusy)
-                }
-                if let e = backendError { InlineError(text: e).padding(12) }
-            }
-            .onChange(of: backend) { _, v in
-                guard v != savedBackend else { return } // loaded or reverted, not picked
-                backendBusy = true
-                Task {
-                    defer { backendBusy = false }
-                    let r = await CLI.run(["backend", "set", v])
-                    if r.ok { savedBackend = v; store.defaultStore = v; backendError = nil } else { backendError = r.message; backend = savedBackend }
-                }
+                StoreChooser(info: "Every new key goes there: one you add, and one Ocluso takes out of your files. 1Password needs its command-line tool with \u{201C}Integrate with 1Password CLI\u{201D} on. The others are places in a secret manager your team may share, written like vault://secret/team. To move a key you have, use its menu.")
             }
             KeyHolderSettings()
             LockdownSettings()
@@ -234,9 +240,6 @@ struct AccessSettings: View {
         }
         .task {
             await store.refreshSetup()
-            savedBackend = store.defaultStore
-            backend = savedBackend
-            backendBusy = false
             if let l = await CLI.run(["level", "--json"], timeout: 20).json(Levels.self), let f = l.floor { savedFloor = f; floor = f }
             floorBusy = false
         }

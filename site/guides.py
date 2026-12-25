@@ -21,13 +21,14 @@ import docs  # the frame every docs page shares, and its sidebar
 
 SITE = pathlib.Path(__file__).resolve().parent
 SRC = SITE.parent / "docs" / "integrations"
-DATE = "2026-12-10"
-DATE_TEXT = "10 December 2026"
+DATE = "2026-12-24"
+DATE_TEXT = "24 December 2026"
 REPO = "https://github.com/DeeAjayi/ocluso"
 BASE = "https://ocluso.example.com/"
 
 # The order of the guides on the index page and in "More guides".
-ORDER = ["aws", "google-cloud", "terraform", "pulumi", "kubernetes", "docker", "github", "gitlab",
+ORDER = ["aws", "google-cloud", "azure", "terraform", "pulumi", "kubernetes", "docker", "jfrog", "tailscale",
+         "github", "gitlab",
          "node", "python-ai", "databases", "stripe", "deploy-platforms", "heroku-digitalocean-render",
          "ai-agents", "ides", "1password", "secret-managers", "ssh-keys", "version-managers",
          "scripts-cron", "log-tools"]
@@ -46,7 +47,12 @@ def link(url):
         return url[len("../../site/"):]
     if url.startswith("../") and url.endswith(".md"):
         return f"{REPO}/blob/main/docs/{url[3:]}"
+    if url.startswith("../../README.md"):
+        return f"{REPO}/blob/main/{url[6:]}"
     return url
+
+
+VER = re.compile(r" ?\((0\.\d+)\)")
 
 
 def inline(text):
@@ -59,13 +65,24 @@ def inline(text):
         return f"\x00{len(kept) - 1}\x00"
 
     text = re.sub(r"\[((?:[^\]`]|`[^`]+`)*`[^`]+`(?:[^\]`]|`[^`]+`)*)\]\(([^)\s]+)\)", keep, text)
-    out = []
-    for i, part in enumerate(re.split(r"(`[^`]+`)", text)):
+    # Bold may have `code` in it, so it is opened and closed across the pieces
+    # the split below makes, in the order the marks come.
+    parts = re.split(r"(`[^`]+`)", text)
+    paired = sum(p.count("**") for p in parts[::2]) % 2 == 0  # an odd mark out stays as typed
+    out, bold = [], False
+    for i, part in enumerate(parts):
         if i % 2:
             out.append("<code>" + html.escape(part[1:-1], quote=False) + "</code>")
             continue
         part = html.escape(part, quote=False)
-        part = re.sub(r"\*\*(.+?)\*\*", r"<strong>\1</strong>", part)
+        if paired:
+            bits = part.split("**")
+            part = bits[0]
+            for b in bits[1:]:
+                part += ("</strong>" if bold else "<strong>") + b
+                bold = not bold
+        # "(0.16)" after a name marks what is on main and not yet in a release.
+        part = VER.sub(r'<span class="ver">\1</span>', part)
         part = re.sub(r"\[([^\]]+)\]\(([^)\s]+)\)",
                       lambda m: f'<a href="{html.escape(link(m.group(2)))}">{m.group(1)}</a>', part)
         out.append(part)
@@ -73,7 +90,7 @@ def inline(text):
 
 
 def slug(text):
-    return re.sub(r"[^a-z0-9]+", "-", re.sub(r"`|\*", "", text.lower())).strip("-")
+    return re.sub(r"[^a-z0-9]+", "-", re.sub(r"`|\*", "", VER.sub("", text).lower())).strip("-")
 
 
 def cells(line):
@@ -193,27 +210,79 @@ ocluso report</code></pre></aside>"""
 IN_DOCS = {
     "aws": ["aws", "short-lived", "import"],
     "google-cloud": ["short-lived", "managers", "key-files"],
+    "azure": ["short-lived", "managers", "logins"],
     "terraform": ["env", "version-managers", "logins"],
     "pulumi": ["short-lived", "logins"],
-    "kubernetes": ["kubernetes", "kube-secrets", "send"],
+    "kubernetes": ["kubernetes", "kube-secrets", "short-lived-more", "send"],
     "docker": ["logins", "config-files"],
-    "github": ["short-lived", "push-keys", "send", "logins"],
-    "gitlab": ["short-lived", "send"],
+    "jfrog": ["short-lived-more", "health", "touch-id-window"],
+    "tailscale": ["short-lived-more", "touch-id-window", "kubernetes"],
+    "github": ["short-lived", "short-lived-more", "push-keys", "send", "logins"],
+    "gitlab": ["short-lived-more", "send"],
     "node": ["env-files", "npm-credentials", "config-files"],
     "python-ai": ["stand-in", "env-files"],
     "databases": ["touch-id", "env-files", "config-files"],
     "stripe": ["touch-id", "protect", "rules"],
-    "deploy-platforms": ["send", "where"],
+    "deploy-platforms": ["send", "where", "short-lived-more"],
     "heroku-digitalocean-render": ["logins", "add"],
-    "ai-agents": ["agents", "guard", "agent-limits", "mcp", "mcp-keys", "seen"],
+    "ai-agents": ["agents", "guard", "agent-limits", "pause", "lockdown", "mcp", "mcp-keys", "seen"],
     "ides": ["config-files", "env-files"],
     "1password": ["managers", "backends"],
-    "secret-managers": ["managers", "team"],
+    "secret-managers": ["managers", "team", "backends", "short-lived-more"],
     "ssh-keys": ["key-files", "ssh-new"],
     "version-managers": ["version-managers", "shims", "no-shims"],
     "scripts-cron": ["run", "health", "scripting"],
     "log-tools": ["log-to", "trace", "leaked"],
 }
+
+
+# The guide that covers a service's keys, where there is one.
+GUIDE_OF = {
+    "aws": "aws", "azure": "azure", "github": "github", "gitlab": "gitlab", "jfrog": "jfrog", "tailscale": "tailscale",
+    "stripe": "stripe", "vault": "secret-managers", "docker": "docker", "npm": "node", "pulumi": "pulumi",
+    "terraform": "terraform", "openai": "python-ai", "anthropic": "python-ai", "gemini": "python-ai", "groq": "python-ai",
+    "huggingface": "python-ai", "vercel": "deploy-platforms", "cloudflare": "deploy-platforms", "netlify": "deploy-platforms",
+    "heroku": "heroku-digitalocean-render", "digitalocean": "heroku-digitalocean-render", "render": "heroku-digitalocean-render",
+}
+SERVICES = "<!-- services -->"  # where README.md wants the list
+
+
+def services():
+    """What ocluso can do with each service's keys, as a table. The rows are the README's copy of
+    `ocluso providers`, the names are the program's own, and so is which services can give a key that ends
+    by itself: nothing here is a list kept by hand."""
+    root = SITE.parent
+    table = (root / "README.md").read_text().split("### Providers and checks", 1)[1].split("| Provider |", 1)[1]
+    rows = []
+    for l in table.splitlines()[1:]:  # the first table of that section, and no line after it
+        if not l.startswith("|"):
+            break
+        if l.startswith("| `"):
+            rows.append(cells(l))
+    label = dict(re.findall(r'\{Name: "([a-z0-9]+)", Label: "([^"]+)"', (root / "internal/checks/providers.go").read_text()))
+    short = re.search(r"var shortLabel = map\[string\]string\{([^}]*)\}", (root / "internal/cli/shortauto.go").read_text())
+    short = set(re.findall(r'"([a-z]+)":', short.group(1)))
+    assert rows and short, "README.md or shortauto.go no longer has what the list of services is made from"
+    can = ["checks it", "whose it is", "what it may do", "when it ends", "replaces it", "cancels it"]
+    out = ['<div class="table-wrap"><table class="services">',
+           '<thead><tr><th scope="col">Service</th><th scope="col">What ocluso can do with its key</th></tr></thead>', "<tbody>"]
+    listed = []
+    for r in rows:
+        name = r[0].strip("`")
+        if name == "custom":  # your own check, not a service: the text under the table says so
+            continue
+        assert name in label, f"internal/checks/providers.go has no Label for {name}"
+        listed.append((("Any JWT" if name == "jwt" else label[name]), name, r))
+    for text, name, r in sorted(listed, key=lambda x: (x[1] == "jwt", x[0].lower())):
+        if name in GUIDE_OF:
+            assert GUIDE_OF[name] in ORDER, f"GUIDE_OF[{name!r}] names no guide"
+            text = f'<a href="{page_name(GUIDE_OF[name])}">{html.escape(text)}</a>'
+        does = [c + ("*" if m == "yes*" else "") for c, m in zip(can, r[1:7]) if m != "-"]
+        if name in short:
+            does.append("keys that end by themselves")
+        out.append(f'<tr><th scope="row">{text}</th><td>{" · ".join(does)}</td></tr>')
+    out.append("</tbody></table></div>")
+    return "".join(out)
 
 
 def extra_head(meta, page, og, ld_type):
@@ -240,6 +309,14 @@ def page(meta, name, og, ld_type, side, main, where, problems, own):
     text = text.replace('<li><a href="docs.html" aria-current="page">Docs</a></li>', '<li><a href="docs.html">Docs</a></li>')
     text = text.replace('<li class="wide"><a href="integrations.html">Integrations</a></li>', '<li class="wide"><a href="integrations.html" aria-current="page">Integrations</a></li>')
     return docs.point(text, where, name, problems, name, own)
+
+
+def index_body(lines):
+    """The index page's own text, with the list of services where README.md has its mark."""
+    if SERVICES not in lines:
+        sys.exit(f"docs/integrations/README.md has no line {SERVICES}")
+    at = lines.index(SERVICES)
+    return render(lines[:at], cards=True) + "\n" + services() + "\n" + render(lines[at + 1:], cards=True)
 
 
 def main():
@@ -278,7 +355,7 @@ def main():
     for k, name in enumerate(ORDER):
         meta, lede, lines = guides[name]
         words = len(" ".join(lines).split())
-        heads = [(slug(l[3:]), re.sub(r"<[^>]+>", "", inline(l[3:]))) for l in lines if l.startswith("## ")]
+        heads = [(slug(l[3:]), re.sub(r"<[^>]+>", "", inline(VER.sub("", l[3:])))) for l in lines if l.startswith("## ")]
         see = "".join(f'<li><a href="#{i}">{names[i]}</a></li>' for i in IN_DOCS.get(name, []) if i in names)
         for i in IN_DOCS.get(name, []):
             if i not in names:
@@ -304,7 +381,7 @@ def main():
     body = (f'  <h1 class="doc-title">{html.escape(part_title)}</h1>\n'
             f'  <p class="doc-lede">{inline(lede)}</p>\n\n'
             + re.sub(r' data-nav="[^"]*"', "", texts["tools"].rstrip("\n")) + "\n"
-            f'{render(lines, cards=True)}\n\n' + "\n".join(docs.neighbours(pages, part)) + "\n")
+            f'{index_body(lines)}\n\n' + "\n".join(docs.neighbours(pages, part)) + "\n")
     side_html = docs.sidebar("tools", part_title, pages, side())
     text = page(meta, "integrations.html", "website", "CollectionPage", side_html, body, where, problems, set())
     written.append((SITE / "integrations.html", text.replace('<main id="main" class="doc">', '<main id="main" class="doc guide">')))

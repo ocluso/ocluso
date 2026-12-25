@@ -99,10 +99,42 @@ func (b *Backend) Read(ref string) (string, error) {
 }
 
 func (s *Source) read(c *call, o Options, names []string) (string, error) {
+	out, err := s.do(c, o, names, nil, "")
+	if err != nil {
+		return "", err
+	}
+	v, err := c.value(out)
+	if err != nil {
+		return "", err
+	}
+	v = strings.TrimRight(v, "\r\n") // `echo key | tool` stores one, and $(...) drops it too
+	if err := single(v); err != nil {
+		return "", err
+	}
+	return v, nil
+}
+
+// single says why v can't be a key ocluso passes on, or nil.
+func single(v string) error {
+	switch {
+	case v == "":
+		return &Error{BadValue, "the value there is empty"}
+	case strings.ContainsAny(v, "\r\n"):
+		return &Error{BadValue, "the value there has several lines, and ocluso can only pass on and hide single-line keys; point to another field, or store it there as one line"}
+	case strings.ContainsRune(v, 0):
+		return &Error{BadValue, "the value there is not text"}
+	}
+	return nil
+}
+
+// do runs the tool once and returns what it printed. stdin is what it may
+// read, nil for nothing. hide is text that must not show in an error, besides
+// what the tool printed: a value that was sent to it.
+func (s *Source) do(c *call, o Options, names []string, stdin []byte, hide string) ([]byte, error) {
 	path := searchPath(o)
 	bin := s.find(path)
 	if bin == "" {
-		return "", s.notInstalled()
+		return nil, s.notInstalled()
 	}
 	signIn := s.SignIn
 	if c.signIn != "" {
@@ -112,31 +144,22 @@ func (s *Source) read(c *call, o Options, names []string) (string, error) {
 		signIn = "bao login"
 	}
 	env := s.environ(c, path)
-	out, stderr, err := s.run(bin, c.args, env, o)
+	out, stderr, err := s.run(bin, c.args, env, o, stdin)
 	if err != nil && c.old != nil && strings.Contains(strings.ToLower(stderr), "unknown command") {
-		out, stderr, err = s.run(bin, c.old, env, o)
+		out, stderr, err = s.run(bin, c.old, env, o, stdin)
 	}
 	var known *Error
 	if errors.As(err, &known) {
-		return "", err
+		return nil, err
+	}
+	if err != nil && c.none != nil && c.none(out, stderr) {
+		return nil, &Error{NotFound, "nothing is kept there"}
 	}
 	if err != nil {
-		return "", s.explain(stderr, out, env, signIn, names, err)
+		printed := append(append([]byte{}, out...), "\n"+hide+"\n"+string(stdin)...)
+		return nil, s.explain(stderr, printed, env, signIn, names, err)
 	}
-	v, err := c.value(out)
-	if err != nil {
-		return "", err
-	}
-	v = strings.TrimRight(v, "\r\n") // `echo key | tool` stores one, and $(...) drops it too
-	switch {
-	case v == "":
-		return "", &Error{BadValue, "the value there is empty"}
-	case strings.ContainsAny(v, "\r\n"):
-		return "", &Error{BadValue, "the value there has several lines, and ocluso can only pass on and hide single-line keys; point to another field, or store it there as one line"}
-	case strings.ContainsRune(v, 0):
-		return "", &Error{BadValue, "the value there is not text"}
-	}
-	return v, nil
+	return out, nil
 }
 
 func (s *Source) notInstalled() error {
@@ -203,6 +226,12 @@ func (s *Source) explain(stderr string, out []byte, env []string, signIn string,
 		return &Error{SignedOut, "it is locked or signed out, or the request was not approved. Unlock the 1Password app (or run: op signin), then try again"}
 	case has(s.signedOut):
 		return &Error{SignedOut, "not signed in, or the session has ended. Sign in with: " + signIn}
+	case s.ID == "aws-sm" && (strings.Contains(low, "marked for deletion") || strings.Contains(low, "scheduled for deletion")):
+		// AWS keeps the name for the days until the secret is gone for good.
+		return &Error{Exists, "that secret is scheduled for deletion in AWS, so nothing can be read or kept under its name. Restore it there (aws secretsmanager restore-secret), or use another name"}
+	case s.ID == "vault" && strings.Contains(low, "preflight capability check"):
+		// What Vault 1.x and 2.x answer for a mount that is not there, even to a root token.
+		return &Error{Forbidden, "Vault has no secrets engine at that mount, or your token may not use it. Check the first part of the reference; the mounts are listed by: vault secrets list"}
 	case has(s.vague) && s.ID == "vault":
 		return &Error{Forbidden, "permission denied: you have no access to this secret, or the session has ended. If other Vault keys fail too, sign in with: " + signIn}
 	case has(s.vague):
@@ -275,9 +304,9 @@ func clean(stderr string, out []byte, env []string) string {
 }
 
 // run returns what the tool printed, up to the size of any real key.
-func (s *Source) run(bin string, args, env []string, o Options) ([]byte, string, error) {
+func (s *Source) run(bin string, args, env []string, o Options, stdin []byte) ([]byte, string, error) {
 	out := &limited{max: 1 << 20}
-	stderr, err := s.exec(bin, args, env, o, nil, out, 0)
+	stderr, err := s.exec(bin, args, env, o, stdin, out, 0)
 	if err == nil && out.over {
 		return nil, "", &Error{BadValue, "the value there is too large"}
 	}
@@ -406,6 +435,15 @@ func (s *Source) find(path []string) string {
 
 // Installed reports whether the manager's tool is there. It runs nothing.
 func (s *Source) Installed(o Options) bool { return s.mint || s.find(searchPath(o)) != "" }
+
+// Missing says which tool to install if the manager's is not there, or nil.
+// It runs nothing: for asking before the user is asked for anything.
+func (s *Source) Missing(o Options) error {
+	if s.Installed(o) {
+		return nil
+	}
+	return s.notInstalled()
+}
 
 // baseEnv is what any tool may see. Everything else is left out, because
 // other tools' keys may be in the environment.

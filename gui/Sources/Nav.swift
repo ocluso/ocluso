@@ -318,7 +318,7 @@ final class Nav: ObservableObject {
         if !t.hasValue, store.canSignIn(t), t.needsAttention || t.isUnverified {
             return MenuEntry(title: "Sign in", enabled: !store.busy) { [store] in Task { await store.signIn(t) } }
         }
-        if t.isElsewhere, t.needsAttention { return changedAction(t) }
+        if t.isElsewhere, !t.writesElsewhere, t.needsAttention { return changedAction(t) }
         switch store.replaceStage(t) {
         case .stored: return MenuEntry(title: "Finish") { [store] in store.sheet = .rotate(t) }
         case .started: return MenuEntry(title: "Continue") { [store] in store.sheet = .rotate(t) }
@@ -438,6 +438,8 @@ final class Nav: ObservableObject {
         if t.hasValue, t.key_file == nil, !t.asksTouchID, (t.login ?? "").isEmpty {
             if t.isElsewhere || t.inOnePassword { out.append(MenuEntry(title: "Keep in macOS Keychain", enabled: !store.busy && !noCLI) { [store] in Task { await store.move(t, to: "keychain") } }) }
             else if store.sources.contains(where: { $0.id == "op" && $0.installed == true }) { out.append(MenuEntry(title: "Move to 1Password", enabled: !store.busy && !noCLI) { [store] in Task { await store.move(t, to: "1password") } }) }
+            // The place chosen for added keys. Others may read there, so it asks first.
+            if !t.isElsewhere, let at = store.keepAt { out.append(MenuEntry(title: "Move to \(Token.managerLabel(at))…", enabled: !store.busy && !noCLI) { [store] in store.show(.key(t.name)); store.movingAway = t }) }
         }
         if t.hasValue, t.key_file == nil, (t.login ?? "").isEmpty { out.append(MenuEntry(title: "Send to Kubernetes…", enabled: !noCLI) { [store] in store.show(.key(t.name), sheet: .sendKube(t)) }) }
         if t.hasValue, !t.isElsewhere {

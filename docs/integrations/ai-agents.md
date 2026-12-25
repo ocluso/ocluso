@@ -109,6 +109,19 @@ ocluso kube protect production                       # no agent in this cluster 
 
 Agent names are reported by the agents themselves, so `--agents=` keeps well-behaved agents apart rather than being a security boundary. Touch ID is the strong one: the prompt says which command and folder ask, and a no blocks the agent from asking again for two minutes.
 
+## Pause an agent, or lock one down (0.16)
+
+```bash
+ocluso pause --agents                # no agent gets a key, new conversations included
+ocluso resume --agents               # only you can resume
+ocluso lockdown claude               # make ocluso the agent's only way to a key
+ocluso lockdown test claude          # prove it from inside the agent's sandbox
+```
+
+A paused agent gets no key from shims, `ocluso run`, MCP, git, AWS, Kubernetes or SSH, and the log says `paused`. Your own terminals keep working. An agent may pause, and only you can resume. A command that already has a key keeps it.
+
+`lockdown` turns on the agent's own sandbox, for Claude Code and Codex, so that its commands can't read your keychain or ocluso's folder, and then tests that from inside the sandbox. `ocluso edit DEPLOY_KEY --locked-agents` gives a key to locked agents only. Claude Code's own docs say its sandbox isn't a full security boundary: a container is stronger.
+
 ## Keys written in MCP server settings
 
 Many MCP servers are set up with a key pasted into a settings file such as `~/.cursor/mcp.json`:

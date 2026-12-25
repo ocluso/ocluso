@@ -65,6 +65,18 @@ k9s
 
 **Undo:** `ocluso kube restore NAME` writes one login back. It asks first, in a terminal.
 
+## A service account's token for an hour (0.16)
+
+A service account's token from a Secret never ends. Once `ocluso kube move` has it, kubectl and the other clients can get one for the same account that ends after an hour instead:
+
+```bash
+ocluso edit kube-deployer --short-lived
+```
+
+**What ocluso does.** It asks the cluster's TokenRequest API for a token, with the one that doesn't end. That one then asks for Touch ID once an hour in each terminal or AI agent conversation. `ocluso kube move` and `ocluso report` say which logins could do this.
+
+The account must be allowed to ask for its own tokens: `create` on `serviceaccounts/token`, for its own name. Without it kubectl gets nothing, and the message has the Role and RoleBinding an admin can apply. Logins with a certificate, or that are a person's (OIDC, `aws eks get-token`), aren't offered: they end already, or the cluster can't make tokens for them.
+
 ## Keep AI agents out of production
 
 ```bash

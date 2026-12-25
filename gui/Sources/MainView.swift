@@ -20,6 +20,10 @@ struct MainView: View {
                                 presenting: store.deleting) { t in
                 Button(t.isElsewhere || !t.hasValue ? "Remove from Ocluso" : t.asksTouchID ? "Delete" : "Delete from \(t.storeLabel)", role: .destructive) { Task { await delete(t) } }
             } message: { t in Text(deleteWarning(t)) }
+            .confirmationDialog("Move \(store.movingAway?.name ?? "") to \(store.keepAt.map(Token.managerLabel) ?? "the secret manager")?", isPresented: Binding(get: { store.movingAway != nil }, set: { if !$0 { store.movingAway = nil } }),
+                                presenting: store.movingAway) { t in
+                Button("Move Key") { if let at = store.keepAt { Task { await store.move(t, to: at) } } }
+            } message: { _ in Text("Everyone who can read \(store.keepAt ?? "that place") can then read this key. It is written there, read back, and then removed from this Mac. If a key with that name is there already, nothing is moved.") }
             .onAppear { store.openMainWindow = { openWindow(id: "main") } }
             .task { await store.refresh() }
     }

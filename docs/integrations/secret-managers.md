@@ -109,6 +109,58 @@ ocluso rotate STRIPE_KEY --check     # reads the new value and asks the provider
 
 Ocluso records the rotation date, so `ocluso list` stops warning.
 
+## Writing to a manager (0.16)
+
+In Vault and OpenBao, AWS Secrets Manager and Parameter Store, Google Secret Manager, Azure Key Vault, Doppler and Infisical, ocluso can also write. The value goes to the manager's own tool on its standard input, never as an argument, and is read back afterwards. Only a person can do this: an AI agent is refused. The other managers are only read.
+
+```bash
+ocluso rotate GITHUB_TOKEN                             # the new value goes to the manager
+ocluso backend set 'vault://secret/team'               # new keys are kept there
+ocluso add STRIPE_KEY --store 'aws-sm://team/prod?region=eu-west-1'
+ocluso migrate --to 'vault://secret/team' NPM_TOKEN    # move one that ocluso has
+ocluso convert --vault 'vault://secret/team'           # find this project's keys
+```
+
+A **place** is where several keys are kept, written like a reference without the key's name. `ocluso sources` shows one for each manager:
+
+| Manager | Place | A key called `NAME` is kept at |
+|---|---|---|
+| HashiCorp Vault, OpenBao | `vault://mount/folder` | `vault://mount/folder/NAME#value` |
+| AWS Secrets Manager | `aws-sm://prefix?region=…&profile=…` | `aws-sm://prefix/NAME?…` |
+| AWS Parameter Store | `aws-ssm://path?region=…&profile=…` | `aws-ssm://path/NAME?…`, as a SecureString |
+| Google Secret Manager | `gcp-sm://project` | `gcp-sm://project/NAME`, replicated automatically |
+| Azure Key Vault | `azure-kv://vault` | `azure-kv://vault/NAME`, with `_` and `.` as `-` |
+| Doppler | `doppler://project/config` | `doppler://project/config/NAME` |
+| Infisical | `infisical://project-id/env[/folder]` | `infisical://project-id/env[/folder]/NAME`, shared |
+
+- **`rotate`** asks before it writes, because everyone who reads that secret gets the new value. Only what the reference names changes: the other fields of a Vault secret or a JSON secret stay. A secret that is gone is not made again.
+- **New keys.** After `backend set PLACE`, `ocluso add NAME` writes the key there once and keeps the reference. Everyone who can read the place can read those keys, so choose one that is meant for them. What is there already is never overwritten. Program logins, key files, keys behind Touch ID and a key an AI agent adds stay on this computer. `ocluso backend set keychain` stops it.
+- **`migrate --to PLACE NAME…`** moves the keys you name there, checks them, then removes the copy here. It never moves all keys at once.
+- **`convert --vault PLACE`** lists what is kept there and matches it to the project's variables by name.
+
+For each manager:
+
+- **Vault:** changing one field needs KV version 2. On version 1 ocluso says so and changes nothing.
+- **AWS:** changing one field of a JSON secret reads the secret and writes it back, so a change a teammate makes to another field in that same second is lost. A parameter keeps its type.
+- **Google and Azure:** a reference that names a version can't be written to. Azure makes a new version, with the content type and tags of the one before.
+- **Infisical:** written with your own `infisical login` only.
+
+**Tried for real:** HashiCorp Vault 2.2.3 as a local dev server, with KV version 2 and version 1, and AWS Secrets Manager and Parameter Store in a real account. Google, Azure, Doppler and Infisical were built from each tool's documentation and tried with stand-in tools, not yet with real accounts. OpenBao's `bao` was not tried.
+
+## A Vault token of its own for each command (0.16)
+
+This is about a Vault token your commands use, not the session that reads your references. A Vault token in ocluso (`VAULT_TOKEN`, `hvs.`) can give each command a token of its own, made from it, that ends within the hour:
+
+```bash
+ocluso edit VAULT_TOKEN --short-lived --api-url https://vault.example:8200
+```
+
+With `$VAULT_ADDR` set, `--api-url` can be left out.
+
+- The command's token is revoked as soon as the command ends, when ocluso waits for it, as `ocluso run` does. Otherwise it ends after the hour. Vault revokes what was read with a token along with it, so credentials from `vault read database/creds/…` end with the command too.
+- The token in ocluso asks for Touch ID once an hour in each terminal or AI agent conversation, and is sent only to the address it was set up with, never to the `$VAULT_ADDR` that a command finds.
+- Its policies need `update` on `auth/token/create`, and the command's token `update` on `auth/token/revoke-self`. Turning it on makes one token and revokes it, to see that both work. A batch token (`hvb.`) can't make tokens.
+
 ## Google Cloud sign-in as a short-lived token
 
 Not a secret manager, but the same idea: instead of a service account key file, give tools your gcloud sign-in as a token for one hour.

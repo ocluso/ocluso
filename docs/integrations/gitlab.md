@@ -62,6 +62,21 @@ Use `--env` so glab still finds it as `GITLAB_TOKEN`. In a repository that talks
 cd ~/work/acme-repo && ocluso use GITLAB_TOKEN=GITLAB_WORK
 ```
 
+## Sign in instead of keeping a token (0.16)
+
+In place of a token, you sign in once in the browser through a GitLab application, and commands get keys that GitLab ends after 2 hours.
+
+```bash
+ocluso sign-in-app gitlab 8f3c... --host https://gitlab.example.com    # once
+ocluso edit GITLAB_TOKEN --short-lived                                 # sign in
+```
+
+**What ocluso does.** It shows an address and a code, and you approve in the browser. Ocluso keeps what the sign-in gave in a sealed file and refreshes it when needed. Once ocluso knows an application for the address, `ocluso add` and `ocluso report` offer this for GitLab tokens.
+
+**The application.** One that is not confidential, with the rights your tokens have, on GitLab 17.3 or later. No client secret is needed or kept, and AI agents can't change which application is used.
+
+**After.** The old token still works at GitLab until you delete it there. GitLab gives a sign-in the rights of the token it replaces, as far as an application can have them. A key from the sign-in works anywhere until it ends.
+
 ## Rotation that GitLab does itself
 
 ```bash

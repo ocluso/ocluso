@@ -247,11 +247,32 @@ func (s *mcpStore) refuse(f *store.File, srv setup.MCPServer) string {
 			return fmt.Sprintf("holds an old value of %s, replaced on %s. Put the right key in the file, then move it", t.Name, at.Local().Format("2 Jan 2006"))
 		}
 		// A second copy would get round the choice the user made.
+		s.learn(f, k.Value)
 		if n := s.denied[k.Value]; n != "" && s.names[k.Value] == "" {
 			return fmt.Sprintf("holds the same key as %s, which you made off-limits to AI agents. Give this server a key of its own", n)
 		}
 	}
 	return ""
+}
+
+// learn notes which key kept in another secret manager holds value, if one
+// does. Such a key is not read here: its fingerprint, noted when it was
+// written or last used, tells.
+func (s *mcpStore) learn(f *store.File, value string) {
+	if s.names[value] != "" || s.denied[value] != "" || len(value) < 20 {
+		return
+	}
+	for _, t := range f.Tokens {
+		if t.From == "" || !f.Seen(t, value) {
+			continue
+		}
+		if t.AgentDenied {
+			s.denied[value] = t.Name
+		} else {
+			s.names[value] = t.Name
+		}
+		return
+	}
 }
 
 func (a *App) newMCPStore() (*mcpStore, error) {
@@ -287,7 +308,7 @@ func (s *mcpStore) put(server string, k setup.MCPKey) (string, error) {
 	if err != nil || t == nil {
 		return name, err
 	}
-	if _, _, err := s.a.storeNewToken(t, k.Value, "", true, "cli"); err != nil {
+	if _, _, err := s.a.storeKey(t, k.Value, true, "cli"); err != nil {
 		return "", err
 	}
 	s.names[k.Value] = name
@@ -303,6 +324,9 @@ func (s *mcpStore) name(server string, k setup.MCPKey, taken map[string]bool) (s
 	f, err := s.a.load()
 	if err != nil {
 		return "", nil, err
+	}
+	if s.learn(f, k.Value); s.names[k.Value] != "" {
+		return s.names[k.Value], nil, nil
 	}
 	if l := f.Locked(k.Value); l != nil {
 		return l.Name, nil, nil // a second copy would get round Touch ID

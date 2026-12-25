@@ -305,7 +305,7 @@ func (a *App) firstKey(check bool) (string, error) {
 		}
 	} else {
 		t := &store.Token{Name: name, Env: []string{store.DefaultEnvName(name)}, Commands: cmds, CreatedAt: a.Now().UTC()}
-		if _, _, err := a.storeNewToken(t, value, "", true, "start"); err != nil {
+		if _, _, err := a.storeKey(t, value, true, "start"); err != nil {
 			return "", err
 		}
 	}

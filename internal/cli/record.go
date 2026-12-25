@@ -94,7 +94,7 @@ func shortAt(t *store.Token) string {
 
 func settingsSnap(s *store.Settings) record.Settings {
 	r := record.Settings{Floor: store.LevelRank(s.Floor), AlertsOff: s.Notify.AlertsOff, PlainOff: s.Notify.PlainOff, ProjOff: s.Notify.ProjectsOff, Downloads: s.Notify.Downloads,
-		Remote: s.Remote, PlainKeys: s.KeychainPlain}
+		Remote: s.Remote, PlainKeys: s.KeychainPlain, KeepAt: s.KeepAt}
 	if s.LogTo != nil {
 		b, _ := json.Marshal(s.LogTo)
 		r.LogTo = string(b)
@@ -196,7 +196,7 @@ func applySettings(s *store.Settings, eff record.Settings, since time.Time) {
 		s.Floor = levelAt(eff.Floor)
 	}
 	s.Notify.AlertsOff, s.Notify.PlainOff, s.Notify.ProjectsOff, s.Notify.Downloads = eff.AlertsOff, eff.PlainOff, eff.ProjOff, eff.Downloads
-	s.Remote, s.KeychainPlain = eff.Remote, eff.PlainKeys
+	s.Remote, s.KeychainPlain, s.KeepAt = eff.Remote, eff.PlainKeys, eff.KeepAt
 	if now := settingsSnap(s); now.LogTo != eff.LogTo && eff.LogTo != "" {
 		var l store.LogTo
 		if json.Unmarshal([]byte(eff.LogTo), &l) == nil {
