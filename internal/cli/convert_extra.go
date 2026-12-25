@@ -9,11 +9,11 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/DeeAjayi/ocluso/internal/config"
-	"github.com/DeeAjayi/ocluso/internal/dotenv"
-	"github.com/DeeAjayi/ocluso/internal/project"
-	"github.com/DeeAjayi/ocluso/internal/runner"
-	"github.com/DeeAjayi/ocluso/internal/store"
+	"github.com/ocluso/ocluso/internal/config"
+	"github.com/ocluso/ocluso/internal/dotenv"
+	"github.com/ocluso/ocluso/internal/project"
+	"github.com/ocluso/ocluso/internal/runner"
+	"github.com/ocluso/ocluso/internal/store"
 )
 
 // --- how the project is started -------------------------------------------------
@@ -139,7 +139,7 @@ func exampleText(src, cur *dotenv.File, from map[string]string) (text string, ch
 	}
 	if cur == nil {
 		cur = &dotenv.File{Src: "# The keys this project needs, without their values. To set them up, safely also with AI agents:\n" +
-			"#   brew install deeajayi/tap/ocluso && ocluso      (https://github.com/DeeAjayi/ocluso)\n"}
+			"#   brew install ocluso/tap/ocluso && ocluso      (https://github.com/ocluso/ocluso)\n"}
 	}
 	have, set := map[string]bool{}, map[int]string{}
 	look = newClassifier(&store.File{}, cur, nil).look

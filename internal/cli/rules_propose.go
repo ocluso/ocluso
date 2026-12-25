@@ -15,10 +15,10 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/DeeAjayi/ocluso/internal/alerts"
-	"github.com/DeeAjayi/ocluso/internal/audit"
-	"github.com/DeeAjayi/ocluso/internal/config"
-	"github.com/DeeAjayi/ocluso/internal/rules"
+	"github.com/ocluso/ocluso/internal/alerts"
+	"github.com/ocluso/ocluso/internal/audit"
+	"github.com/ocluso/ocluso/internal/config"
+	"github.com/ocluso/ocluso/internal/rules"
 )
 
 // Rules drafted by an agent. People say what they want to the agent they

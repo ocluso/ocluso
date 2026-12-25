@@ -8,11 +8,11 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/DeeAjayi/ocluso/internal/config"
-	"github.com/DeeAjayi/ocluso/internal/dotenv"
-	"github.com/DeeAjayi/ocluso/internal/project"
-	"github.com/DeeAjayi/ocluso/internal/sources"
-	"github.com/DeeAjayi/ocluso/internal/store"
+	"github.com/ocluso/ocluso/internal/config"
+	"github.com/ocluso/ocluso/internal/dotenv"
+	"github.com/ocluso/ocluso/internal/project"
+	"github.com/ocluso/ocluso/internal/sources"
+	"github.com/ocluso/ocluso/internal/store"
 )
 
 // convert --vault sets a project up for a whole team: it finds each key in a

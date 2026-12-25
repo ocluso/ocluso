@@ -10,12 +10,12 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/DeeAjayi/ocluso/internal/audit"
-	"github.com/DeeAjayi/ocluso/internal/broker"
-	"github.com/DeeAjayi/ocluso/internal/config"
-	keyholder "github.com/DeeAjayi/ocluso/internal/holder"
-	"github.com/DeeAjayi/ocluso/internal/keyring"
-	"github.com/DeeAjayi/ocluso/internal/store"
+	"github.com/ocluso/ocluso/internal/audit"
+	"github.com/ocluso/ocluso/internal/broker"
+	"github.com/ocluso/ocluso/internal/config"
+	keyholder "github.com/ocluso/ocluso/internal/holder"
+	"github.com/ocluso/ocluso/internal/keyring"
+	"github.com/ocluso/ocluso/internal/store"
 	"golang.org/x/term"
 )
 

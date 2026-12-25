@@ -1,8 +1,8 @@
 package cli
 
 import (
-	"github.com/DeeAjayi/ocluso/internal/audit"
-	"github.com/DeeAjayi/ocluso/internal/dialog"
+	"github.com/ocluso/ocluso/internal/audit"
+	"github.com/ocluso/ocluso/internal/dialog"
 )
 
 // shellRules are the refusals of the shell functions in agent shells

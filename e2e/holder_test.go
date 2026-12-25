@@ -13,11 +13,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/DeeAjayi/ocluso/internal/agent"
-	"github.com/DeeAjayi/ocluso/internal/audit"
-	"github.com/DeeAjayi/ocluso/internal/broker"
-	"github.com/DeeAjayi/ocluso/internal/holder"
-	"github.com/DeeAjayi/ocluso/internal/keyring"
+	"github.com/ocluso/ocluso/internal/agent"
+	"github.com/ocluso/ocluso/internal/audit"
+	"github.com/ocluso/ocluso/internal/broker"
+	"github.com/ocluso/ocluso/internal/holder"
+	"github.com/ocluso/ocluso/internal/keyring"
 )
 
 // ocluso holder move / back / list against a stand-in key holder: the real

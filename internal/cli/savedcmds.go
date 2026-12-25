@@ -7,13 +7,13 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/DeeAjayi/ocluso/internal/audit"
-	"github.com/DeeAjayi/ocluso/internal/commitcheck"
-	"github.com/DeeAjayi/ocluso/internal/config"
-	"github.com/DeeAjayi/ocluso/internal/rcscan"
-	"github.com/DeeAjayi/ocluso/internal/redact"
-	"github.com/DeeAjayi/ocluso/internal/setup"
-	"github.com/DeeAjayi/ocluso/internal/store"
+	"github.com/ocluso/ocluso/internal/audit"
+	"github.com/ocluso/ocluso/internal/commitcheck"
+	"github.com/ocluso/ocluso/internal/config"
+	"github.com/ocluso/ocluso/internal/rcscan"
+	"github.com/ocluso/ocluso/internal/redact"
+	"github.com/ocluso/ocluso/internal/setup"
+	"github.com/ocluso/ocluso/internal/store"
 )
 
 // savedCmd is a command with a key in it that Claude Code saved, because

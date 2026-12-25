@@ -19,5 +19,5 @@
 - **The Touch ID prompt says how to stop asking each time:** Each use, on the key's page, or `ocluso edit NAME --no-touch-id`.
 - **Version managers.** With asdf or mise set to "system", the shim and the version manager could hand the command back and
   forth for ever. Now the shim sends it on to the next one on PATH. tfenv, asdf, mise and a command that runs itself are
-  tested with stand-ins. The docs have two new parts: [version managers](https://github.com/DeeAjayi/ocluso#version-managers-tfenv-asdf-mise-nvm)
-  and [using Ocluso without shims in your terminal](https://github.com/DeeAjayi/ocluso#without-shims-in-your-terminal).
+  tested with stand-ins. The docs have two new parts: [version managers](https://github.com/ocluso/ocluso#version-managers-tfenv-asdf-mise-nvm)
+  and [using Ocluso without shims in your terminal](https://github.com/ocluso/ocluso#without-shims-in-your-terminal).

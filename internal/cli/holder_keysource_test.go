@@ -8,11 +8,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/DeeAjayi/ocluso/internal/audit"
-	"github.com/DeeAjayi/ocluso/internal/broker"
-	keyholder "github.com/DeeAjayi/ocluso/internal/holder"
-	"github.com/DeeAjayi/ocluso/internal/keyring"
-	"github.com/DeeAjayi/ocluso/internal/store"
+	"github.com/ocluso/ocluso/internal/audit"
+	"github.com/ocluso/ocluso/internal/broker"
+	keyholder "github.com/ocluso/ocluso/internal/holder"
+	"github.com/ocluso/ocluso/internal/keyring"
+	"github.com/ocluso/ocluso/internal/store"
 )
 
 // A gateway socket wired as cmd/ocluso-holder wires its own: broker.Daemon

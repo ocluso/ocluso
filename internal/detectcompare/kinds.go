@@ -7,7 +7,7 @@ import (
 	"math/rand/v2"
 	"strings"
 
-	"github.com/DeeAjayi/ocluso/internal/decoy"
+	"github.com/ocluso/ocluso/internal/decoy"
 )
 
 // A kind makes one made-up value. Keys have a real provider's format but work

@@ -57,9 +57,9 @@ struct AppCommands: Commands {
         }
         CommandGroup(replacing: .help) {
             Button("Ocluso Help") { NSWorkspace.shared.open(URL(string: "https://ocluso.example.com/docs.html")!) }.keyboardShortcut("?")
-            Button("What's New in Ocluso") { NSWorkspace.shared.open(URL(string: "https://github.com/DeeAjayi/ocluso/releases")!) }
+            Button("What's New in Ocluso") { NSWorkspace.shared.open(URL(string: "https://github.com/ocluso/ocluso/releases")!) }
             Divider()
-            Button("Report a Problem…") { NSWorkspace.shared.open(URL(string: "https://github.com/DeeAjayi/ocluso/issues/new")!) }
+            Button("Report a Problem…") { NSWorkspace.shared.open(URL(string: "https://github.com/ocluso/ocluso/issues/new")!) }
         }
         // SwiftUI may not have updated this menu when a shortcut is pressed, so
         // the items look up the selected key themselves instead of being disabled.

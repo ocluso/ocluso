@@ -21,8 +21,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/DeeAjayi/ocluso/internal/agent"
-	"github.com/DeeAjayi/ocluso/internal/keyformat"
+	"github.com/ocluso/ocluso/internal/agent"
+	"github.com/ocluso/ocluso/internal/keyformat"
 )
 
 // Class is how much power an action needs.

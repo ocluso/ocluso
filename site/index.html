@@ -45,7 +45,7 @@
       <li><a href="docs.html">Docs</a></li>
       <li class="wide"><a href="integrations.html">Integrations</a></li>
       <li class="wide"><a href="articles.html">Articles</a></li>
-      <li><a href="https://github.com/DeeAjayi/ocluso">GitHub</a></li>
+      <li><a href="https://github.com/ocluso/ocluso">GitHub</a></li>
     </ul></nav>
     <a class="btn main" href="#install">Install</a>
   </div>
@@ -57,7 +57,7 @@
     <p class="eyebrow"><i></i>For Claude Code, Codex, Cursor and the rest</p>
     <h1>AI agents use your keys. <em>You decide how.</em></h1>
     <p class="lead">Ocluso takes your API keys out of the files your agent reads, so it doesn't come across them by accident. Then you choose how careful each key is, and see every use.</p>
-    <div class="row"><div class="cmd"><code><span class="p" aria-hidden="true">$ </span>brew install deeajayi/tap/ocluso</code><button class="copy" type="button" data-copy="brew install deeajayi/tap/ocluso" aria-label="Copy the install command"><svg class="icon i-copy" aria-hidden="true"><use href="#i-copy"/></svg><svg class="icon i-check" aria-hidden="true"><use href="#i-check"/></svg></button></div><a class="btn mint" href="https://github.com/DeeAjayi/ocluso/releases/latest/download/Ocluso.zip">Download the Mac app</a><a class="btn" href="#features">See how it works</a></div>
+    <div class="row"><div class="cmd"><code><span class="p" aria-hidden="true">$ </span>brew install ocluso/tap/ocluso</code><button class="copy" type="button" data-copy="brew install ocluso/tap/ocluso" aria-label="Copy the install command"><svg class="icon i-copy" aria-hidden="true"><use href="#i-copy"/></svg><svg class="icon i-check" aria-hidden="true"><use href="#i-check"/></svg></button></div><a class="btn mint" href="https://github.com/ocluso/ocluso/releases/latest/download/Ocluso.zip">Download the Mac app</a><a class="btn" href="#features">See how it works</a></div>
     <p class="fine">Free and open source. For macOS and Linux. No account, no server.</p>
   </div>
   <div class="stage">
@@ -398,7 +398,7 @@ Go ahead? [y/N] y
           <li>Replace a key in four guided steps, its copies included.</li>
           <li>Keys still in plain text, each with its own button.</li>
         </ul>
-        <div class="row"><a class="btn main" href="https://github.com/DeeAjayi/ocluso/releases/latest/download/Ocluso.zip">Download the Mac app</a><a class="btn" href="docs-app.html#app">What it shows</a></div>
+        <div class="row"><a class="btn main" href="https://github.com/ocluso/ocluso/releases/latest/download/Ocluso.zip">Download the Mac app</a><a class="btn" href="docs-app.html#app">What it shows</a></div>
       </div>
       <div>
         <div class="shots">
@@ -441,22 +441,22 @@ Go ahead? [y/N] y
       <details><summary>Will it slow my commands down?</summary><p>Only linked commands go through it, and it adds a quick keychain read when they start.</p></details>
       <details><summary>Does it work in CI?</summary><p>It's made for developers' machines. In CI, use your provider's short-lived logins, such as GitHub's OIDC.</p></details>
       <details><summary>How do I remove it?</summary><p>Run <code>ocluso teardown</code>, then <code>brew uninstall ocluso</code>. Your keys stay in your keychain until you delete them.</p></details>
-      <details><summary>Can a company see which laptops have keys lying around?</summary><p>Yes, as numbers only: how many keys are in plain text, how many are overdue and whether AI agents are guarded. No key names, files or commands. Your own device management collects it, and each person can see when it was asked. <a href="https://github.com/DeeAjayi/ocluso/blob/main/docs/COMPANIES.md">How it works</a></p></details>
+      <details><summary>Can a company see which laptops have keys lying around?</summary><p>Yes, as numbers only: how many keys are in plain text, how many are overdue and whether AI agents are guarded. No key names, files or commands. Your own device management collects it, and each person can see when it was asked. <a href="https://github.com/ocluso/ocluso/blob/main/docs/COMPANIES.md">How it works</a></p></details>
       <details><summary>Can our log tool get the activity log?</summary><p>Yes, if you or your company switch it on. Ocluso sends who used which key, never a key, to Splunk, Datadog, Grafana Loki, Elasticsearch, anything that takes OpenTelemetry, or your own address. <a href="docs-log.html#log-to">How</a></p></details>
     </div>
 </div></section>
 
 <section class="end" id="install">
-  <div class="wrap"><h2>Free and open source</h2><div class="row"><div class="cmd"><code><span class="p" aria-hidden="true">$ </span>brew install deeajayi/tap/ocluso</code><button class="copy" type="button" data-copy="brew install deeajayi/tap/ocluso" aria-label="Copy the install command"><svg class="icon i-copy" aria-hidden="true"><use href="#i-copy"/></svg><svg class="icon i-check" aria-hidden="true"><use href="#i-check"/></svg></button></div></div><p>For macOS and Linux. No account, no server, no telemetry. Then type <code>ocluso</code>: it shows a plan and asks before it changes anything. The Mac app: <code>brew install --cask deeajayi/tap/ocluso-app</code> or <a href="https://github.com/DeeAjayi/ocluso/releases/latest/download/Ocluso.zip">download it</a>. <a href="docs-start.html#install">Other ways to install</a></p></div>
+  <div class="wrap"><h2>Free and open source</h2><div class="row"><div class="cmd"><code><span class="p" aria-hidden="true">$ </span>brew install ocluso/tap/ocluso</code><button class="copy" type="button" data-copy="brew install ocluso/tap/ocluso" aria-label="Copy the install command"><svg class="icon i-copy" aria-hidden="true"><use href="#i-copy"/></svg><svg class="icon i-check" aria-hidden="true"><use href="#i-check"/></svg></button></div></div><p>For macOS and Linux. No account, no server, no telemetry. Then type <code>ocluso</code>: it shows a plan and asks before it changes anything. The Mac app: <code>brew install --cask ocluso/tap/ocluso-app</code> or <a href="https://github.com/ocluso/ocluso/releases/latest/download/Ocluso.zip">download it</a>. <a href="docs-start.html#install">Other ways to install</a></p></div>
 </section>
 </main>
 
 <footer>
   <div class="wrap foot">
     <div><a class="brand" href="#main"><svg aria-hidden="true"><use href="#i-logo"/></svg>Ocluso</a><p>Open source under Apache 2.0. This site counts visits with <a href="https://www.goatcounter.com">GoatCounter</a>: no cookies, nothing about you.</p></div>
-    <div><h3>Product</h3><ul><li><a href="#features">Features</a></li><li><a href="#install">Install</a></li><li><a href="https://github.com/DeeAjayi/ocluso/releases">Releases</a></li></ul></div>
+    <div><h3>Product</h3><ul><li><a href="#features">Features</a></li><li><a href="#install">Install</a></li><li><a href="https://github.com/ocluso/ocluso/releases">Releases</a></li></ul></div>
     <div><h3>Docs</h3><ul><li><a href="docs-start.html#quickstart">Quick start</a></li><li><a href="docs-reference.html#commands">Commands</a></li><li><a href="integrations.html">Integrations</a></li><li><a href="docs-reference.html#security">Security model</a></li><li><a href="articles.html">Articles</a></li></ul></div>
-    <div><h3>Project</h3><ul><li><a href="https://github.com/DeeAjayi/ocluso">GitHub</a></li><li><a href="https://github.com/DeeAjayi/ocluso/issues">Issues</a></li><li><a href="https://github.com/DeeAjayi/ocluso/blob/main/SECURITY.md">Report a vulnerability</a></li></ul></div>
+    <div><h3>Project</h3><ul><li><a href="https://github.com/ocluso/ocluso">GitHub</a></li><li><a href="https://github.com/ocluso/ocluso/issues">Issues</a></li><li><a href="https://github.com/ocluso/ocluso/blob/main/SECURITY.md">Report a vulnerability</a></li></ul></div>
   </div>
 </footer>
 <div id="copy-status" class="sr-only" aria-live="polite"></div>

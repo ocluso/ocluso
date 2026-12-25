@@ -6,12 +6,12 @@ import (
 	"strings"
 	"time"
 
-	"github.com/DeeAjayi/ocluso/internal/checks"
-	"github.com/DeeAjayi/ocluso/internal/commitcheck"
-	"github.com/DeeAjayi/ocluso/internal/config"
-	"github.com/DeeAjayi/ocluso/internal/rcscan"
-	"github.com/DeeAjayi/ocluso/internal/redact"
-	"github.com/DeeAjayi/ocluso/internal/seen"
+	"github.com/ocluso/ocluso/internal/checks"
+	"github.com/ocluso/ocluso/internal/commitcheck"
+	"github.com/ocluso/ocluso/internal/config"
+	"github.com/ocluso/ocluso/internal/rcscan"
+	"github.com/ocluso/ocluso/internal/redact"
+	"github.com/ocluso/ocluso/internal/seen"
 )
 
 // cmdSeen answers "has an AI agent already seen this key?" from the

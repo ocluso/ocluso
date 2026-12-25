@@ -7,7 +7,7 @@ import (
 	"strings"
 	"text/tabwriter"
 
-	"github.com/DeeAjayi/ocluso/internal/checks"
+	"github.com/ocluso/ocluso/internal/checks"
 )
 
 // providerInfo is one line of `ocluso providers`. The app reads name, label

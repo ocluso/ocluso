@@ -8,7 +8,7 @@ import (
 	"testing"
 	"unicode/utf16"
 
-	"github.com/DeeAjayi/ocluso/internal/redact"
+	"github.com/ocluso/ocluso/internal/redact"
 )
 
 // sample makes a random string that re matches.

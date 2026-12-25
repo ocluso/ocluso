@@ -379,7 +379,7 @@ func TestRate(t *testing.T) {
 
 func TestRepoOf(t *testing.T) {
 	remote := func(name string) string {
-		return map[string]string{"origin": "git@github.com:DeeAjayi/Ocluso.git", "up": "https://github.com/cli/cli"}[name]
+		return map[string]string{"origin": "git@github.com:Ocluso/Ocluso.git", "up": "https://github.com/cli/cli"}[name]
 	}
 	for _, c := range []struct {
 		cmd  []string
@@ -390,7 +390,7 @@ func TestRepoOf(t *testing.T) {
 		{[]string{"git", "-C", "/x", "clone", "ssh://git@github.com/O/R/"}, "github.com/o/r"},
 		{[]string{"gh", "repo", "clone", "O/R"}, "github.com/o/r"},
 		{[]string{"gh", "repo", "clone", "https://github.com/O/R"}, "github.com/o/r"},
-		{[]string{"git", "fetch"}, "github.com/deeajayi/ocluso"},
+		{[]string{"git", "fetch"}, "github.com/ocluso/ocluso"},
 		{[]string{"git", "pull", "up", "main"}, "github.com/cli/cli"},
 		{[]string{"git", "fetch", "nowhere"}, ""},
 		{[]string{"git", "clone", "/local/path"}, ""},

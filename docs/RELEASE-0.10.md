@@ -33,16 +33,16 @@
   can refuse a command, so only Junie gets the guard.
 - **A Raycast extension**, in the `raycast` folder: see your keys, check, add and replace them. Not in the Raycast store yet.
 - **For companies:** with the rule `approve`, AI agents get certain keys only after a person said yes. Anybody can write the
-  server: [docs/APPROVALS.md](https://github.com/DeeAjayi/ocluso/blob/main/docs/APPROVALS.md). `ai_agents` in the summary
+  server: [docs/APPROVALS.md](https://github.com/ocluso/ocluso/blob/main/docs/APPROVALS.md). `ai_agents` in the summary
   now also counts AI tools that have no guard.
 - **Production and admin keys** that you type into `ocluso add` ask for Touch ID at every use, or get the next best
   protection. For the ones you have: `ocluso protect`.
 - **Keys that end by themselves.** Commands can get an AWS, Google Cloud or GitHub App key that lasts about an hour.
 - **A preview: the broker.** It makes web and git requests with a key, only to hosts you list, so the program that asks
-  never gets the key. Off until you set it up, see [docs/BROKER.md](https://github.com/DeeAjayi/ocluso/blob/main/docs/BROKER.md).
+  never gets the key. Off until you set it up, see [docs/BROKER.md](https://github.com/ocluso/ocluso/blob/main/docs/BROKER.md).
 - Fixed: new users were told that ocluso "was updated", and the setup counted the keys wrongly.
 
 The new places, password managers and AI tools were tested with stand-ins made from their documentation, not yet with real
-accounts. The Raycast extension has not been tried inside Raycast, nor the docker login with real pushes and builds. If one doesn't work for you, please [open an issue](https://github.com/DeeAjayi/ocluso/issues).
+accounts. The Raycast extension has not been tried inside Raycast, nor the docker login with real pushes and builds. If one doesn't work for you, please [open an issue](https://github.com/ocluso/ocluso/issues).
 
 None of this stops malware that runs as you. It can still use gh, git and aws while it is there.

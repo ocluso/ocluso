@@ -7,10 +7,10 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/DeeAjayi/ocluso/internal/checks"
-	"github.com/DeeAjayi/ocluso/internal/setup"
-	"github.com/DeeAjayi/ocluso/internal/sources"
-	"github.com/DeeAjayi/ocluso/internal/store"
+	"github.com/ocluso/ocluso/internal/checks"
+	"github.com/ocluso/ocluso/internal/setup"
+	"github.com/ocluso/ocluso/internal/sources"
+	"github.com/ocluso/ocluso/internal/store"
 )
 
 // startJSON is `start --dry-run --json`: what `start --yes` would do, for the

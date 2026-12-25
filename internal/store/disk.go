@@ -11,7 +11,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/DeeAjayi/ocluso/internal/jsonkeep"
+	"github.com/ocluso/ocluso/internal/jsonkeep"
 )
 
 // An ocluso 0.3 that is still running, such as an MCP server an app started

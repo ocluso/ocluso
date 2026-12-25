@@ -9,12 +9,12 @@ import (
 	"strings"
 	"time"
 
-	"github.com/DeeAjayi/ocluso/internal/audit"
-	"github.com/DeeAjayi/ocluso/internal/broker"
-	"github.com/DeeAjayi/ocluso/internal/keyring"
-	"github.com/DeeAjayi/ocluso/internal/store"
-	"github.com/DeeAjayi/ocluso/internal/touchid"
-	"github.com/DeeAjayi/ocluso/internal/unlock"
+	"github.com/ocluso/ocluso/internal/audit"
+	"github.com/ocluso/ocluso/internal/broker"
+	"github.com/ocluso/ocluso/internal/keyring"
+	"github.com/ocluso/ocluso/internal/store"
+	"github.com/ocluso/ocluso/internal/touchid"
+	"github.com/ocluso/ocluso/internal/unlock"
 )
 
 // Levels: one choice per key, how careful ocluso is with it, instead of a

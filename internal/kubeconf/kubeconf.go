@@ -384,7 +384,7 @@ func SetExec(text, name string, want map[string]string, e Exec) (string, error) 
 			with = append(with, "  - name: "+kv[0], "    value: "+quoted(kv[1]))
 		}
 	}
-	with = append(with, "  installHint: "+quoted("This login is kept by ocluso: https://github.com/DeeAjayi/ocluso"), "  interactiveMode: Never", "  provideClusterInfo: true")
+	with = append(with, "  installHint: "+quoted("This login is kept by ocluso: https://github.com/ocluso/ocluso"), "  interactiveMode: Never", "  provideClusterInfo: true")
 	return replace(ls, u, drop, with)
 }
 

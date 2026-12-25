@@ -15,12 +15,12 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/DeeAjayi/ocluso/internal/agent"
-	"github.com/DeeAjayi/ocluso/internal/alerts"
-	"github.com/DeeAjayi/ocluso/internal/audit"
-	"github.com/DeeAjayi/ocluso/internal/config"
-	"github.com/DeeAjayi/ocluso/internal/eswatch"
-	"github.com/DeeAjayi/ocluso/internal/keyring"
+	"github.com/ocluso/ocluso/internal/agent"
+	"github.com/ocluso/ocluso/internal/alerts"
+	"github.com/ocluso/ocluso/internal/audit"
+	"github.com/ocluso/ocluso/internal/config"
+	"github.com/ocluso/ocluso/internal/eswatch"
+	"github.com/ocluso/ocluso/internal/keyring"
 )
 
 // The keychain watch (docs/KEYCHAIN_WATCH.md). Its root daemon, installed

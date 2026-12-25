@@ -8,7 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/DeeAjayi/ocluso/internal/runner"
+	"github.com/ocluso/ocluso/internal/runner"
 )
 
 // Git runs git commands in the current directory. It keeps the environment,

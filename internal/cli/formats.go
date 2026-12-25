@@ -13,11 +13,11 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/DeeAjayi/ocluso/internal/commitcheck"
-	"github.com/DeeAjayi/ocluso/internal/config"
-	"github.com/DeeAjayi/ocluso/internal/keyformat"
-	"github.com/DeeAjayi/ocluso/internal/policy"
-	"github.com/DeeAjayi/ocluso/internal/rules"
+	"github.com/ocluso/ocluso/internal/commitcheck"
+	"github.com/ocluso/ocluso/internal/config"
+	"github.com/ocluso/ocluso/internal/keyformat"
+	"github.com/ocluso/ocluso/internal/policy"
+	"github.com/ocluso/ocluso/internal/rules"
 )
 
 // Key formats of a company's or the user's own (internal/keyformat): in the

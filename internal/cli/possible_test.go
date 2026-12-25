@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/DeeAjayi/ocluso/internal/commitcheck"
+	"github.com/ocluso/ocluso/internal/commitcheck"
 )
 
 // A possible key warns and lets the commit through; a sure one stops it.

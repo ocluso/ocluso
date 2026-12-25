@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"testing"
 
-	"github.com/DeeAjayi/ocluso/internal/setup"
+	"github.com/ocluso/ocluso/internal/setup"
 )
 
 func TestOutdated(t *testing.T) {

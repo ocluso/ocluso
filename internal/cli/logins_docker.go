@@ -12,9 +12,9 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/DeeAjayi/ocluso/internal/checks"
-	"github.com/DeeAjayi/ocluso/internal/config"
-	"github.com/DeeAjayi/ocluso/internal/store"
+	"github.com/ocluso/ocluso/internal/checks"
+	"github.com/ocluso/ocluso/internal/config"
+	"github.com/ocluso/ocluso/internal/store"
 )
 
 // docker keeps logins as base64 under "auths" in ~/.docker/config.json, unless

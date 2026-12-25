@@ -9,8 +9,8 @@ import (
 	"sort"
 	"syscall"
 
-	"github.com/DeeAjayi/ocluso/internal/config"
-	"github.com/DeeAjayi/ocluso/internal/dotenv"
+	"github.com/ocluso/ocluso/internal/config"
+	"github.com/ocluso/ocluso/internal/dotenv"
 )
 
 // The logins of AI coding tools. The malware that came in through Vite's dev

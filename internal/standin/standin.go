@@ -29,8 +29,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/DeeAjayi/ocluso/internal/outgoing"
-	"github.com/DeeAjayi/ocluso/internal/redact"
+	"github.com/ocluso/ocluso/internal/outgoing"
+	"github.com/ocluso/ocluso/internal/redact"
 )
 
 // Provider is an API whose own SDKs read their address from a variable.

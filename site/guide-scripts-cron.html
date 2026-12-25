@@ -50,7 +50,7 @@
       <li><a href="docs.html">Docs</a></li>
       <li class="wide"><a href="integrations.html" aria-current="page">Integrations</a></li>
       <li class="wide"><a href="articles.html">Articles</a></li>
-      <li><a href="https://github.com/DeeAjayi/ocluso">GitHub</a></li>
+      <li><a href="https://github.com/ocluso/ocluso">GitHub</a></li>
     </ul></nav>
     <a class="btn main" href="index.html#install">Install</a>
   </div>
@@ -147,7 +147,7 @@ ocluso log --event failed          # keys a job wanted and didn't get</code></pr
 <ul><li>Once the script has the key, it can do anything with it. Masking hides it from the screen, not from the script.</li><li>In a project whose <code>.env</code> holds references, a program started without ocluso gets the text <code>ocluso://…</code>. Typed in zsh or bash, <code>make dev</code> or <code>./start.sh</code> gets a hint first with what to type (releases after 0.15.0). A cron job, a launchd job and a program started inside another script get none: put <code>ocluso run --</code> in the crontab line or the script.</li><li><code>sh -c '…$KEY…'</code> puts the key in that shell's arguments while it runs. Prefer stdin or a header file for long-running commands.</li></ul>
 <h2 id="in-the-docs">In the docs</h2>
 <ul><li><a href="docs-start.html#run">Explicitly: ocluso run</a></li><li><a href="docs-manage.html#health">Health, checks and cron</a></li><li><a href="docs-reference.html#scripting">Scripting and JSON</a></li></ul>
-<aside class="try-it"><h2>See what's lying around on your computer</h2><p>Free and open source. It changes nothing and sends nothing.</p><pre><code>brew install deeajayi/tap/ocluso
+<aside class="try-it"><h2>See what's lying around on your computer</h2><p>Free and open source. It changes nothing and sends nothing.</p><pre><code>brew install ocluso/tap/ocluso
 ocluso report</code></pre></aside>
   <nav class="next" aria-label="More guides">
     <a href="guide-version-managers.html">mise, asdf, nvm, pyenv, tfenv and direnv with ocluso<span>Before this</span></a>
@@ -159,9 +159,9 @@ ocluso report</code></pre></aside>
 <footer>
   <div class="wrap foot">
     <div><a class="brand" href="index.html"><svg aria-hidden="true"><use href="#i-logo"/></svg>Ocluso</a><p>Open source under Apache 2.0. This site counts visits with <a href="https://www.goatcounter.com">GoatCounter</a>: no cookies, nothing about you.</p></div>
-    <div><h3>Product</h3><ul><li><a href="index.html#features">Features</a></li><li><a href="index.html#install">Install</a></li><li><a href="https://github.com/DeeAjayi/ocluso/releases">Releases</a></li></ul></div>
+    <div><h3>Product</h3><ul><li><a href="index.html#features">Features</a></li><li><a href="index.html#install">Install</a></li><li><a href="https://github.com/ocluso/ocluso/releases">Releases</a></li></ul></div>
     <div><h3>Docs</h3><ul><li><a href="docs-start.html#quickstart">Quick start</a></li><li><a href="docs-reference.html#commands">Commands</a></li><li><a href="integrations.html">Integrations</a></li><li><a href="docs-reference.html#security">Security model</a></li><li><a href="articles.html">Articles</a></li></ul></div>
-    <div><h3>Project</h3><ul><li><a href="https://github.com/DeeAjayi/ocluso">GitHub</a></li><li><a href="https://github.com/DeeAjayi/ocluso/issues">Issues</a></li><li><a href="https://github.com/DeeAjayi/ocluso/blob/main/SECURITY.md">Report a vulnerability</a></li></ul></div>
+    <div><h3>Project</h3><ul><li><a href="https://github.com/ocluso/ocluso">GitHub</a></li><li><a href="https://github.com/ocluso/ocluso/issues">Issues</a></li><li><a href="https://github.com/ocluso/ocluso/blob/main/SECURITY.md">Report a vulnerability</a></li></ul></div>
   </div>
 </footer>
 

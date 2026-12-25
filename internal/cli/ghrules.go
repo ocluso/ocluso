@@ -3,8 +3,8 @@ package cli
 import (
 	"fmt"
 
-	"github.com/DeeAjayi/ocluso/internal/rules"
-	"github.com/DeeAjayi/ocluso/internal/store"
+	"github.com/ocluso/ocluso/internal/rules"
+	"github.com/ocluso/ocluso/internal/store"
 )
 
 // ocluso's own rules for a GitHub key that can push (Token.AskToPush). Reads

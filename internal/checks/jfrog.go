@@ -4,7 +4,7 @@ import (
 	"context"
 	"strings"
 
-	"github.com/DeeAjayi/ocluso/internal/store"
+	"github.com/ocluso/ocluso/internal/store"
 )
 
 // jfrog checks a JFrog access token at the key's own platform address (each

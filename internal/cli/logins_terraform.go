@@ -11,8 +11,8 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/DeeAjayi/ocluso/internal/config"
-	"github.com/DeeAjayi/ocluso/internal/store"
+	"github.com/ocluso/ocluso/internal/config"
+	"github.com/ocluso/ocluso/internal/store"
 )
 
 // `terraform login` and `tofu login` write ~/.terraform.d/credentials.tfrc.json.

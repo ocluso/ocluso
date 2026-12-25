@@ -15,7 +15,7 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/DeeAjayi/ocluso/internal/jsonkeep"
+	"github.com/ocluso/ocluso/internal/jsonkeep"
 )
 
 // CustomCheck describes a user-defined validity check.

@@ -3,7 +3,7 @@ package cli
 import (
 	"strings"
 
-	"github.com/DeeAjayi/ocluso/internal/store"
+	"github.com/ocluso/ocluso/internal/store"
 )
 
 // How many keys ocluso has taken out of files where any program could read
@@ -62,7 +62,7 @@ func (a *App) noteRemoved(args []string) {
 
 // shareLine is safe to post: no names, no paths.
 func shareLine(removed, left int) string {
-	const yours = " Yours? https://deeajayi.github.io/ocluso/"
+	const yours = " Yours? https://ocluso.com/"
 	switch {
 	case removed > 0 && left == 0:
 		return "Ocluso took " + plural(removed, "API key") + " out of plain-text files on my computer. None found now." + yours

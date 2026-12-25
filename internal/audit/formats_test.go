@@ -3,7 +3,7 @@ package audit
 import (
 	"testing"
 
-	"github.com/DeeAjayi/ocluso/internal/keyformat"
+	"github.com/ocluso/ocluso/internal/keyformat"
 )
 
 // A command in the log has the company's own formats masked too.

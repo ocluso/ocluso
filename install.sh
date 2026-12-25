@@ -11,7 +11,7 @@ GUI=1
 [ "$(uname -s)" = "Darwin" ] || GUI=0
 mkdir -p build "$PREFIX/bin"
 VERSION=$(git describe --tags --always 2>/dev/null || echo 0.1.0)
-go build -trimpath -ldflags "-s -w -X github.com/DeeAjayi/ocluso/internal/cli.Version=$VERSION" -o build/ocluso ./cmd/ocluso
+go build -trimpath -ldflags "-s -w -X github.com/ocluso/ocluso/internal/cli.Version=$VERSION" -o build/ocluso ./cmd/ocluso
 install -m 0755 build/ocluso "$PREFIX/bin/ocluso"
 echo "installed $PREFIX/bin/ocluso"
 if [ "$(uname -s)" = Darwin ]; then

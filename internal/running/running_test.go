@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/DeeAjayi/ocluso/internal/procscan"
+	"github.com/ocluso/ocluso/internal/procscan"
 )
 
 var t0 = time.Date(2026, 12, 21, 10, 0, 0, 0, time.UTC)

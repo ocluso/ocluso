@@ -4,8 +4,8 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/DeeAjayi/ocluso/internal/alerts"
-	"github.com/DeeAjayi/ocluso/internal/store"
+	"github.com/ocluso/ocluso/internal/alerts"
+	"github.com/ocluso/ocluso/internal/store"
 )
 
 func TestSavedFor(t *testing.T) {

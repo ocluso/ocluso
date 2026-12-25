@@ -6,7 +6,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/DeeAjayi/ocluso/internal/config"
+	"github.com/ocluso/ocluso/internal/config"
 )
 
 // sshUse says what is known about who uses an SSH key file, to help decide

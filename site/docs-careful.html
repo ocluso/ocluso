@@ -48,7 +48,7 @@
       <li><a href="docs.html" aria-current="page">Docs</a></li>
       <li class="wide"><a href="integrations.html">Integrations</a></li>
       <li class="wide"><a href="articles.html">Articles</a></li>
-      <li><a href="https://github.com/DeeAjayi/ocluso">GitHub</a></li>
+      <li><a href="https://github.com/ocluso/ocluso">GitHub</a></li>
     </ul></nav>
     <a class="btn main" href="index.html#install">Install</a>
   </div>
@@ -158,10 +158,10 @@
       <li>Turn it on in the app, under Settings &gt; Access. A key's page there sets its hosts, HTTP methods and paths, and sends a test request before the key moves.</li>
       <li>A tool that needs the key itself, such as <code>terraform</code>, is refused. You can name it for that key (<code>--raw terraform</code>): it then gets the key, with Touch ID each time. That is weaker, and the app says so.</li>
       <li>If macOS asks whether another program may use an item of this keychain, click <strong>Deny</strong>. Ocluso never needs you to allow that.</li>
-      <li>A preview. It was tested with throwaway keychains, and not yet in a released app. <a href="https://github.com/DeeAjayi/ocluso/blob/main/docs/HOLDER.md">How it works</a></li>
+      <li>A preview. It was tested with throwaway keychains, and not yet in a released app. <a href="https://github.com/ocluso/ocluso/blob/main/docs/HOLDER.md">How it works</a></li>
     </ul>
     <h3 id="vault">Vault: a separate macOS user</h3>
-    <p>The broker runs as its own macOS user and holds the key there, so a program running as you can't read it at all. It makes web and git requests with the key, only to the hosts you list, with the methods and paths you allow. <code>ocluso broker install</code> prints the install script, which you review and run with your admin password. <code>ocluso broker status</code> says whether it is up to date. Setting it up from the app isn't there yet. <a href="https://github.com/DeeAjayi/ocluso/blob/main/docs/BROKER.md">How it works</a></p>
+    <p>The broker runs as its own macOS user and holds the key there, so a program running as you can't read it at all. It makes web and git requests with the key, only to the hosts you list, with the methods and paths you allow. <code>ocluso broker install</code> prints the install script, which you review and run with your admin password. <code>ocluso broker status</code> says whether it is up to date. Setting it up from the app isn't there yet. <a href="https://github.com/ocluso/ocluso/blob/main/docs/BROKER.md">How it works</a></p>
   </section>
 
   <section id="rules" aria-labelledby="h-rules">
@@ -202,7 +202,7 @@ decision = "deny"</code></pre>
       <li><strong>In the app.</strong> Settings &gt; Rules has ready-made rules, each with a switch, and your own.</li>
     </ul>
     <div class="note">
-      <p>Ocluso sorts <code>gh</code> and <code>git</code> commands into read, write and admin. Every other program is "unknown" for now. Sorting a command line is a guess, and a program that has a key can do whatever the key allows. Times follow the Mac's own time zone, never <code>TZ</code>. <a href="https://github.com/DeeAjayi/ocluso#rules-what-a-key-may-do">Every setting</a></p>
+      <p>Ocluso sorts <code>gh</code> and <code>git</code> commands into read, write and admin. Every other program is "unknown" for now. Sorting a command line is a guess, and a program that has a key can do whatever the key allows. Times follow the Mac's own time zone, never <code>TZ</code>. <a href="https://github.com/ocluso/ocluso#rules-what-a-key-may-do">Every setting</a></p>
     </div>
     <h3 id="push-keys">GitHub keys that can push <span class="ver">0.16</span></h3>
     <p>Someone who takes a GitHub key that can push code or change workflows can have a workflow print your repositories' secrets. So for such a key Ocluso has rules of its own, where yours say nothing about it: reads go through, a push or a pull request asks for Touch ID once an hour, and admin actions such as <code>gh secret set</code>, a release or a force push ask every time.</p>
@@ -235,9 +235,9 @@ decision = "deny"</code></pre>
 <footer>
   <div class="wrap foot">
     <div><a class="brand" href="index.html"><svg aria-hidden="true"><use href="#i-logo"/></svg>Ocluso</a><p>Open source under Apache 2.0. This site counts visits with <a href="https://www.goatcounter.com">GoatCounter</a>: no cookies, nothing about you.</p></div>
-    <div><h3>Product</h3><ul><li><a href="index.html#features">Features</a></li><li><a href="index.html#install">Install</a></li><li><a href="https://github.com/DeeAjayi/ocluso/releases">Releases</a></li></ul></div>
+    <div><h3>Product</h3><ul><li><a href="index.html#features">Features</a></li><li><a href="index.html#install">Install</a></li><li><a href="https://github.com/ocluso/ocluso/releases">Releases</a></li></ul></div>
     <div><h3>Docs</h3><ul><li><a href="docs-start.html#quickstart">Quick start</a></li><li><a href="docs-reference.html#commands">Commands</a></li><li><a href="integrations.html">Integrations</a></li><li><a href="docs-reference.html#security">Security model</a></li><li><a href="articles.html">Articles</a></li></ul></div>
-    <div><h3>Project</h3><ul><li><a href="https://github.com/DeeAjayi/ocluso">GitHub</a></li><li><a href="https://github.com/DeeAjayi/ocluso/issues">Issues</a></li><li><a href="https://github.com/DeeAjayi/ocluso/blob/main/SECURITY.md">Report a vulnerability</a></li></ul></div>
+    <div><h3>Project</h3><ul><li><a href="https://github.com/ocluso/ocluso">GitHub</a></li><li><a href="https://github.com/ocluso/ocluso/issues">Issues</a></li><li><a href="https://github.com/ocluso/ocluso/blob/main/SECURITY.md">Report a vulnerability</a></li></ul></div>
   </div>
 </footer>
 

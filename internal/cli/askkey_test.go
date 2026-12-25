@@ -3,7 +3,7 @@ package cli
 import (
 	"testing"
 
-	"github.com/DeeAjayi/ocluso/internal/store"
+	"github.com/ocluso/ocluso/internal/store"
 )
 
 // A program that manages other services' keys still has one key of its own.

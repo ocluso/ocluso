@@ -37,7 +37,7 @@ build)
   mkdir -p build/universal
   for arch in arm64 amd64; do
     GOOS=darwin GOARCH=$arch CGO_ENABLED=0 go build -trimpath \
-      -ldflags "-s -w -X github.com/DeeAjayi/ocluso/internal/cli.Version=$VERSION" \
+      -ldflags "-s -w -X github.com/ocluso/ocluso/internal/cli.Version=$VERSION" \
       -o "build/universal/$arch" ./cmd/ocluso
   done
   lipo -create -output build/universal/ocluso build/universal/arm64 build/universal/amd64

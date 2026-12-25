@@ -10,7 +10,7 @@ import (
 	"strings"
 	"text/template"
 
-	"github.com/DeeAjayi/ocluso/internal/keyring"
+	"github.com/ocluso/ocluso/internal/keyring"
 )
 
 // Where a broker that runs as its own user lives. /var/db survives a restart
