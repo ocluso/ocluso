@@ -122,3 +122,56 @@ func TestGitHintForAgents(t *testing.T) {
 	must(t, strings.Contains(out+errb, "ocluso run -t GITHUB_TOKEN -- git clone") && !strings.Contains(out+errb, "git-credential"), "guard: %s%s", out, errb)
 	s.assertNoLeak(key)
 }
+
+// The Claude app asks gh for its login itself, each minute, and says on that gh
+// that its own program is asking, not a command its model runs. It gets gh's
+// login. Whatever else says that an agent is asking still decides.
+func TestGHAuthForAnAIToolsOwnProgram(t *testing.T) {
+	s := newSandbox(t)
+	key, own := randomToken("ghp_", 36), randomToken("gho_", 36)
+	os.WriteFile(filepath.Join(s.fakebin, "gh"), []byte(ghOwn), 0o755)
+	_, errb, code := s.tw(key, nil, "add", "GITHUB_TOKEN", "--for", "gh")
+	must(t, code == 0, "add: %s", errb)
+	hosts := filepath.Join(s.home, ".config", "gh", "hosts.yml")
+	os.MkdirAll(filepath.Dir(hosts), 0o755)
+	os.WriteFile(hosts, []byte("github.com:\n    users:\n        me:\n    user: me\n"), 0o600)
+	os.WriteFile(filepath.Join(s.home, "gh-keychain"), []byte(own+"\n"), 0o600)
+	gh := func(args string, extra ...string) string {
+		t.Helper()
+		out, _, _ := s.run(s.home, "", s.env(append(append(s.withShims(), "GH_TOKEN=", "GITHUB_TOKEN="), extra...)...), "/bin/sh", "-c", "gh "+args)
+		return strings.ReplaceAll(strings.TrimSpace(out), own, "OWN")
+	}
+
+	// As the app starts it: from the home folder, with nothing else set.
+	const app = "AI_AGENT=claude-desktop_1-5-2_harness"
+	must(t, gh("auth token --hostname github.com", app) == "OWN", "the app's gh auth token: %s", gh("auth token --hostname github.com", app))
+	must(t, gh("auth git-credential get", app) == "password=OWN", "the app's git-credential: %s", gh("auth git-credential get", app))
+
+	// What a model runs, and the app's words on a command that anything else
+	// marks as an agent's: the key, hidden.
+	for _, env := range [][]string{
+		{"AI_AGENT=claude-code_2-1-0_agent"}, {"AI_AGENT=claude-desktop"}, {"AI_AGENT=claude-desktop_1-5-2"},
+		{app, "CLAUDECODE=1"}, {app, "OCLUSO_AGENT=claude-desktop"}, {app, "CURSOR_AGENT=1"}, {app, "AGENT=goose"},
+	} {
+		out := gh("auth token --hostname github.com", env...)
+		must(t, strings.Contains(out, "[REDACTED:GITHUB_TOKEN]") && !strings.Contains(out, "OWN") && !strings.Contains(out, key), "%v: %s", env, out)
+	}
+
+	// The app's other gh commands get the key, as the person's do, and the
+	// question about gh's login used none: it is not in the log.
+	must(t, gh("pr list", app) == "with-key", "the app's gh pr list: %s", gh("pr list", app))
+	o, _, _ := s.tw("", nil, "log", "--json", "-n", "0", "--event", "access")
+	var log struct {
+		Entries []struct{ Actor, Command string } `json:"entries"`
+	}
+	must(t, json.Unmarshal([]byte(o), &log) == nil, "log: %s", o)
+	who := map[string]string{}
+	for _, e := range log.Entries {
+		if _, seen := who[e.Command]; !seen || e.Actor == "human" {
+			who[e.Command] = e.Actor
+		}
+	}
+	_, asked := who["gh auth git-credential get"]
+	must(t, who["gh pr list"] == "human" && !asked, "log: %v", who)
+	s.assertNoLeak(key)
+}

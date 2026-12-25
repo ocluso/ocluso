@@ -23,6 +23,13 @@ struct HistoryPage: View {
 
     enum Kind { case use, stopped, newPlace, asked, touch, change }
 
+    /// The filter for what went through with no question, on a yes you gave before. Home's line opens it.
+    static let earlierYes = "Earlier yes"
+    /// A use nobody was asked about, though its key asks: a timed approval was still open, or a kept yes covered a new host.
+    static func onEarlierYes(_ e: AuditEntry) -> Bool { e.event == "access" && !(e.earlier ?? "").isEmpty }
+    /// "Your yes for ~/infra, open until 15:04"
+    static func earlierWords(_ e: AuditEntry) -> String { (e.earlier ?? "").isEmpty ? "" : "Your " + Outside.text(e.earlier ?? "", max: 160) }
+
     var body: some View {
         let all = entries
         let rows = filtered(all)
@@ -43,27 +50,35 @@ struct HistoryPage: View {
                         VStack(spacing: 0) {
                             ForEach(Array(list.enumerated()), id: \.element.id) { i, e in
                                 if i > 0 { Rectangle().fill(Palette.separator).frame(height: 1) }
-                                row(e)
+                                row(e, yes: event == Self.earlierYes && (i == 0 || Self.earlierWords(list[i - 1]) != Self.earlierWords(e)))
                             }
                         }
                         .background(Palette.box, in: Palette.card).overlay(Palette.card.strokeBorder(Palette.separator))
                     } else {
-                        HistoryTalks(talks: HistoryTalk.list(list, day: day, hosts: hosts), lead: n == 0 ? "One line per conversation. Open one for its commands." : nil)
+                        HistoryTalks(talks: HistoryTalk.list(list, day: day, hosts: hosts), lead: n > 0 ? nil : event == Self.earlierYes ? "Nobody was asked about these: a yes you gave before still covered them." : "One line per conversation. Open one for its commands.")
                             .id(day + who + event + range + search) // what is open belongs to one set of lines
                     }
                 }
                 if rows.count > shown { MapLink(title: "\(rows.count - shown) more") { shown += 200 }.padding(.top, 12) }
                 if rows.isEmpty, !loading {
-                    Text(search.isEmpty ? "Nothing happened with a key in this time." : "Nothing matches \u{201C}\(search)\u{201D}.").font(.ui(size: 13)).foregroundStyle(Palette.faint).padding(.top, 24)
+                    Text(!search.isEmpty ? "Nothing matches \u{201C}\(search)\u{201D}." : event == Self.earlierYes ? "Nothing went through on an earlier yes in this time. Every use of a key that asks was asked about." : "Nothing happened with a key in this time.")
+                        .font(.ui(size: 13)).foregroundStyle(Palette.faint).padding(.top, 24)
                 }
                 HStack(spacing: 4) {
                     Text(flat ? "Every line is one command, never a key itself." : "Only what went through Ocluso is here, never a key itself.").foregroundStyle(Palette.faint)
                     Button(flat ? "Group by conversation" : "Show every line") { flat.toggle() }.buttonStyle(.plain).foregroundStyle(Palette.mint)
                         .help(flat ? "One line per conversation" : "The log as it is: one line per command")
+                    // Only while something went through unasked, and not while those lines are all that is shown.
+                    let unasked = all.filter(Self.onEarlierYes).count
+                    if unasked > 0, event != Self.earlierYes {
+                        Text("\u{00B7}").foregroundStyle(Palette.faint)
+                        Button("\(unasked) on an earlier yes") { nav.history.event = Self.earlierYes }.buttonStyle(.plain).foregroundStyle(Palette.mint)
+                            .help("Only the uses nobody was asked about, because a yes you gave before still covered them")
+                    }
                     Spacer()
                 }
                 .font(.ui(size: 11.5)).padding(.top, 14)
-                if !rows.isEmpty, !flat {
+                if !rows.isEmpty, !flat, event != Self.earlierYes {
                     PageHint("history", "Open a stopped command to see why it was stopped, and whether the agent got the key another way later.").padding(.top, 14)
                 }
             }
@@ -130,6 +145,7 @@ struct HistoryPage: View {
         let want: Kind? = ["Used": .use, "Touch ID": .touch, "Stopped": .stopped, "New place": .newPlace, "Asked": .asked][event]
         let q = search.trimmingCharacters(in: .whitespaces)
         return all.filter { e in
+            if event == Self.earlierYes, !Self.onEarlierYes(e) { return false }
             if who == "Agents" {
                 if e.actor == "human" { return false }
             } else if who != "All" {
@@ -176,6 +192,7 @@ struct HistoryPage: View {
         var n: [String: Int] = [:]
         for e in all where e.actor != "human" { n[Agents.label(e.client?.lowercased() ?? e.actor), default: 0] += 1 }
         let agents: [(String, Int)] = top.map { ($0, n[$0] ?? 0) } + rest
+        // "Earlier yes" is a choice only while it is chosen: Home's line and the link under the list lead to it.
         let events = ["All", "Stopped", "Touch ID", "New place"] + (["All", "Stopped", "Touch ID", "New place"].contains(event) ? [] : [event])
         return FlowRow(spacing: 12) {
             HStack(spacing: 6) {
@@ -204,7 +221,8 @@ struct HistoryPage: View {
         }
     }
 
-    private func row(_ e: AuditEntry) -> some View {
+    /// `yes`: say which earlier yes let it through (under that filter, where the yes changes).
+    private func row(_ e: AuditEntry, yes: Bool = false) -> some View {
         let k = Self.kind(e, newHosts: HomeMap.newHosts(alerts.items))
         let (result, tone) = Self.result(e, kind: k)
         let ref = e.ref ?? ""
@@ -216,7 +234,7 @@ struct HistoryPage: View {
                 Text(f.string(from: e.time)).font(.ui(size: 11.5)).monospacedDigit().foregroundStyle(Palette.faint).fixedSize().frame(width: S(38), alignment: .leading)
                 HistoryMark(kind: k)
                 Text(Self.who(e)).font(.ui(size: 13, weight: .semibold)).foregroundStyle(Palette.ink).lineLimit(1).frame(width: Self.whoWidth(nav.width, lines: true), alignment: .leading)
-                HistoryWhat(e: e, stopped: k == .stopped, why: !isOpen)
+                HistoryWhat(e: e, stopped: k == .stopped, why: !isOpen, yes: yes)
                 if let key = (e.tokens ?? []).first {
                     Text(key).font(.mono(size: 11.5, weight: .medium)).foregroundStyle(Palette.soft).lineLimit(1)
                         .padding(.horizontal, 7).padding(.vertical, 2).background(Palette.field, in: RoundedRectangle(cornerRadius: 6))
@@ -291,8 +309,10 @@ struct HistoryWhat: View {
     let stopped: Bool
     /// False while the line is open: its trace says why.
     var why = true
+    /// Under the "Earlier yes" filter: which yes let it through.
+    var yes = false
     var body: some View {
-        let cmd = HistoryPage.command(e), reason = stopped ? HistoryPage.reason(e) : ""
+        let cmd = HistoryPage.command(e), reason = stopped ? HistoryPage.reason(e) : yes ? HistoryPage.earlierWords(e) : ""
         VStack(alignment: .leading, spacing: 1) {
             if cmd == e.event, !reason.isEmpty {
                 Text(reason + ".").font(.ui(size: 13)).foregroundStyle(Palette.ink).lineLimit(2).fixedSize(horizontal: false, vertical: true)

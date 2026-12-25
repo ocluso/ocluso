@@ -824,18 +824,20 @@ func shimAgain(cmd string) (path string, again bool) {
 // then nothing is noted.
 func (a *App) recorder(f *store.File, names []string, base []string) (map[string]string, func() []string) {
 	none := func() []string { return nil }
+	a.hostsAsked, a.hostsPassed = nil, nil // a process that runs several commands (the MCP server) starts over
 	if f == nil {
 		return nil, none
 	}
 	var rec []string // the keys that want their hosts noted
 	for _, n := range names {
-		if t := f.Get(n); t != nil && t.RecordHosts {
+		if t := f.Get(n); t != nil && (t.RecordHosts || t.AskHosts) {
 			rec = append(rec, n)
 		}
 	}
 	if len(rec) == 0 {
 		return nil, none
 	}
+	gate := a.newHostGate(f, rec) // nil: none of them asks before a new host
 	r, err := hostlog.Start()
 	if err != nil {
 		a.eprintf("ocluso: warning: can't note where the key goes: %v\n", err)
@@ -847,12 +849,26 @@ func (a *App) recorder(f *store.File, names []string, base []string) (map[string
 	env := r.Env(base)
 	if env == nil {
 		r.Stop()
-		if a.firstToday("proxy-set", rec) {
+		if gate != nil { // said each time: the question is what the user counts on
+			a.eprintf("ocluso: a proxy is set already, so where the key goes isn't noted, and a new host isn't asked about\n")
+		} else if a.firstToday("proxy-set", rec) {
 			a.eprintf("ocluso: a proxy is set already, so where the key goes isn't noted (said once a day)\n")
 		}
 		return nil, none
 	}
-	return env, r.Stop
+	if gate == nil {
+		return env, r.Stop
+	}
+	r.Gate(gate.check)
+	a.hostsAsked, a.hostsPassed = map[string]bool{}, gate.earlierHost
+	for _, t := range gate.keys {
+		a.hostsAsked[t.Name] = true
+	}
+	return env, func() []string {
+		hosts := r.Stop()
+		gate.done()
+		return hosts
+	}
 }
 
 // firstToday reports whether a note about these keys hasn't been given in the

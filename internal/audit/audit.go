@@ -65,6 +65,13 @@ type Entry struct {
 	// Hosts the command connected to through ocluso's recorder ("end" of a use
 	// of a key with --record-hosts): host, or host:port when not the usual one.
 	Hosts []string `json:"hosts,omitempty"`
+	// Earlier says which earlier yes let a use through with no new question:
+	// "yes for ~/infra, open until 15:04" on an "access" (a Touch ID approval
+	// that was still open), "yes for AWS's own services: new host …" on an
+	// "end" (a key that asks before a new host). Empty for a use that was asked
+	// about, and for keys that never ask. It stays on this machine: the copy
+	// sent with `log --to` doesn't carry it.
+	Earlier string `json:"earlier,omitempty"`
 	// event "gateway": requests a command sent through ocluso. Counts only.
 	Requests   int64 `json:"requests,omitempty"`
 	Errors     int64 `json:"errors,omitempty"`
@@ -366,6 +373,7 @@ type Filter struct {
 	Session   string // the start is enough
 	ID        string // one use, from its start to its end
 	Print     string // a key's print or public id
+	Earlier   bool   // only what went through on an earlier yes
 	Limit     int    // newest N; 0 = all
 	Old       bool   // look in the older files too
 }
@@ -379,6 +387,9 @@ func (f Filter) Match(e Entry) bool {
 		return false
 	}
 	if f.Event != "" && e.Event != f.Event || !strings.HasPrefix(e.Session, f.Session) || f.ID != "" && (e.ID == "" || !strings.HasPrefix(e.ID, f.ID)) {
+		return false
+	}
+	if f.Earlier && e.Earlier == "" {
 		return false
 	}
 	if f.Print != "" && !slices.ContainsFunc(e.Keys, func(k Key) bool { return k.Print == f.Print || k.ID == f.Print }) {

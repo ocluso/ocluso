@@ -63,7 +63,9 @@ the agent as you. Some ways it could do it:
 - Be an AI tool ocluso doesn't know. It recognises agents by the variables they set (their own, or the
   shared `AI_AGENT` and `AGENT`) and by their program among the parents of a command. One that sets nothing
   counts as you: what is off-limits to agents is open to it. The log keeps the programs behind each use
-  ("started by" in a trace), and `ocluso agents add PROGRAM` names it from then on.
+  ("started by" in a trace), and `ocluso agents add PROGRAM` names it from then on. What a tool marks as
+  its own program's, not its model's (`AI_AGENT=…_harness`, as the Claude app does when it asks gh for its
+  login), counts as you too: a command that sets this gets what it would get by removing the variable, no more.
 - Unset `CLAUDECODE`/`OCLUSO_AGENT` **and** detach from the agent (a background process whose
   parent has exited, a launchd job, its own tmux session), so ocluso doesn't see an agent.
   Unsetting them alone isn't enough for a terminal agent (Claude Code, Codex, Gemini CLI…):

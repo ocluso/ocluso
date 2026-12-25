@@ -49,7 +49,8 @@ struct HistoryTalk: Identifiable {
     private static func mono(_ s: String) -> Text { Text(s).font(.mono(size: 13)) }
 
     /// "46× gh run list --limit 5 a loop, every 60 s", "8 commands with GITHUB_TOKEN and STRIPE_KEY 1 stopped".
-    var says: Text {
+    /// `yes`: under the "Earlier yes" filter, where it also says which yes covered them.
+    func says(yes: Bool = false) -> Text {
         if kind == .own { return Text(ownWords) }
         // Only stopped lines, as under the Stopped filter: what was stopped and why, not a count of lines.
         if !entries.isEmpty, entries.allSatisfy({ $0.event == "denied" }) { return stoppedSays }
@@ -72,6 +73,11 @@ struct HistoryTalk: Identifiable {
         } else {
             let keys = Array(Set(cmds.flatMap { $0.tokens ?? [] })).sorted()
             out = Text(Fmt.count(cmds.count, "command")) + (keys.isEmpty ? Text("") : Text(" with ") + Self.list(keys))
+        }
+        // Every line there is one nobody was asked about: which yes covered them is what the line is for.
+        if yes, cmds.allSatisfy(HistoryPage.onEarlierYes) {
+            let yeses = Set(cmds.map(HistoryPage.earlierWords))
+            out = Text(Fmt.count(cmds.count, "command")) + Text(yeses.count == 1 ? " on " + Prose.lower(yeses.first!) : " on \(yeses.count) approvals you gave before").foregroundColor(Palette.soft)
         }
         let (stopped, refused) = HomeTiles.refusals(entries.filter { $0.event == "denied" })
         if stopped + refused > 0 {
@@ -185,7 +191,7 @@ struct HistoryTalks: View {
             HStack(spacing: 12) {
                 Text(t.who).font(.ui(size: 13, weight: t.kind == .own ? .regular : .semibold)).foregroundStyle(t.kind == .own ? Palette.faint : Palette.ink)
                     .lineLimit(1).truncationMode(.tail).frame(width: HistoryPage.whoWidth(nav.width, lines: false), alignment: .leading)
-                t.says.font(.ui(size: 13)).foregroundStyle(t.kind == .own ? Palette.faint : Palette.ink).lineLimit(1).truncationMode(.tail)
+                t.says(yes: nav.history.event == HistoryPage.earlierYes).font(.ui(size: 13)).foregroundStyle(t.kind == .own ? Palette.faint : Palette.ink).lineLimit(1).truncationMode(.tail)
                     .frame(maxWidth: .infinity, alignment: .leading)
                 Text(t.times(wide: wide)).font(.ui(size: 11.5)).monospacedDigit().foregroundStyle(Palette.faint).fixedSize()
                 Image(systemName: isOpen ? "chevron.down" : "chevron.right").font(.ui(size: 10, weight: .semibold)).foregroundStyle(Palette.faint).frame(width: 12).accessibilityHidden(true)

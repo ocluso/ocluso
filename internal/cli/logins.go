@@ -698,7 +698,8 @@ func ghAuth(args []string, subs ...string) bool {
 //
 // `gh auth token` still gets the key, so prints it masked, for an AI agent, for
 // a login that moved into ocluso, where the folder has a key of its own, and
-// when gh has no login.
+// when gh has no login. The Claude app's own question is no agent's: it marks
+// that gh as its program's, not as a command its model runs (agent.harness).
 func (a *App) ghOwnLogin(f *store.File, cmd string, args []string, sel selection) selection {
 	if filepath.Base(cmd) != "gh" {
 		return sel

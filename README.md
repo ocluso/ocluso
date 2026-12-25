@@ -12,9 +12,13 @@ check whether a credential works and see when Ocluso supplied it.
   Files the command writes, including debug logs and saved plans, can still contain credentials.
 - Shows expiry (read from GitHub, GitLab and JWTs), rotation policy, and validity checks,
   with cron-friendly exit codes.
-- Claude Code, Codex, Cursor, Claude Desktop, Gemini CLI, Windsurf, VS Code, opencode, JetBrains (Junie), Zed, Cline, Amp and goose pick it up automatically. Obvious attempts to read a value
+- Claude Code, Codex, Cursor, Claude Desktop, Gemini CLI, Windsurf, VS Code, opencode, JetBrains (Junie), Zed, Cline, Amp and goose pick it up automatically. The rule is code that runs before each
+  command, not a line in the agent's prompt, so obvious attempts to read a value
   fail with a pointer to the right command. This is a strong seatbelt, not a wall: a determined
   program running as you can still reach the keychain ([threat model](docs/THREAT_MODEL.md)).
+- `ocluso setup` lists every file it would change and asks before it changes one, and `ocluso teardown` puts
+  them back as they were. At that question you can leave your terminal as it is and connect only your AI agents
+  ([how](#without-shims-in-your-terminal)).
 - Includes a macOS menu-bar app and a small [Raycast extension](raycast/README.md) to see which keys need attention and to add or replace one.
 
 ## Install
@@ -153,7 +157,7 @@ secret managers, SSH keys, version managers, scripts and cron, and log tools:
 | `trust [DIR\|FILE] [--yes]` / `untrust [DIR\|FILE]` / `trust --list` | Approve a repo's `.ocluso.toml` and the references in its `.env` on this machine. Nothing they ask for is injected before that. Humans only |
 | `shims [list\|sync\|add CMD\|rm CMD]` | Commands that get tokens automatically |
 | `programs [allow CMD [PROGRAM]\|forget CMD]` | Which program each of those names is. Another one with that name asks once |
-| `setup` / `teardown` | Integrate shell + agents / undo everything. Both list the files they would change and ask first; `--diff` (or `d` at the prompt) shows every changed line, `--dry-run` only previews |
+| `setup` / `teardown` | Integrate shell + agents / undo everything. Both list the files they would change and ask first; `--diff` (or `d` at the prompt) shows every changed line, `--dry-run` only previews. `setup --agents-only` (or `a` at the prompt) leaves your terminal as it is |
 | `hacked` / `hacked --cancel [NAME…]` | A break-in? Every key, the worst first, and cancel them at once. Humans only. See [below](#after-a-break-in) |
 | `alerts` / `alerts ok` | Did something new use a key, or was anything refused? Humans only. See [below](#when-something-new-uses-a-key) |
 | `logins` / `logins move [gh\|npm\|aws\|docker\|terraform]` | Take over the logins those programs keep themselves. Humans only. See [below](#logins-of-gh-npm-aws-docker-and-terraform) |
@@ -608,6 +612,40 @@ The hostnames also appear in the audit log and command traces.
 - Programs that ignore `HTTPS_PROXY` (some Go and Java programs, anything that opens its own sockets) are not seen. If
   you set a proxy yourself, Ocluso leaves it alone and notes nothing.
 - AI agents can't switch it off.
+
+#### Ask before a new host
+
+```sh
+ocluso edit STRIPE_KEY --ask-new-hosts          # off again: --no-ask-new-hosts
+ocluso edit STRIPE_KEY --allow-host api.example.com
+ocluso edit STRIPE_KEY --forget-host api.example.com
+ocluso where STRIPE_KEY                         # what it may reach without a question
+```
+
+With `--ask-new-hosts`, a command that has the key connects to a host that is new for the key only after you said yes, in
+Ocluso's own window, with Touch ID or your password. A yes is kept with the key, so each host asks once.
+
+- **What passes without a question:** the key's own provider and the address you set for it (`--api-url`, `--base-url`), the
+  hosts its commands connected to before you switched this on, and every host you said yes to. A yes for a company's own
+  service, such as `ec2.eu-west-1.amazonaws.com`, covers that company's services for this key, never a name a customer
+  picked there, such as a bucket.
+- **What it costs:** a host the key may reach passes with one look in a list in memory. Measured on an M-series Mac, a
+  connection through the proxy takes 0.2 ms with or without the question, and a command starts 3 to 4 ms later than with a
+  plain key. Only a new host waits, for your answer.
+- **Claude's opinion:** where Claude Code or Gemini CLI is installed, the window also says what it makes of the host
+  ("Looks expected", "Can't tell" or "Looks wrong", and why). It is asked as `ocluso alerts ask` asks it: no tool but a web
+  search, no key, and at most 15 seconds, during which the command waits. It is an opinion and can be wrong. Only your
+  answer counts.
+- **A no, or nobody to ask:** the command gets no connection to that host (HTTP 403 from the proxy), and Ocluso says so when
+  the command has ended, with the `--allow-host` line that would allow it. Nobody is asked in the background, through the
+  broker, or where Ocluso has no signed window to ask in (Linux, a build from source): there a new host is refused until
+  you allow it with `--allow-host`.
+- **AI agents** can't switch it off or allow a host. The list is one of the key's settings, so a host written into
+  `tokens.json` by another program doesn't count.
+- **Limits:** this sees what goes through Ocluso's proxy. A program that ignores or clears `HTTPS_PROXY`, opens its own
+  sockets, or runs behind a proxy you set yourself is not asked about, and Ocluso says so each time for a proxy of your
+  own. A host that passes can still be a way out: a key for GitHub can write a gist. For a key that must go to one place
+  only, use a [stand-in](#programs-that-never-get-the-real-key).
 
 ### Production and admin keys, and GitHub keys that can push
 
@@ -1390,11 +1428,24 @@ These cases are tested with stand-ins for tfenv, asdf and mise (`e2e/versionmgr_
 
 If you'd rather nothing changed PATH in your terminal:
 
-- `ocluso setup --only claude,codex,cursor` connects your agents and leaves your shell files alone.
-  Inside an agent's session, Ocluso still puts its shims first, so `gh` and `tofu` get their
-  keys there. Its hooks stop commands that would read a key, in any case.
+- Where `ocluso setup` asks `Apply?`, answer `a`: "yes, but leave my terminal as it is". Or run
+  `ocluso setup --agents-only`. Your AI tools are connected and your shell file is not changed.
+- Ocluso keeps to it. A later `ocluso setup` doesn't add your terminal, and `ocluso doctor` and
+  `ocluso integrations` say "left out", not "missing". `ocluso setup --only shell` connects it after
+  all, and `ocluso teardown --only shell` takes a connected terminal out and remembers that too.
+- **Claude Code** puts Ocluso's shims first by itself at the start of a session, so `gh` and `tofu`
+  get their keys there as before. **Every other AI tool** (Codex, Cursor, Gemini CLI and the rest)
+  finds the shims through your shell file. Without it, a command they run gets its key with
+  `ocluso run -- COMMAND` or through Ocluso's MCP tool.
+- The hooks that stop a command which would read a key are in each tool's own settings, so they
+  work either way. The `security` and `secret-tool` wrappers that back them up are in the shell
+  file, so they are not there.
 - In your terminal, start what needs a key with `ocluso run -t NAME -- COMMAND`, or declare
   the keys once in the repository's `.ocluso.toml` and use `ocluso run -- COMMAND`.
+- Plain `ocluso`, the first-run command, offers the same answer at its `Go ahead?`, and
+  `ocluso start --agents-only` gives it without asking. It still moves the keys it found out of
+  your shell files, so there the answer reads "yes, but leave ocluso out of my terminal": your
+  terminal no longer gets those keys by itself, and it tells you so.
 - `ocluso shims rm COMMAND` removes one shim. `ocluso convert --no-shim` doesn't add one.
 
 ### Stop a key from being committed
@@ -1974,7 +2025,27 @@ ocluso log --session 0b7f9c9e      # one conversation of an AI agent
 ocluso log --id a1b2c3d4e5f6       # one use from start to end; the last column is its ref
 ocluso log --leaked                # paste a key that turned up somewhere: who used it here?
 ocluso log --trace a1b2c3d4        # any line, by its ref (the last column): why, and what came of it
+ocluso log --earlier-yes           # what went through with no question, on a yes you gave before
 ```
+
+**What went through while you were away?** A key that asks doesn't ask every time: a Touch ID approval can last for
+a while (`ocluso lock FOLDER --every 1h`, `ocluso edit KEY --every 15m`, a rule's `touch-id 15m`), and a yes for a
+host is kept with the key (`--ask-new-hosts`). What passes that way is what you said yes to, but you didn't see it
+happen. Each such use is marked in the log with the yes that covered it, and `ocluso log --earlier-yes` lists them:
+
+```console
+$ ocluso log --earlier-yes --since 24h
+Dec 24 14:31:02  claude-code  access/shim  AWS_PROD  tofu plan   on your yes for ~/infra, open until 15:04
+Dec 24 14:44:10  claude-code  end/shim     AWS_PROD  tofu apply  exit 0; on your yes for AWS's own services, which covers the new host sts.eu-west-2.amazonaws.com
+```
+
+- **What is in it:** a use that nobody was asked about, of a key that asks. A use you were asked about is not in it,
+  and neither is a key that never asks, however often it is used.
+- **A new host** is in it the first time a command with the key reaches it and an earlier yes covered it: a yes for the
+  company's own services, or a host you allowed by hand. The line is the command's `end`.
+- **In the app**, Home has one line while there is something you haven't looked at ("14 uses went through on an earlier
+  yes since 14:02"). **Review** opens History with only those lines, and the line goes.
+- The mark stays in the log on this computer. The copy sent with `ocluso log --to` doesn't carry it.
 
 **Why was it blocked, and was it let through later?** `ocluso log --trace REF` answers that for any line:
 a blocked command, a use of a key, a check or a change. It says why Ocluso stopped it or let it through, then
@@ -2208,7 +2279,8 @@ The app never displays a stored value. It drives the CLI, and new values pass to
 `ocluso setup` lists every file it would touch (what it keeps there and how many lines
 change), applies only after you confirm, and backs up originals. Press `d` at the prompt, or
 pass `--diff`, to read a unified diff of every changed line first; `--dry-run` previews
-without asking. `ocluso teardown` undoes it. A file you haven't touched
+without asking. Press `a` there, or pass `--agents-only`, to connect your AI tools and leave
+your shell file as it is ([what that means](#without-shims-in-your-terminal)). `ocluso teardown` undoes it. A file you haven't touched
 since is restored byte-for-byte; otherwise only ocluso's block or keys are removed and
 your later edits are kept. Running setup again is a no-op.
 

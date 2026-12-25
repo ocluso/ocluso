@@ -39,6 +39,29 @@ var clouds = []cloud{
 		resources: []string{"windows.net", "azure.net", "azurewebsites.net", "azurecr.io", "azure-api.net"}},
 }
 
+// OwnerLabel is what people call an owner: "AWS" for "aws". A name Ocluso
+// doesn't know is returned as it is.
+func OwnerLabel(name string) string {
+	for _, c := range clouds {
+		if c.name == name {
+			return c.label
+		}
+	}
+	if p := find(name); p != nil && p.Label != "" {
+		return p.Label
+	}
+	return strings.TrimPrefix(name, "site:")
+}
+
+// OwnAddress is what people call provider, if Ocluso knows an address of its
+// own that a key of it belongs at.
+func OwnAddress(provider string) (label string, ok bool) {
+	if p := find(provider); p != nil && p.API != "" {
+		return p.Label, true
+	}
+	return "", false
+}
+
 // HostOwner says who runs host. A host Ocluso can't place is owned by its
 // domain: api.linode.com by linode.com.
 func HostOwner(host string) Owner {

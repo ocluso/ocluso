@@ -27,11 +27,19 @@ install line is `brew install ocluso/tap/ocluso`. The old addresses are forwarde
   - More AI tools are recognised, one Ocluso doesn't know can be named, and the log says what started a command.
     `report` and `logins` show the logins of opencode, OpenClaw and Hermes.
   - Agents can't switch the app's alerts off.
+  - **For agents only:** `ocluso setup` and the first run can connect your AI tools and leave your terminal as it
+    is: answer `a` where they ask, or pass `--agents-only`. The choice is remembered, and `ocluso setup --only shell`
+    connects the terminal after all.
 - **Decoys, alerts and a monthly review.** Decoys are fake keys that work nowhere, planted in files and in the keychain
   (`ocluso decoy plant`). Nothing legitimate uses them, so any use is reported. They are off until you plant them. Many
   new hosts from one program, key or company are one alert with one answer. More refused attempts are
   logged, a key used far more than usual or a tripped rule notifies you once per conversation, and `ocluso review` walks
   through the month.
+- **Ask before a new host.** With `ocluso edit KEY --ask-new-hosts`, a command that has the key connects to a host
+  that is new for the key only after a yes in Ocluso's own window. Each host asks once; a no, or nobody to ask, gives
+  the command HTTP 403 for that host. Uses that nobody was asked about, because an earlier yes covered them, are
+  marked in the log: `ocluso log --earlier-yes` lists them, and the app's Home says so while there are some you haven't
+  looked at.
 - **Keys for some projects only.** `--only` keeps a key to the projects you name, and `--elsewhere touch-id` asks
   everywhere else. Ocluso says which key each folder gets for a variable, and why. Another program under a linked
   command's name asks before it gets a key.

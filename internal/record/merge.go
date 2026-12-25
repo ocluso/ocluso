@@ -73,6 +73,16 @@ func StricterKey(rec Key, inRecord bool, file Key) (Key, []string) {
 		eff.AskToPush = true
 		why = append(why, "ocluso's rules for pushing with it were switched off")
 	}
+	if rec.AskHosts && !file.AskHosts {
+		eff.AskHosts = true
+		why = append(why, "asking before a new host was switched off")
+	}
+	if eff.AskHosts {
+		if more := missing(file.Hosts, rec.Hosts); len(more) > 0 {
+			eff.Hosts = common(file.Hosts, rec.Hosts)
+			why = append(why, "its commands may reach "+strings.Join(more, ", ")+" without a question")
+		}
+	}
 	if !rec.ReadOnly && file.ReadOnly {
 		eff.ReadOnly = false
 		why = append(why, "it was marked read-only")
@@ -244,7 +254,7 @@ func (s *Snapshot) normalize() {
 		s.Agents = map[string]string{}
 	}
 	for n, k := range s.Keys {
-		for _, l := range []*[]string{&k.Agents, &k.Only, &k.Commands} {
+		for _, l := range []*[]string{&k.Agents, &k.Only, &k.Commands, &k.Hosts} {
 			*l = sorted(*l)
 		}
 		k.Created = k.Created.UTC()

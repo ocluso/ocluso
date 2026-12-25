@@ -1,6 +1,6 @@
   <section id="agents" aria-labelledby="h-agents">
     <h2 id="h-agents">Set up agents</h2>
-    <p><code>ocluso setup</code> integrates your shell and every supported agent it finds. It lists each file it would change, asks, backs up originals, and can be undone with <code>ocluso teardown</code>.</p>
+    <p><code>ocluso setup</code> integrates your shell and every supported agent it finds. It lists each file it would change, asks, backs up originals, and can be undone with <code>ocluso teardown</code>. At that question, <code>a</code> connects your AI tools and <a href="#no-shims">leaves your terminal as it is</a>.</p>
     <figure class="code">
 <pre><code><span class="p">$ </span>ocluso setup
 ocluso setup will change 10 files:
@@ -14,7 +14,7 @@ ocluso setup will change 10 files:
 Only ocluso's own lines are added or changed; the rest of each file stays as it is.
 Backups are kept, and `ocluso teardown` undoes all of it.
 
-Apply?  [y] yes   [d] show every changed line   [N] no:</code></pre>
+Apply?  [y] yes   [a] yes, but leave my terminal as it is   [d] show every changed line   [N] no:</code></pre>
     </figure>
     <div class="table-wrap">
       <table>
@@ -24,6 +24,7 @@ Apply?  [y] yes   [d] show every changed line   [N] no:</code></pre>
           <tr><td class="nw"><code>--dry-run</code></td><td>Show the summary and change nothing.</td></tr>
           <tr><td class="nw"><code>--diff</code></td><td>Also print a unified diff of every changed line. Pressing <code>d</code> at the prompt does the same.</td></tr>
           <tr><td class="nw"><code>--only shell,claude</code></td><td>Limit to some of <code>shell</code>, <code>claude</code>, <code>codex</code>, <code>cursor</code>, <code>claude-desktop</code>, <code>gemini</code>, <code>windsurf</code>, <code>vscode</code>, <code>opencode</code>, <code>jetbrains</code>, <code>zed</code>, <code>cline</code>, <code>amp</code>, <code>goose</code>.</td></tr>
+          <tr><td class="nw"><code>--agents-only</code></td><td>Connect your AI tools and leave your shell file as it is. Pressing <code>a</code> at the prompt does the same. See <a href="#no-shims">without shims in your terminal</a>.</td></tr>
           <tr><td class="nw"><code>--yes</code></td><td>Apply without asking. Needed when there is no terminal.</td></tr>
           <tr><td class="nw"><code>--status</code></td><td>Show which integrations are in place.</td></tr>
         </tbody>
@@ -32,6 +33,7 @@ Apply?  [y] yes   [d] show every changed line   [N] no:</code></pre>
     <p>opencode, JetBrains Junie, Zed, Cline, Amp and goose are new, and not yet tried in the real apps. They get the MCP server and instructions. Of these, only Junie also gets the guard, because the others have no reliable way to refuse a command.</p>
     <h3 id="other-ai-tools">An AI tool Ocluso doesn't know</h3>
     <p>Ocluso recognises an AI tool by what it sets for its commands, or by its program. 0.16 adds Grok, Copilot CLI, Antigravity, Kiro and Augment, and any tool that sets <code>AI_AGENT</code> or <code>AGENT</code>. These weren't tried with the real tools yet.</p>
+    <p>A tool's own program is not its agent. The Claude app asks gh for its login itself and says so (<code>AI_AGENT</code> ends in <code>_harness</code>), so that question counts as yours and gets gh's own login. A command its model runs still counts as an agent's, also when it says the same.</p>
     <p>A tool it doesn't know, and that sets nothing, counts as you: its uses are logged as yours, and what is off-limits to agents is open to it. Name it with <code>ocluso agents add PROGRAM</code>. <code>ocluso agents</code> lists the tools, and a <a href="#trace">trace</a> shows what started a command, such as <code>zsh &lt; grok &lt; Terminal</code>.</p>
     <h3 id="integrations">What is connected, and what is missing?</h3>
     <p><code>ocluso integrations</code> shows your tools (added, partly added, missing) and every MCP server (protected, key in plain text, needs a look), each with its fix.</p>
@@ -58,6 +60,7 @@ Apply?  [y] yes   [d] show every changed line   [N] no:</code></pre>
 
   <section id="guard" aria-labelledby="h-guard">
     <h2 id="h-guard">What agents can and can't do</h2>
+    <p>Where the AI tool has a hook, these limits are checked in code before each command runs. They are not instructions the agent is asked to follow.</p>
     <p>Agents can run commands such as <code>tofu plan</code>, <code>gh pr list</code>, and <code>ocluso run -t NAME -- COMMAND</code> with credentials they're allowed to use. Ocluso masks recognized credential values in standard output and standard error. Files the command writes, including debug logs and saved plans, can still contain credentials. See <a href="#masking">what masking covers</a>.</p>
     <p>These fail, with a message that points at the right command:</p>
     <ul>

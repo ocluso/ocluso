@@ -72,7 +72,7 @@ func TestPlainOclusoSetsEverythingUp(t *testing.T) {
 
 	out = onTTY(t, s, app, []string{"GITHUB_TOKEN=" + gh}, [][2]string{{"Go ahead?", "y\n"}}, "start", "--no-check")
 	t.Log(out)
-	must(t, strings.Count(out, "[y/N]") == 1, "one question: %s", out)
+	must(t, strings.Count(out, "Go ahead?") == 1, "one question: %s", out) // it offers a third answer here, so not "[y/N]"
 	must(t, strings.Contains(out, "unset GITHUB_TOKEN; . "), "refresh line: %s", out)
 	for _, f := range []string{rc, cur, filepath.Join(app, ".env")} {
 		b, _ := os.ReadFile(f)
@@ -93,7 +93,7 @@ func TestPlainOclusoSetsEverythingUp(t *testing.T) {
 	must(t, code == 0 && strings.Contains(out, "Everything is set up already"), "twice: %s %s", out, errb)
 	out = onTTY(t, s, app, nil, nil)
 	t.Log(out)
-	must(t, strings.Contains(out, "npm run dev") && !strings.Contains(out, "[y/N]") && strings.Contains(out, "ocluso doctor"), "home: %s", out)
+	must(t, strings.Contains(out, "npm run dev") && !strings.Contains(out, "[y/N]") && !strings.Contains(out, "Go ahead?") && strings.Contains(out, "ocluso doctor"), "home: %s", out)
 	out, _, _ = s.run(app, "", s.env("CLAUDECODE=1"), twBin)
 	must(t, strings.Contains(out, "ocluso help all"), "agents get the usage text: %s", out)
 }
@@ -162,7 +162,7 @@ func TestPlainOclusoJoinsATeamRepo(t *testing.T) {
 	got, _ := s.shell(repo, "npm run dev; npm install")
 	must(t, strings.Contains(got, "npm set\nnpm \n"), "keys for the app, none for installs: %s", got)
 	out = onTTY(t, s, repo, nil, nil)
-	must(t, !strings.Contains(out, "[y/N]"), "asked again: %s", out)
+	must(t, !strings.Contains(out, "[y/N]") && !strings.Contains(out, "Go ahead?"), "asked again: %s", out)
 	s.assertNoLeak(v)
 }
 

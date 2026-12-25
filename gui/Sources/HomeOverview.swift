@@ -30,6 +30,7 @@ struct HomeOverview: View {
                     HomeTiles(columns: 2).frame(width: wide ? ((width - 14) * 0.46).rounded() : nil)
                 }
             }
+            EarlierLine()
         }
     }
 
@@ -127,6 +128,50 @@ struct NeedRow: View {
         return "on " + (d.timeIntervalSinceNow < 6 * 86400 && d > Date() ? d.formatted(.dateTime.weekday(.wide)) : day(d))
     }
     private static func day(_ d: Date) -> String { d.formatted(.dateTime.day().month(.wide)) }
+}
+
+/// "14 uses went through on an earlier yes since 14:02", with one button. It is there only while something went
+/// through that you haven't looked at, is no need (it isn't counted anywhere), and goes when you look.
+struct EarlierLine: View {
+    @EnvironmentObject var store: TokenStore
+    @ObservedObject private var nav = Nav.shared
+    /// When you last looked: what went through before that is no news.
+    @AppStorage(EarlierLine.seenKey) private var seen = 0.0
+    static let seenKey = "earlierYesSeen", tip = "earlier-yes"
+
+    /// Uses of the last 24 hours nobody was asked about, newest first, since `seen`.
+    static func unseen(_ log: [AuditEntry], since seen: Date) -> [AuditEntry] {
+        log.filter { HistoryPage.onEarlierYes($0) && $0.time > seen }
+    }
+
+    /// "1 use went through on an earlier yes since 14:02": the oldest of them says since when.
+    static func says(_ uses: [AuditEntry], now: Date = Date()) -> String {
+        guard let first = uses.map(\.time).min() else { return "" }
+        let day = Calendar.current.isDate(first, inSameDayAs: now) ? "" : "yesterday, "
+        return "\(Fmt.count(uses.count, "use")) went through on an earlier yes since \(day)\(Lanes.clock(first))"
+    }
+
+    var body: some View {
+        let uses = Self.unseen(store.activity, since: Date(timeIntervalSince1970: seen))
+        if !uses.isEmpty, !store.hiddenTips.contains(Self.tip) {
+            let says = Self.says(uses)
+            HStack(spacing: 12) {
+                Image(systemName: "checkmark.circle").font(.ui(size: 13)).foregroundStyle(Palette.faint).accessibilityHidden(true)
+                Text(says).font(.ui(size: 13)).foregroundStyle(Palette.soft).lineLimit(2).fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                Button("Review") {
+                    seen = Date().timeIntervalSince1970
+                    nav.showHistory(event: HistoryPage.earlierYes)
+                }
+                .buttonStyle(HomeButton()).accessibilityLabel("Review, \(says)")
+            }
+            .padding(.horizontal, 16).frame(minHeight: S(42))
+            .background(Palette.box, in: HomeTiles.shape).overlay(HomeTiles.shape.strokeBorder(Palette.separator))
+            .help("Nobody was asked about these: a yes you gave before still covered them. Review lists them in History.")
+            .contextMenu { Button("Don\u{2019}t Show This") { store.hiddenTips.insert(Self.tip) } }
+            .accessibilityElement(children: .contain)
+        }
+    }
 }
 
 /// The quiet button on Home: 28 high, no edge.

@@ -40,7 +40,10 @@ type Options struct {
 	Bin       string // absolute path of the ocluso binary to reference
 	Shell     string // $SHELL
 	Only      []string
-	Now       time.Time
+	// Skip names what this run leaves out though it is there, besides what
+	// the manifest says to leave out (Manifest.Skip). Only "shell" is offered.
+	Skip []string
+	Now  time.Time
 }
 
 func (o Options) manifestPath() string { return filepath.Join(o.ConfigDir, "setup-manifest.json") }
@@ -65,6 +68,9 @@ type Manifest struct {
 	Bin     string                 `json:"bin"`
 	Updated time.Time              `json:"updated"`
 	Files   map[string]*FileRecord `json:"files"`
+	// Skip is what the user chose to leave out: "shell" when ocluso is for
+	// their AI agents only. A plain `ocluso setup` then doesn't connect it.
+	Skip []string `json:"skip,omitempty"`
 }
 
 // Change is one planned file modification.
@@ -226,7 +232,70 @@ func (o Options) wanted() map[string]bool {
 		}
 		return w
 	}
-	return Detected(o)
+	w := Detected(o)
+	for _, c := range append(Skipped(o), o.Skip...) {
+		delete(w, c)
+	}
+	return w
+}
+
+// Wanted is what a setup with these options connects: what --only names, or
+// else what is found on this computer, less what the user left out.
+func Wanted(o Options) map[string]bool { return o.wanted() }
+
+// Skipped is what the user chose to leave out, as the manifest remembers it.
+func Skipped(o Options) []string {
+	if m, err := LoadManifest(o); err == nil && m != nil {
+		return m.Skip
+	}
+	return nil
+}
+
+// LeftOut reports whether the user chose to leave comp out.
+func LeftOut(o Options, comp string) bool {
+	for _, c := range Skipped(o) {
+		if c == comp {
+			return true
+		}
+	}
+	return false
+}
+
+// SetSkip remembers that comp is left out (skip) or is wanted again. A choice
+// that is recorded already writes nothing.
+func SetSkip(o Options, comp string, skip bool) error {
+	man, err := LoadManifest(o)
+	if err != nil {
+		return err
+	}
+	if man == nil {
+		if !skip {
+			return nil
+		}
+		man = &Manifest{Version: 1, Bin: o.Bin, Files: map[string]*FileRecord{}}
+	}
+	var rest []string
+	had := false
+	for _, c := range man.Skip {
+		if c == comp {
+			had = true
+			continue
+		}
+		rest = append(rest, c)
+	}
+	if had == skip {
+		return nil
+	}
+	if skip {
+		rest = append(rest, comp)
+	}
+	man.Skip = rest
+	man.Updated = o.Now.UTC()
+	b, _ := json.MarshalIndent(man, "", "  ")
+	if err := os.MkdirAll(o.ConfigDir, 0o700); err != nil {
+		return err
+	}
+	return writeAtomic(o.manifestPath(), string(b)+"\n", true)
 }
 
 // target is one file ocluso manages.
@@ -860,6 +929,8 @@ func Status(o Options) map[string]string {
 		switch {
 		case total == 0:
 			out[comp] = "n/a"
+		case installed == 0 && LeftOut(o, comp):
+			out[comp] = "left out" // the user's choice, not something missing
 		case installed == 0:
 			out[comp] = "not set up"
 		case installed == total:
