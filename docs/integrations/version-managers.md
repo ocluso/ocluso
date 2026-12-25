@@ -74,11 +74,15 @@ The cleanest setup is to let direnv handle ordinary settings and ocluso the keys
 If you'd rather nothing changed `PATH` in your terminal:
 
 ```bash
-ocluso setup --only claude,codex,cursor    # connect agents; leave shell files alone
+ocluso setup --agents-only                 # connect your AI tools; your shell file stays as it is
 ocluso run -t GITHUB_TOKEN -- terraform plan
 ```
 
-Inside an agent's session, ocluso still puts its shims first, so `gh` and `tofu` get their keys there, and its hooks still stop commands that would read a key. `ocluso shims rm COMMAND` removes one shim; `ocluso convert --no-shim` doesn't add one.
+You get the same by answering `a` ("yes, but leave my terminal as it is") where `ocluso setup` asks `Apply?`. Ocluso keeps to it: a later `ocluso setup` doesn't add your terminal, and `ocluso doctor` says "left out", not "missing". `ocluso setup --only shell` connects it after all.
+
+This is the plain route with `mise activate` and anything else that rearranges `PATH`: `ocluso run` hands the key to whichever `terraform` your version manager picks.
+
+Claude Code puts ocluso's shims first by itself at the start of a session, so `gh` and `tofu` get their keys there as before. Every other AI tool finds the shims through your shell file; without it, a command they run gets its key with `ocluso run -- COMMAND` or through ocluso's MCP tool. The hooks that stop commands which would read a key work either way. `ocluso shims rm COMMAND` removes one shim; `ocluso convert --no-shim` doesn't add one.
 
 ## Ocluso's defaults, and when to tighten them
 

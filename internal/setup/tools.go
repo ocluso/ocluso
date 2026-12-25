@@ -35,6 +35,27 @@ const (
 	partMCP          = "MCP server"
 )
 
+// LeftOutNote is what the shell says of itself when the user left it out.
+const LeftOutNote = "left as it is, as you chose. There, start what needs a key with `ocluso run -- COMMAND`"
+
+// NoShellNote is what an AI tool that gets ocluso's commands from the shell
+// file says while the shell is left out.
+const NoShellNote = "your terminal is left out, so a command it runs gets its key through `ocluso run -- COMMAND` or ocluso's own tool, not by itself"
+
+// UsesShell reports whether an AI tool gets ocluso's commands (its shims
+// first on PATH) from the user's shell file. Claude Code puts them first
+// itself at the start of a session, and Claude Desktop runs no commands.
+func UsesShell(id string) bool { return id != "shell" && id != "claude" && id != "claude-desktop" }
+
+func partOK(ps []Part, name string) bool {
+	for _, p := range ps {
+		if p.Name == name {
+			return p.OK
+		}
+	}
+	return false
+}
+
 func runnable(bin string) bool {
 	_, err := exec.LookPath(bin) // a path is checked as it is
 	return bin != "" && err == nil
@@ -294,6 +315,19 @@ func Tools(o Options) []Tool {
 		}
 		tools = append(tools, t)
 	}
+	// A terminal left out on purpose is not something each tool lacks. All but
+	// Claude Code get ocluso's commands from the shell file, so there they are
+	// not counted, and the tool says what that means.
+	leftOut := !shell && LeftOut(o, "shell")
+	for i := range tools {
+		t := &tools[i]
+		if leftOut && UsesShell(t.ID) && len(t.Parts) > 1 && t.Parts[0].Name == partCommands {
+			t.Parts = t.Parts[1:]
+			if t.Note == "" {
+				t.Note = NoShellNote
+			}
+		}
+	}
 	for i := range tools {
 		t := &tools[i]
 		t.Automatic = true
@@ -316,10 +350,14 @@ func Tools(o Options) []Tool {
 		default:
 			t.Status = "missing"
 		}
-		if t.ID == "codex" && t.Parts[1].OK {
+		if t.ID == "codex" && partOK(t.Parts, partGuard) {
 			t.Note = "Codex runs the guard only after you approve it: type /hooks in Codex"
 		}
 		if t.Status == "connected" || t.Status == "not_installed" {
+			continue
+		}
+		if t.ID == "shell" && leftOut { // nothing is missing, and a plain setup would not add it
+			t.Note, t.Fix = LeftOutNote, "ocluso setup --only shell"
 			continue
 		}
 		// Don't send anyone to a command that would change nothing.

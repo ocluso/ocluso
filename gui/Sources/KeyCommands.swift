@@ -100,7 +100,7 @@ struct KeyCommands: View {
                         row(c)
                     }
                 }
-                if fixed == nil, let shell = store.setupStatus["shell"], shell != "set up" {
+                if fixed == nil, let shell = store.setupStatus["shell"], shell != "set up", shell != "left out" { // left out: their choice
                     Hairline()
                     HStack(spacing: 8) {
                         Text("Your terminal isn't connected yet").font(.ui(size: 13)).foregroundStyle(Palette.amber)

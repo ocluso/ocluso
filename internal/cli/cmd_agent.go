@@ -51,10 +51,27 @@ func (a *App) setupOptions(p *args) (setup.Options, error) {
 		Only: p.multi("only"), Now: a.Now()}, nil
 }
 
-var setupSpecs = []spec{{"yes", "y", kBool}, {"dry-run", "n", kBool}, {"diff", "d", kBool}, {"json", "", kBool}, {"only", "", kMulti}, {"bin", "", kString}, {"status", "", kBool}}
+var setupSpecs = []spec{{"yes", "y", kBool}, {"dry-run", "n", kBool}, {"diff", "d", kBool}, {"json", "", kBool}, {"only", "", kMulti}, {"agents-only", "", kBool}, {"bin", "", kString}, {"status", "", kBool}}
+
+// teardownSpecs is setup's without what only setup can mean.
+var teardownSpecs = withoutSpec(setupSpecs, "agents-only")
+
+func withoutSpec(l []spec, name string) []spec {
+	var out []spec
+	for _, s := range l {
+		if s.long != name {
+			out = append(out, s)
+		}
+	}
+	return out
+}
 
 func (a *App) cmdSetup(in []string, isSetup bool) error {
-	p, err := parse(in, setupSpecs, false)
+	specs := setupSpecs
+	if !isSetup {
+		specs = teardownSpecs
+	}
+	p, err := parse(in, specs, false)
 	if err != nil {
 		return err
 	}
@@ -76,6 +93,15 @@ func (a *App) cmdSetup(in []string, isSetup bool) error {
 		if err := a.guardSetup(isSetup); err != nil {
 			return err
 		}
+	}
+	if p.has("agents-only") {
+		switch {
+		case len(o.Only) > 0:
+			return usagef("--agents-only and --only say two different things: give one")
+		case terminalConnected(o):
+			return errors.New(terminalAlready)
+		}
+		o.Skip = []string{"shell"}
 	}
 	var changes []setup.Change
 	if isSetup {
@@ -109,7 +135,15 @@ func (a *App) cmdSetup(in []string, isSetup bool) error {
 	} else {
 		if len(changes) == 0 {
 			if isSetup {
-				a.printf("Nothing to change: ocluso is already set up for %s.\n", strings.Join(a.wantedNames(o), ", "))
+				if names := a.wantedNames(o); len(names) > 0 {
+					a.printf("Nothing to change: ocluso is already set up for %s.\n", strings.Join(names, ", "))
+				} else {
+					a.printf("Nothing to change: no AI tool that ocluso connects was found here.\n")
+				}
+				if !p.has("dry-run") {
+					return a.keepTerminalChoice(o, true)
+				}
+				a.sayTerminalLeftOut(o)
 			} else {
 				a.printf("Nothing to remove: no ocluso changes found.\n")
 				a.noteWrappedMCP()
@@ -136,7 +170,13 @@ func (a *App) cmdSetup(in []string, isSetup bool) error {
 			a.printf("\n")
 		}
 	}
-	if p.has("dry-run") || len(changes) == 0 {
+	if p.has("dry-run") {
+		return nil
+	}
+	if len(changes) == 0 { // --json: the words were left out above, the choice still counts
+		if isSetup {
+			return a.keepTerminalChoice(o, false)
+		}
 		return nil
 	}
 	if !p.has("yes") {
@@ -144,14 +184,25 @@ func (a *App) cmdSetup(in []string, isSetup bool) error {
 			return fmt.Errorf("not applied: review it (ocluso %s --dry-run, add --diff for every line) and re-run with --yes", verb)
 		}
 		for asked := false; ; asked = true {
+			// Offered where the list above shows the shell file beside an AI tool's.
+			agentsOnly := isSetup && !p.has("only") && canLeaveTerminal(o, changes)
 			options := "[y] yes   [d] show every changed line   [N] no"
 			if asked || p.has("diff") {
 				options = "[y] yes   [N] no"
+			}
+			if agentsOnly {
+				options = strings.Replace(options, "[y] yes", "[y] yes   [a] yes, but leave my terminal as it is", 1)
 			}
 			ans := a.choose("\nApply?  " + options + ": ")
 			if ans == "d" || ans == "diff" {
 				a.printSetupDiff(changes)
 				continue
+			}
+			if ans == "a" && agentsOnly {
+				if changes, err = a.leaveTerminalOut(&o, changes); err != nil {
+					return err
+				}
+				break
 			}
 			if ans != "y" && ans != "yes" {
 				return errors.New("aborted; nothing changed")
@@ -166,19 +217,172 @@ func (a *App) cmdSetup(in []string, isSetup bool) error {
 		noteVersion()
 	}
 	a.audit(audit.Entry{Event: verb, Via: "cli", Result: fmt.Sprintf("%d file(s) changed", len(changes))})
-	if p.has("json") {
-		return nil
-	}
+	say := !p.has("json")
 	if isSetup {
-		a.printf("Done. Each file as it was before ocluso first changed it: %s\n", filepath.Join(config.Dir(), "backups"))
-		a.printf("Open a new terminal (or `exec $SHELL`), and quit and reopen your AI apps to pick it up. Undo everything: ocluso teardown\n")
-		if claudeHooksOff() {
-			a.printf("Note: %s.\n", claudeHooksNote)
+		if say {
+			a.printf("Done. Each file as it was before ocluso first changed it: %s\n", filepath.Join(config.Dir(), "backups"))
+			if terminalLeft(o) {
+				a.printf("Quit and reopen your AI apps to pick it up. Undo everything: ocluso teardown\n")
+			} else {
+				a.printf("Open a new terminal (or `exec $SHELL`), and quit and reopen your AI apps to pick it up. Undo everything: ocluso teardown\n")
+			}
+			if claudeHooksOff() {
+				a.printf("Note: %s.\n", claudeHooksNote)
+			}
 		}
-	} else {
+		return a.keepTerminalChoice(o, say)
+	}
+	if say {
 		a.printf("Removed ocluso's shell/agent integration. Your tokens are still in the keychain.\n")
 	}
+	// Whoever disconnects the terminal alone wants ocluso for their AI agents
+	// only: a plain `ocluso setup` must not put it back, and doctor must not
+	// call it missing. With nothing else connected there is nothing to keep.
+	if len(o.Only) > 0 && contains(o.Only, "shell") && anyAgentConnected(o) {
+		if err := a.ownChange(nil, func() error { return setup.SetSkip(o, "shell", true) }); err != nil {
+			return err
+		}
+		if say {
+			a.terminalLeftWords(o)
+		}
+	}
 	return nil
+}
+
+// terminalConnected reports whether ocluso's lines are in the shell file.
+func terminalConnected(o setup.Options) bool {
+	st := setup.Status(o)["shell"]
+	return st == "set up" || strings.HasPrefix(st, "partial")
+}
+
+// canLeaveTerminal reports whether a setup that is about to be applied can
+// be had for AI agents only: it would connect a terminal that isn't
+// connected yet, and an AI tool as well.
+func canLeaveTerminal(o setup.Options, changes []setup.Change) bool {
+	if contains(o.Skip, "shell") || terminalConnected(o) {
+		return false
+	}
+	sh, tool := false, false
+	for _, c := range changes {
+		sh, tool = sh || c.Component == "shell", tool || c.Component != "shell"
+	}
+	return sh && tool
+}
+
+// leaveTerminal takes the shell out of what o connects.
+func leaveTerminal(o *setup.Options) {
+	o.Skip = append(o.Skip, "shell")
+	if len(o.Only) == 0 {
+		return
+	}
+	var rest []string
+	for _, c := range o.Only { // set by planStartSetup, when one tool could not be planned
+		if c != "shell" {
+			rest = append(rest, c)
+		}
+	}
+	o.Only = rest
+}
+
+// terminalAlready answers --agents-only where the terminal is connected.
+const terminalAlready = "your terminal is connected already, and setup takes nothing away. To have ocluso for your AI agents only: ocluso teardown --only shell"
+
+// leaveTerminalOut is the answer "yes, but not my terminal" to a plan: it
+// names the shell files that stay as they are and plans the rest again.
+func (a *App) leaveTerminalOut(o *setup.Options, changes []setup.Change) ([]setup.Change, error) {
+	var left []string
+	for _, c := range changes {
+		if c.Component == "shell" {
+			left = append(left, c.Display)
+		}
+	}
+	leaveTerminal(o)
+	rest, err := setup.PlanSetup(*o)
+	if err != nil {
+		return nil, err
+	}
+	a.printf("Left out: %s\n", strings.Join(left, ", "))
+	return rest, nil
+}
+
+// terminalLeft reports whether a setup with o leaves the user's terminal alone.
+func terminalLeft(o setup.Options) bool { return !setup.Wanted(o)["shell"] }
+
+// anyAgentConnected reports whether an AI tool is connected.
+func anyAgentConnected(o setup.Options) bool {
+	for c, st := range setup.Status(o) {
+		if c != "shell" && (st == "set up" || strings.HasPrefix(st, "partial")) {
+			return true
+		}
+	}
+	return false
+}
+
+// keepTerminalChoice remembers what a setup that went through says about the
+// user's terminal: left out (--agents-only, or that answer), or wanted again
+// (--only shell). It then says where a left-out terminal stands.
+func (a *App) keepTerminalChoice(o setup.Options, say bool) error {
+	var err error
+	switch {
+	case contains(o.Skip, "shell"):
+		err = a.ownChange(nil, func() error { return setup.SetSkip(o, "shell", true) })
+	case contains(o.Only, "shell"):
+		err = a.ownChange(nil, func() error { return setup.SetSkip(o, "shell", false) })
+	}
+	if err == nil && say {
+		a.sayTerminalLeftOut(o)
+	}
+	return err
+}
+
+// sayTerminalLeftOut tells a user who left their terminal out what that
+// means there, and the way back.
+func (a *App) sayTerminalLeftOut(o setup.Options) {
+	if !contains(o.Skip, "shell") && !setup.LeftOut(o, "shell") || contains(o.Only, "shell") {
+		return
+	}
+	a.terminalLeftWords(o)
+}
+
+// terminalLeftWords says what a left-out terminal means, and the way back.
+func (a *App) terminalLeftWords(o setup.Options) { a.printf("%s", terminalLeftText(o, nil)) }
+
+// terminalLeftText is what a left-out terminal means, also for the AI tools
+// that find ocluso's commands through the shell file: all but Claude Code,
+// which puts them first itself. moved names the keys that `start` took out of
+// the shell files just now: the terminal had those by itself until then.
+func terminalLeftText(o setup.Options, moved []string) string {
+	text := "Your terminal is left as it is: ocluso is not in your shell file. There, start what needs a key with: ocluso run -- COMMAND\n"
+	if len(moved) > 0 {
+		text = "Ocluso is not in your shell file, so your terminal no longer gets the keys it moved by itself. There, start what needs one with: ocluso run -- COMMAND\n"
+		var held []string
+		for _, n := range moved {
+			if os.Getenv(n) != "" && !contains(held, n) {
+				held = append(held, n)
+			}
+		}
+		if len(held) > 0 {
+			them := "them"
+			if len(held) == 1 {
+				them = "it"
+			}
+			text += "This terminal still holds " + plural(len(held), "key") + " until you close it. To drop " + them + " now, paste:\n\n  unset " + strings.Join(held, " ") + "\n\n"
+		}
+	}
+	var through []string
+	for _, t := range setup.Tools(o) {
+		if setup.UsesShell(t.ID) && t.Status != "not_installed" {
+			through = append(through, t.Name)
+		}
+	}
+	if len(through) > 0 {
+		verb := "finds"
+		if len(through) > 1 {
+			verb = "find"
+		}
+		text += fmt.Sprintf("%s %s ocluso's commands through your shell file, so there too a command gets its key with `ocluso run -- COMMAND` or ocluso's own tool. Claude Code needs no shell file for that.\n", andList(through), verb)
+	}
+	return text + "To connect it after all: ocluso setup --only shell\n"
 }
 
 // shownTool is a component's name in a sentence.
@@ -191,15 +395,9 @@ func shownTool(c string) string {
 
 func (a *App) wantedNames(o setup.Options) []string {
 	var out []string
-	det := setup.Detected(o)
+	want := setup.Wanted(o)
 	for _, c := range setup.Components {
-		if len(o.Only) > 0 {
-			for _, x := range o.Only {
-				if x == c {
-					out = append(out, shownTool(c))
-				}
-			}
-		} else if det[c] {
+		if want[c] {
 			out = append(out, shownTool(c))
 		}
 	}

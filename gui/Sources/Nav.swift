@@ -543,7 +543,8 @@ final class Nav: ObservableObject {
             out.append(Tip(id: "env-\(folder)", symbol: "doc.text", title: "\(Fmt.count(plain.count, "key")) in \(Outside.name(folder, max: 50))", short: files.filter { $0.plain?.isEmpty == false }.map { ($0.file as NSString).lastPathComponent }.joined(separator: ", "),
                            text: "The .env file there holds \(plain.count == 1 ? "it" : "them") as plain text.", button: "Show") { [weak self] in self?.open(.folder(folder)) })
         }
-        if let s = store.setupStatus["shell"], s != "set up", s != "n/a", !store.tokens.isEmpty {
+        // "left out" is their own choice (`ocluso setup`, "leave my terminal as it is"): nothing to suggest.
+        if let s = store.setupStatus["shell"], s != "set up", s != "n/a", s != "left out", !store.tokens.isEmpty {
             out.append(Tip(id: "shell", symbol: "terminal", title: "Connect your terminal", short: "Then commands get their keys",
                            text: "Then gh, tofu and the like get their keys by themselves. You see every change first.", button: "Connect", command: "ocluso setup") { [store] in store.sheet = .agents })
         }

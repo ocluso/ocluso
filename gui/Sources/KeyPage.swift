@@ -184,7 +184,7 @@ struct KeyPanel: View {
                 ForEach(c, id: \.self) { Chip(text: $0) }
                 if simpleName(t) { Text("as").foregroundStyle(Theme.soft).padding(.horizontal, 3).padding(.vertical, 1); Chip(text: t.envLabels[0]) }
             }
-            if let shell = store.setupStatus["shell"], shell != "set up" {
+            if let shell = store.setupStatus["shell"], shell != "set up", shell != "left out" { // left out: their choice
                 HStack(spacing: 8) {
                     Text("Your terminal isn't connected yet").font(.ui(size: 11.5)).foregroundStyle(Theme.warn)
                     Button("Connect") { store.sheet = .agents }.buttonStyle(PillButton())

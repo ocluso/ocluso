@@ -730,6 +730,8 @@ func (d *doctor) onPath() {
 		prepend = "set -gx PATH " + shellQuote(config.ShimDir()) + " $PATH"
 	}
 	switch {
+	case !contains(dirs, shimDir) && d.status["shell"] == "left out":
+		d.ok(id, title, "left as it is, as you chose: here, start what needs a key with `ocluso run -- COMMAND` (connect it: ocluso setup --only shell)")
 	case !contains(dirs, shimDir) && d.status["shell"] != "set up":
 		d.fail(id, title, "commands get no keys: your shell is not connected to ocluso", "ocluso setup, then open a new terminal")
 	case !contains(dirs, shimDir):
@@ -898,13 +900,15 @@ func (d *doctor) setup() {
 			recorded[r.Component] = true
 		}
 	}
-	var on, off, connected []string
+	var on, off, connected, left []string
 	detected := setup.Detected(d.opts)
 	for _, c := range setup.Components {
 		switch {
 		case recorded[c] || man == nil && d.status[c] != "not set up" && d.status[c] != "n/a":
 			on = append(on, c)
 			connected = append(connected, shownTool(c))
+		case d.status[c] == "left out": // the user's choice, so nothing is missing
+			left = append(left, shownTool(c))
 		case detected[c]:
 			off = append(off, shownTool(c))
 		}
@@ -934,6 +938,9 @@ func (d *doctor) setup() {
 		detail := strings.Join(connected, ", ") + " connected"
 		if len(off) > 0 {
 			detail += "; not connected: " + strings.Join(off, ", ") + " (ocluso setup)"
+		}
+		if len(left) > 0 {
+			detail += "; left out, as you chose: " + strings.Join(left, ", ")
 		}
 		d.ok(id, title, detail)
 	}
