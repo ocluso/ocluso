@@ -62,7 +62,7 @@ Use `--env` so glab still finds it as `GITLAB_TOKEN`. In a repository that talks
 cd ~/work/acme-repo && ocluso use GITLAB_TOKEN=GITLAB_WORK
 ```
 
-## Sign in instead of keeping a token (0.16)
+## Sign in instead of keeping a token
 
 In place of a token, you sign in once in the browser through a GitLab application, and commands get keys that GitLab ends after 2 hours.
 

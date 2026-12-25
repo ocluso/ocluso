@@ -48,7 +48,7 @@ ocluso run -t ANTHROPIC_API_KEY -- uv run agent.py
 
 For a project with a `.env`, `ocluso convert` stores the keys and leaves references; `ocluso run -- python app.py` fills them in. python-dotenv's `load_dotenv()` then leaves the real values alone. `dotenv_values()` reads only the file and would get the reference text, so use `os.environ` with it.
 
-Typed without the prefix, `python app.py` gets the reference text, and the provider answers that the key is invalid. In zsh and bash the terminal says what to type first, once per project and terminal (releases after 0.15.0):
+Typed without the prefix, `python app.py` gets the reference text, and the provider answers that the key is invalid. In zsh and bash the terminal says what to type first, once per project and terminal (0.16 and later):
 
 ```
 $ python app.py

@@ -80,7 +80,7 @@ If somebody changed a copy on the platform since ocluso sent it, ocluso leaves t
 
 **Order matters.** Platforms that wait for your next deployment still use the old key until then. Deploy first, then revoke the old key at the provider.
 
-## A Cloudflare token for an hour (0.16)
+## A Cloudflare token for an hour
 
 A Cloudflare token that may create tokens can stay in ocluso, while commands get one that ends after an hour:
 

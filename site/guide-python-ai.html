@@ -130,7 +130,7 @@ ocluso add ANTHROPIC_API_KEY</code></pre></figure>
 ocluso run -t ANTHROPIC_API_KEY -- uv run agent.py</code></pre></figure>
 <p><strong>Use the prefix.</strong> A virtual environment's own <code>python</code> (<code>.venv/bin/python</code>, or one that <code>uv run</code> picks) skips ocluso's shims on your <code>PATH</code>, so linking <code>python</code> with <code>--for</code> is unreliable. <code>ocluso run</code> always works.</p>
 <p>For a project with a <code>.env</code>, <code>ocluso convert</code> stores the keys and leaves references; <code>ocluso run -- python app.py</code> fills them in. python-dotenv's <code>load_dotenv()</code> then leaves the real values alone. <code>dotenv_values()</code> reads only the file and would get the reference text, so use <code>os.environ</code> with it.</p>
-<p>Typed without the prefix, <code>python app.py</code> gets the reference text, and the provider answers that the key is invalid. In zsh and bash the terminal says what to type first, once per project and terminal (releases after 0.15.0):</p>
+<p>Typed without the prefix, <code>python app.py</code> gets the reference text, and the provider answers that the key is invalid. In zsh and bash the terminal says what to type first, once per project and terminal (0.16 and later):</p>
 <figure class="code"><pre><code>$ python app.py
 ocluso: this way python gets no keys: .env has only references (ocluso://…). Type instead:
   ocluso run -- python app.py</code></pre></figure>

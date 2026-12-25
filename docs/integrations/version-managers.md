@@ -61,7 +61,7 @@ If `.envrc` loads `.env`, direnv puts every value in your shell:
 dotenv
 ```
 
-After `ocluso convert`, `.env` holds references (`STRIPE_KEY=ocluso://SHOP_STRIPE_KEY`), so direnv now exports the reference, not the key. That is safe, but a program started without ocluso gets the reference text. `convert` warns about `.envrc` in its plan for this reason. In zsh and bash, the terminal says what to type before such a program runs (releases after 0.15.0), and `ocluso running` lists the programs that hold a reference where a key should be.
+After `ocluso convert`, `.env` holds references (`STRIPE_KEY=ocluso://SHOP_STRIPE_KEY`), so direnv now exports the reference, not the key. That is safe, but a program started without ocluso gets the reference text. `convert` warns about `.envrc` in its plan for this reason. In zsh and bash, the terminal says what to type before such a program runs (0.16 and later), and `ocluso running` lists the programs that hold a reference where a key should be.
 
 The cleanest setup is to let direnv handle ordinary settings and ocluso the keys:
 

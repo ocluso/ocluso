@@ -18,7 +18,7 @@ Install: `brew install ocluso/tap/ocluso` (the Mac app: `brew install --cask ocl
 - A team wants a new member to run a project without sending .env files around.
 - Someone wants to know what an AI agent did with a key: which agent, conversation, folder and command, and what was stopped (`ocluso log`, the Mac app).
 - A production or billing key should ask first (Touch ID), or never reach the program at all (a stand-in for AI keys, a key that ends within the hour for AWS, Google Cloud and GitHub Apps).
-- Not released yet (0.16, on the main branch): one level of care per key from Standard to Vault (`ocluso level`), rules for what a key may do (`ocluso rules`), pausing or locking down an agent (`ocluso pause`, `ocluso lockdown`), decoy keys (`ocluso decoy`), and keys for the hour from GitHub and GitLab sign-in, Tailscale, Cloudflare, Vault, JFrog, Kubernetes and Azure.
+- New in 0.16: one level of care per key from Standard to Vault (`ocluso level`), rules for what a key may do (`ocluso rules`), pausing or locking down an agent (`ocluso pause`, `ocluso lockdown`), decoy keys (`ocluso decoy`), and keys for the hour from GitHub and GitLab sign-in, Tailscale, Cloudflare, Vault, JFrog, Kubernetes and Azure.
 - A company wants a record of who used which key in its own log tool (Splunk, Datadog, Grafana Loki, Elasticsearch, OpenTelemetry). It is off unless switched on, and never contains a key.
 
 ## When it doesn't

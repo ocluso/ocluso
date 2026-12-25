@@ -72,7 +72,7 @@ Trust this file? [y/N]</code></pre>
 <pre><code><span class="p">$ </span>ocluso commit-check --install     <span class="cm"># in a repository; undo with --remove</span></code></pre>
     </figure>
     <p>Every commit is then checked for your stored keys and the key formats of about 35 services. It shows the file, the line and the key's name, never the value. Your own pre-commit hook keeps working. If a line only looks like a key, put <code>ocluso:allow</code> in a comment on it. It catches accidents: <code>git commit --no-verify</code> skips it.</p>
-    <p><span class="ver">0.16</span> For each key it finds, it offers the fix that keeps the key in Ocluso: <code>ocluso convert FILE</code> for an env or config file, the CI's own variable for CI settings, and the stdin or environment form for a password typed into a command. It also stops passwords that commands name in scripts, build files and CI, and PGP private keys.</p>
+    <p>For each key it finds, it offers the fix that keeps the key in Ocluso: <code>ocluso convert FILE</code> for an env or config file, the CI's own variable for CI settings, and the stdin or environment form for a password typed into a command. It also stops passwords that commands name in scripts, build files and CI, and PGP private keys.</p>
   </section>
 
   <section id="companies" aria-labelledby="h-companies">

@@ -97,7 +97,7 @@ Compose's `env_file:` and `docker run --env-file .env` read the file themselves,
 ocluso run --file .env -- docker run --env-file {} shop:latest
 ```
 
-If you type `docker run --env-file .env shop:latest` in zsh or bash, the terminal says that line before the container starts, once per project and terminal (releases after 0.15.0). `docker compose up` gets `ocluso run -- docker compose up`, unless `docker` is linked. A service with `env_file:` still gets the reference text either way, so list its keys under `environment:`.
+If you type `docker run --env-file .env shop:latest` in zsh or bash, the terminal says that line before the container starts, once per project and terminal (0.16 and later). `docker compose up` gets `ocluso run -- docker compose up`, unless `docker` is linked. A service with `env_file:` still gets the reference text either way, so list its keys under `environment:`.
 
 ## One container
 

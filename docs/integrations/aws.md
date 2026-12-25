@@ -179,7 +179,7 @@ ocluso run -t STRIPE_KEY -t DB_URL -- npm run dev
 
 Ocluso keeps only the reference and runs `aws secretsmanager get-secret-value` or `aws ssm get-parameter` with your own login each time. `#field` picks one field of a JSON secret, and a Parameter Store name gets its leading `/` by itself. Add `profile=` so the same account is always used.
 
-Ocluso can also write there (0.16): `ocluso rotate STRIPE_KEY` puts the new value in the secret, after asking, and leaves a JSON secret's other fields as they are. See [writing to a manager](secret-managers.md#writing-to-a-manager).
+Ocluso can also write there: `ocluso rotate STRIPE_KEY` puts the new value in the secret, after asking, and leaves a JSON secret's other fields as they are. See [writing to a manager](secret-managers.md#writing-to-a-manager).
 
 ## EKS
 

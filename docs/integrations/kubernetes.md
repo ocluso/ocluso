@@ -65,7 +65,7 @@ k9s
 
 **Undo:** `ocluso kube restore NAME` writes one login back. It asks first, in a terminal.
 
-## A service account's token for an hour (0.16)
+## A service account's token for an hour
 
 A service account's token from a Secret never ends. Once `ocluso kube move` has it, kubectl and the other clients can get one for the same account that ends after an hour instead:
 

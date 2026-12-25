@@ -87,7 +87,7 @@ If you paste a key into the chat by mistake, Claude Code, Codex, Cursor and Gemi
 
 ## When an agent starts your app without ocluso
 
-In a project whose `.env` holds references, `node server.js` gets the text `ocluso://…` and the provider answers that the key is invalid. An agent would then guess: change the code, or ask you for a new key. So after such a command failed, Claude Code, Codex, Cursor and Gemini CLI are told what happened and what to run (releases after 0.15.0):
+In a project whose `.env` holds references, `node server.js` gets the text `ocluso://…` and the provider answers that the key is invalid. An agent would then guess: change the code, or ask you for a new key. So after such a command failed, Claude Code, Codex, Cursor and Gemini CLI are told what happened and what to run (0.16 and later):
 
 ```
 ocluso: this command was started without ocluso, so it got no keys: .env has references (ocluso://NAME) that only ocluso fills in. Run it as: ocluso run -- node server.js
@@ -109,7 +109,7 @@ ocluso kube protect production                       # no agent in this cluster 
 
 Agent names are reported by the agents themselves, so `--agents=` keeps well-behaved agents apart rather than being a security boundary. Touch ID is the strong one: the prompt says which command and folder ask, and a no blocks the agent from asking again for two minutes.
 
-## Pause an agent, or lock one down (0.16)
+## Pause an agent, or lock one down
 
 ```bash
 ocluso pause --agents                # no agent gets a key, new conversations included

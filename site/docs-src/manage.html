@@ -8,7 +8,7 @@
 <span class="p">$ </span>ocluso add ANTHROPIC_API_KEY --from-env     <span class="cm"># take it from this shell, then unset it there</span>
 <span class="p">$ </span>ocluso add AWS_KEY --from-rc ~/.zshrc:42    <span class="cm"># a line that `ocluso cleanup --dry-run` lists</span></code></pre>
     </figure>
-    <p><span class="ver">0.16</span> A key of several parts is added in one go with <code>--pair</code>: it asks for each part and stores all of them or none. It knows AWS access keys, Azure service principals, Datadog, Docker Hub and Tailscale OAuth clients. The app's Add key sheet does the same.</p>
+    <p>A key of several parts is added in one go with <code>--pair</code>: it asks for each part and stores all of them or none. It knows AWS access keys, Azure service principals, Datadog, Docker Hub and Tailscale OAuth clients. The app's Add key sheet does the same.</p>
     <figure class="code">
 <pre><code><span class="p">$ </span>ocluso add AWS_ACCESS_KEY_ID --pair --for aws   <span class="cm"># both halves</span>
 <span class="p">$ </span>ocluso add AZURE_CLIENT_ID --pair               <span class="cm"># client ID, secret and tenant ID</span></code></pre>
@@ -74,7 +74,7 @@ github-work  $GH_TOKEN      gh
   </section>
 
   <section id="only" aria-labelledby="h-only">
-    <h2 id="h-only">A key for some projects only <span class="ver">0.16</span></h2>
+    <h2 id="h-only">A key for some projects only</h2>
     <figure class="code">
 <pre><code><span class="p">$ </span>cd ~/client-repo &amp;&amp; ocluso add client-openai --env OPENAI_API_KEY --only .
 <span class="p">$ </span>ocluso edit client-openai --only ~/client-repo --elsewhere touch-id</code></pre>
@@ -83,7 +83,7 @@ github-work  $GH_TOKEN      gh
   </section>
 
   <section id="which" aria-labelledby="h-which">
-    <h2 id="h-which">Which key does each folder get? <span class="ver">0.16</span></h2>
+    <h2 id="h-which">Which key does each folder get?</h2>
     <p><code>ocluso which OPENAI_API_KEY</code> lists, per folder, the key, why, and which commands get it. The first of these decides: your choice with <code>ocluso use</code>, an approved <code>.env</code> file, a key kept to the folder (<code>--only</code>), the approved <code>.ocluso.toml</code>, then your key for every project.</p>
   </section>
 
@@ -94,7 +94,7 @@ github-work  $GH_TOKEN      gh
   </section>
 
   <section id="replace" aria-labelledby="h-replace">
-    <h2 id="h-replace">Replacing keys that were in plain text <span class="ver">0.16</span></h2>
+    <h2 id="h-replace">Replacing keys that were in plain text</h2>
     <figure class="code">
 <pre><code><span class="p">$ </span>ocluso replace               <span class="cm"># what is left; in a terminal it goes through them</span>
 <span class="p">$ </span>ocluso replace STRIPE_KEY    <span class="cm"># one key</span>
@@ -161,7 +161,7 @@ github-work  $GH_TOKEN      gh
   </section>
 
   <section id="review" aria-labelledby="h-review">
-    <h2 id="h-review">The monthly review <span class="ver">0.16</span></h2>
+    <h2 id="h-review">The monthly review</h2>
     <figure class="code">
 <pre><code><span class="p">$ </span>ocluso review              <span class="cm"># what was left open, and how to tidy it</span>
 <span class="p">$ </span>ocluso review --keep ID    <span class="cm"># that one is fine, for 90 days</span>
@@ -184,7 +184,7 @@ github-work  $GH_TOKEN      gh
 <span class="p">$ </span>ocluso add GITHUB_TOKEN --from github-app://APP-ID/MY_APP/OWNER/REPO --for gh</code></pre>
     </figure>
     <p>For a GitHub App, store its key first: <code>ocluso keep my-app.private-key.pem --name MY_APP</code>. For AWS single sign-on, use <code>--aws-profile</code>. If no temporary key can be made, the command gets none, not the real one.</p>
-    <h3 id="short-lived-more">Seven more services <span class="ver">0.16</span></h3>
+    <h3 id="short-lived-more">Seven more services</h3>
     <figure class="code">
 <pre><code><span class="p">$ </span>ocluso edit GITHUB_TOKEN --short-lived                   <span class="cm"># sign in once; keys for 8 hours</span>
 <span class="p">$ </span>ocluso edit TAILSCALE_OAUTH_CLIENT_SECRET --short-lived  <span class="cm"># $TAILSCALE_API_KEY, for an hour</span>

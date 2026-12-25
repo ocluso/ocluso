@@ -144,7 +144,7 @@ k9s</code></pre></figure>
 <p><strong>Test clusters.</strong> kind, Docker Desktop and similar tools add a context, a cluster and a login for each cluster on your computer, and they often stay after the cluster is deleted. The plan shows them on one line. If one is gone (its server is at an address on this computer, and nothing answers there now), <code>ocluso kube move</code> offers to take its context out of kubeconfig, with the cluster and login no other context uses. It asks first, in a terminal, and keeps a copy of the file as it was (<code>config.before-ocluso-DATE</code>). It never tries an address that is not on this computer, never takes out the current context, and leaves a cluster at 127.0.0.1 alone unless its context name is a test tool's, since that may be a real cluster through a tunnel.</p>
 <p><strong>Left alone, with the reason:</strong> user name and password logins (kubectl can't get those from a command), kubeconfigs inside a git repository, unusual layouts, and logins that already use a command.</p>
 <p><strong>Undo:</strong> <code>ocluso kube restore NAME</code> writes one login back. It asks first, in a terminal.</p>
-<h2 id="a-service-account-s-token-for-an-hour">A service account's token for an hour<span class="ver">0.16</span></h2>
+<h2 id="a-service-account-s-token-for-an-hour">A service account's token for an hour</h2>
 <p>A service account's token from a Secret never ends. Once <code>ocluso kube move</code> has it, kubectl and the other clients can get one for the same account that ends after an hour instead:</p>
 <figure class="code"><pre><code>ocluso edit kube-deployer --short-lived</code></pre></figure>
 <p><strong>What ocluso does.</strong> It asks the cluster's TokenRequest API for a token, with the one that doesn't end. That one then asks for Touch ID once an hour in each terminal or AI agent conversation. <code>ocluso kube move</code> and <code>ocluso report</code> say which logins could do this.</p>
@@ -199,7 +199,7 @@ ocluso log --since 1h           # each sign-in, with the client and context</cod
 <h2 id="what-ocluso-doesn-t-do">What ocluso doesn't do</h2>
 <ul><li>The login is for Kubernetes clients only. <code>ocluso run -t</code>, <code>.env</code> files and config files can't use it.</li><li>Anyone who can read Secrets or start pods in a namespace can read the keys there.</li></ul>
 <h2 id="in-the-docs">In the docs</h2>
-<ul><li><a href="docs-bring.html#kubernetes">Kubernetes</a></li><li><a href="docs-bring.html#kube-secrets">Put a key into a Secret</a></li><li><a href="docs-manage.html#short-lived-more">Seven more services <span class="ver">0.16</span></a></li><li><a href="docs-manage.html#send">Copies in GitHub, Kubernetes…</a></li></ul>
+<ul><li><a href="docs-bring.html#kubernetes">Kubernetes</a></li><li><a href="docs-bring.html#kube-secrets">Put a key into a Secret</a></li><li><a href="docs-manage.html#short-lived-more">Seven more services</a></li><li><a href="docs-manage.html#send">Copies in GitHub, Kubernetes…</a></li></ul>
 <aside class="try-it"><h2>See what's lying around on your computer</h2><p>Free and open source. It changes nothing and sends nothing.</p><pre><code>brew install ocluso/tap/ocluso
 ocluso report</code></pre></aside>
   <nav class="next" aria-label="More guides">

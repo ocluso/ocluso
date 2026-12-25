@@ -109,5 +109,5 @@ ocluso log --event failed          # keys a job wanted and didn't get
 ## What ocluso doesn't do
 
 - Once the script has the key, it can do anything with it. Masking hides it from the screen, not from the script.
-- In a project whose `.env` holds references, a program started without ocluso gets the text `ocluso://…`. Typed in zsh or bash, `make dev` or `./start.sh` gets a hint first with what to type (releases after 0.15.0). A cron job, a launchd job and a program started inside another script get none: put `ocluso run --` in the crontab line or the script.
+- In a project whose `.env` holds references, a program started without ocluso gets the text `ocluso://…`. Typed in zsh or bash, `make dev` or `./start.sh` gets a hint first with what to type (0.16 and later). A cron job, a launchd job and a program started inside another script get none: put `ocluso run --` in the crontab line or the script.
 - `sh -c '…$KEY…'` puts the key in that shell's arguments while it runs. Prefer stdin or a header file for long-running commands.

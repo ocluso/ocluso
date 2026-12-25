@@ -27,11 +27,14 @@ check whether a credential works and see when Ocluso supplied it.
 brew install ocluso/tap/ocluso     # macOS and Linux
 ```
 
+Installed from `deeajayi/tap`, before the project moved? Homebrew moves the tap to the new name by itself.
+Homebrew 7 then wants it trusted once more: `brew trust ocluso/tap`.
+
 On Linux, also install `secret-tool` (`apt install libsecret-tools`). Binaries are attached to
 each [GitHub release](https://github.com/ocluso/ocluso/releases).
 
 To check that a downloaded archive was built by this repository's release workflow and not changed since
-(releases after 0.15.0, with the [GitHub CLI](https://cli.github.com)):
+(0.16 and later, with the [GitHub CLI](https://cli.github.com)):
 
 ```bash
 gh attestation verify ocluso_*.tar.gz --repo ocluso/ocluso
@@ -299,7 +302,7 @@ read only the file: `dotenv` with `override: true`, python's `dotenv_values()`, 
 `env_file:`. For Compose, list the keys under `environment:` as `- STRIPE_KEY`. The container then
 has them in its environment, which `docker inspect` shows even after it stops, until it is removed.
 
-**Your terminal says so before the program runs** (zsh and bash, releases after 0.15.0). The provider
+**Your terminal says so before the program runs** (zsh and bash, 0.16 and later). The provider
 would only answer "invalid API key". Ocluso says what to type instead:
 
 ```
@@ -2384,7 +2387,7 @@ to your keychain. Over SSH or without a desktop, the agent gives you the `ocluso
   Code, Codex, Cursor and Gemini CLI get one hint on how to ask for it, once per key and session.
 - A command fails that the agent started without ocluso where `.env` has references: the same four
   get the command to run instead, `ocluso run -- COMMAND`, once per conversation and project
-  (releases after 0.15.0). See [Keys in .env files](#keys-in-env-files).
+  (0.16 and later). See [Keys in .env files](#keys-in-env-files).
 - You paste a key into the chat by mistake: in the same four tools, the message is stopped before
   it is sent if it holds a well-known key format or one of your stored keys. Nothing is stored.
   The tool may still keep the text in its history on your computer, so replace the key. If it

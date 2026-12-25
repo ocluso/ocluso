@@ -109,7 +109,7 @@ ocluso rotate STRIPE_KEY --check     # reads the new value and asks the provider
 
 Ocluso records the rotation date, so `ocluso list` stops warning.
 
-## Writing to a manager (0.16)
+## Writing to a manager
 
 In Vault and OpenBao, AWS Secrets Manager and Parameter Store, Google Secret Manager, Azure Key Vault, Doppler and Infisical, ocluso can also write. The value goes to the manager's own tool on its standard input, never as an argument, and is read back afterwards. Only a person can do this: an AI agent is refused. The other managers are only read.
 
@@ -147,7 +147,7 @@ For each manager:
 
 **Tried for real:** HashiCorp Vault 2.2.3 as a local dev server, with KV version 2 and version 1, and AWS Secrets Manager and Parameter Store in a real account. Google, Azure, Doppler and Infisical were built from each tool's documentation and tried with stand-in tools, not yet with real accounts. OpenBao's `bao` was not tried.
 
-## A Vault token of its own for each command (0.16)
+## A Vault token of its own for each command
 
 This is about a Vault token your commands use, not the session that reads your references. A Vault token in ocluso (`VAULT_TOKEN`, `hvs.`) can give each command a token of its own, made from it, that ends within the hour:
 

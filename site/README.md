@@ -86,10 +86,10 @@ that has the topic now, so links from outside still land.
 
 ## What is not released yet
 
-`<span class="ver">0.16</span>` marks a part that is on main and in no release. When 0.16 is out,
-take the marks out of `index.html` and `docs-src/*.html`, and each `(0.16)` out of `docs/integrations/*.md`, with the `.ver-note` line, the note under the
-home page's first picture and the "What is 0.16" question. The `app-*.webp` pictures already show
-0.16 and carry no mark.
+Nothing is marked now: 0.16 is out. A part that is on main and in no release gets the next version as its
+mark, `<span class="ver">0.17</span>` in `index.html` and `docs-src/*.html`, and `(0.17)` after a name in
+`docs/integrations/*.md`. Say what the mark means in a `.ver-note` line on the home page and under "What's new"
+in `docs-src/reference.html`. When that version is out, take the marks and those lines out again.
 
 ## Before publishing
 

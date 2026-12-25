@@ -7,7 +7,7 @@
         <svg class="icon i-copy" aria-hidden="true"><use href="#i-copy"/></svg><svg class="icon i-check" aria-hidden="true"><use href="#i-check"/></svg>Copy
       </button>
     </div>
-    <p>Homebrew 7 and later ask you once to trust a tap that isn't Homebrew's own: <code>brew trust ocluso/tap</code>.</p>
+    <p>Homebrew 7 and later ask you once to trust a tap that isn't Homebrew's own: <code>brew trust ocluso/tap</code>. If you installed from <code>deeajayi/tap</code>, Homebrew moves the tap to the new name by itself and asks for this once more.</p>
     <h3 id="install-app">The macOS app</h3>
     <p>For macOS 14 or later. This installs the app and the CLI:</p>
     <div class="cmd" role="group" aria-label="Install the app">
@@ -27,7 +27,7 @@
       <li><code>./install.sh --no-gui</code> installs the CLI only.</li>
       <li><code>PREFIX=/some/dir ./install.sh</code> installs to <code>/some/dir/bin</code> instead of <code>~/.local/bin</code>.</li>
       <li>Prebuilt CLI binaries for macOS and Linux are attached to each <a href="https://github.com/ocluso/ocluso/releases">GitHub release</a>.</li>
-      <li>To check that an archive was built by this repository's release workflow and not changed since: <code>gh attestation verify ocluso_*.tar.gz --repo ocluso/ocluso</code>. For releases after 0.15.0. <span class="ver">0.16</span></li>
+      <li>To check that an archive was built by this repository's release workflow and not changed since: <code>gh attestation verify ocluso_*.tar.gz --repo ocluso/ocluso</code>. From 0.16.0 on.</li>
     </ul>
     <h3 id="update">Update</h3>
     <figure class="code">
@@ -62,7 +62,7 @@ ocluso log GITHUB_TOKEN</code></pre>
     </figure>
     <p>Review the preview, then run <code>ocluso start</code> and approve the plan to store the keys and remove eligible plaintext copies. Ocluso reports anything it leaves in place, such as duplicate definitions, files tracked by Git, and settings another tool still needs.</p>
     <p>For a read-only inventory of plaintext credentials, use <code>ocluso report</code>. Its <code>--share</code> option prints counts without credential names.</p>
-    <p><span class="ver">0.16</span> The report counts a key only when Ocluso is sure of it: it is the value of a key you stored, it has a service's key format, or it is a private key. A value that only its variable's name says is a key is listed apart under <strong>Possible keys</strong>, with why, and is not counted.</p>
+    <p>The report counts a key only when Ocluso is sure of it: it is the value of a key you stored, it has a service's key format, or it is a private key. A value that only its variable's name says is a key is listed apart under <strong>Possible keys</strong>, with why, and is not counted.</p>
     <div class="next">
       <a href="#tools">Use Ocluso with other tools<span>Find examples for your CLI, language, or platform.</span></a>
       <a href="#agents">Set up an AI coding agent<span>Connect Claude Code, Codex, or Cursor.</span></a>
@@ -119,12 +119,12 @@ shim dir: /Users/you/.config/ocluso/shims
     <h3 id="no-shims">Without shims in your terminal</h3>
     <p>If you'd rather nothing changed PATH in your terminal:</p>
     <ul>
-      <li>Where <code>ocluso setup</code> asks <code>Apply?</code>, answer <code>a</code>: "yes, but leave my terminal as it is". Or run <code>ocluso setup --agents-only</code>. Your AI tools are connected and your shell file is not changed. <span class="ver">0.16</span></li>
+      <li>Where <code>ocluso setup</code> asks <code>Apply?</code>, answer <code>a</code>: "yes, but leave my terminal as it is". Or run <code>ocluso setup --agents-only</code>. Your AI tools are connected and your shell file is not changed.</li>
       <li>Ocluso keeps to it. A later <code>ocluso setup</code> doesn't add your terminal, and <code>ocluso doctor</code> and <code>ocluso integrations</code> say "left out", not "missing". <code>ocluso setup --only shell</code> connects it after all, and <code>ocluso teardown --only shell</code> takes a connected terminal out and remembers that too.</li>
       <li><strong>Claude Code</strong> puts Ocluso's shims first by itself at the start of a session, so <code>gh</code> and <code>tofu</code> get their keys there as before. <strong>Every other AI tool</strong> finds the shims through your shell file. Without it, a command they run gets its key with <code>ocluso run -- COMMAND</code> or through Ocluso's MCP tool.</li>
       <li>The hooks that stop a command which would read a key are in each tool's own settings, so they work either way. The <code>security</code> and <code>secret-tool</code> wrappers that back them up are in the shell file, so they are not there.</li>
       <li>In your terminal, start what needs a key with <code>ocluso run -t NAME -- COMMAND</code>, or declare the keys once in the repository's <code>.ocluso.toml</code> and use <code>ocluso run -- COMMAND</code>.</li>
-      <li>Plain <code>ocluso</code>, the first-run command, offers the same answer at its <code>Go ahead?</code>, and <code>ocluso start --agents-only</code> gives it without asking. It still moves the keys it found out of your shell files, so there the answer reads "yes, but leave ocluso out of my terminal": your terminal no longer gets those keys by itself, and it tells you so. <span class="ver">0.16</span></li>
+      <li>Plain <code>ocluso</code>, the first-run command, offers the same answer at its <code>Go ahead?</code>, and <code>ocluso start --agents-only</code> gives it without asking. It still moves the keys it found out of your shell files, so there the answer reads "yes, but leave ocluso out of my terminal": your terminal no longer gets those keys by itself, and it tells you so.</li>
       <li><code>ocluso shims rm COMMAND</code> removes one shim. <code>ocluso convert --no-shim</code> doesn't add one.</li>
     </ul>
     <h3 id="masking">What masking covers</h3>
