@@ -48,7 +48,7 @@
       <li><a href="docs.html" aria-current="page">Docs</a></li>
       <li class="wide"><a href="integrations.html">Integrations</a></li>
       <li class="wide"><a href="articles.html">Articles</a></li>
-      <li><a href="https://github.com/DeeAjayi/ocluso">GitHub</a></li>
+      <li><a href="https://github.com/ocluso/ocluso">GitHub</a></li>
     </ul></nav>
     <a class="btn main" href="index.html#install">Install</a>
   </div>
@@ -100,32 +100,32 @@
     <h2 id="h-install">Install</h2>
     <p>With <a href="https://brew.sh">Homebrew</a>, on macOS or Linux. On Linux, also install <code>secret-tool</code> (<code>apt install libsecret-tools</code>). Windows is not supported yet.</p>
     <div class="cmd" role="group" aria-label="Install command">
-      <code><span class="p" aria-hidden="true">$ </span>brew install deeajayi/tap/ocluso</code>
-      <button class="copy" type="button" data-copy="brew install deeajayi/tap/ocluso" aria-label="Copy install command">
+      <code><span class="p" aria-hidden="true">$ </span>brew install ocluso/tap/ocluso</code>
+      <button class="copy" type="button" data-copy="brew install ocluso/tap/ocluso" aria-label="Copy install command">
         <svg class="icon i-copy" aria-hidden="true"><use href="#i-copy"/></svg><svg class="icon i-check" aria-hidden="true"><use href="#i-check"/></svg>Copy
       </button>
     </div>
-    <p>Homebrew 7 and later ask you once to trust a tap that isn't Homebrew's own: <code>brew trust deeajayi/tap</code>.</p>
+    <p>Homebrew 7 and later ask you once to trust a tap that isn't Homebrew's own: <code>brew trust ocluso/tap</code>.</p>
     <h3 id="install-app">The macOS app</h3>
     <p>For macOS 14 or later. This installs the app and the CLI:</p>
     <div class="cmd" role="group" aria-label="Install the app">
-      <code><span class="p" aria-hidden="true">$ </span>brew install --cask deeajayi/tap/ocluso-app</code>
-      <button class="copy" type="button" data-copy="brew install --cask deeajayi/tap/ocluso-app" aria-label="Copy the app's install command">
+      <code><span class="p" aria-hidden="true">$ </span>brew install --cask ocluso/tap/ocluso-app</code>
+      <button class="copy" type="button" data-copy="brew install --cask ocluso/tap/ocluso-app" aria-label="Copy the app's install command">
         <svg class="icon i-copy" aria-hidden="true"><use href="#i-copy"/></svg><svg class="icon i-check" aria-hidden="true"><use href="#i-check"/></svg>Copy
       </button>
     </div>
-    <p>Or <a href="https://github.com/DeeAjayi/ocluso/releases/latest/download/Ocluso.zip">download Ocluso.zip</a>, unzip it and move Ocluso to Applications. It is signed and notarized by Apple. Install the CLI as well to use <code>ocluso</code> in a terminal.</p>
+    <p>Or <a href="https://github.com/ocluso/ocluso/releases/latest/download/Ocluso.zip">download Ocluso.zip</a>, unzip it and move Ocluso to Applications. It is signed and notarized by Apple. Install the CLI as well to use <code>ocluso</code> in a terminal.</p>
     <h3 id="from-source">From source</h3>
-    <p>Use the Go version listed in <a href="https://github.com/DeeAjayi/ocluso/blob/main/go.mod"><code>go.mod</code></a> or later. On macOS, the app and Touch ID helper also need the Xcode Command Line Tools.</p>
+    <p>Use the Go version listed in <a href="https://github.com/ocluso/ocluso/blob/main/go.mod"><code>go.mod</code></a> or later. On macOS, the app and Touch ID helper also need the Xcode Command Line Tools.</p>
     <figure class="code">
-<pre><code><span class="p">$ </span>git clone https://github.com/DeeAjayi/ocluso &amp;&amp; cd ocluso &amp;&amp; ./install.sh</code></pre>
+<pre><code><span class="p">$ </span>git clone https://github.com/ocluso/ocluso &amp;&amp; cd ocluso &amp;&amp; ./install.sh</code></pre>
     </figure>
     <p>This puts the CLI at <code>~/.local/bin/ocluso</code> and, on macOS, the app at <code>~/Applications/Ocluso.app</code>.</p>
     <ul>
       <li><code>./install.sh --no-gui</code> installs the CLI only.</li>
       <li><code>PREFIX=/some/dir ./install.sh</code> installs to <code>/some/dir/bin</code> instead of <code>~/.local/bin</code>.</li>
-      <li>Prebuilt CLI binaries for macOS and Linux are attached to each <a href="https://github.com/DeeAjayi/ocluso/releases">GitHub release</a>.</li>
-      <li>To check that an archive was built by this repository's release workflow and not changed since: <code>gh attestation verify ocluso_*.tar.gz --repo DeeAjayi/ocluso</code>. For releases after 0.15.0. <span class="ver">0.16</span></li>
+      <li>Prebuilt CLI binaries for macOS and Linux are attached to each <a href="https://github.com/ocluso/ocluso/releases">GitHub release</a>.</li>
+      <li>To check that an archive was built by this repository's release workflow and not changed since: <code>gh attestation verify ocluso_*.tar.gz --repo ocluso/ocluso</code>. For releases after 0.15.0. <span class="ver">0.16</span></li>
     </ul>
     <h3 id="update">Update</h3>
     <figure class="code">
@@ -235,9 +235,9 @@ shim dir: /Users/you/.config/ocluso/shims
 <footer>
   <div class="wrap foot">
     <div><a class="brand" href="index.html"><svg aria-hidden="true"><use href="#i-logo"/></svg>Ocluso</a><p>Open source under Apache 2.0. This site counts visits with <a href="https://www.goatcounter.com">GoatCounter</a>: no cookies, nothing about you.</p></div>
-    <div><h3>Product</h3><ul><li><a href="index.html#features">Features</a></li><li><a href="index.html#install">Install</a></li><li><a href="https://github.com/DeeAjayi/ocluso/releases">Releases</a></li></ul></div>
+    <div><h3>Product</h3><ul><li><a href="index.html#features">Features</a></li><li><a href="index.html#install">Install</a></li><li><a href="https://github.com/ocluso/ocluso/releases">Releases</a></li></ul></div>
     <div><h3>Docs</h3><ul><li><a href="#quickstart">Quick start</a></li><li><a href="docs-reference.html#commands">Commands</a></li><li><a href="integrations.html">Integrations</a></li><li><a href="docs-reference.html#security">Security model</a></li><li><a href="articles.html">Articles</a></li></ul></div>
-    <div><h3>Project</h3><ul><li><a href="https://github.com/DeeAjayi/ocluso">GitHub</a></li><li><a href="https://github.com/DeeAjayi/ocluso/issues">Issues</a></li><li><a href="https://github.com/DeeAjayi/ocluso/blob/main/SECURITY.md">Report a vulnerability</a></li></ul></div>
+    <div><h3>Project</h3><ul><li><a href="https://github.com/ocluso/ocluso">GitHub</a></li><li><a href="https://github.com/ocluso/ocluso/issues">Issues</a></li><li><a href="https://github.com/ocluso/ocluso/blob/main/SECURITY.md">Report a vulnerability</a></li></ul></div>
   </div>
 </footer>
 

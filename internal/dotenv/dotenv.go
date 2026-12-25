@@ -23,7 +23,7 @@ import (
 	"syscall"
 	"unicode/utf8"
 
-	"github.com/DeeAjayi/ocluso/internal/project"
+	"github.com/ocluso/ocluso/internal/project"
 )
 
 // Scheme starts every reference.

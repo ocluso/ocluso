@@ -18,11 +18,11 @@ import (
 	"strings"
 	"time"
 
-	"github.com/DeeAjayi/ocluso/internal/checks"
-	"github.com/DeeAjayi/ocluso/internal/redact"
-	"github.com/DeeAjayi/ocluso/internal/runner"
-	"github.com/DeeAjayi/ocluso/internal/sources"
-	"github.com/DeeAjayi/ocluso/internal/store"
+	"github.com/ocluso/ocluso/internal/checks"
+	"github.com/ocluso/ocluso/internal/redact"
+	"github.com/ocluso/ocluso/internal/runner"
+	"github.com/ocluso/ocluso/internal/sources"
+	"github.com/ocluso/ocluso/internal/store"
 )
 
 // Short-lived keys. A command gets one that is made for it and ends by itself

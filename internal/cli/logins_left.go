@@ -7,7 +7,7 @@ import (
 	"runtime"
 	"strings"
 
-	"github.com/DeeAjayi/ocluso/internal/config"
+	"github.com/ocluso/ocluso/internal/config"
 )
 
 // Logins that can't be taken over without breaking something. They are shown

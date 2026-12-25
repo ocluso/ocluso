@@ -5,7 +5,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/DeeAjayi/ocluso/internal/config"
+	"github.com/ocluso/ocluso/internal/config"
 )
 
 func TestOpenTo(t *testing.T) {

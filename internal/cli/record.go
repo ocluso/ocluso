@@ -10,14 +10,14 @@ import (
 	"strings"
 	"time"
 
-	"github.com/DeeAjayi/ocluso/internal/alerts"
-	"github.com/DeeAjayi/ocluso/internal/audit"
-	"github.com/DeeAjayi/ocluso/internal/config"
-	"github.com/DeeAjayi/ocluso/internal/programs"
-	"github.com/DeeAjayi/ocluso/internal/project"
-	"github.com/DeeAjayi/ocluso/internal/record"
-	"github.com/DeeAjayi/ocluso/internal/store"
-	"github.com/DeeAjayi/ocluso/internal/touchid"
+	"github.com/ocluso/ocluso/internal/alerts"
+	"github.com/ocluso/ocluso/internal/audit"
+	"github.com/ocluso/ocluso/internal/config"
+	"github.com/ocluso/ocluso/internal/programs"
+	"github.com/ocluso/ocluso/internal/project"
+	"github.com/ocluso/ocluso/internal/record"
+	"github.com/ocluso/ocluso/internal/store"
+	"github.com/ocluso/ocluso/internal/touchid"
 )
 
 // ocluso's record of the settings that protect keys (package record). Each of

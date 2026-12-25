@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/DeeAjayi/ocluso/internal/testing/speed"
+	"github.com/ocluso/ocluso/internal/testing/speed"
 )
 
 // The largest file that is read (1 MB) must not keep a command waiting.

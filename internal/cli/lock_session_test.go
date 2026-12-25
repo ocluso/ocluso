@@ -9,8 +9,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/DeeAjayi/ocluso/internal/audit"
-	"github.com/DeeAjayi/ocluso/internal/unlock"
+	"github.com/ocluso/ocluso/internal/audit"
+	"github.com/ocluso/ocluso/internal/unlock"
 )
 
 // holder starts a Touch ID window holder for the test, at the socket ocluso

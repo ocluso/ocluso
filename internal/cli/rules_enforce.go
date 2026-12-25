@@ -12,13 +12,13 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/DeeAjayi/ocluso/internal/alerts"
-	"github.com/DeeAjayi/ocluso/internal/audit"
-	"github.com/DeeAjayi/ocluso/internal/config"
-	"github.com/DeeAjayi/ocluso/internal/keyring"
-	"github.com/DeeAjayi/ocluso/internal/rules"
-	"github.com/DeeAjayi/ocluso/internal/store"
-	"github.com/DeeAjayi/ocluso/internal/unlock"
+	"github.com/ocluso/ocluso/internal/alerts"
+	"github.com/ocluso/ocluso/internal/audit"
+	"github.com/ocluso/ocluso/internal/config"
+	"github.com/ocluso/ocluso/internal/keyring"
+	"github.com/ocluso/ocluso/internal/rules"
+	"github.com/ocluso/ocluso/internal/store"
+	"github.com/ocluso/ocluso/internal/unlock"
 )
 
 // Acting on the rules (phase 2). A decision that isn't watched:

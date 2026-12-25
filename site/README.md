@@ -93,7 +93,7 @@ home page's first picture and the "What is 0.16" question. The `app-*.webp` pict
 
 ## Before publishing
 
-Repository links already point to `https://github.com/DeeAjayi/ocluso`. Replace the
+Repository links already point to `https://github.com/ocluso/ocluso`. Replace the
 remaining placeholder in `index.html`, `docs-src/_page.html`, `404.html` and `robots.txt`:
 
 | Placeholder | Replace with |

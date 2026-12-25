@@ -21,27 +21,27 @@ check whether a credential works and see when Ocluso supplied it.
 ## Install
 
 ```bash
-brew install deeajayi/tap/ocluso     # macOS and Linux
+brew install ocluso/tap/ocluso     # macOS and Linux
 ```
 
 On Linux, also install `secret-tool` (`apt install libsecret-tools`). Binaries are attached to
-each [GitHub release](https://github.com/DeeAjayi/ocluso/releases).
+each [GitHub release](https://github.com/ocluso/ocluso/releases).
 
 To check that a downloaded archive was built by this repository's release workflow and not changed since
 (releases after 0.15.0, with the [GitHub CLI](https://cli.github.com)):
 
 ```bash
-gh attestation verify ocluso_*.tar.gz --repo DeeAjayi/ocluso
+gh attestation verify ocluso_*.tar.gz --repo ocluso/ocluso
 ```
 
 The macOS app, with the CLI (macOS 14 or later):
 
 ```bash
-brew trust deeajayi/tap        # Homebrew 7 and later ask for this once
-brew install --cask deeajayi/tap/ocluso-app
+brew trust ocluso/tap        # Homebrew 7 and later ask for this once
+brew install --cask ocluso/tap/ocluso-app
 ```
 
-Or [download Ocluso.zip](https://github.com/DeeAjayi/ocluso/releases/latest/download/Ocluso.zip), unzip it and move
+Or [download Ocluso.zip](https://github.com/ocluso/ocluso/releases/latest/download/Ocluso.zip), unzip it and move
 Ocluso to Applications. It is signed and notarized by Apple. The app has its own copy of the CLI; install the CLI as well
 to use `ocluso` in a terminal.
 
@@ -49,7 +49,7 @@ To build from source, use the Go version listed in [`go.mod`](go.mod) or later. 
 and Touch ID helper also need the Xcode Command Line Tools.
 
 ```bash
-git clone https://github.com/DeeAjayi/ocluso && cd ocluso
+git clone https://github.com/ocluso/ocluso && cd ocluso
 ./install.sh            # CLI → ~/.local/bin/ocluso, app → ~/Applications/Ocluso.app
 ```
 
@@ -1051,7 +1051,10 @@ A **place** is where several keys are kept, written like a reference without the
   adds a `file-encoding` tag.
 - **Infisical:** written with your own `infisical login` only. With `INFISICAL_TOKEN` set, its
   older `secrets set` would store the text after `=` as typed, so ocluso leaves that token out.
-- A provider that makes a new key itself (`rotate --auto`) is not combined with this yet.
+- **GitLab making the key itself** (`rotate --auto`): the new value is written there too. First the
+  manager is sent the value it already has, to prove it takes a write; only then is GitLab asked.
+  If the manager fails after GitLab has revoked the old key, the new one is kept on this computer,
+  and running `rotate NAME --auto` again sends it without asking GitLab a second time.
 - **Tried for real:** HashiCorp Vault 2.2.3, as a local dev server with KV version 2 and
   version 1 mounts, and AWS Secrets Manager and Parameter Store in a real account: reading,
   `rotate`, new keys at a place, `migrate`, `convert --vault`, names that are taken, deleted

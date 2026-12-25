@@ -1,4 +1,4 @@
-module github.com/DeeAjayi/ocluso
+module github.com/ocluso/ocluso
 
 go 1.26.3
 

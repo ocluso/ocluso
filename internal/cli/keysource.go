@@ -10,14 +10,14 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/DeeAjayi/ocluso/internal/audit"
-	"github.com/DeeAjayi/ocluso/internal/broker"
-	keyholder "github.com/DeeAjayi/ocluso/internal/holder"
-	"github.com/DeeAjayi/ocluso/internal/keyring"
-	"github.com/DeeAjayi/ocluso/internal/redact"
-	"github.com/DeeAjayi/ocluso/internal/standin"
-	"github.com/DeeAjayi/ocluso/internal/store"
-	"github.com/DeeAjayi/ocluso/internal/touchid"
+	"github.com/ocluso/ocluso/internal/audit"
+	"github.com/ocluso/ocluso/internal/broker"
+	keyholder "github.com/ocluso/ocluso/internal/holder"
+	"github.com/ocluso/ocluso/internal/keyring"
+	"github.com/ocluso/ocluso/internal/redact"
+	"github.com/ocluso/ocluso/internal/standin"
+	"github.com/ocluso/ocluso/internal/store"
+	"github.com/ocluso/ocluso/internal/touchid"
 )
 
 // Where a key comes from when a command needs it (docs/BROKER.md, "Key

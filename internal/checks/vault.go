@@ -6,7 +6,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/DeeAjayi/ocluso/internal/store"
+	"github.com/ocluso/ocluso/internal/store"
 )
 
 // vault checks a Vault token with auth/token/lookup-self, at the key's own

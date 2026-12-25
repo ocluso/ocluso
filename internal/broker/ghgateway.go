@@ -16,9 +16,9 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/DeeAjayi/ocluso/internal/agent"
-	"github.com/DeeAjayi/ocluso/internal/redact"
-	"github.com/DeeAjayi/ocluso/internal/standin"
+	"github.com/ocluso/ocluso/internal/agent"
+	"github.com/ocluso/ocluso/internal/redact"
+	"github.com/ocluso/ocluso/internal/standin"
 )
 
 // ghGateway serves gh's own API traffic on a unix socket. gh's setting

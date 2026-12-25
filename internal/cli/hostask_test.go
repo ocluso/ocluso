@@ -3,7 +3,7 @@ package cli
 import (
 	"testing"
 
-	"github.com/DeeAjayi/ocluso/internal/store"
+	"github.com/ocluso/ocluso/internal/store"
 )
 
 // What a command with a key may reach without a question.

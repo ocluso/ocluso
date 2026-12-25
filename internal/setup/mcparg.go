@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"slices"
 
-	"github.com/DeeAjayi/ocluso/internal/store"
+	"github.com/ocluso/ocluso/internal/store"
 )
 
 // MCPCommand is one server's command in a settings file.

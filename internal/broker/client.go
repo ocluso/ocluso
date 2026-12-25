@@ -13,7 +13,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/DeeAjayi/ocluso/internal/agent"
+	"github.com/ocluso/ocluso/internal/agent"
 )
 
 // Source is a holder of keys that speaks this package's control protocol on a

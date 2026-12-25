@@ -135,7 +135,7 @@ widen it without `sudo`. The daemon reads it when it starts.
 ```json
 {"tokens": {
   "GITHUB_TOKEN": {"hosts": ["api.github.com", "github.com"], "agent_allowed": true,
-                   "methods": ["GET", "HEAD"], "paths": ["/repos/DeeAjayi/*", "/user"]},
+                   "methods": ["GET", "HEAD"], "paths": ["/repos/ocluso/*", "/user"]},
   "VAULT_TOKEN":  {"hosts": ["vault.corp.example:8200"], "scheme": "header", "header": "X-Vault-Token"}
 }}
 ```

@@ -9,9 +9,9 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/DeeAjayi/ocluso/internal/decoy"
-	"github.com/DeeAjayi/ocluso/internal/keyformat"
-	"github.com/DeeAjayi/ocluso/internal/redact"
+	"github.com/ocluso/ocluso/internal/decoy"
+	"github.com/ocluso/ocluso/internal/keyformat"
+	"github.com/ocluso/ocluso/internal/redact"
 )
 
 // needle is text to look for: one form of a stored value, or the prefix that

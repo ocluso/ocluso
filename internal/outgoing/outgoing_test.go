@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/DeeAjayi/ocluso/internal/redact"
+	"github.com/ocluso/ocluso/internal/redact"
 )
 
 const simple = "corp-7Kq2mZ9xW4vB8nR3tY6u"

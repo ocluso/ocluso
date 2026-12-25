@@ -6,7 +6,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/DeeAjayi/ocluso/internal/agent"
+	"github.com/ocluso/ocluso/internal/agent"
 )
 
 // changes lists the times after now at which a rule with when that is about u

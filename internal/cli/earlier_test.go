@@ -4,7 +4,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/DeeAjayi/ocluso/internal/store"
+	"github.com/ocluso/ocluso/internal/store"
 )
 
 // A use is on an earlier yes only if nobody was asked about any of its keys.

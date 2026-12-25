@@ -9,8 +9,8 @@ import (
 	"net/url"
 	"strings"
 
-	"github.com/DeeAjayi/ocluso/internal/redact"
-	"github.com/DeeAjayi/ocluso/internal/store"
+	"github.com/ocluso/ocluso/internal/redact"
+	"github.com/ocluso/ocluso/internal/store"
 )
 
 // A few providers let a key cancel itself, with nothing but that key. Their

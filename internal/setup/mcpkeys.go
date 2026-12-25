@@ -9,9 +9,9 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/DeeAjayi/ocluso/internal/commitcheck"
-	"github.com/DeeAjayi/ocluso/internal/keyformat"
-	"github.com/DeeAjayi/ocluso/internal/store"
+	"github.com/ocluso/ocluso/internal/commitcheck"
+	"github.com/ocluso/ocluso/internal/keyformat"
+	"github.com/ocluso/ocluso/internal/store"
 )
 
 // Moving keys out of MCP server configs. A local server entry such as

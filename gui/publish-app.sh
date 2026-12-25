@@ -3,8 +3,8 @@
 # Run after `make app-release` (gui/release-app.sh), with a GitHub token:
 #   ocluso run -t GITHUB_TOKEN -- gui/publish-app.sh
 # It attaches build/Ocluso.zip to the release of the app's version, then writes
-# Casks/ocluso-app.rb in DeeAjayi/homebrew-tap, so that
-#   brew install --cask deeajayi/tap/ocluso-app
+# Casks/ocluso-app.rb in ocluso/homebrew-tap, so that
+#   brew install --cask ocluso/tap/ocluso-app
 # installs the app and, through the formula, the CLI.
 set -eu
 cd "$(dirname "$0")/.."
@@ -24,23 +24,23 @@ spctl --assess --type execute "$APP"
 ZIP=build/Ocluso.zip
 cp "$SRC" "$ZIP"
 SHA=$(shasum -a 256 "$ZIP" | awk '{print $1}')
-gh release upload "v$VERSION" "$ZIP" --clobber --repo DeeAjayi/ocluso
+gh release upload "v$VERSION" "$ZIP" --clobber --repo ocluso/ocluso
 
 TAP=$(mktemp -d)
 trap 'rm -rf "$TAP"' EXIT
-git clone -q https://github.com/DeeAjayi/homebrew-tap.git "$TAP"
+git clone -q https://github.com/ocluso/homebrew-tap.git "$TAP"
 mkdir -p "$TAP/Casks"
 cat > "$TAP/Casks/ocluso-app.rb" <<EOF
 cask "ocluso-app" do
   version "$VERSION"
   sha256 "$SHA"
 
-  url "https://github.com/DeeAjayi/ocluso/releases/download/v#{version}/Ocluso.zip"
+  url "https://github.com/ocluso/ocluso/releases/download/v#{version}/Ocluso.zip"
   name "Ocluso"
   desc "Menu bar app that keeps API keys out of files, chats and logs"
-  homepage "https://deeajayi.github.io/ocluso/"
+  homepage "https://ocluso.com/"
 
-  depends_on formula: "deeajayi/tap/ocluso"
+  depends_on formula: "ocluso/tap/ocluso"
   depends_on macos: :sonoma
 
   app "Ocluso.app"
@@ -58,4 +58,4 @@ git -c user.name="$(git -C "$OLDPWD" config user.name)" -c user.email="$(git -C 
 : "${GITHUB_TOKEN:?run it with: ocluso run -t GITHUB_TOKEN -- gui/publish-app.sh}"
 git -c credential.helper= -c credential.helper='!f() { echo username=x-access-token; echo "password=$GITHUB_TOKEN"; }; f' \
   push -q origin HEAD:main
-echo "published: brew install --cask deeajayi/tap/ocluso-app"
+echo "published: brew install --cask ocluso/tap/ocluso-app"

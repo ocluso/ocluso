@@ -6,7 +6,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/DeeAjayi/ocluso/internal/agent"
+	"github.com/ocluso/ocluso/internal/agent"
 )
 
 // TOML writes a [[rule]] the way ocluso writes it: every field it has, in a

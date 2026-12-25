@@ -17,9 +17,9 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/DeeAjayi/ocluso/internal/audit"
-	"github.com/DeeAjayi/ocluso/internal/eswatch"
-	"github.com/DeeAjayi/ocluso/internal/running"
+	"github.com/ocluso/ocluso/internal/audit"
+	"github.com/ocluso/ocluso/internal/eswatch"
+	"github.com/ocluso/ocluso/internal/running"
 )
 
 // The keychain watch's root side (docs/KEYCHAIN_WATCH.md). With the Vault

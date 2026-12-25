@@ -17,8 +17,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/DeeAjayi/ocluso/internal/outgoing"
-	"github.com/DeeAjayi/ocluso/internal/redact"
+	"github.com/ocluso/ocluso/internal/outgoing"
+	"github.com/ocluso/ocluso/internal/redact"
 )
 
 const stored = "corp-7Kq2mZ9xW4vB8nR3tY6u"

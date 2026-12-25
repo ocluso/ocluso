@@ -7,7 +7,7 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/DeeAjayi/ocluso/internal/checks"
+	"github.com/ocluso/ocluso/internal/checks"
 )
 
 // Compiled only for the end-to-end tests: joinRepo and repoNeeds are called

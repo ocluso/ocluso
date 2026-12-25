@@ -17,7 +17,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/DeeAjayi/ocluso/internal/procscan"
+	"github.com/ocluso/ocluso/internal/procscan"
 )
 
 // Use is one "access" entry of the log: process PID handed out keys that go

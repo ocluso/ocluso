@@ -5,11 +5,11 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/DeeAjayi/ocluso/internal/audit"
-	"github.com/DeeAjayi/ocluso/internal/checks"
-	"github.com/DeeAjayi/ocluso/internal/keyring"
-	"github.com/DeeAjayi/ocluso/internal/store"
-	"github.com/DeeAjayi/ocluso/internal/touchid"
+	"github.com/ocluso/ocluso/internal/audit"
+	"github.com/ocluso/ocluso/internal/checks"
+	"github.com/ocluso/ocluso/internal/keyring"
+	"github.com/ocluso/ocluso/internal/store"
+	"github.com/ocluso/ocluso/internal/touchid"
 )
 
 // storeNewToken writes value to the token's store and records metadata.
@@ -121,7 +121,7 @@ func (a *App) recordRotation(name, old, value string, expires *time.Time, now ti
 			f.Note(t, value, now) // retires the one before by its fingerprint
 		} else {
 			f.Retire(t, old, now)
-			if t.Store == keyring.OnePasswordName {
+			if t.Store == keyring.OnePasswordName || t.From != "" { // not read to compare: known by its fingerprint
 				f.Remember(t, value)
 			}
 		}

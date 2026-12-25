@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/DeeAjayi/ocluso/internal/store"
+	"github.com/ocluso/ocluso/internal/store"
 )
 
 type roundTrip func(*http.Request) (*http.Response, error)

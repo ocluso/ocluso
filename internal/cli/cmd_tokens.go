@@ -13,18 +13,18 @@ import (
 	"text/tabwriter"
 	"time"
 
-	"github.com/DeeAjayi/ocluso/internal/audit"
-	"github.com/DeeAjayi/ocluso/internal/checks"
-	"github.com/DeeAjayi/ocluso/internal/config"
-	"github.com/DeeAjayi/ocluso/internal/health"
-	"github.com/DeeAjayi/ocluso/internal/keyring"
-	"github.com/DeeAjayi/ocluso/internal/policy"
-	"github.com/DeeAjayi/ocluso/internal/rules"
-	"github.com/DeeAjayi/ocluso/internal/shims"
-	"github.com/DeeAjayi/ocluso/internal/sources"
-	"github.com/DeeAjayi/ocluso/internal/standin"
-	"github.com/DeeAjayi/ocluso/internal/store"
-	"github.com/DeeAjayi/ocluso/internal/touchid"
+	"github.com/ocluso/ocluso/internal/audit"
+	"github.com/ocluso/ocluso/internal/checks"
+	"github.com/ocluso/ocluso/internal/config"
+	"github.com/ocluso/ocluso/internal/health"
+	"github.com/ocluso/ocluso/internal/keyring"
+	"github.com/ocluso/ocluso/internal/policy"
+	"github.com/ocluso/ocluso/internal/rules"
+	"github.com/ocluso/ocluso/internal/shims"
+	"github.com/ocluso/ocluso/internal/sources"
+	"github.com/ocluso/ocluso/internal/standin"
+	"github.com/ocluso/ocluso/internal/store"
+	"github.com/ocluso/ocluso/internal/touchid"
 )
 
 var metaSpecs = []spec{
@@ -1170,6 +1170,13 @@ func (a *App) cmdRemove(in []string) (err error) {
 		}
 		if err := kr.Delete(name); err != nil && !errors.Is(err, keyring.ErrNotFound) {
 			return err
+		}
+		if x := f.Get(name); x != nil && x.From != "" { // a new value that rotate --auto could not send there
+			if plain, err := kr.Backend(keyring.PlatformDefault()); err == nil {
+				if err := plain.Delete(name); err != nil && !errors.Is(err, keyring.ErrNotFound) {
+					return fmt.Errorf("a new value of %s that never reached %s is still on this computer: %w. Run this again", name, storeLabel(x.Store), err)
+				}
+			}
 		}
 		if isTouch(f.Get(name)) { // a copy that didn't ask, left by an interrupted --touch-id
 			if plain, err := kr.Backend(keyring.PlatformDefault()); err == nil {
