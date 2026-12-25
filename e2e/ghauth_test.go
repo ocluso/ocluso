@@ -3,6 +3,7 @@ package e2e
 import (
 	"encoding/json"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -47,9 +48,10 @@ func TestGHAuthWithLinkedKey(t *testing.T) {
 	os.WriteFile(hosts, []byte("github.com:\n    users:\n        me:\n    user: me\n"), 0o600)
 	os.WriteFile(filepath.Join(s.home, "gh-keychain"), []byte(own+"\n"), 0o600)
 
-	// A program that asks gh for its login gets that, not a masked key.
-	out, _, code = gh(nil, "auth token --hostname github.com")
-	must(t, code == 0 && strings.TrimSpace(out) == own, "gh auth token: %d, %d bytes", code, len(out))
+	// A program that asks gh for its login gets that, not a masked key, and no
+	// word about it: nobody reads what it would say.
+	out, errb, code = gh(nil, "auth token --hostname github.com")
+	must(t, code == 0 && strings.TrimSpace(out) == own && !strings.Contains(errb, "ocluso:"), "gh auth token: %d, %d bytes, %s", code, len(out), errb)
 	out, _, _ = gh(nil, "auth git-credential get")
 	must(t, strings.TrimSpace(out) == "password="+own, "git-credential: %d bytes", len(out))
 
@@ -174,4 +176,49 @@ func TestGHAuthForAnAIToolsOwnProgram(t *testing.T) {
 	_, asked := who["gh auth git-credential get"]
 	must(t, who["gh pr list"] == "human" && !asked, "log: %v", who)
 	s.assertNoLeak(key)
+}
+
+// A person keeps gh's login in a variable, as `export GITHUB_TOKEN=$(gh auth
+// token)` does. It is gh's, so not hidden, and an echo would print it: they are
+// told when gh gives it, and at the next prompt that the terminal now has it.
+func TestGHLoginExportedInATerminal(t *testing.T) {
+	for _, sh := range []struct{ bin, rc string }{{"zsh", ".zshrc"}, {"bash", ".bashrc"}} {
+		t.Run(sh.bin, func(t *testing.T) {
+			bin, err := exec.LookPath(sh.bin)
+			if err != nil {
+				t.Skip(sh.bin + " not installed")
+			}
+			s := newSandbox(t)
+			key, own := randomToken("ghp_", 36), randomToken("gho_", 36)
+			env := s.env("SHELL="+bin, "TERM=dumb", "PS1=$ ")
+			os.WriteFile(filepath.Join(s.home, sh.rc), nil, 0o644)
+			os.WriteFile(filepath.Join(s.fakebin, "gh"), []byte(ghOwn), 0o755)
+			os.WriteFile(filepath.Join(s.fakebin, "tofu"), []byte("#!/bin/sh\necho tofu\n"), 0o755)
+			_, errb, code := s.run(s.home, key, env, twBin, "add", "GITHUB_TOKEN", "--for", "gh,tofu")
+			must(t, code == 0, "add: %s", errb)
+			hosts := filepath.Join(s.home, ".config", "gh", "hosts.yml")
+			os.MkdirAll(filepath.Dir(hosts), 0o755)
+			os.WriteFile(hosts, []byte("github.com:\n    users:\n        me:\n    user: me\n"), 0o600)
+			os.WriteFile(filepath.Join(s.home, "gh-keychain"), []byte(own+"\n"), 0o600)
+			_, errb, code = s.run(s.home, "", env, twBin, "setup", "--yes", "--only", "shell")
+			must(t, code == 0, "setup: %s", errb)
+			const keep = "export GITHUB_TOKEN=$(gh auth token); echo n=${#GITHUB_TOKEN}-kept"
+
+			x := openTerminal(t, s, bin, env, own)
+			x.ask("echo open-$((1+1))", "open-2")
+			got := x.ask(keep, "n=40-kept") + x.ask("echo next-$((1+1))", "next-2")
+			got = strings.ReplaceAll(got, own, "<value>")
+			must(t, strings.Count(got, "gh's own login, which ocluso does not keep, so it is not hidden") == 1 &&
+				strings.Contains(got, "gh and tofu already get GITHUB_TOKEN."), "when gh gives it: %q", got)
+			must(t, strings.Count(got, "$GITHUB_TOKEN is in plain text in this terminal") == 1 && strings.Contains(got, "unset GITHUB_TOKEN"), "at the next prompt: %q", got)
+			must(t, !strings.Contains(got, "<value>") && !strings.Contains(got, key), "a value was printed: %q", got)
+			x.exit()
+
+			quiet := openTerminal(t, s, bin, append(env, "OCLUSO_NO_ENV_NOTE=1"), own)
+			quiet.ask("echo open-$((1+1))", "open-2")
+			got = quiet.ask(keep, "n=40-kept") + quiet.ask("echo next-$((1+1))", "next-2")
+			must(t, !strings.Contains(got, "ocluso:"), "switched off: %q", strings.ReplaceAll(got, own, "<value>"))
+			quiet.exit()
+		})
+	}
 }
