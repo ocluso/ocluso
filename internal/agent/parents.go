@@ -291,9 +291,10 @@ func known(name string) bool {
 
 // DetectAll is Detect plus a look at the parent processes. A variable can't
 // turn one known agent into another: the process that is running decides.
-func DetectAll() (bool, string, *Parent) {
-	ok, name, claimed := detect(os.Getenv)
-	p := FindParent()
+func DetectAll() (bool, string, *Parent) { return detectAll(os.Getenv, FindParent()) }
+
+func detectAll(getenv func(string) string, p *Parent) (bool, string, *Parent) {
+	ok, name, claimed := detect(getenv)
 	if p != nil && (!ok || claimed || known(name)) {
 		return true, p.Agent, p
 	}

@@ -36,6 +36,37 @@ func TestDetectMoreAgents(t *testing.T) {
 	}
 }
 
+// The Claude app puts AI_AGENT=claude-desktop_VERSION_harness on the gh it
+// starts itself: its own program, not a command its model runs. That names no
+// agent, and takes nothing away from what else names one.
+func TestHarnessIsNoAgent(t *testing.T) {
+	const app = "AI_AGENT=claude-desktop_1-5-2_harness"
+	for _, c := range []struct {
+		env  []string
+		want string
+	}{
+		{[]string{app}, ""}, {[]string{"AI_AGENT=Claude-Code_2-1-0_Harness "}, ""},
+		{[]string{"AI_AGENT=claude-desktop_1-5-2"}, "claude-desktop"}, {[]string{"AI_AGENT=claude-desktop_1-5-2_agent"}, "claude-desktop"},
+		{[]string{"AI_AGENT=harness"}, "harness"}, {[]string{"AI_AGENT=_harness"}, Unnamed}, {[]string{"AGENT=tool_harness"}, ""},
+		{[]string{app, "CLAUDECODE=1"}, "claude-code"}, {[]string{app, "OCLUSO_AGENT=claude-desktop"}, "claude-desktop"},
+		{[]string{app, "GROK_AGENT=1"}, "grok"}, {[]string{app, "AGENT=goose"}, "goose"},
+	} {
+		if ok, name := DetectEnv(envOf(c.env...)); name != c.want || ok != (c.want != "") {
+			t.Errorf("%q: %v %q, want %q", c.env, ok, name, c.want)
+		}
+	}
+	// An agent's program above the command decides, whatever the command says.
+	above := &Parent{Agent: "claude-code"}
+	for _, env := range [][]string{{app}, {}, {"AI_AGENT=other"}, {app, "AGENT=goose"}} {
+		if ok, name, p := detectAll(envOf(env...), above); !ok || name != "claude-code" || p != above {
+			t.Errorf("%q under claude: %v %q", env, ok, name)
+		}
+	}
+	if ok, name, _ := detectAll(envOf(app), nil); ok || name != "" {
+		t.Errorf("the app's own gh: %v %q", ok, name)
+	}
+}
+
 func TestFindMoreParents(t *testing.T) {
 	Added = map[string]string{"mytool": "mytool", "My Helper": "my-helper", "bot.py": "bot"}
 	defer func() { Added = map[string]string{} }()
