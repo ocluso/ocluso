@@ -90,6 +90,10 @@ wants the tap trusted once more, or it won't load the update: `brew trust ocluso
   - A changed project file can be trusted at the command, and `project init` finds more Terraform keys.
   - `scan-rc`, `dotenv` and `guard-ai` are retired and say what replaces them.
   - Setup still adds its lines to a file an app rewrote while you decided.
+  - `gh auth token`, typed by a person where a key is linked to gh, says that this is gh's own login, which Ocluso
+    does not keep and so can't hide.
+  - Open zsh and bash terminals load an updated shell script at their next prompt, and look again at what was exported
+    there. A terminal from before this version has to be reopened once.
 
 Built and not yet run for real: the keychain watch, a root service that sees keychain tools run outside Ocluso.
 

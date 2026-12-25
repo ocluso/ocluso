@@ -321,3 +321,58 @@ func TestPlainInTerminal(t *testing.T) {
 		})
 	}
 }
+
+// A terminal that was opened before an update loads the script that setup wrote
+// since, at its next prompt, and is told what was exported in it meanwhile. One
+// whose script is from before that is told when the new one is typed into it.
+func TestOpenTerminalLoadsANewScript(t *testing.T) {
+	for _, sh := range []struct{ bin, rc string }{{"zsh", ".zshrc"}, {"bash", ".bashrc"}} {
+		t.Run(sh.bin, func(t *testing.T) {
+			bin, err := exec.LookPath(sh.bin)
+			if err != nil {
+				t.Skip(sh.bin + " not installed")
+			}
+			s := newSandbox(t)
+			atStart, later := randomToken("ghp_", 36), randomToken("gho_", 36)
+			env := s.env("SHELL="+bin, "TERM=dumb", "PS1=$ ")
+			os.WriteFile(filepath.Join(s.home, sh.rc), []byte("export TW_AT_START="+atStart+"\nset -u\n"), 0o644)
+			_, errb, code := s.run(s.home, "", env, twBin, "setup", "--yes", "--only", "shell")
+			must(t, code == 0, "setup: %s", errb)
+			init := filepath.Join(s.home, ".config", "ocluso", "shell", "init.sh")
+			now, _ := os.ReadFile(init)
+			stamp := strings.TrimPrefix(strings.SplitN(string(now), "\n", 3)[1], "# script ")
+			must(t, len(stamp) == 12, "the script's second line: %q", stamp)
+			hide := func(got string) string {
+				return strings.ReplaceAll(strings.ReplaceAll(got, later, "<later>"), atStart, "<at start>")
+			}
+			keep := "export TW_LATER=" + later + "; echo set-$((1+1))"
+
+			// From long before: it left its mark and has no word about keys.
+			os.WriteFile(init, []byte("_ocluso_seen=0\n"), 0o644)
+			long := openTerminal(t, s, bin, env, later)
+			long.ask("echo open-$((1+1))", "open-2")
+			long.ask(keep, "set-2")
+
+			// From before the update: it loads a new one, and says nothing itself.
+			old := strings.ReplaceAll(strings.ReplaceAll(string(now), stamp, "theonebefore"), `command ocluso _plain-env "$@" </dev/null`, ":")
+			must(t, !strings.Contains(old, "_plain-env") && !strings.Contains(old, stamp), "the script from before")
+			os.WriteFile(init, []byte(old), 0o644)
+			x := openTerminal(t, s, bin, env, later)
+			x.ask("echo open-$((1+1))", "open-2")
+			got := x.ask(keep, "set-2") + x.ask("echo quiet-$((1+1))", "quiet-2")
+			must(t, !strings.Contains(got, "ocluso:"), "the script from before spoke: %q", hide(got))
+
+			os.WriteFile(init, now, 0o644) // ocluso setup, after the update
+			got = x.ask("", "in plain text in this terminal") + x.ask("echo more-$((1+1))", "more-2") + x.ask("echo last-$((1+1))", "last-2")
+			must(t, strings.Count(got, "in plain text in this terminal") == 1 && strings.Contains(got, "$TW_LATER is in plain text"), "after the update: %q", hide(got))
+			must(t, !strings.Contains(got, "TW_AT_START"), "what the shell file exports was said: %q", hide(got))
+			x.exit()
+
+			got = long.ask("echo still-$((1+1))", "still-2")
+			must(t, !strings.Contains(got, "ocluso:"), "a terminal with no hook spoke: %q", hide(got))
+			got = long.ask(". "+init, "in plain text in this terminal") + long.ask("echo more-$((1+1))", "more-2")
+			must(t, strings.Count(got, "in plain text in this terminal") == 1 && strings.Contains(got, "$TW_LATER"), "typed into an older terminal: %q", hide(got))
+			long.exit()
+		})
+	}
+}
