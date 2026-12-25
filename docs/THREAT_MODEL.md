@@ -14,6 +14,9 @@
 3. **Other local software** running as you: dev tools, npm postinstall scripts, IDE plugins.
 4. **Remote parties**: anyone who later reads CI logs, plan files, state, transcripts or chat
    history.
+5. **Whoever makes and ships ocluso**: its maintainer and their accounts, the release workflow, the
+   signing certificate, the Homebrew tap, and the code it is built from. Taken to be honest
+   everywhere except in [If ocluso itself is taken over](#if-ocluso-itself-is-taken-over).
 
 ## What ocluso protects against
 
@@ -265,6 +268,89 @@ level of the key. So it turns a silent read into a logged one. A seatbelt, not a
 - Losing the secret. It is in the same login keychain as the keys, so a keychain reset loses both, as before. If the
   item `ocluso-touch-id-helper` alone is deleted, encrypted keys can't be opened: store them again (`ocluso rotate`).
   An update of the signed helper reads the same secret; a new signing team would not.
+
+## If ocluso itself is taken over
+
+Everything above takes ocluso to be what its source says. It holds every key you gave it, so a release
+that isn't is worse than any one stolen key. Every password manager has this problem, and so does ocluso.
+
+**What a bad release could do.** Whatever ocluso can: use or send out each key as it is asked for, the
+logins moved from gh, npm, aws, docker, terraform and kubectl, keys in another manager while you are signed
+in there, and Touch ID keys at your next approval. Signed with ocluso's Developer ID, it also gets the
+helper's secret, and so every [encrypted Standard key](#standard-keys-encrypted-with-the-helpers-secret),
+without a question. Nothing on your computer tells such a release from a good one: the log, the alerts and
+the record are its own.
+
+**Where one could come from.**
+
+- **The repository**, `ocluso/ocluso`. Pushing a tag that starts with `v` starts the release workflow, which
+  builds whatever the tag points at and signs the Mac programs. So whoever can push there can make a
+  release: the maintainer, someone with a stolen GitHub key of theirs, an AI agent that works with one. They
+  can also replace a release's files afterwards. Ocluso has one maintainer: no second person has to agree
+  to a change or to a release.
+- **The Developer ID certificate.** It is in two places: the release workflow's secrets on GitHub, and the
+  maintainer's Mac, where the app is built and sent to Apple. A program signed with it passes for ocluso, to
+  macOS and to the helper.
+- **The Homebrew tap**, `ocluso/homebrew-tap`. The formula and the cask name the file to fetch and its
+  checksum. A change there sends `brew install` and `brew upgrade` to another file, checksum included.
+- **What ocluso is built from and with**: its Go modules, the Go toolchain, Xcode, GitHub's runners and the
+  actions the workflows use.
+- **The website**, `ocluso.com`, and its address: the install lines people copy.
+
+**What is in place.**
+
+- **The workflow keeps publishing apart from building.** The jobs that build and test, and so run code of
+  ocluso and its dependencies, can only read the repository. The one job that publishes, and signs the
+  statement below, runs none of that code.
+- **The certificate goes only where it is needed.** GitHub gives it only to a run that a `v` tag started, so
+  a workflow on a branch gets nothing. The job that has it compiles, signs and packs, and runs nothing that
+  was built from a dependency: the manual page, which takes running ocluso, is made in a job of its own.
+  Every action in the workflows is named by its commit, so a version tag that is moved later changes
+  nothing. A pushed tag is still enough, as said above.
+- **A release's tag stays where it was put.** A `v` tag can't be moved or deleted once it is pushed, and
+  `main` can't be rewritten or deleted. So the commit a release was built from can't be swapped for another
+  one later. The maintainer's account can lift these rules.
+- **A signed statement for each archive** (releases after 0.15.0): GitHub's word that the release workflow
+  built that very file, from that commit. `gh attestation verify FILE --repo ocluso/ocluso` checks it, and
+  so finds a file that was replaced later or built somewhere else. It doesn't say that the commit was a good
+  one: a tag pushed by a thief gets a true statement too. And nothing runs the check for you: Homebrew goes
+  by the checksum in the tap. `Ocluso.zip` has no statement, because the app is built on the maintainer's
+  Mac; there the signature and Apple's notarization are what you have.
+- **Signatures.** The Mac CLI, its helper and the app carry the same Developer ID, and the app is notarized
+  by Apple. The helper answers only an ocluso with that signature. So a copy signed by anyone else, or by
+  nobody, gets no encrypted key from it, unless you allow that copy in macOS's dialog for
+  `ocluso-touch-id-helper`: never do. It still gets every key you type into it, the keys that are kept plain
+  (Linux, a build from source) and those in another manager.
+- **No updates behind your back.** ocluso never fetches or installs a version of itself, and asks no server
+  about one. A bad release reaches only those who install or upgrade while it is up.
+- **Little to build from.** Four Go modules, held to the checksums in `go.sum`. The CLI is built without
+  cgo. The helper, the app and its key holder use only what comes with macOS.
+- **The source is public**, and `./install.sh` builds it on your own machine.
+
+**What is missing.**
+
+- A second person. One maintainer writes, reviews and releases.
+- A way to build again and compare. The archives hold the time they were made, and the Mac programs a
+  signature with its time, so two builds of one commit differ. Nobody can show that a release matches its
+  source by building it once more.
+- A check that runs by itself, as said above.
+- A warning. Because ocluso asks no server about itself, it can't tell you that a release was bad. That
+  news comes through [the repository's advisories](https://github.com/ocluso/ocluso/security/advisories)
+  and release notes.
+
+**What you can do.**
+
+- Check an archive before you use it (the command above), or build from a tag you have read. A build from
+  source is signed ad hoc, so its Standard keys are not encrypted and its Touch ID keys not tied to the
+  helper.
+- Don't take a release on the day it comes out. `brew pin ocluso` keeps the CLI at your version until you
+  `brew unpin` it. A company can hand out the version it has looked at.
+- Keep what any one key is worth small: few rights, and keys that end by themselves (4 below). That holds
+  against whoever takes the key, ocluso included.
+- Look at the provider's side now and then: GitHub's security log, AWS CloudTrail. It is the one record a
+  bad ocluso can't write.
+- If you think a release is bad: stop using it, replace your keys at their providers from another computer
+  (`ocluso hacked --cancel` would be that release's own command), and [report it privately](../SECURITY.md).
 
 ## A stronger setup
 

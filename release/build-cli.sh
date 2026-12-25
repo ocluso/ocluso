@@ -11,7 +11,16 @@ VERSION=${1:?which version, such as v0.16.0?}
 shift
 [ $# -gt 0 ] || { echo "name what to build for: darwin/arm64 linux/amd64 ..." >&2; exit 2; }
 mkdir -p dist
-[ -f dist/ocluso.1 ] || go run ./cmd/ocluso help --man > dist/ocluso.1
+# The manual page is made by running ocluso, and so the code of its dependencies. The
+# release workflow does that in a job of its own and hands the page over: never here,
+# next to the certificate.
+if [ ! -f dist/ocluso.1 ]; then
+  if [ "${CI:-}" = true ] && [ -n "${SIGN:-}" ]; then
+    echo "dist/ocluso.1 is missing, and it is not made in the job that signs: see the job \"manual\" in release.yml" >&2
+    exit 1
+  fi
+  go run ./cmd/ocluso help --man > dist/ocluso.1
+fi
 
 team() { codesign -dv "$1" 2>&1 | sed -n 's/^TeamIdentifier=//p'; }
 

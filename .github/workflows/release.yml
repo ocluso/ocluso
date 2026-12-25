@@ -6,10 +6,14 @@ name: Release
 # Every archive gets an attestation: GitHub's signed statement that this workflow built
 # that very file, from this commit. checksums.txt alone proves nothing, as whoever can
 # replace an archive can replace it too. To check one:
-#   gh attestation verify FILE --repo DeeAjayi/ocluso
+#   gh attestation verify FILE --repo ocluso/ocluso
 #
 # The Mac archives are signed with the Developer ID if the environment "release" has the
-# secrets MACOS_CERT_P12 and MACOS_CERT_PASSWORD (release/import-cert.sh).
+# secrets MACOS_CERT_P12 and MACOS_CERT_PASSWORD (release/import-cert.sh). The environment
+# gives them only to a run that a v* tag started (Settings > Environments > release), so
+# a workflow on a branch that names it gets nothing.
+#
+# Actions are named by commit: a version tag that is moved later changes nothing here.
 on:
   push:
     tags: ["v*"]
@@ -21,30 +25,66 @@ permissions:
 jobs:
   linux:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
         with:
           go-version-file: go.mod
           cache: false # a release is not built from what another run left behind
       - name: test
         run: go test ./...
       - run: release/build-cli.sh "$GITHUB_REF_NAME" linux/amd64 linux/arm64
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: linux
+          name: archives-linux
           path: dist/*.tar.gz
           if-no-files-found: error
-  # Swift, the Secure Enclave frameworks and codesign exist only on macOS.
-  mac:
-    runs-on: macos-latest
-    environment: release
+  # The manual page comes from running ocluso, and with it the code of its dependencies.
+  # That happens here, where there is nothing to take, and never in the job that has the
+  # certificate: steps of one job share a machine, so running it there in an earlier step
+  # would not be enough.
+  manual:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
         with:
           go-version-file: go.mod
           cache: false
+      - run: |
+          mkdir -p dist
+          go run ./cmd/ocluso help --man > dist/ocluso.1
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: manual
+          path: dist/ocluso.1
+          if-no-files-found: error
+  # Swift, the Secure Enclave frameworks and codesign exist only on macOS.
+  # This job has the certificate. It compiles, signs and packs, and runs nothing that was
+  # built from a dependency: release/build-cli.sh refuses to make the manual page here.
+  mac:
+    needs: manual
+    runs-on: macos-latest
+    timeout-minutes: 30
+    environment: release
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
+        with:
+          go-version-file: go.mod
+          cache: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: manual
+          path: dist
       - name: certificate
         env:
           MACOS_CERT_P12: ${{ secrets.MACOS_CERT_P12 }}
@@ -58,22 +98,24 @@ jobs:
       - name: remove the certificate
         if: always()
         run: security delete-keychain "$RUNNER_TEMP/release.keychain-db" 2>/dev/null || true
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: mac
+          name: archives-mac
           path: dist/*.tar.gz
           if-no-files-found: error
   # The only job that can write to the repository or sign a statement. It runs no code of ours.
   publish:
     needs: [linux, mac]
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     permissions:
       contents: write
       id-token: write
       attestations: write
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
+          pattern: archives-*
           path: dist
           merge-multiple: true
       - name: checksums

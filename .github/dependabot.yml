@@ -1,0 +1,22 @@
+# Keeps what the workflows and the build are pinned to from going stale: one pull request
+# a week for the actions (named by commit in .github/workflows), and one per Go module.
+# A new version waits a week before it is proposed, so that a bad one is likely to have
+# been noticed and withdrawn by then. Security updates don't wait.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    groups:
+      actions:
+        patterns:
+          - "*"
+  - package-ecosystem: gomod
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7

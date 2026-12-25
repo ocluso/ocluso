@@ -33,6 +33,8 @@ To check that a downloaded archive was built by this repository's release workfl
 gh attestation verify ocluso_*.tar.gz --repo ocluso/ocluso
 ```
 
+What that shows and what it doesn't: [If ocluso itself is taken over](docs/THREAT_MODEL.md#if-ocluso-itself-is-taken-over).
+
 The macOS app, with the CLI (macOS 14 or later):
 
 ```bash

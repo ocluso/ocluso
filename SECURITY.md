@@ -37,6 +37,9 @@ read any token if it really tries. Those are known limits, not vulnerabilities.
 - `setup`/`teardown` corrupting or losing a user's config files
 - a release binary that can store values outside the Keychain, Secret Service or 1Password
 - command injection through `.ocluso.toml`, metadata or provider responses
+- a way for anyone but the maintainer to publish or change a release, its signed statement, the
+  Homebrew tap or the website (the threat model's
+  [If ocluso itself is taken over](docs/THREAT_MODEL.md#if-ocluso-itself-is-taken-over))
 
 **Out of scope**: the same-user attacks listed in the threat model, guard bypasses using
 techniques the threat model already names (`python -c`, encoded `eval`, transformed output),
