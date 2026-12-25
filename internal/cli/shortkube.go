@@ -16,10 +16,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/DeeAjayi/ocluso/internal/audit"
-	"github.com/DeeAjayi/ocluso/internal/checks"
-	"github.com/DeeAjayi/ocluso/internal/redact"
-	"github.com/DeeAjayi/ocluso/internal/store"
+	"github.com/ocluso/ocluso/internal/audit"
+	"github.com/ocluso/ocluso/internal/checks"
+	"github.com/ocluso/ocluso/internal/redact"
+	"github.com/ocluso/ocluso/internal/store"
 )
 
 // Kubernetes tokens for the hour. A service account's token from a Secret

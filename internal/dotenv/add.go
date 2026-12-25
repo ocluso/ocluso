@@ -7,7 +7,7 @@ import (
 	"strings"
 	"syscall"
 
-	"github.com/DeeAjayi/ocluso/internal/project"
+	"github.com/ocluso/ocluso/internal/project"
 )
 
 // New is a file that doesn't exist yet. Write makes it, readable only by the

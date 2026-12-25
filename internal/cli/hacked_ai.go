@@ -1,8 +1,8 @@
 package cli
 
 import (
-	"github.com/DeeAjayi/ocluso/internal/config"
-	"github.com/DeeAjayi/ocluso/internal/setup"
+	"github.com/ocluso/ocluso/internal/config"
+	"github.com/ocluso/ocluso/internal/setup"
 )
 
 // After a break-in, the logins of AI tools need ending too: they open the

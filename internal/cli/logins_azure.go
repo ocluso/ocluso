@@ -7,7 +7,7 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/DeeAjayi/ocluso/internal/config"
+	"github.com/ocluso/ocluso/internal/config"
 )
 
 // The Azure CLI keeps its logins in ~/.azure ($AZURE_CONFIG_DIR), in plain

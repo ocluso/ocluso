@@ -12,10 +12,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/DeeAjayi/ocluso/internal/audit"
-	"github.com/DeeAjayi/ocluso/internal/config"
-	"github.com/DeeAjayi/ocluso/internal/rules"
-	"github.com/DeeAjayi/ocluso/internal/store"
+	"github.com/ocluso/ocluso/internal/audit"
+	"github.com/ocluso/ocluso/internal/config"
+	"github.com/ocluso/ocluso/internal/rules"
+	"github.com/ocluso/ocluso/internal/store"
 )
 
 // Replay: run rules over the activity log already kept, and say what they

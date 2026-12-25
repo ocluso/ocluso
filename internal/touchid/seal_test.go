@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/DeeAjayi/ocluso/internal/keyring"
+	"github.com/ocluso/ocluso/internal/keyring"
 )
 
 const madeUp = "made-up-0123456789abcdefghijklmnopqrstuv"

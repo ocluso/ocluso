@@ -4,10 +4,10 @@ import (
 	"runtime"
 	"strings"
 
-	"github.com/DeeAjayi/ocluso/internal/broker"
-	"github.com/DeeAjayi/ocluso/internal/checks"
-	"github.com/DeeAjayi/ocluso/internal/standin"
-	"github.com/DeeAjayi/ocluso/internal/store"
+	"github.com/ocluso/ocluso/internal/broker"
+	"github.com/ocluso/ocluso/internal/checks"
+	"github.com/ocluso/ocluso/internal/standin"
+	"github.com/ocluso/ocluso/internal/store"
 )
 
 // startSeal says, for one key of `start --dry-run --json`, whether the app may

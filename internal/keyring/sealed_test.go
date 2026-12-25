@@ -7,8 +7,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/DeeAjayi/ocluso/internal/keyring"
-	"github.com/DeeAjayi/ocluso/internal/touchid"
+	"github.com/ocluso/ocluso/internal/keyring"
+	"github.com/ocluso/ocluso/internal/touchid"
 )
 
 // memSealer seals as the helper does, with a secret of the test's own.

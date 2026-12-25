@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/DeeAjayi/ocluso/internal/agent"
+	"github.com/ocluso/ocluso/internal/agent"
 )
 
 // helper plays ocluso's Touch ID helper: it connects to the broker itself,

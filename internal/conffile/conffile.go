@@ -18,7 +18,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"github.com/DeeAjayi/ocluso/internal/dotenv"
+	"github.com/ocluso/ocluso/internal/dotenv"
 )
 
 // Formats.

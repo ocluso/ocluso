@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/DeeAjayi/ocluso/internal/audit"
+	"github.com/ocluso/ocluso/internal/audit"
 )
 
 // A key handed out once, on request, has no end; the trace says what it was.

@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/DeeAjayi/ocluso/internal/store"
+	"github.com/ocluso/ocluso/internal/store"
 )
 
 // answers serves each request from a list, and notes what was asked.

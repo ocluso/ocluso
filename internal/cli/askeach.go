@@ -8,10 +8,10 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/DeeAjayi/ocluso/internal/audit"
-	"github.com/DeeAjayi/ocluso/internal/config"
-	"github.com/DeeAjayi/ocluso/internal/keyring"
-	"github.com/DeeAjayi/ocluso/internal/touchid"
+	"github.com/ocluso/ocluso/internal/audit"
+	"github.com/ocluso/ocluso/internal/config"
+	"github.com/ocluso/ocluso/internal/keyring"
+	"github.com/ocluso/ocluso/internal/touchid"
 )
 
 // Ask each time: in a folder the user chose, or in scratch folders, an AI

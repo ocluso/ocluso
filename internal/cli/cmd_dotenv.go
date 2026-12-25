@@ -12,16 +12,16 @@ import (
 	"strings"
 	"time"
 
-	"github.com/DeeAjayi/ocluso/internal/checks"
-	"github.com/DeeAjayi/ocluso/internal/commitcheck"
-	"github.com/DeeAjayi/ocluso/internal/config"
-	"github.com/DeeAjayi/ocluso/internal/decoy"
-	"github.com/DeeAjayi/ocluso/internal/dotenv"
-	"github.com/DeeAjayi/ocluso/internal/keyformat"
-	"github.com/DeeAjayi/ocluso/internal/project"
-	"github.com/DeeAjayi/ocluso/internal/redact"
-	"github.com/DeeAjayi/ocluso/internal/runner"
-	"github.com/DeeAjayi/ocluso/internal/store"
+	"github.com/ocluso/ocluso/internal/checks"
+	"github.com/ocluso/ocluso/internal/commitcheck"
+	"github.com/ocluso/ocluso/internal/config"
+	"github.com/ocluso/ocluso/internal/decoy"
+	"github.com/ocluso/ocluso/internal/dotenv"
+	"github.com/ocluso/ocluso/internal/keyformat"
+	"github.com/ocluso/ocluso/internal/project"
+	"github.com/ocluso/ocluso/internal/redact"
+	"github.com/ocluso/ocluso/internal/runner"
+	"github.com/ocluso/ocluso/internal/store"
 )
 
 type dotenvRef struct {

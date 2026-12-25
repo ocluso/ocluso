@@ -10,13 +10,13 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/DeeAjayi/ocluso/internal/audit"
-	"github.com/DeeAjayi/ocluso/internal/conffile"
-	"github.com/DeeAjayi/ocluso/internal/config"
-	"github.com/DeeAjayi/ocluso/internal/dotenv"
-	"github.com/DeeAjayi/ocluso/internal/project"
-	"github.com/DeeAjayi/ocluso/internal/runner"
-	"github.com/DeeAjayi/ocluso/internal/store"
+	"github.com/ocluso/ocluso/internal/audit"
+	"github.com/ocluso/ocluso/internal/conffile"
+	"github.com/ocluso/ocluso/internal/config"
+	"github.com/ocluso/ocluso/internal/dotenv"
+	"github.com/ocluso/ocluso/internal/project"
+	"github.com/ocluso/ocluso/internal/runner"
+	"github.com/ocluso/ocluso/internal/store"
 )
 
 // `ocluso convert FILE` for config files other than .env. A linked file keeps

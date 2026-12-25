@@ -6,7 +6,7 @@ ocluso handles API tokens, so we treat security reports as the highest priority.
 
 **Please don't open a public issue.** Report privately through GitHub:
 **Security → Report a vulnerability** on
-[github.com/DeeAjayi/ocluso](https://github.com/DeeAjayi/ocluso/security/advisories/new).
+[github.com/ocluso/ocluso](https://github.com/ocluso/ocluso/security/advisories/new).
 
 Include:
 

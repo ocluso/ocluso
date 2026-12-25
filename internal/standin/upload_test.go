@@ -8,8 +8,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/DeeAjayi/ocluso/internal/outgoing"
-	"github.com/DeeAjayi/ocluso/internal/redact"
+	"github.com/ocluso/ocluso/internal/outgoing"
+	"github.com/ocluso/ocluso/internal/redact"
 )
 
 // Files over 16 MB arrive whole: packed or not, with and without stored keys.

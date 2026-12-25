@@ -18,8 +18,8 @@ import (
 	"regexp"
 	"time"
 
-	"github.com/DeeAjayi/ocluso/internal/agent"
-	"github.com/DeeAjayi/ocluso/internal/standin"
+	"github.com/ocluso/ocluso/internal/agent"
+	"github.com/ocluso/ocluso/internal/standin"
 )
 
 // Request is everything that is sent: never a value, arguments or a folder.

@@ -7,10 +7,10 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/DeeAjayi/ocluso/internal/codekeys"
-	"github.com/DeeAjayi/ocluso/internal/dotenv"
-	"github.com/DeeAjayi/ocluso/internal/project"
-	"github.com/DeeAjayi/ocluso/internal/store"
+	"github.com/ocluso/ocluso/internal/codekeys"
+	"github.com/ocluso/ocluso/internal/dotenv"
+	"github.com/ocluso/ocluso/internal/project"
+	"github.com/ocluso/ocluso/internal/store"
 )
 
 // Keys a project needs without saying so: its code or its .env.example names

@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/DeeAjayi/ocluso/internal/keyformat"
+	"github.com/ocluso/ocluso/internal/keyformat"
 )
 
 // A rule copied from a .gitleaks.toml, with the regex in triple quotes.

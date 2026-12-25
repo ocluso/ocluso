@@ -48,7 +48,7 @@
       <li><a href="docs.html" aria-current="page">Docs</a></li>
       <li class="wide"><a href="integrations.html">Integrations</a></li>
       <li class="wide"><a href="articles.html">Articles</a></li>
-      <li><a href="https://github.com/DeeAjayi/ocluso">GitHub</a></li>
+      <li><a href="https://github.com/ocluso/ocluso">GitHub</a></li>
     </ul></nav>
     <a class="btn main" href="index.html#install">Install</a>
   </div>
@@ -207,7 +207,7 @@
 <span class="p">$ </span>ocluso log --to                                  <span class="cm"># where it goes and what is waiting</span>
 <span class="p">$ </span>ocluso log --to off</code></pre>
     </figure>
-    <p>Only the time, the key's name, who used it and the result are sent, never a key. <code>--level full</code> adds the program's name and the folder, not what was typed after it. Entries wait on this machine while the receiver is down. Each one is numbered, so the receiver can see when one is missing. <a href="https://github.com/DeeAjayi/ocluso/blob/main/docs/LOGS.md">An example receiver and the details</a>.</p>
+    <p>Only the time, the key's name, who used it and the result are sent, never a key. <code>--level full</code> adds the program's name and the folder, not what was typed after it. Entries wait on this machine while the receiver is down. Each one is numbered, so the receiver can see when one is missing. <a href="https://github.com/ocluso/ocluso/blob/main/docs/LOGS.md">An example receiver and the details</a>.</p>
     <p><code>--level trace</code> also sends the person, computer, AI session, recorded hostnames, and a fingerprint of long random keys. It is off until you or your company switch it on. Let people know before enabling it because it records who used which keys.</p>
     <p>Ocluso also sends to Splunk, Datadog, Grafana Loki, Elasticsearch and anything that takes OpenTelemetry: <code>splunk+https://…</code>, <code>datadog+https://…</code>, <code>loki+https://…</code>, <code>elastic+https://…</code>, <code>otlp+https://…</code>. From 0.15, Splunk, Loki, Elasticsearch and the OpenTelemetry Collector are tested against the products themselves, in Docker. Datadog needs an account, so it is still tested with a stand-in made from its documentation. <a href="guide-log-tools.html">Addresses and tokens for each</a>.</p>
     <p>New in 0.15: set it up in the Mac app. On the Activity page, <strong>Send to…</strong> takes the address and token, shows your last use of a key as it would arrive, and sends a test line before it switches on. Your company's address and one of your own can both get a copy, each at its own level.</p>
@@ -223,9 +223,9 @@
 <footer>
   <div class="wrap foot">
     <div><a class="brand" href="index.html"><svg aria-hidden="true"><use href="#i-logo"/></svg>Ocluso</a><p>Open source under Apache 2.0. This site counts visits with <a href="https://www.goatcounter.com">GoatCounter</a>: no cookies, nothing about you.</p></div>
-    <div><h3>Product</h3><ul><li><a href="index.html#features">Features</a></li><li><a href="index.html#install">Install</a></li><li><a href="https://github.com/DeeAjayi/ocluso/releases">Releases</a></li></ul></div>
+    <div><h3>Product</h3><ul><li><a href="index.html#features">Features</a></li><li><a href="index.html#install">Install</a></li><li><a href="https://github.com/ocluso/ocluso/releases">Releases</a></li></ul></div>
     <div><h3>Docs</h3><ul><li><a href="docs-start.html#quickstart">Quick start</a></li><li><a href="docs-reference.html#commands">Commands</a></li><li><a href="integrations.html">Integrations</a></li><li><a href="docs-reference.html#security">Security model</a></li><li><a href="articles.html">Articles</a></li></ul></div>
-    <div><h3>Project</h3><ul><li><a href="https://github.com/DeeAjayi/ocluso">GitHub</a></li><li><a href="https://github.com/DeeAjayi/ocluso/issues">Issues</a></li><li><a href="https://github.com/DeeAjayi/ocluso/blob/main/SECURITY.md">Report a vulnerability</a></li></ul></div>
+    <div><h3>Project</h3><ul><li><a href="https://github.com/ocluso/ocluso">GitHub</a></li><li><a href="https://github.com/ocluso/ocluso/issues">Issues</a></li><li><a href="https://github.com/ocluso/ocluso/blob/main/SECURITY.md">Report a vulnerability</a></li></ul></div>
   </div>
 </footer>
 

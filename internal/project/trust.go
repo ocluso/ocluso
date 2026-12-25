@@ -14,7 +14,7 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/DeeAjayi/ocluso/internal/jsonkeep"
+	"github.com/ocluso/ocluso/internal/jsonkeep"
 )
 
 // An .ocluso.toml is written by whoever wrote the repository, so it is a

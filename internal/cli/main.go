@@ -6,8 +6,8 @@ import (
 	"os"
 	"strings"
 
-	"github.com/DeeAjayi/ocluso/internal/keyformat"
-	"github.com/DeeAjayi/ocluso/internal/keyring"
+	"github.com/ocluso/ocluso/internal/keyformat"
+	"github.com/ocluso/ocluso/internal/keyring"
 )
 
 // Main runs the CLI and returns the process exit code.

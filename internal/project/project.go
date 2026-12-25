@@ -237,7 +237,7 @@ func Render(tokens, commands []string) string {
 	var b strings.Builder
 	b.WriteString("# Tokens this repository needs. NAMES ONLY - values live in each\n")
 	b.WriteString("# developer's OS keychain via ocluso. Safe to commit.\n")
-	b.WriteString("# New here? Install ocluso (https://github.com/DeeAjayi/ocluso), then type this in this folder:\n")
+	b.WriteString("# New here? Install ocluso (https://github.com/ocluso/ocluso), then type this in this folder:\n")
 	b.WriteString("#   ocluso                   # asks before anything here gets a key, and takes the missing ones\n")
 	b.WriteString("#   ocluso project check     # is everything there?\n")
 	b.WriteString("tokens = " + renderArray(tokens) + "\n")

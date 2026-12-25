@@ -19,12 +19,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/DeeAjayi/ocluso/internal/audit"
-	"github.com/DeeAjayi/ocluso/internal/config"
-	"github.com/DeeAjayi/ocluso/internal/keyring"
-	"github.com/DeeAjayi/ocluso/internal/policy"
-	"github.com/DeeAjayi/ocluso/internal/shiplog"
-	"github.com/DeeAjayi/ocluso/internal/store"
+	"github.com/ocluso/ocluso/internal/audit"
+	"github.com/ocluso/ocluso/internal/config"
+	"github.com/ocluso/ocluso/internal/keyring"
+	"github.com/ocluso/ocluso/internal/policy"
+	"github.com/ocluso/ocluso/internal/shiplog"
+	"github.com/ocluso/ocluso/internal/store"
 )
 
 // Sending the activity log somewhere else (see package shiplog). This and the

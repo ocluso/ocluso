@@ -9,9 +9,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/DeeAjayi/ocluso/internal/commitcheck"
-	"github.com/DeeAjayi/ocluso/internal/detectcompare"
-	"github.com/DeeAjayi/ocluso/internal/store"
+	"github.com/ocluso/ocluso/internal/commitcheck"
+	"github.com/ocluso/ocluso/internal/detectcompare"
+	"github.com/ocluso/ocluso/internal/store"
 )
 
 var updateBaseline = flag.Bool("update", false, "rewrite internal/detectcompare/baseline.txt with the keys ocluso finds now")

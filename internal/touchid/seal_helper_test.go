@@ -13,7 +13,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/DeeAjayi/ocluso/internal/keyring"
+	"github.com/ocluso/ocluso/internal/keyring"
 )
 
 // fakeHelper builds the stand-in helper the e2e tests use, with the secret tie.

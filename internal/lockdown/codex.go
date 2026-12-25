@@ -10,7 +10,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/DeeAjayi/ocluso/internal/setup"
+	"github.com/ocluso/ocluso/internal/setup"
 )
 
 // Codex: a permission profile in ~/.codex/config.toml, made the default with

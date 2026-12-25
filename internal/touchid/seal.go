@@ -15,7 +15,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/DeeAjayi/ocluso/internal/keyring"
+	"github.com/ocluso/ocluso/internal/keyring"
 )
 
 // Standard keys sealed with the helper's own secret (touchid/seal.swift). The

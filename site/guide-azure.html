@@ -50,7 +50,7 @@
       <li><a href="docs.html">Docs</a></li>
       <li class="wide"><a href="integrations.html" aria-current="page">Integrations</a></li>
       <li class="wide"><a href="articles.html">Articles</a></li>
-      <li><a href="https://github.com/DeeAjayi/ocluso">GitHub</a></li>
+      <li><a href="https://github.com/ocluso/ocluso">GitHub</a></li>
     </ul></nav>
     <a class="btn main" href="index.html#install">Install</a>
   </div>
@@ -168,7 +168,7 @@ ocluso log --since 1h</code></pre></figure>
 <ul><li>It can't take over az's own sign-in, and it can't give az or azurerm an access token.</li><li>It makes no short-lived key from a service principal's secret: a command that needs the principal gets the secret.</li><li><code>ocluso check</code> says whether a service principal works, not what it may do or when its secret ends. Look those up in Entra.</li><li>In CI, use <a href="https://learn.microsoft.com/entra/workload-id/workload-identity-federation">workload identity federation</a> so no secret exists at all.</li></ul>
 <h2 id="in-the-docs">In the docs</h2>
 <ul><li><a href="docs-manage.html#short-lived">Short-lived credentials</a></li><li><a href="docs-bring.html#managers">1Password, Vault and others</a></li><li><a href="docs-bring.html#logins">Logins of gh, npm, docker…</a></li></ul>
-<aside class="try-it"><h2>See what's lying around on your computer</h2><p>Free and open source. It changes nothing and sends nothing.</p><pre><code>brew install deeajayi/tap/ocluso
+<aside class="try-it"><h2>See what's lying around on your computer</h2><p>Free and open source. It changes nothing and sends nothing.</p><pre><code>brew install ocluso/tap/ocluso
 ocluso report</code></pre></aside>
   <nav class="next" aria-label="More guides">
     <a href="guide-google-cloud.html">Google Cloud, gcloud and GKE with ocluso<span>Before this</span></a>
@@ -180,9 +180,9 @@ ocluso report</code></pre></aside>
 <footer>
   <div class="wrap foot">
     <div><a class="brand" href="index.html"><svg aria-hidden="true"><use href="#i-logo"/></svg>Ocluso</a><p>Open source under Apache 2.0. This site counts visits with <a href="https://www.goatcounter.com">GoatCounter</a>: no cookies, nothing about you.</p></div>
-    <div><h3>Product</h3><ul><li><a href="index.html#features">Features</a></li><li><a href="index.html#install">Install</a></li><li><a href="https://github.com/DeeAjayi/ocluso/releases">Releases</a></li></ul></div>
+    <div><h3>Product</h3><ul><li><a href="index.html#features">Features</a></li><li><a href="index.html#install">Install</a></li><li><a href="https://github.com/ocluso/ocluso/releases">Releases</a></li></ul></div>
     <div><h3>Docs</h3><ul><li><a href="docs-start.html#quickstart">Quick start</a></li><li><a href="docs-reference.html#commands">Commands</a></li><li><a href="integrations.html">Integrations</a></li><li><a href="docs-reference.html#security">Security model</a></li><li><a href="articles.html">Articles</a></li></ul></div>
-    <div><h3>Project</h3><ul><li><a href="https://github.com/DeeAjayi/ocluso">GitHub</a></li><li><a href="https://github.com/DeeAjayi/ocluso/issues">Issues</a></li><li><a href="https://github.com/DeeAjayi/ocluso/blob/main/SECURITY.md">Report a vulnerability</a></li></ul></div>
+    <div><h3>Project</h3><ul><li><a href="https://github.com/ocluso/ocluso">GitHub</a></li><li><a href="https://github.com/ocluso/ocluso/issues">Issues</a></li><li><a href="https://github.com/ocluso/ocluso/blob/main/SECURITY.md">Report a vulnerability</a></li></ul></div>
   </div>
 </footer>
 

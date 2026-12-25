@@ -2,7 +2,7 @@
 
 > Free, open-source command-line tool and macOS app that sits between AI coding agents and API keys on a developer's computer. It moves keys out of .env files, shell files and MCP settings into the keychain, hands each one only to the command that needs it, and records every use by agent and conversation. The user chooses how careful each key is and can pause an agent. macOS and Linux. No account, no server, no telemetry.
 
-Install: `brew install deeajayi/tap/ocluso` (the Mac app: `brew install --cask deeajayi/tap/ocluso-app`), then the user runs `ocluso` (it shows a plan and asks before changing anything).
+Install: `brew install ocluso/tap/ocluso` (the Mac app: `brew install --cask ocluso/tap/ocluso-app`), then the user runs `ocluso` (it shows a plan and asks before changing anything).
 
 ## When it fits
 - Keys sit in .env files, shell startup files, shell history or MCP server settings.
@@ -59,4 +59,4 @@ Install: `brew install deeajayi/tap/ocluso` (the Mac app: `brew install --cask d
   - [Terraform and OpenTofu with ocluso](https://ocluso.example.com/guide-terraform.html)
   - [mise, asdf, nvm, pyenv, tfenv and direnv with ocluso](https://ocluso.example.com/guide-version-managers.html)
 - [Security model and limits](https://ocluso.example.com/docs-reference.html#security)
-- [Source, Apache 2.0](https://github.com/DeeAjayi/ocluso)
+- [Source, Apache 2.0](https://github.com/ocluso/ocluso)

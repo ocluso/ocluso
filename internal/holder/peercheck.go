@@ -12,7 +12,7 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/DeeAjayi/ocluso/internal/agent"
+	"github.com/ocluso/ocluso/internal/agent"
 )
 
 // The CLI is built without cgo, so it checks the holder's signature with

@@ -18,7 +18,7 @@ import { clean, sentence } from "./text.ts";
 /** An error with a short sentence a person can read. It never has a value in it. */
 export class OclusoError extends Error {}
 
-export const INSTALL_HINT = "Ocluso was not found. Install it (brew install deeajayi/tap/ocluso) and try again.";
+export const INSTALL_HINT = "Ocluso was not found. Install it (brew install ocluso/tap/ocluso) and try again.";
 
 export type ClientOptions = {
   find?: () => Promise<string | undefined>;

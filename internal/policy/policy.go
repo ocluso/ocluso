@@ -19,9 +19,9 @@ import (
 	"strings"
 	"syscall"
 
-	"github.com/DeeAjayi/ocluso/internal/keyformat"
-	"github.com/DeeAjayi/ocluso/internal/shiplog"
-	"github.com/DeeAjayi/ocluso/internal/standin"
+	"github.com/ocluso/ocluso/internal/keyformat"
+	"github.com/ocluso/ocluso/internal/shiplog"
+	"github.com/ocluso/ocluso/internal/standin"
 )
 
 // Policy is the file. Every rule only takes something away.

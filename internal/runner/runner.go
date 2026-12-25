@@ -27,8 +27,8 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/DeeAjayi/ocluso/internal/redact"
 	"github.com/creack/pty"
+	"github.com/ocluso/ocluso/internal/redact"
 	"golang.org/x/sys/unix"
 	"golang.org/x/term"
 )

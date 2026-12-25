@@ -19,9 +19,9 @@ import (
 	"time"
 	"unicode"
 
-	"github.com/DeeAjayi/ocluso/internal/awsprofile"
-	"github.com/DeeAjayi/ocluso/internal/redact"
-	"github.com/DeeAjayi/ocluso/internal/runner"
+	"github.com/ocluso/ocluso/internal/awsprofile"
+	"github.com/ocluso/ocluso/internal/redact"
+	"github.com/ocluso/ocluso/internal/runner"
 )
 
 // Options say where and how the tools run.

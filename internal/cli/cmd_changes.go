@@ -6,10 +6,10 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/DeeAjayi/ocluso/internal/audit"
-	"github.com/DeeAjayi/ocluso/internal/config"
-	"github.com/DeeAjayi/ocluso/internal/record"
-	"github.com/DeeAjayi/ocluso/internal/store"
+	"github.com/ocluso/ocluso/internal/audit"
+	"github.com/ocluso/ocluso/internal/config"
+	"github.com/ocluso/ocluso/internal/record"
+	"github.com/ocluso/ocluso/internal/store"
 )
 
 // `ocluso changes` shows what was changed in ocluso's own files outside

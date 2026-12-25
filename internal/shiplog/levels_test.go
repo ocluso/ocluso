@@ -17,7 +17,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/DeeAjayi/ocluso/internal/audit"
+	"github.com/ocluso/ocluso/internal/audit"
 )
 
 // agreed are log entries of every kind ocluso 0.10 wrote. People agreed to

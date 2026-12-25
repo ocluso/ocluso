@@ -50,7 +50,7 @@
       <li><a href="docs.html">Docs</a></li>
       <li class="wide"><a href="integrations.html" aria-current="page">Integrations</a></li>
       <li class="wide"><a href="articles.html">Articles</a></li>
-      <li><a href="https://github.com/DeeAjayi/ocluso">GitHub</a></li>
+      <li><a href="https://github.com/ocluso/ocluso">GitHub</a></li>
     </ul></nav>
     <a class="btn main" href="index.html#install">Install</a>
   </div>
@@ -144,7 +144,7 @@ OPENAI_API_KEY=ocluso://OPENAI_API_KEY</code></pre></figure>
 <figure class="code"><pre><code>$ node server.js
 ocluso: this way node gets no keys: .env has only references (ocluso://…). Type instead:
   ocluso run -- node server.js      To have plain `node` get them: ocluso shims add node</code></pre></figure>
-<p><code>npm install</code>, <code>node --version</code> and other commands that don't start your app get no hint. <code>npx</code> gets one without the second half: ocluso gives a linked <code>npx</code> no keys, because it runs packages from the internet. <code>export OCLUSO_NO_START_HINT=1</code> switches the hint off. A program started by an IDE's run button, a script or CI gets no hint: see <a href="https://github.com/DeeAjayi/ocluso/blob/main/README.md#keys-in-env-files">the README</a> for the list.</p>
+<p><code>npm install</code>, <code>node --version</code> and other commands that don't start your app get no hint. <code>npx</code> gets one without the second half: ocluso gives a linked <code>npx</code> no keys, because it runs packages from the internet. <code>export OCLUSO_NO_START_HINT=1</code> switches the hint off. A program started by an IDE's run button, a script or CI gets no hint: see <a href="https://github.com/ocluso/ocluso/blob/main/README.md#keys-in-env-files">the README</a> for the list.</p>
 <h2 id="installs-get-no-keys">Installs get no keys</h2>
 <p><code>npm install</code>, <code>npx</code>, <code>yarn add</code>, <code>pnpm add</code> and <code>bun install</code> run code from every dependency. Without a prefix they get none of your app's keys. If an install really needs one, say so: <code>ocluso run -t NAME -- npm install</code>.</p>
 <h2 id="a-private-registry-in-npmrc">A private registry in .npmrc</h2>
@@ -181,7 +181,7 @@ ocluso log --since 1h            # which keys `npm run dev` got, from which fold
 <ul><li>Your app holds the real key while it runs, and can log it. Ocluso hides keys in terminal output, not in your app's log files.</li><li><code>NEXT_PUBLIC_</code> and <code>VITE_</code> variables are built into the browser bundle by design. Never put a secret there.</li></ul>
 <h2 id="in-the-docs">In the docs</h2>
 <ul><li><a href="docs-bring.html#env-files">Keys in .env files</a></li><li><a href="integrations.html#npm-credentials">Which credentials does npm install receive?</a></li><li><a href="docs-bring.html#config-files">Other config files</a></li></ul>
-<aside class="try-it"><h2>See what's lying around on your computer</h2><p>Free and open source. It changes nothing and sends nothing.</p><pre><code>brew install deeajayi/tap/ocluso
+<aside class="try-it"><h2>See what's lying around on your computer</h2><p>Free and open source. It changes nothing and sends nothing.</p><pre><code>brew install ocluso/tap/ocluso
 ocluso report</code></pre></aside>
   <nav class="next" aria-label="More guides">
     <a href="guide-gitlab.html">GitLab, glab and self-hosted GitLab with ocluso<span>Before this</span></a>
@@ -193,9 +193,9 @@ ocluso report</code></pre></aside>
 <footer>
   <div class="wrap foot">
     <div><a class="brand" href="index.html"><svg aria-hidden="true"><use href="#i-logo"/></svg>Ocluso</a><p>Open source under Apache 2.0. This site counts visits with <a href="https://www.goatcounter.com">GoatCounter</a>: no cookies, nothing about you.</p></div>
-    <div><h3>Product</h3><ul><li><a href="index.html#features">Features</a></li><li><a href="index.html#install">Install</a></li><li><a href="https://github.com/DeeAjayi/ocluso/releases">Releases</a></li></ul></div>
+    <div><h3>Product</h3><ul><li><a href="index.html#features">Features</a></li><li><a href="index.html#install">Install</a></li><li><a href="https://github.com/ocluso/ocluso/releases">Releases</a></li></ul></div>
     <div><h3>Docs</h3><ul><li><a href="docs-start.html#quickstart">Quick start</a></li><li><a href="docs-reference.html#commands">Commands</a></li><li><a href="integrations.html">Integrations</a></li><li><a href="docs-reference.html#security">Security model</a></li><li><a href="articles.html">Articles</a></li></ul></div>
-    <div><h3>Project</h3><ul><li><a href="https://github.com/DeeAjayi/ocluso">GitHub</a></li><li><a href="https://github.com/DeeAjayi/ocluso/issues">Issues</a></li><li><a href="https://github.com/DeeAjayi/ocluso/blob/main/SECURITY.md">Report a vulnerability</a></li></ul></div>
+    <div><h3>Project</h3><ul><li><a href="https://github.com/ocluso/ocluso">GitHub</a></li><li><a href="https://github.com/ocluso/ocluso/issues">Issues</a></li><li><a href="https://github.com/ocluso/ocluso/blob/main/SECURITY.md">Report a vulnerability</a></li></ul></div>
   </div>
 </footer>
 

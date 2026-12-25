@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/DeeAjayi/ocluso/internal/setup"
+	"github.com/ocluso/ocluso/internal/setup"
 )
 
 // testEnv is a home folder of its own, short enough for unix socket paths.

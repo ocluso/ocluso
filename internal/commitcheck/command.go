@@ -5,7 +5,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/DeeAjayi/ocluso/internal/dotenv"
+	"github.com/ocluso/ocluso/internal/dotenv"
 )
 
 // Passwords in a command have no format of their own: what is around them says

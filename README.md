@@ -20,27 +20,27 @@ check whether a credential works and see when Ocluso supplied it.
 ## Install
 
 ```bash
-brew install deeajayi/tap/ocluso     # macOS and Linux
+brew install ocluso/tap/ocluso     # macOS and Linux
 ```
 
 On Linux, also install `secret-tool` (`apt install libsecret-tools`). Binaries are attached to
-each [GitHub release](https://github.com/DeeAjayi/ocluso/releases).
+each [GitHub release](https://github.com/ocluso/ocluso/releases).
 
 To check that a downloaded archive was built by this repository's release workflow and not changed since
 (releases after 0.15.0, with the [GitHub CLI](https://cli.github.com)):
 
 ```bash
-gh attestation verify ocluso_*.tar.gz --repo DeeAjayi/ocluso
+gh attestation verify ocluso_*.tar.gz --repo ocluso/ocluso
 ```
 
 The macOS app, with the CLI (macOS 14 or later):
 
 ```bash
-brew trust deeajayi/tap        # Homebrew 7 and later ask for this once
-brew install --cask deeajayi/tap/ocluso-app
+brew trust ocluso/tap        # Homebrew 7 and later ask for this once
+brew install --cask ocluso/tap/ocluso-app
 ```
 
-Or [download Ocluso.zip](https://github.com/DeeAjayi/ocluso/releases/latest/download/Ocluso.zip), unzip it and move
+Or [download Ocluso.zip](https://github.com/ocluso/ocluso/releases/latest/download/Ocluso.zip), unzip it and move
 Ocluso to Applications. It is signed and notarized by Apple. The app has its own copy of the CLI; install the CLI as well
 to use `ocluso` in a terminal.
 
@@ -48,7 +48,7 @@ To build from source, use the Go version listed in [`go.mod`](go.mod) or later. 
 and Touch ID helper also need the Xcode Command Line Tools.
 
 ```bash
-git clone https://github.com/DeeAjayi/ocluso && cd ocluso
+git clone https://github.com/ocluso/ocluso && cd ocluso
 ./install.sh            # CLI → ~/.local/bin/ocluso, app → ~/Applications/Ocluso.app
 ```
 
