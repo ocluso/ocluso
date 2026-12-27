@@ -1,7 +1,7 @@
 import SwiftUI
 
 // The top of Home, the same in Simple and Detailed (APP_DESIGN.md §6): what needs you, one line and one
-// button each, and four tiles that each open their page.
+// button each, and four tiles that each open their page. On a new Mac, the first steps (FirstSteps.swift) come instead.
 
 /// "6 things need you." or "Everything is in order.", the three most urgent and the tiles.
 struct HomeOverview: View {
@@ -12,12 +12,30 @@ struct HomeOverview: View {
     @ObservedObject private var alerts = AlertWatch.shared
     @ObservedObject private var pause = PauseState.shared
     @ObservedObject private var logins = Logins.shared
+    @ObservedObject private var first = FirstSteps.shared
 
     var body: some View {
         // An agent's question has its own card, with the field that answers it.
         let needs = nav.needs.filter { if case .ask = $0 { return false }; return true }
+        if first.stage == .open, store.loadState == .loaded, !store.hiddenTips.contains(FirstSteps.tip) { steps(needs) } else { overview(needs) }
+    }
+
+    /// A new Mac: the first steps, then what needs you besides them.
+    private func steps(_ needs: [Need]) -> some View {
+        let other = needs.filter { if case .tip(let t) = $0 { return !FirstStepsPlan.covers(t.id) }; return true }
+        return VStack(alignment: .leading, spacing: 14) {
+            FirstStepsCard()
+            if !other.isEmpty {
+                Text("Also needs you").font(.ui(size: 17, weight: .bold)).foregroundStyle(Palette.ink).padding(.top, 10).accessibilityAddTraits(.isHeader)
+                list(other)
+            }
+            EarlierLine()
+        }
+    }
+
+    private func overview(_ needs: [Need]) -> some View {
         let wide = width >= S(900)
-        VStack(alignment: .leading, spacing: 14) {
+        return VStack(alignment: .leading, spacing: 14) {
             Text(Self.headline(needs: needs.count, checked: store.loadState == .loaded && store.reportsLoaded, day: store.dayState))
                 .font(.ui(size: 24, weight: .bold)).tracking(-0.26).foregroundStyle(Palette.ink)
                 .accessibilityAddTraits(.isHeader)

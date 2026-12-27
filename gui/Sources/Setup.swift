@@ -681,12 +681,7 @@ struct Proof: View {
     /// The first thing an agent did with a key since the setup.
     private var use: AuditEntry? { store.activity.filter { $0.isAgent && $0.time > run.since && $0.event == "access" && !($0.tokens ?? []).isEmpty }.min { $0.time < $1.time } }
     private var agent: String? { ["claude", "codex", "gemini", "cursor"].first { id in store.setupStatus[id] == "set up" }.map(SetupRun.tool) }
-    private var ask: String {
-        let mine = store.tokens.filter { !($0.commands ?? []).isEmpty }
-        if mine.contains(where: { ($0.commands ?? []).contains("gh") }) { return "List my open pull requests with gh" }
-        if mine.contains(where: { ($0.commands ?? []).contains("npm") }) { return "Run npm whoami" }
-        return "Run this: ocluso run -t \(run.added ?? run.chosen.first?.name ?? store.tokens.first?.name ?? "NAME") -- true"
-    }
+    private var ask: String { store.tryOut(run.added ?? run.chosen.first?.name).ask }
 
     var body: some View {
         if !framed {

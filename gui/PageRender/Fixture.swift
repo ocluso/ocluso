@@ -283,6 +283,31 @@ enum Made {
         ]]
     }
 
+    // MARK: A new Mac
+
+    /// For the pictures of the first steps: nothing stored yet, then a key, then its first use. Set before anything is asked.
+    enum Fresh { case empty, stored, used }
+    nonisolated(unsafe) static var fresh: Fresh?
+
+    private static func freshAnswer(_ f: Fresh, _ args: [String]) -> CLI.Result? {
+        switch args[0] {
+        case "list":
+            var l = list
+            l["removed_keys"] = 0
+            l["tokens"] = f == .empty ? [] : Array((list["tokens"] as! [[String: Any]]).prefix(1))
+            return json(l)
+        case "log" where !args.contains("--trace") && !args.contains("--to"):
+            let use: [String: Any] = ["time": iso(ago(minutes: 1)), "id": "f1", "event": "access", "actor": "claude-code", "tokens": ["GITHUB_TOKEN"], "command": "gh pr list", "cwd": folder("web"), "pid": 4242, "session": "first", "result": "ok"]
+            return json(["entries": f == .used ? [use] : [], "path": "\(home)/.config/ocluso/audit.log"])
+        case "where": return json(["tokens": [[String: Any]]()])
+        case "trust": return json([[String: Any]]())
+        case "alerts": return json(["items": [[String: Any]]()])
+        case "level": return json(["broker_installed": false, "keys": [[String: Any]]()])
+        case "logins": return json(["logins": (1...10).map { ["tool": $0 < 10 ? "aws" : "terraform", "what": "profile \($0)", "state": "open"] }])
+        default: return nil
+        }
+    }
+
     // MARK: The answers
 
     private static func json(_ o: Any) -> CLI.Result {
@@ -296,6 +321,7 @@ enum Made {
     static func answer(_ args: [String], _ executable: String?) -> CLI.Result {
         let no = CLI.Result(code: 64, stdout: "", stderr: "unknown command")
         guard executable == nil, let verb = args.first else { return CLI.Result(code: 127, stdout: "", stderr: "not found") }
+        if let f = fresh, let a = freshAnswer(f, args) { return a }
         switch verb {
         case "list": return json(list)
         case "version": return CLI.Result(code: 0, stdout: "ocluso 0.16.0\n", stderr: "")

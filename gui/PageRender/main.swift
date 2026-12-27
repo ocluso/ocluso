@@ -64,6 +64,17 @@ struct RenderPages {
         ]
     }
 
+    /// Home on a new Mac, a picture for each stage. Only when named, on their own: they are of another made-up Mac.
+    @MainActor static var firstSteps: [Shot] {
+        [("first-steps-1-empty", Made.Fresh.empty), ("first-steps-2-stored", .stored), ("first-steps-3-used", .used)].map { name, stage in
+            page(name) { store, _ in
+                SetupRun.shared.leave() // past the welcome, as after Skip setup or its last step
+                Made.fresh = stage
+                await store.refresh()
+            }
+        }
+    }
+
     @MainActor static func main() {
         let args = Array(CommandLine.arguments.dropFirst())
         let out = URL(fileURLWithPath: args.first ?? "build/pages")
@@ -74,7 +85,12 @@ struct RenderPages {
             FileHandle.standardError.write(Data("Not drawn: \(NSHomeDirectory()) is not a made-up home folder. Run gui/render-pages.sh.\n".utf8))
             exit(2)
         }
+        let new = !only.isEmpty && only.allSatisfy { $0.hasPrefix("first-steps") }
+        if new { Made.fresh = .empty }
         CLI.canned = { Made.answer($0, $1) } // before anything touches TokenStore.shared
+        // macOS keeps this program's preferences under its own name, not in the made-up home, so what one run left
+        // (a new Mac's first steps) would show in the next one's pictures.
+        UserDefaults.standard.removePersistentDomain(forName: ProcessInfo.processInfo.processName)
         // The same dates and 24-hour times on every Mac, whatever its own region is.
         UserDefaults.standard.set("en_GB", forKey: "AppleLocale")
         UserDefaults.standard.set(["en-GB"], forKey: "AppleLanguages")
@@ -90,7 +106,7 @@ struct RenderPages {
             for e in store.activity { _ = SessionNames.shared.name(e.session) }
             try? await Task.sleep(for: .seconds(1))
             var failed = false
-            for s in shots where only.isEmpty || only.contains(s.name) {
+            for s in new ? firstSteps : shots where only.isEmpty || only.contains(s.name) {
                 NSApp.appearance = NSAppearance(named: s.light ? .aqua : .darkAqua)
                 let view = await s.open(store, nav)
                 let file = out.appendingPathComponent(s.name + ".png")
