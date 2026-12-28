@@ -174,6 +174,7 @@ secret managers, SSH keys, version managers, scripts and cron, and log tools:
 | `level --floor ask` | Every key is at least this; new keys start there. Anyone may raise it; lowering it is for people, with Touch ID from Ask up |
 | `edit NAME --level never-handed-out` | Choose one key's level. AI agents may raise it; lowering is for people, takes Touch ID from Ask up, and is logged |
 | `cleanup [FILE:LINE…] [--dry-run] [--yes] [--json]` | Remove shell-file lines, history entries and commands saved by Claude Code whose key ocluso already stores. Asks first. Humans only |
+| `cleanup --typed [HISTORY-FILE] [--dry-run] [--yes] [--json]` | Show the commands in your shell history that hold a key, as dots, also a key ocluso doesn't store, and delete them. Asks first; can't be undone. Humans only |
 | `running [--json]` | Programs and Docker containers, also stopped ones, holding keys ocluso didn't give them, with the fix for each. Names only. See [below](#what-holds-a-key-right-now) |
 | `unset NAME…` | Unset a key's variable in every open zsh and bash terminal, at its next prompt. For a key you exported by hand. Humans only |
 | `integrations [--json]` | Which tools and MCP servers are connected, and which are missing |
