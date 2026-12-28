@@ -151,3 +151,52 @@ func CleanHistory(path string, secrets map[string]string) (int, error) {
 	}
 	return h.Entries, replaceFile(path, joinLines(lines, trailingNL), joinLines(kept, trailingNL))
 }
+
+// HistoryEntry is one command in a history file, with the line it starts at.
+type HistoryEntry struct {
+	Line int
+	Text string
+}
+
+// split puts the entries that has says yes to apart from the lines of the rest.
+// Any line of a command counts for all of it.
+func split(path string, lines []string, has func(line string) bool) (hits []HistoryEntry, kept []string) {
+	id := entries(path, lines)
+	for i := 0; i < len(lines); {
+		end, hit := i, false
+		for ; end < len(lines) && id[end] == id[i]; end++ {
+			hit = hit || has(lines[end])
+		}
+		if hit {
+			hits = append(hits, HistoryEntry{i + 1, strings.Join(lines[i:end], "\n")})
+		} else {
+			kept = append(kept, lines[i:end]...)
+		}
+		i = end
+	}
+	return hits, kept
+}
+
+// FindEntries returns the commands in path with a line that has says yes to.
+// They are as typed, so whoever shows them hides the keys first.
+func FindEntries(path string, has func(line string) bool) ([]HistoryEntry, error) {
+	lines, _, err := readLines(path)
+	if err != nil {
+		return nil, err
+	}
+	hits, _ := split(path, lines, has)
+	return hits, nil
+}
+
+// DeleteEntries deletes those commands and returns how many went. No copy is kept.
+func DeleteEntries(path string, has func(line string) bool) (int, error) {
+	lines, trailingNL, err := readLines(path)
+	if err != nil {
+		return 0, err
+	}
+	hits, kept := split(path, lines, has)
+	if len(hits) == 0 {
+		return 0, nil
+	}
+	return len(hits), replaceFile(path, joinLines(lines, trailingNL), joinLines(kept, trailingNL))
+}

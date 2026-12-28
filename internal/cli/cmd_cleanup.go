@@ -50,12 +50,15 @@ func (a *App) cmdCleanup(in []string) error {
 	if err := a.refuseAgent("cleaning up shell files and history"); err != nil {
 		return err
 	}
-	p, err := parse(in, []spec{{"dry-run", "n", kBool}, {"yes", "y", kBool}, {"json", "", kBool}}, false)
+	p, err := parse(in, []spec{{"dry-run", "n", kBool}, {"yes", "y", kBool}, {"json", "", kBool}, {"typed", "", kBool}}, false)
 	if err != nil {
 		return err
 	}
 	if p.has("json") && !p.has("dry-run") && !p.has("yes") {
 		return usagef("--json needs --dry-run or --yes")
+	}
+	if p.has("typed") {
+		return a.cleanupTyped(p)
 	}
 	f, err := a.load()
 	if err != nil {

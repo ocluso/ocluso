@@ -24,6 +24,7 @@ struct PlainPage: View {
         var said: [(text: String, warn: Bool, command: String?)] = [] // who else can read it, and its fix
         var from = "" // the file, short: "web/.env"
         var to = ""   // what the file holds once the key is moved: "ocluso://NAME"
+        var spot: PlainResponse.Spot? // one that opens in place, with what to do
         let run: @MainActor () -> Void
     }
 
@@ -68,7 +69,7 @@ struct PlainPage: View {
         return out
     }
 
-    /// What Ocluso can't move for you: a line each, with what puts it right.
+    /// What Ocluso doesn't move by itself: each opens in place, with what puts it right.
     private var rest: [Place] { plain.others.map(other) }
 
     /// What only a command, or the user, can clean up.
@@ -79,29 +80,17 @@ struct PlainPage: View {
                                                      : ("server.rack", "Kubernetes logins", "kubectl reads them from this file, and so can any program.")
         case "aws": ("cloud.fill", "AWS keys in \(file)", "A file in ~/.aws besides credentials. Any program can read it.")
         case "aws_temporary": ("hourglass", "Temporary AWS keys", "They end by themselves. Until then any program can read them.")
-        case "history": ("clock.arrow.circlepath", "Shell history", "Typed in a command once. Replace each at its provider; ocluso cleanup takes out those Ocluso stores.")
+        case "history": ("clock.arrow.circlepath", "Shell history", "Typed in a command once, and kept with it ever since.")
         case "saved_commands": ("sparkles", "Commands Claude Code saved", "Saved when you chose \u{201C}don\u{2019}t ask again\u{201D}.")
-        case "passwords": ("key.fill", "Passwords in \(file)", "Take out those you no longer need.")
+        case "passwords": ("key.fill", "Passwords in \(file)", "Any program can read them.")
         default: ("doc.text.fill", "\(file) in \(Folder.name((s.file as NSString).deletingLastPathComponent))", "")
         }
-        // The button copies Ocluso's own command. Advice is said in words, and any other command (chmod, rm) gets a Copy beside it.
-        let fix = s.fix.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.flatMap { $0.isEmpty ? nil : $0 }
-        let command = Fix.command(fix, given: s.fix_command), whole = command?.hasPrefix("ocluso ") == true
-        let words = fix == command ? nil : fix
         var said: [(text: String, warn: Bool, command: String?)] = []
         if s.others_can_read == true {
             said.append(("Other users of this Mac can read it." + (s.keep_out.map { " Keep them out: \(Outside.text($0, max: 200))" } ?? ""), true, Fix.command(s.keep_out)))
         }
-        let inWords = command.map { words?.contains($0) == true } ?? false // the words already show the command
-        if let w = words { said.append((KeyWords.sentence(Outside.text(w, max: 300)), false, inWords && !whole ? command : nil)) }
-        if let c = command, !inWords { said.append(("Fix: \(Outside.text(c, max: 200))", false, whole ? nil : c)) }
         return Place(id: "other-" + s.id, symbol: symbol, title: title, detail: Folder.short(s.file), keys: s.names ?? [], unnamed: s.more ?? 0, what: s.isLogin ? s.what : "",
-                     note: note, button: whole ? "Copy Command" : "Show in Finder", said: said) { [store] in
-            guard whole, let fix = command else { return Nav.reveal(s.file) }
-            NSPasteboard.general.clearContents()
-            NSPasteboard.general.setString(fix, forType: .string)
-            store.succeeded("Copied. Paste it in a terminal: \(fix)")
-        }
+                     note: note, button: "Fix\u{2026}", said: said, spot: s) {}
     }
 
     /// "shop-api/.mcp.json": a file with the folder it is in.
@@ -152,10 +141,14 @@ struct PlainPage: View {
                 }
                 if !rest.isEmpty {
                     VStack(spacing: 0) {
-                        Text("Ocluso can\u{2019}t move \(rest.count == 1 ? "this" : "these") for you. \(rest.count == 1 ? "It says" : "Each says") what puts it right.")
+                        Text(rest.count == 1 ? "This one needs a decision from you. Fix shows what to do." : "These need a decision from you. Fix shows what to do for each.")
                             .font(.ui(size: 13)).foregroundStyle(Palette.soft).fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity, alignment: .leading)
                             .padding(.horizontal, 16).padding(.vertical, 12)
-                        ForEach(rest) { p in Hairline(); row(p) }
+                        ForEach(rest) { p in
+                            Hairline()
+                            row(p)
+                            if open == p.id, let s = p.spot { PlainFixCard(spot: s).padding(.horizontal, 16).padding(.bottom, 16).transition(.opacity) }
+                        }
                     }
                     .background(Palette.box, in: HomeTiles.shape)
                     .overlay(HomeTiles.shape.strokeBorder(Palette.separator))
@@ -269,8 +262,8 @@ struct PlainPage: View {
                     Menu("View file") { ForEach(p.files, id: \.path) { f in Button(Folder.short(f.path)) { store.sheet = .file(path: f.path, server: f.server) } } }
                         .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().font(.ui(size: 13, weight: .medium)).foregroundStyle(Palette.soft)
                 }
-                Button(p.button, action: p.run).buttonStyle(HomeButton()).disabled(store.loadState == .cliMissing)
-                    .accessibilityLabel("\(p.button), \(p.keys.count == 1 ? p.keys[0] : p.title)")
+                Button(open == p.id ? "Close" : p.button) { if p.spot != nil { withMotion { open = open == p.id ? nil : p.id } } else { p.run() } }.buttonStyle(HomeButton()).disabled(store.loadState == .cliMissing)
+                    .accessibilityLabel("\(open == p.id ? "Close" : p.button), \(p.keys.count == 1 ? p.keys[0] : p.title)")
                     .contextMenu { if let open = p.open { Button("Details", action: open) } }
             }
         }

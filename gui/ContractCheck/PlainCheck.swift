@@ -20,6 +20,21 @@ func checkPlain() {
     // The field wins over what `fix` looks to hold.
     check(Fix.command("Move them: ocluso logins move aws", given: "ocluso cleanup") == "ocluso cleanup", "fix_command comes first")
 
+    // What each row on Clean up offers. Nothing a program reads goes to the Trash.
+    let kube = PlainFix(spot(#"{"place":"kubernetes","file":"/Users/u/.kube/config","names":["a","b"],"fix":"ocluso kube move","kubectl_reads":true}"#))
+    check(kube.act == .run(["kube", "move", "--yes"]) && kube.button == "Move 2 logins", "the kubeconfig in use: \(kube)")
+    let copy = PlainFix(old)
+    check(copy.act == .trash && copy.steps.last?.command == "KUBECONFIG=~/.kube/config.old ocluso kube move", "a copy of it: \(copy)")
+    check(PlainFix(s).act == .trash && PlainFix(spot(#"{"place":"aws","file":"/Users/u/.aws/config","more":1,"fix":"if nothing uses this copy, delete it","fix_command":"rm ~/.aws/config"}"#)).act == .edit, "~/.aws/config is offered to the Trash")
+    check(PlainFix(spot(#"{"place":"history","file":"/Users/u/.zsh_history","more":1}"#)).act == .deleteTyped, "history")
+    let git = PlainFix(spot(#"{"place":"passwords","file":"/Users/u/.git-credentials","more":3}"#))
+    check(git.act == .trash && git.steps.first?.command?.hasPrefix("git config") == true, "git's passwords: \(git)")
+    check(PlainFix(spot(#"{"place":"passwords","file":"/Users/u/.netrc","more":1}"#)).act == .edit && PlainFix(spot(#"{"place":"aws_temporary","file":"/Users/u/.aws/cli/cache","more":1}"#)).act == .none, "a file that must stay")
+    check(PlainFix(spot(#"{"place":"saved_commands","file":"/Users/u/.claude/settings.json","more":1,"fix":"ocluso cleanup"}"#)).steps.first?.command == "ocluso cleanup", "ocluso's own command")
+    for p in ["kubernetes", "aws", "aws_temporary", "history", "passwords", "saved_commands", "config_files"] {
+        check(!PlainFix(spot(#"{"place":"\#(p)","file":"/Users/u/x","more":1}"#)).steps.isEmpty, "\(p) says nothing to do")
+    }
+
     // The same on a line of `report --json`.
     let i = try! Fmt.decoder().decode(ReportPage.Full.Place.Item.self, from: Data(#"{"where":"/Users/u/.aws/old_secret","keys":1,"others_can_read":true,"keep_out":"chmod 600 ~/.aws/old_secret","fix":"if nothing uses this copy, delete it","fix_command":"rm ~/.aws/old_secret"}"#.utf8))
     check(Fix.command(i.fix, given: i.fix_command) == "rm ~/.aws/old_secret" && i.others_can_read == true, "report: \(i)")

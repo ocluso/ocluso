@@ -209,6 +209,9 @@ ocluso cleanup ~/.zshrc:19        # just this line
   An open terminal keeps its own copy, which Ctrl-R still finds: zsh and bash load the cleaned files
   again at their next prompt. A key typed in an open terminal can be saved after the cleanup, so run
   it again to check.
+- **Keys typed in a command that ocluso doesn't store:** `ocluso cleanup --typed` shows those commands, with the
+  keys as dots, and deletes them if you say yes. Replace each key at its provider first: once the command is
+  gone, nothing says which key it was.
 - **Commands Claude Code saved:** "Yes, and don't ask again" writes the whole command, with any key in it, to
   `.claude/settings.local.json` in the project. `cleanup` takes such commands out of the `allow` list there and in
   `settings.json`, in every project Claude Code remembers, and leaves the rest of the file as it is. Claude Code

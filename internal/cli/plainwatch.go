@@ -259,7 +259,7 @@ func (l *plainLook) history(_ string, files []string) {
 				found[v] = true
 			}
 		}
-		l.add(plainSpot{Place: "history", File: file, More: len(found)})
+		l.add(plainSpot{Place: "history", File: file, More: len(found), Fix: typedFix(file)})
 	}
 }
 
@@ -453,7 +453,14 @@ func (l *plainLook) programs(_ string, _ []string) {
 func (l *plainLook) passwords(home string, _ []string) {
 	for _, x := range ownFiles {
 		file := filepath.Join(home, x.path)
-		if !contains(passwordFiles, x.path) || !isFile(file) {
+		if !contains(passwordFiles, x.path) {
+			continue
+		}
+		if !isFile(file) {
+			// One that was deleted is forgotten, or Clean up would keep it.
+			if sp := (plainSpot{Place: "passwords", File: file}); gone(file) && l.known[sp.id()].File != "" {
+				l.add(sp)
+			}
 			continue
 		}
 		found := map[string]bool{}
