@@ -10,6 +10,7 @@
 //   - Reversible with one command (teardown). If a file is unchanged since
 //     ocluso wrote it, the original bytes are restored exactly; otherwise
 //     only ocluso's block/keys are removed, keeping the user's later edits.
+//     A file that setup made is deleted only if nothing else is in it.
 package setup
 
 import (
@@ -682,14 +683,12 @@ func PlanTeardown(o Options) ([]Change, error) {
 
 // revertTarget returns the content after removing ocluso's changes.
 func (o Options) revertTarget(t target, rec *FileRecord, before string) (after string, del bool, action string, err error) {
-	if rec != nil && sha(before) == rec.AfterSHA {
-		if rec.Created {
-			return "", true, "delete", nil
-		}
-		if rec.Backup != "" {
-			if b, err := os.ReadFile(rec.Backup); err == nil && !strings.Contains(string(b), rcscan.Blank) {
-				return string(b), false, "restore", nil
-			}
+	// A file that setup made is not deleted because it is as setup left it: a
+	// later setup may have written it again around what the user added. Below,
+	// it goes only if nothing is left without ocluso's part.
+	if rec != nil && !rec.Created && rec.Backup != "" && sha(before) == rec.AfterSHA {
+		if b, err := os.ReadFile(rec.Backup); err == nil && !strings.Contains(string(b), rcscan.Blank) {
+			return string(b), false, "restore", nil
 		}
 	}
 	created := rec != nil && rec.Created
@@ -765,7 +764,8 @@ func (o Options) revertTarget(t target, rec *FileRecord, before string) (after s
 	if !changed {
 		return before, false, "", nil
 	}
-	if created && d.isEmptyObj() {
+	// Compared as text: a comment in an otherwise empty file is the user's.
+	if created && strings.Join(strings.Fields(d.src), "") == "{}" {
 		return "", true, "delete", nil
 	}
 	return d.src, false, "modify", nil
