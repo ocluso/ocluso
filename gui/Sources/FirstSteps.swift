@@ -158,9 +158,9 @@ struct FirstStepsCard: View {
 
     var body: some View {
         let plan = store.firstStepsPlan
-        VStack(alignment: .leading, spacing: 14) {
+        VStack(alignment: .leading, spacing: 16) {
             HStack(alignment: .firstTextBaseline, spacing: 12) {
-                Text(plan.headline).font(.ui(size: 24, weight: .bold)).tracking(-0.26).foregroundStyle(Palette.ink)
+                Text(plan.headline).font(.ui(size: 24, weight: .semibold)).foregroundStyle(Palette.ink)
                     .fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader)
                 Spacer(minLength: 8)
                 if plan.finished {
@@ -176,8 +176,7 @@ struct FirstStepsCard: View {
                     row(s, next: plan.next == s.kind, trial: plan.trial)
                 }
             }
-            .background(Palette.box, in: HomeTiles.shape)
-            .overlay(HomeTiles.shape.strokeBorder(Palette.separator))
+            .boxed()
         }
     }
 
@@ -188,7 +187,7 @@ struct FirstStepsCard: View {
                 if s.done { Image(systemName: "checkmark").font(.ui(size: 10, weight: .bold)).foregroundStyle(Palette.mint) }
                 else { Text("\(s.kind.rawValue + 1)").font(.ui(size: 11.5, weight: .medium)).monospacedDigit().foregroundStyle(next ? Palette.mint : Palette.faint) }
             }
-            .frame(width: S(22), height: S(22)).padding(.top, 3).accessibilityHidden(true)
+            .frame(width: S(22), height: S(22)).padding(.top, 4).accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
                 Text(s.title).font(.ui(size: 13, weight: .semibold)).foregroundStyle(s.done ? Palette.soft : Palette.ink)
                 Text(s.says).font(.ui(size: 13)).foregroundStyle(Palette.soft).fixedSize(horizontal: false, vertical: true)

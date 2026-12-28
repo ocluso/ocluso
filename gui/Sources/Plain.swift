@@ -81,7 +81,7 @@ struct PlainPage: View {
         case "aws": ("cloud.fill", "AWS keys in \(file)", "A file in ~/.aws besides credentials. Any program can read it.")
         case "aws_temporary": ("hourglass", "Temporary AWS keys", "They end by themselves. Until then any program can read them.")
         case "history": ("clock.arrow.circlepath", "Shell history", "Typed in a command once, and kept with it ever since.")
-        case "saved_commands": ("sparkles", "Commands Claude Code saved", "Saved when you chose \u{201C}don\u{2019}t ask again\u{201D}.")
+        case "saved_commands": ("text.alignleft", "Commands Claude Code saved", "Saved when you chose \u{201C}don\u{2019}t ask again\u{201D}.")
         case "passwords": ("key.fill", "Passwords in \(file)", "Any program can read them.")
         default: ("doc.text.fill", "\(file) in \(Folder.name((s.file as NSString).deletingLastPathComponent))", "")
         }
@@ -136,8 +136,7 @@ struct PlainPage: View {
                         .padding(.horizontal, 16).padding(.vertical, 12)
                         ForEach(all) { p in Hairline(); row(p) }
                     }
-                    .background(Palette.box, in: HomeTiles.shape)
-                    .overlay(HomeTiles.shape.strokeBorder(Palette.separator))
+                    .boxed()
                 }
                 if !rest.isEmpty {
                     VStack(spacing: 0) {
@@ -150,8 +149,7 @@ struct PlainPage: View {
                             if open == p.id, let s = p.spot { PlainFixCard(spot: s).padding(.horizontal, 16).padding(.bottom, 16).transition(.opacity) }
                         }
                     }
-                    .background(Palette.box, in: HomeTiles.shape)
-                    .overlay(HomeTiles.shape.strokeBorder(Palette.separator))
+                    .boxed()
                 }
                 others(ssh)
                 HStack(spacing: 4) {
@@ -203,8 +201,7 @@ struct PlainPage: View {
                     line("downloads", "Key files in Downloads", "Off. Ocluso can watch that folder and offer to store a key file that lands there. macOS asks you once.", button: "Watch", act: { store.watchDownloads = true }) { EmptyView() }
                 }
             }
-            .background(Palette.box, in: HomeTiles.shape)
-            .overlay(HomeTiles.shape.strokeBorder(Palette.separator))
+            .boxed()
         }
     }
 
@@ -230,7 +227,7 @@ struct PlainPage: View {
     private func row(_ p: Place) -> some View {
         let wide = nav.width >= 900
         return HStack(alignment: .center, spacing: 12) {
-            VStack(alignment: .leading, spacing: 3) {
+            VStack(alignment: .leading, spacing: 4) {
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
                     if p.keys.count == 1 && p.unnamed == 0 && !p.id.hasPrefix("other-") {
                         Text(p.keys[0]).font(.mono(size: 13, weight: .semibold)).foregroundStyle(Palette.ink).lineLimit(1).truncationMode(.middle)
@@ -279,8 +276,8 @@ private struct PlaceChip: View {
     let tone: Color
     var body: some View {
         Text(text).font(.mono(size: 11.5, weight: .medium)).foregroundStyle(tone).lineLimit(1).truncationMode(.middle)
-            .padding(.horizontal, 7).padding(.vertical, 3)
-            .overlay(RoundedRectangle(cornerRadius: 6, style: .continuous).strokeBorder(tone.opacity(0.6)))
+            .padding(.horizontal, 8).padding(.vertical, 2)
+            .overlay(Palette.segment.strokeBorder(tone.opacity(0.6)))
             .fixedSize()
     }
 }

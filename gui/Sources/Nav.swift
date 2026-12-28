@@ -559,7 +559,7 @@ final class Nav: ObservableObject {
         }
         if let f = store.openSSH.first {
             let n = store.openSSH.count
-            out.append(Tip(id: "ssh", symbol: "terminal", title: n == 1 ? "\(f.file) has no passphrase" : "\(n) SSH keys without a passphrase", short: store.openSSH.map(\.file).joined(separator: ", "),
+            out.append(Tip(id: "ssh", symbol: "key.horizontal", title: n == 1 ? "\(f.file) has no passphrase" : "\(n) SSH keys without a passphrase", short: store.openSSH.map(\.file).joined(separator: ", "),
                            text: "Any program can copy \(n == 1 ? "it" : "them"). Kept in Ocluso, ssh and git work as before and nothing gets the key.", button: n == 1 ? "Protect" : "Show", command: "ocluso keep \(Folder.quoted(f.path))") { [weak self, store] in if n == 1 { store.sheet = .keep(path: f.path, replacing: nil) } else { self?.go(.clean) } })
         }
         // A copy somewhere else still has the key from before it was replaced.
@@ -593,7 +593,7 @@ final class Nav: ObservableObject {
         for (name, e) in failedWith.sorted(by: { $0.value.time > $1.value.time }).prefix(2) {
             guard let t = store.tokens.first(where: { $0.name == name }), !t.needsAttention, (t.last_check?.at ?? .distantPast) < e.time, KeyWords.hasCheck(t) || !t.hasValue else { continue }
             let cmd = Outside.text(e.command ?? "A command", max: 40)
-            out.append(Tip(id: "failed-\(name)-\(Int(e.time.timeIntervalSince1970))", symbol: "exclamationmark.triangle", title: "\(cmd) failed", short: "It used \(name)",
+            out.append(Tip(id: "failed-\(name)-\(Int(e.time.timeIntervalSince1970))", symbol: "exclamationmark.triangle.fill", title: "\(cmd) failed", short: "It used \(name)",
                            text: "It ended with \(e.exit ?? "an error") \(Fmt.ago(e.time)). That may have nothing to do with \(name): a check tells.", button: "Check \(name)", command: "ocluso check \(name)") { [store] in Task { await store.check(name) } })
         }
         // Agents on this Mac that aren't connected, when others are: one card for all of them.

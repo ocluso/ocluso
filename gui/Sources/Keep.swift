@@ -45,7 +45,7 @@ struct KeyFileInfo: Codable, Hashable {
     var isSSH: Bool { pub?.isEmpty == false }
     static func symbol(_ kind: String) -> String {
         switch kind {
-        case "ssh", "putty": return "terminal"
+        case "ssh", "putty": return "key.horizontal"
         case "apple": return "apple.logo"
         case "google": return "cloud"
         case "github-app": return "chevron.left.forwardslash.chevron.right"
@@ -138,7 +138,7 @@ struct KeepView: View {
     private struct Result: Decodable { var name: String; var stays: String?; var warnings: [String]? }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
+        VStack(alignment: .leading, spacing: 16) {
             SheetTop(title: replacing.map { "Replace \($0.name)" } ?? "Store this key and clean up", same: "ocluso keep \(Folder.short(path))" + (replacing.map { " --replace \($0.name)" } ?? ""), intro: (path as NSString).lastPathComponent)
             if let p = plan { facts(p) } else if error == nil { ProgressView().frame(maxWidth: .infinity, minHeight: 80) }
             if let e = error { InlineError(text: e) }
@@ -153,7 +153,7 @@ struct KeepView: View {
             }
         }
         .font(.ui(size: 13)).foregroundStyle(Theme.ink)
-        .padding(22).frame(width: S(540)).fixedSize(horizontal: false, vertical: true).background(Theme.paper)
+        .padding(24).frame(width: S(540)).fixedSize(horizontal: false, vertical: true).background(Theme.paper)
         .interactiveDismissDisabled(working)
         .task { await load() }
     }
@@ -215,9 +215,9 @@ struct KeepView: View {
             Hairline()
             HStack(alignment: .firstTextBaseline, spacing: 12) {
                 Text(title).foregroundStyle(Theme.soft).frame(width: S(88), alignment: .leading)
-                VStack(alignment: .leading, spacing: 5) { content() }.frame(maxWidth: .infinity, alignment: .leading)
+                VStack(alignment: .leading, spacing: 4) { content() }.frame(maxWidth: .infinity, alignment: .leading)
             }
-            .padding(.vertical, 10)
+            .padding(.vertical, 12)
         }
     }
     private func note(_ s: String) -> some View { Text(s).font(.ui(size: 11.5)).foregroundStyle(Theme.faint).fixedSize(horizontal: false, vertical: true) }

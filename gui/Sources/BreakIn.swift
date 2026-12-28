@@ -198,14 +198,13 @@ struct BreakInPage: View {
                 if !board.problem.isEmpty { InlineError(text: board.problem) }
                 if !board.loaded {
                     // The list takes a while with many keys: the box the keys land in is there from the start.
-                    HStack(spacing: 10) {
+                    HStack(spacing: 8) {
                         ProgressView().controlSize(.small)
                         Text("Reading your keys and what used them. With many keys this can take 20 seconds.")
                             .font(.ui(size: 13)).foregroundStyle(Palette.soft).fixedSize(horizontal: false, vertical: true)
                     }
                     .padding(.horizontal, 16).frame(maxWidth: .infinity, minHeight: S(96), alignment: .leading)
-                    .background(Palette.box, in: HomeTiles.shape)
-                    .overlay(HomeTiles.shape.strokeBorder(Palette.separator))
+                    .boxed()
                     .accessibilityElement(children: .combine)
                 }
                 if !ocluso.isEmpty {
@@ -213,8 +212,7 @@ struct BreakInPage: View {
                         if !live.isEmpty || board.busy { main(live, wide: wide); Hairline() }
                         rows(ocluso, wide: wide)
                     }
-                    .background(Palette.box, in: HomeTiles.shape)
-                    .overlay(HomeTiles.shape.strokeBorder(Palette.separator))
+                    .boxed()
                 }
                 if !yours.isEmpty {
                     VStack(spacing: 0) {
@@ -222,15 +220,14 @@ struct BreakInPage: View {
                         Hairline()
                         rows(yours, wide: wide)
                     }
-                    .background(Palette.box, in: HomeTiles.shape)
-                    .overlay(HomeTiles.shape.strokeBorder(Palette.separator))
+                    .boxed()
                 }
                 if !done.isEmpty {
                     VStack(spacing: 0) {
                         said("Done: revoked, or a new key was stored \(BreakIn.words("24h")).")
                         rows(done, wide: wide)
                     }
-                    .overlay(HomeTiles.shape.strokeBorder(Palette.separator))
+                    .overlay(Palette.card.strokeBorder(Palette.separator))
                 }
                 then(wide: wide)
                 Text("Ocluso can\u{2019}t tell you a break-in happened or didn\u{2019}t; it shows what went through it. The same list in a terminal: ocluso hacked.")
@@ -253,7 +250,7 @@ struct BreakInPage: View {
     private func top(left: Int, done: Int, wide: Bool) -> some View {
         let words = VStack(alignment: .leading, spacing: 6) {
             Self.headline(loaded: board.loaded, keys: board.keys.count, left: left, done: done)
-                .font(.ui(size: 24, weight: .bold)).tracking(-0.2).fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader)
+                .font(.ui(size: 24, weight: .semibold)).fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader)
             Text(board.loaded && board.keys.isEmpty && board.problem.isEmpty
                  ? "There are no keys in Ocluso yet, so there is nothing to revoke here. Stop the agents, then end the sign-ins below."
                  : board.loaded && left == 0 && !board.keys.isEmpty ? "Each key is revoked or has a new one stored. End the sign-ins below, then see what used your keys."
@@ -265,7 +262,7 @@ struct BreakInPage: View {
             Segments(options: BreakIn.ranges.map { ($0.id, $0.name) }, selection: $board.since).disabled(board.busy).help("When it may have happened. Keys replaced since then are only revoked one by one")
         }
         return Group {
-            if wide { HStack(alignment: .top, spacing: 16) { words; Spacer(minLength: 10); since } } else { VStack(alignment: .leading, spacing: 10) { words; since } }
+            if wide { HStack(alignment: .top, spacing: 16) { words; Spacer(minLength: 8); since } } else { VStack(alignment: .leading, spacing: 12) { words; since } }
         }
     }
 
@@ -301,7 +298,7 @@ struct BreakInPage: View {
     private func main(_ live: [HackedResponse.Key], wide: Bool) -> some View {
         let n = live.count
         let aws = live.contains { $0.provider == "aws" }
-        let layout = wide ? AnyLayout(HStackLayout(spacing: 12)) : AnyLayout(VStackLayout(alignment: .leading, spacing: 10))
+        let layout = wide ? AnyLayout(HStackLayout(spacing: 12)) : AnyLayout(VStackLayout(alignment: .leading, spacing: 12))
         let lead = Text(board.busy ? "Revoking \(Fmt.count(board.all(.working).count, "key")). " : n == 1 ? "Ocluso can revoke this one right now. " : "Ocluso can revoke these right now. ").fontWeight(.semibold).foregroundColor(Palette.ink)
         let rest = Text(board.busy ? "Each one is checked with its provider afterwards." : board.asking ? (aws ? "This can\u{2019}t be undone, except at AWS." : "This can\u{2019}t be undone.") : "Everything that uses \(n == 1 ? "it" : "them") stops.")
             .foregroundColor(board.asking && !board.busy ? Palette.red : Palette.soft)
@@ -344,8 +341,7 @@ struct BreakInPage: View {
                 line("alerts", "Answer them", "Each of these is an alert you can open and answer.", button: "Open Alerts", wide: wide, act: { Nav.shared.go(.alerts) }) { EmptyView() }
             }
         }
-        .background(Palette.box, in: HomeTiles.shape)
-        .overlay(HomeTiles.shape.strokeBorder(Palette.separator))
+        .boxed()
     }
 
     private func line<Inside: View>(_ id: String, _ title: String, _ says: String, warn: String = "", button: String, wide: Bool, act: (@MainActor () -> Void)? = nil, @ViewBuilder inside: () -> Inside) -> some View {
@@ -353,7 +349,7 @@ struct BreakInPage: View {
         return VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: wide ? .center : .top, spacing: 12) {
                 let name = Text(title).font(.ui(size: 13, weight: .semibold)).foregroundStyle(Palette.ink)
-                let words = (Text(says).foregroundColor(Palette.soft) + Text(warn.isEmpty ? "" : " " + warn).foregroundColor(Palette.amber)).font(.ui(size: 13)).fixedSize(horizontal: false, vertical: true)
+                let words = (Said(says).foregroundColor(Palette.soft) + Text(warn.isEmpty ? "" : " " + warn).foregroundColor(Palette.amber)).font(.ui(size: 13)).fixedSize(horizontal: false, vertical: true)
                 if wide { name.frame(width: S(210), alignment: .leading); words.frame(maxWidth: .infinity, alignment: .leading) }
                 else { VStack(alignment: .leading, spacing: 2) { name; words }.frame(maxWidth: .infinity, alignment: .leading) }
                 Button(isOpen ? "Close" : button) { if let act { act() } else { withMotion { open = isOpen ? nil : id } } }
@@ -446,12 +442,9 @@ private struct TrailingIcon: LabelStyle {
     func makeBody(configuration c: Configuration) -> some View { HStack(spacing: 4) { c.title; c.icon.font(.ui(size: 10, weight: .bold)) } }
 }
 
-/// For the second press only: what it does can't be taken back.
+/// For what can't be taken back, or stops everything.
 struct DangerButton: ButtonStyle {
-    func makeBody(configuration c: Configuration) -> some View {
-        c.label.font(.ui(size: 13, weight: .semibold)).lineLimit(1).fixedSize().padding(.horizontal, S(11)).frame(minHeight: S(28))
-            .foregroundStyle(Theme.bg).background(Theme.bad, in: Theme.shape).opacity(c.isPressed ? 0.75 : 1).contentShape(Rectangle()).contentShape(.focusEffect, Theme.shape)
-    }
+    func makeBody(configuration c: Configuration) -> some View { ButtonFace(c: c, role: .danger) }
 }
 
 /// A choice between a few short words.
@@ -460,18 +453,16 @@ struct Segments: View {
     @Binding var selection: String
     @Environment(\.isEnabled) private var enabled
     var body: some View {
-        HStack(spacing: 0) {
-            ForEach(Array(options.enumerated()), id: \.element.id) { i, o in
+        HStack(spacing: 2) {
+            ForEach(options, id: \.id) { o in
                 let on = o.id == selection
-                if i > 0 { Rectangle().fill(Theme.edge).frame(width: 1) }
                 Button { selection = o.id } label: {
-                    Text(o.name).font(.ui(size: 13, weight: .medium)).lineLimit(1).fixedSize().padding(.horizontal, S(11)).frame(minHeight: S(26))
-                        .foregroundStyle(on ? Theme.bg : Theme.soft).background(on ? Theme.ink : .clear).contentShape(Rectangle())
+                    Text(o.name).fixedSize().segment(on)
                 }
                 .buttonStyle(.plain).accessibilityAddTraits(on ? .isSelected : [])
             }
         }
-        .fixedSize().clipShape(Theme.shape).overlay(Theme.shape.strokeBorder(Theme.edge).allowsHitTesting(false)).opacity(enabled ? 1 : 0.5)
+        .segmentGroup().fixedSize().opacity(enabled ? 1 : 0.45)
     }
 }
 
@@ -498,7 +489,7 @@ private struct SignOutList: View {
                     Spacer(minLength: 8)
                     if let u = t.page { link(u, t.name) }
                 }
-                .padding(.horizontal, 12).padding(.vertical, 9)
+                .padding(.horizontal, 12).padding(.vertical, 8)
                 .accessibilityElement(children: .contain)
             }
             ForEach(Array(Self.places.enumerated()), id: \.offset) { i, p in
@@ -511,7 +502,7 @@ private struct SignOutList: View {
                 .padding(.horizontal, 12).frame(minHeight: S(40))
             }
         }
-        .background(Palette.window, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+        .background(Palette.window, in: Palette.control)
     }
 
     private func tick(_ id: String, _ name: String) -> some View {
@@ -566,17 +557,15 @@ private struct StopEverything: View {
                 else { VStack(alignment: .leading, spacing: 2) { name; words }.frame(maxWidth: .infinity, alignment: .leading) }
                 if since == nil {
                     Button { Task { await stop() } } label: {
-                        Text("Stop everything").font(.ui(size: 13, weight: .semibold)).foregroundStyle(.white).lineLimit(1).fixedSize().padding(.horizontal, 12).frame(height: S(28))
-                            .background(Palette.red, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+                        Text("Stop everything")
                     }
-                    .buttonStyle(.plain).disabled(working)
+                    .buttonStyle(DangerButton()).disabled(working)
                 }
             }
             if let e = error { InlineError(text: e) }
         }
         .padding(.horizontal, 16).padding(.vertical, 12).frame(maxWidth: .infinity, alignment: .leading)
-        .background(Palette.box, in: HomeTiles.shape)
-        .overlay(HomeTiles.shape.strokeBorder(since == nil ? Palette.red.opacity(0.45) : Palette.separator))
+        .boxed(edge: since == nil ? Palette.red.opacity(0.45) : Palette.separator)
         .accessibilityElement(children: .contain)
         .task { await load() }
     }

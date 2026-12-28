@@ -113,8 +113,8 @@ struct DecoysCard: View {
     @State private var confirmRemove = false
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(alignment: .firstTextBaseline, spacing: 10) {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
                 Image(systemName: "scope").foregroundStyle(touched ? Palette.red : Palette.faint).accessibilityHidden(true)
                 Text("Decoys").font(.ui(size: 13, weight: .semibold)).foregroundStyle(Palette.ink).accessibilityAddTraits(.isHeader)
                 Text(summary).font(.ui(size: 11.5)).foregroundStyle(touched ? Palette.red : Palette.soft)
@@ -139,9 +139,8 @@ struct DecoysCard: View {
                 Text(f).font(.ui(size: 11.5)).foregroundStyle(Palette.faint)
             }
         }
-        .padding(.horizontal, 16).padding(.vertical, 14)
-        .background(Palette.box, in: Palette.card)
-        .overlay(Palette.card.strokeBorder(touched ? Palette.red.opacity(0.5) : Palette.separator))
+        .padding(.horizontal, 16).padding(.vertical, 12)
+        .boxed(edge: touched ? Palette.red.opacity(0.5) : Palette.separator)
         .task { if fixed == nil { await watch.refresh() } }
         .onChange(of: alerts.items) { if fixed == nil { Task { await watch.refresh() } } }
         .sheet(isPresented: $planting) { DecoySetupSheet { planting = false } }
@@ -178,7 +177,7 @@ struct DecoysCard: View {
             }
             .font(.ui(size: 11.5)).fixedSize()
         }
-        .padding(.vertical, 7)
+        .padding(.vertical, 8)
     }
 }
 
@@ -202,8 +201,8 @@ struct DecoySetupSheet: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            Text("Plant decoy keys").font(.ui(size: 24, weight: .bold)).accessibilityAddTraits(.isHeader)
+        VStack(alignment: .leading, spacing: 16) {
+            Text("Plant decoy keys").font(.ui(size: 24, weight: .semibold)).accessibilityAddTraits(.isHeader)
             Text("Fake keys that look real, where malware and curious agents look first. Nothing real uses them, so anything that does is caught; an agent that does is paused. They work nowhere, and you can take them all out again.")
                 .font(.ui(size: 13)).foregroundStyle(Palette.soft).fixedSize(horizontal: false, vertical: true)
             Group {
@@ -211,15 +210,15 @@ struct DecoySetupSheet: View {
                     VStack(spacing: 0) {
                         ForEach(Array(plan.steps.enumerated()), id: \.element.id) { i, s in step(s).overlay(alignment: .top) { if i > 0 { Divider() } } }
                     }
-                    .padding(.horizontal, 14).padding(.vertical, 4)
-                    .background(Palette.box, in: Palette.card).overlay(Palette.card.strokeBorder(Palette.separator))
+                    .padding(.horizontal, 16).padding(.vertical, 4)
+                    .boxed()
                 } else if let failed {
                     Text(failed).font(.ui(size: 13)).foregroundStyle(Palette.red)
                 } else {
                     HStack(spacing: 8) { ProgressView().controlSize(.small); Text("Looking for places\u{2026}").foregroundStyle(Palette.soft) }
                 }
             }
-            HStack(spacing: 10) {
+            HStack(spacing: 8) {
                 if let answer {
                     Text(answer).font(.ui(size: 13, weight: .semibold)).foregroundStyle(Palette.green)
                     Spacer()
@@ -247,8 +246,8 @@ struct DecoySetupSheet: View {
         let on = ok && !off.contains(s.id)
         return HStack(alignment: .firstTextBaseline, spacing: 12) {
             Button { if on { off.insert(s.id) } else { off.remove(s.id) } } label: {
-                RoundedRectangle(cornerRadius: 5, style: .continuous).fill(on ? Palette.mintFill : .clear)
-                    .overlay(RoundedRectangle(cornerRadius: 5, style: .continuous).strokeBorder(on ? Palette.mintFill : Palette.separator, lineWidth: 1.5))
+                Palette.mark.fill(on ? Palette.mintFill : .clear)
+                    .overlay(Palette.mark.strokeBorder(on ? Palette.mint : Palette.edge, lineWidth: 1.5))
                     .overlay { if on { Image(systemName: "checkmark").font(.ui(size: 10, weight: .bold)).foregroundStyle(Palette.onMint) } }
                     .frame(width: 18, height: 18)
             }
@@ -260,7 +259,7 @@ struct DecoySetupSheet: View {
                 .font(.ui(size: 11.5)).foregroundStyle(ok ? Palette.green : Palette.faint).lineLimit(1).fixedSize()
                 .help(Outside.text(s.skip ?? "", max: 300))
         }
-        .padding(.vertical, 9).opacity(ok ? 1 : 0.6)
+        .padding(.vertical, 8).opacity(ok ? 1 : 0.6)
     }
 
     /// The first line that holds a value, cut short as the CLI gives it.
@@ -291,7 +290,7 @@ struct DecoySetupSheet: View {
         for p in projects { if let f = p.file { args += ["--in", (f as NSString).deletingLastPathComponent] } }
         let r = await CLI.run(args + ["--yes"], timeout: 60)
         await watch.refresh()
-        if r.ok { answer = "\(Fmt.count(steps.count, "decoy")) planted. Keys \u{2192} Decoys lists them, and Remove takes them out." } else { failed = r.message }
+        if r.ok { answer = "\(Fmt.count(steps.count, "decoy")) planted. Keys \u{203A} Decoys lists them, and Remove takes them out." } else { failed = r.message }
     }
 }
 
@@ -319,13 +318,13 @@ struct DecoyHitPage: View {
     var body: some View { Scroll { content } }
 
     var content: some View {
-            VStack(alignment: .leading, spacing: 14) {
+            VStack(alignment: .leading, spacing: 16) {
                 VStack(alignment: .leading, spacing: 6) {
-                    Text((d?.test == true ? "TEST \u{00B7} " : "DECOY KEY USED \u{00B7} ") + alert.at.formatted(date: .omitted, time: .shortened))
+                    Text((d?.test == true ? "Test \u{00B7} " : "Decoy key used \u{00B7} ") + alert.at.formatted(date: .omitted, time: .shortened))
                         .font(.ui(size: 11.5, weight: .semibold)).foregroundStyle(Palette.red)
                     (Text(d?.test == true ? "This is what a decoy alert looks like." : "\(who) \(d?.signal == 1 ? "went looking for keys" : "used a decoy key")." + (paused ? " " : ""))
                         + Text(paused ? "Its conversation is paused." : "").foregroundColor(Palette.faint))
-                        .font(.ui(size: 24, weight: .bold)).tracking(-0.2).foregroundStyle(Palette.ink).fixedSize(horizontal: false, vertical: true)
+                        .font(.ui(size: 24, weight: .semibold)).foregroundStyle(Palette.ink).fixedSize(horizontal: false, vertical: true)
                         .accessibilityAddTraits(.isHeader)
                     Text(d?.test == true
                          ? "Nothing was touched. A real alert names who touched which decoy, where, and what it tried."
@@ -355,9 +354,9 @@ struct DecoyHitPage: View {
                 }
             }
         }
-        .padding(.horizontal, 18).padding(.vertical, 8)
+        .padding(.horizontal, 16).padding(.vertical, 8)
         .frame(maxWidth: 900, alignment: .leading)
-        .background(Palette.box, in: Palette.card).overlay(Palette.card.strokeBorder(Palette.red.opacity(0.5)))
+        .boxed(edge: Palette.red.opacity(0.5))
     }
 
     private func stepRow(at: Date, red: Bool, text: String) -> some View {
@@ -367,7 +366,7 @@ struct DecoyHitPage: View {
             Text(text).font(.ui(size: 13)).foregroundStyle(Palette.ink).fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
             Spacer(minLength: 0)
         }
-        .padding(.vertical, 7).frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.vertical, 8).frame(maxWidth: .infinity, alignment: .leading)
     }
 
     /// Which decoy, where, and who is behind it.
@@ -391,7 +390,7 @@ struct DecoyHitPage: View {
     }
 
     private var actions: some View {
-        HStack(spacing: 10) {
+        HStack(spacing: 8) {
             if let answer {
                 Text(answer).font(.ui(size: 13, weight: .semibold)).foregroundStyle(Palette.green)
             } else if d?.test == true {
@@ -405,7 +404,7 @@ struct DecoyHitPage: View {
                     Button("That\u{2019}s fine") { Task { await AlertWatch.shared.ok([alert.id]); answer = "Noted. The decoy stays where it is." } }
                         .buttonStyle(HomeButton())
                 }
-                Button("Think someone got in?") { nav.go(.breakIn) }.buttonStyle(RedButton())
+                Button("Think someone got in?") { nav.go(.breakIn) }.buttonStyle(DangerButton())
                     .help("Break-in: revoke the real keys it could have reached, and replace them. Ocluso never does this by itself")
             }
             Spacer(minLength: 8)
@@ -420,17 +419,5 @@ struct DecoyHitPage: View {
         guard r.ok else { return TokenStore.shared.failed(r.message) }
         await AlertWatch.shared.ok([alert.id])
         answer = "Resumed. The decoy stays where it is."
-    }
-}
-
-/// The one red button: Break-in, from a decoy alert (canvas "Moment · decoy hit").
-struct RedButton: ButtonStyle {
-    func makeBody(configuration c: Configuration) -> some View {
-        c.label.font(.ui(size: 13, weight: .semibold)).lineLimit(1).fixedSize()
-            .padding(.horizontal, 12).frame(minHeight: 28)
-            .foregroundStyle(.white)
-            .background(Palette.red, in: Theme.shape)
-            .opacity(c.isPressed ? 0.75 : 1)
-            .contentShape(Rectangle())
     }
 }

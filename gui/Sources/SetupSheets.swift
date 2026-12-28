@@ -14,7 +14,7 @@ struct SheetFrame<Content: View, Buttons: View>: View {
     @ViewBuilder var content: Content
     @ViewBuilder var buttons: Buttons
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
+        VStack(alignment: .leading, spacing: 16) {
             SheetTop(title: title, same: same, intro: intro)
             content
             HStack(spacing: 8) {
@@ -24,7 +24,7 @@ struct SheetFrame<Content: View, Buttons: View>: View {
             }
             .controlSize(.large)
         }
-        .padding(.horizontal, 24).padding(.top, 22).padding(.bottom, 18)
+        .padding(.horizontal, 24).padding(.top, 24).padding(.bottom, 16)
         .frame(width: width).fixedSize(horizontal: false, vertical: true)
         .background(Palette.window)
     }
@@ -35,13 +35,13 @@ struct SheetBox<Rows: View>: View {
     @ViewBuilder var rows: Rows
     var body: some View {
         VStack(spacing: 0) { _VariadicView.Tree(Lined()) { rows } }
-            .padding(.horizontal, 14).padding(.vertical, 2)
-            .background(Palette.box, in: Palette.card).overlay(Palette.card.strokeBorder(Palette.separator))
+            .padding(.horizontal, 16).padding(.vertical, 2)
+            .boxed()
     }
     private struct Lined: _VariadicView_MultiViewRoot {
         func body(children: _VariadicView.Children) -> some View {
             ForEach(Array(children.enumerated()), id: \.element.id) { i, child in
-                if i > 0 { Palette.separator.frame(height: 1) }
+                if i > 0 { Hairline(out: Space.box) }
                 child
             }
         }
@@ -66,7 +66,7 @@ struct SheetRow<Trailing: View>: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
             trailing
         }
-        .padding(.vertical, 9).opacity(on?.wrappedValue == false ? 0.6 : 1)
+        .padding(.vertical, 8).opacity(on?.wrappedValue == false ? 0.6 : 1)
     }
 }
 extension SheetRow where Trailing == EmptyView {
@@ -127,14 +127,14 @@ struct AgentSetupView: View {
                     if !nothing { SheetRow(label: "Show", value: "Every changed line", mono: false, labelWidth: 130, on: $showLines) }
                 }
                 if showLines, !nothing {
-                    SetupChanges(text: diff).frame(height: 240).background(Palette.box, in: Palette.card).overlay(Palette.card.strokeBorder(Palette.separator))
+                    SetupChanges(text: diff).frame(height: 240).boxed()
                 }
                 Text(disconnect ? "Files you haven\u{2019}t touched since are restored exactly." : "Your own settings stay. Disconnect undoes all of it. Agents can still read files they reach: Lock down closes that.")
                     .font(.ui(size: 13)).foregroundStyle(Palette.faint).fixedSize(horizontal: false, vertical: true)
             }
         } buttons: {
             if working { ProgressView().controlSize(.small) }
-            Button(done.isEmpty && !nothing ? "Cancel" : "Done") { dismiss() }.buttonStyle(PillButton()).keyboardShortcut(.cancelAction).disabled(working)
+            Button(done.isEmpty && !nothing ? "Cancel" : "Done") { dismiss() }.buttonStyle(MainButton(strong: false)).keyboardShortcut(.cancelAction).disabled(working)
             if planFailed { Button("Try again") { Task { await plan() } }.buttonStyle(MintButton()).disabled(working) }
             else if done.isEmpty, !nothing {
                 Button(disconnect ? "Disconnect" : "Connect") { Task { await apply() } }.buttonStyle(MintButton()).keyboardShortcut(.defaultAction)
@@ -303,7 +303,7 @@ struct ImportFileView: View {
             if let e = error { InlineError(text: e) }
         } buttons: {
             if working { ProgressView().controlSize(.small) }
-            Button(done.isEmpty ? "Cancel" : "Done") { dismiss() }.buttonStyle(PillButton()).keyboardShortcut(.cancelAction).disabled(working)
+            Button(done.isEmpty ? "Cancel" : "Done") { dismiss() }.buttonStyle(MainButton(strong: false)).keyboardShortcut(.cancelAction).disabled(working)
             if done.isEmpty { Button("Import \(chosen.count)") { Task { await run() } }.buttonStyle(MintButton()).keyboardShortcut(.defaultAction).disabled(working || chosen.isEmpty) }
         }
         .interactiveDismissDisabled(working)

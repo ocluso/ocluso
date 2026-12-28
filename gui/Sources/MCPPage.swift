@@ -90,8 +90,7 @@ struct MCPPage: View {
                 }
             }
         }
-        .background(Palette.box, in: HomeTiles.shape)
-        .overlay(HomeTiles.shape.strokeBorder(Palette.separator))
+        .boxed()
     }
 
     /// "3 MCP servers in 2 apps." With nothing to do, it also says that none keeps a key in plain text.
@@ -131,14 +130,13 @@ struct MCPPage: View {
                 if tips.count > 3 {
                     Hairline()
                     Button { allNeeds.toggle() } label: {
-                        Text(allNeeds ? "Show fewer" : "Show all \(tips.count) \u{2192}").font(.ui(size: 13)).foregroundStyle(Palette.mint)
+                        (allNeeds ? Text("Show fewer") : Onward("Show all \(tips.count)")).font(.ui(size: 13)).foregroundStyle(Palette.mint)
                             .frame(maxWidth: .infinity, minHeight: S(42), alignment: .leading).padding(.horizontal, 16).contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
                 }
             }
-            .background(Palette.box, in: HomeTiles.shape)
-            .overlay(HomeTiles.shape.strokeBorder(Palette.separator))
+            .boxed()
         }
     }
 
@@ -196,19 +194,18 @@ struct MCPPage: View {
         if !keyed.isEmpty { diagram(keyed) }
         VStack(spacing: 0) {
             HStack {
-                Text("SERVER · STARTED BY").frame(maxWidth: .infinity, alignment: .leading)
-                Text("STARTS · 24 H").frame(width: 150, alignment: .leading)
-                Text("ITS KEY").frame(width: 260, alignment: .leading)
+                Text("Server · started by").frame(maxWidth: .infinity, alignment: .leading)
+                Text("Starts · 24 h").frame(width: 150, alignment: .leading)
+                Text("Its key").frame(width: 260, alignment: .leading)
             }
-            .font(.ui(size: 11.5, weight: .semibold)).tracking(0.5).foregroundStyle(Palette.faint)
-            .padding(.horizontal, 14).padding(.vertical, 8)
+            .font(.ui(size: 11.5, weight: .semibold)).foregroundStyle(Palette.faint)
+            .padding(.horizontal, 16).padding(.vertical, 8)
             ForEach(sorted(all)) { s in
-                row(s).overlay(alignment: .top) { Palette.separator.frame(height: 1) }
+                row(s).overlay(alignment: .top) { Hairline() }
             }
         }
-        .background(Palette.card.fill(Palette.box))
-        .overlay(Palette.card.strokeBorder(Palette.separator))
-        HStack(spacing: 14) {
+        .boxed()
+        HStack(spacing: 12) {
             LegendItem(look: .bar, text: "each time an app started the server")
             Spacer()
         }
@@ -234,14 +231,14 @@ struct MCPPage: View {
             for k in s.keys ?? [] {
                 if s.status == "exposed" { listed[k] = .refused } else if starts.reduce(0, +) == 0 { listed[k] = .unused } else { lane.reach[k] = Reach(uses: starts.reduce(0, +)) }
             }
-            return MapRow(lane: lane, height: 48, listed: listed, label: AnyView(LaneLabel(lane: lane, note: s.status == "exposed" ? "key in plain text" : nil, noteTone: Palette.red)
+            return MapRow(lane: lane, height: S(52), listed: listed, label: AnyView(LaneLabel(lane: lane, note: s.status == "exposed" ? "key in plain text" : nil, noteTone: Palette.red)
                 .accessibilityElement(children: .combine).modifier(SpeaksLane(note: s.status == "exposed" ? "key in plain text" : nil))))
         }
         var where_: [String: (String, Node.Tone)] = [:]
         for s in servers { for k in s.keys ?? [] { where_[k] = s.status == "exposed" ? ("in \(s.file.map { ($0 as NSString).lastPathComponent } ?? "a settings file")", .bad) : (where_[k] ?? ("in Ocluso", .good)) } }
         let nodes = where_.keys.sorted().map { k in MapNode(id: k, name: k, state: where_[k]!.0, tone: where_[k]!.1, openTitle: store.tokens.contains { $0.name == k } ? "Open \(k)" : nil) }
         return MapBox {
-            LaneMap(rows: rows, nodes: nodes, axis: axisLabels(.day, now: now), nodesTitle: "ITS KEY", now: now, focus: $focus, focusLane: $focusLane, open: { n in nav.open(.key(n.id)) })
+            LaneMap(rows: rows, nodes: nodes, axis: axisLabels(.day, now: now), nodesTitle: "Its key", now: now, focus: $focus, focusLane: $focusLane, open: { n in nav.open(.key(n.id)) })
         } foot: {
             LegendItem(look: .bar, text: "each time an app started it")
             LegendItem(look: .refused, text: "key written in the app's settings file")
@@ -269,9 +266,8 @@ struct MCPPage: View {
                 Text(f).font(.ui(size: 13, design: .monospaced)).foregroundStyle(Palette.soft).textSelection(.enabled)
             }
         }
-        .padding(14).frame(maxWidth: .infinity, alignment: .leading)
-        .background(Palette.card.fill(Palette.box))
-        .overlay(Palette.card.strokeBorder(Palette.red.opacity(0.45)))
+        .padding(16).frame(maxWidth: .infinity, alignment: .leading)
+        .boxed(edge: Palette.red.opacity(0.45))
     }
 
     private func row(_ s: Server) -> some View {
@@ -283,11 +279,11 @@ struct MCPPage: View {
         }
         let starts = Self.starts(s.server, entries: store.activity)
         return HStack(spacing: 0) {
-            VStack(alignment: .leading, spacing: 3) {
+            VStack(alignment: .leading, spacing: 4) {
                 Text("\(s.heading) · \(s.appName ?? "an app")").font(.ui(size: 13, weight: .semibold)).foregroundStyle(Palette.ink).lineLimit(1).truncationMode(.middle)
                 HStack(spacing: 6) {
-                    Text(look.0).font(.ui(size: 11.5, weight: .medium)).foregroundStyle(look.1)
-                        .padding(.horizontal, 6).frame(height: 18).background(look.1.opacity(0.12), in: RoundedRectangle(cornerRadius: 4))
+                    Text(look.0).font(.ui(size: 11.5, weight: .semibold)).foregroundStyle(look.1)
+                        .padding(.horizontal, 8).padding(.vertical, 2).background(look.1.opacity(0.14), in: Capsule())
                     if let f = s.folder { Text(Folder.short(f)).font(.ui(size: 11.5)).foregroundStyle(Palette.faint).lineLimit(1).truncationMode(.middle) }
                 }
             }
@@ -313,7 +309,7 @@ struct MCPPage: View {
             }
             .frame(width: 260, alignment: .leading)
         }
-        .padding(.horizontal, 14).padding(.vertical, 10)
+        .padding(.horizontal, 16).padding(.vertical, 12)
         .accessibilityElement(children: .combine)
     }
 

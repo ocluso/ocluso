@@ -156,7 +156,7 @@ private struct Glyph<Content: View>: View {
         let boxed = size >= 34
         content.frame(width: size * (boxed ? 0.5 : 0.68), height: size * (boxed ? 0.5 : 0.68))
             .frame(width: size, height: size)
-            .background { if boxed { RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Theme.raised).strokeBorder(Theme.line) } }
+            .background { if boxed { Palette.control.fill(Theme.raised).strokeBorder(Theme.line) } }
             .accessibilityHidden(true)
     }
 }
@@ -167,7 +167,7 @@ struct SymbolMark: View {
     var tint = Theme.soft
     var size: CGFloat = 22
     var body: some View {
-        Glyph(size: size) { Image(systemName: symbol.replacingOccurrences(of: ".fill", with: "")).font(.system(size: size * (size >= 34 ? 0.42 : 0.62), weight: .medium)) }.foregroundStyle(tint)
+        Glyph(size: size) { Image(systemName: symbol.hasPrefix("exclamationmark") ? symbol : symbol.replacingOccurrences(of: ".fill", with: "")).font(.system(size: size * (size >= 34 ? 0.42 : 0.62), weight: .medium)) }.foregroundStyle(tint)
     }
 }
 
@@ -234,7 +234,7 @@ struct ActorMark: View {
 struct InlineError: View {
     let text: String
     var body: some View {
-        Label(text, systemImage: "exclamationmark.triangle.fill").foregroundStyle(Theme.bad).font(.callout)
+        Label(text, systemImage: "exclamationmark.triangle.fill").foregroundStyle(Theme.bad).font(.ui(size: 13))
             .lineLimit(6).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
     }
 }
@@ -245,14 +245,14 @@ struct Chip: View {
     var body: some View {
         Text(text).font(.ui(size: 13, design: .monospaced)).lineLimit(1).truncationMode(.middle)
             .padding(.horizontal, 6).padding(.vertical, 2)
-            .background(Theme.field, in: RoundedRectangle(cornerRadius: 4, style: .continuous))
+            .background(Theme.field, in: Palette.mark)
             .foregroundStyle(Theme.ink)
     }
 }
 
 struct ChipRow: View {
     let items: [String]
-    var body: some View { FlowLayout(spacing: 5) { ForEach(items, id: \.self) { Chip(text: $0) } } }
+    var body: some View { FlowLayout(spacing: 6) { ForEach(items, id: \.self) { Chip(text: $0) } } }
 }
 
 struct FlowLayout: Layout {
@@ -305,7 +305,7 @@ struct CommandSnippet: View {
             .buttonStyle(.plain).help("Copy this command").accessibilityLabel(copied ? "Copied" : "Copy command")
         }
         .font(.ui(size: 13, design: .monospaced)).foregroundStyle(Theme.ink)
-        .padding(.horizontal, 10).padding(.vertical, 7)
+        .padding(.horizontal, 12).padding(.vertical, 8)
         .background(Theme.field, in: Theme.shape)
         .overlay(Theme.shape.strokeBorder(Theme.line))
     }

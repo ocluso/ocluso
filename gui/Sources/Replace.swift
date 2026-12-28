@@ -58,9 +58,9 @@ struct ReplaceFlow: View {
                 row(3, canCheck ? "Ocluso checks it" : "Try it") { check }
                 row(4, "Revoke the old key", last: true) { if isStored { revoke } }
             }
-            .padding(.horizontal, 22).padding(.top, 18)
-            if let e = error { InlineError(text: e).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 22).padding(.top, 6) }
-            footer.padding(.horizontal, 22).padding(.vertical, 18)
+            .padding(.horizontal, 24).padding(.top, 16)
+            if let e = error { InlineError(text: e).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 24).padding(.top, 6) }
+            footer.padding(.horizontal, 24).padding(.vertical, 16)
         }
         .frame(width: S(540)).fixedSize(horizontal: false, vertical: true)
         .background(Theme.paper)
@@ -91,13 +91,13 @@ struct ReplaceFlow: View {
     }
 
     private var header: some View {
-        VStack(alignment: .leading, spacing: 14) {
+        VStack(alignment: .leading, spacing: 16) {
             SheetTop(title: "Replace \(token.name)", same: "ocluso rotate \(token.name)",
                      intro: (token.rotated_at == nil ? "" : "Last replaced \(Fmt.ago(token.rotated_at)). ") + (token.writesElsewhere ? "Make a new one, paste it, and Ocluso writes it to \(token.storeLabel)." : "Make a new one, paste it, and Ocluso keeps every copy it knows in step."))
             SheetSteps(labels: ["Make a new one", "Paste it", canCheck ? "Check it" : "Try it", "Revoke the old one"], current: step)
                 .animation(reduceMotion ? nil : .easeInOut(duration: 0.3), value: step)
         }
-        .padding(.horizontal, 22).padding(.top, 20)
+        .padding(.horizontal, 24).padding(.top, 24)
     }
 
     // MARK: Steps
@@ -108,9 +108,9 @@ struct ReplaceFlow: View {
         return HStack(alignment: .top, spacing: 12) {
             VStack(spacing: 0) {
                 ZStack {
-                    Circle().fill(done ? Theme.good.opacity(0.16) : (now ? Theme.fill : Theme.pane))
+                    Circle().fill(done ? Theme.good.opacity(0.16) : (now ? Palette.mintFill : Theme.pane))
                     if done { Image(systemName: "checkmark").font(.ui(size: 10, weight: .bold)).foregroundStyle(Theme.good) }
-                    else { Text("\(n)").font(.ui(size: 11.5, weight: .semibold)).foregroundStyle(now ? Theme.onFill : Theme.soft) }
+                    else { Text("\(n)").font(.ui(size: 11.5, weight: .semibold)).foregroundStyle(now ? Palette.onMint : Theme.soft) }
                 }
                 .frame(width: 24, height: 24)
                 if !last { Rectangle().fill(Theme.line).frame(width: 1.5).frame(minHeight: 12, maxHeight: .infinity) }
@@ -121,7 +121,7 @@ struct ReplaceFlow: View {
                     .accessibilityLabel("Step \(n): \(title)\(done ? ", done" : "")")
                 content()
             }
-            .padding(.bottom, last ? 0 : 14)
+            .padding(.bottom, last ? 0 : 16)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         .font(.ui(size: 13)).foregroundStyle(Theme.soft)
@@ -226,10 +226,10 @@ struct ReplaceFlow: View {
         }
         if !places.isEmpty {
             Text("New commands already get the new key. Restart anything still running in:")
-            VStack(alignment: .leading, spacing: 5) {
+            VStack(alignment: .leading, spacing: 4) {
                 ForEach(places.prefix(4)) { p in
                     HStack(spacing: 8) {
-                        Image(systemName: "folder").font(.ui(size: 11)).foregroundStyle(Theme.accent).accessibilityHidden(true)
+                        Image(systemName: "folder").font(.ui(size: 10)).foregroundStyle(Theme.accent).accessibilityHidden(true)
                         Text(Folder.short(p.folder)).foregroundStyle(Theme.ink).lineLimit(1).truncationMode(.head)
                         Text(FolderRow.how(p)).lineLimit(1)
                     }

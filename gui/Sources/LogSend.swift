@@ -9,8 +9,8 @@ struct LogCard: View {
     @State private var error: String?
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(alignment: .firstTextBaseline, spacing: 10) {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
                 Spacer(minLength: 8)
                 if log.places.contains(where: \.stuck) {
                     Button { Task { await sendNow() } } label: { Text(sending ? "Sending…" : "Send now") }.buttonStyle(PillButton()).disabled(sending)
@@ -18,8 +18,8 @@ struct LogCard: View {
                 Button(log.own == nil ? "Send to your own too…" : "Change yours…") { store.show(sheet: .sendLog) }.buttonStyle(PillButton())
             }
             ViewThatFits(in: .horizontal) {
-                HStack(alignment: .top, spacing: 10) { tiles }.fixedSize(horizontal: false, vertical: true)
-                VStack(alignment: .leading, spacing: 10) { tiles }
+                HStack(alignment: .top, spacing: 8) { tiles }.fixedSize(horizontal: false, vertical: true)
+                VStack(alignment: .leading, spacing: 12) { tiles }
             }
             if let e = error { InlineError(text: e) }
         }
@@ -73,7 +73,7 @@ private struct PlaceTile: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            HStack(alignment: .top, spacing: 14) {
+            HStack(alignment: .top, spacing: 12) {
                 VStack(alignment: .leading, spacing: 2) {
                     Label(place.by == "company" ? "Your company · \(place.product.long)" : "Yours · \(place.product.long)", systemImage: place.by == "company" ? "building.2" : "person")
                         .font(.ui(size: 11.5)).foregroundStyle(Theme.soft).lineLimit(1)
@@ -96,14 +96,14 @@ private struct PlaceTile: View {
             if let t = trouble { Text(t).font(.ui(size: 11.5)).foregroundStyle(Theme.warn).fixedSize(horizontal: false, vertical: true) }
         }
         .frame(minWidth: S(240), maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .padding(.horizontal, 14).padding(.vertical, 11)
+        .padding(.horizontal, 16).padding(.vertical, 12)
         .background(Theme.raised, in: Theme.shape)
         .overlay(Theme.shape.strokeBorder(trouble == nil ? Theme.line : Theme.warn.opacity(0.6)))
         .accessibilityElement(children: .contain)
     }
 
     private func number(_ v: String, _ what: String, _ tint: Color?) -> some View {
-        VStack(alignment: .trailing, spacing: 1) {
+        VStack(alignment: .trailing, spacing: 2) {
             Text(v).font(.ui(size: 17, weight: .semibold)).monospacedDigit().foregroundStyle(tint ?? Theme.ink).lineLimit(1)
             Text(what).font(.ui(size: 11.5)).foregroundStyle(Theme.soft)
         }
@@ -161,8 +161,8 @@ struct SendLogView: View {
     private var ready: Bool { !working && !address.trimmingCharacters(in: .whitespaces).isEmpty && !KeyShape.matches(address) }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            VStack(alignment: .leading, spacing: 3) {
+        VStack(alignment: .leading, spacing: 16) {
+            VStack(alignment: .leading, spacing: 4) {
                 Text("Send your activity to").font(.ui(size: 17, weight: .semibold)).foregroundStyle(Theme.ink).accessibilityAddTraits(.isHeader)
                 Text("Every use of a key, never a key itself.").font(.ui(size: 13)).foregroundStyle(Theme.soft)
             }
@@ -185,7 +185,7 @@ struct SendLogView: View {
             VStack(alignment: .leading, spacing: 6) {
                 Text(line == nil ? "Use a key once, and this shows what would be sent." : "Your last use, as it would arrive. Long ids are shortened here.").font(.ui(size: 11.5)).foregroundStyle(Theme.soft)
                 if let line { Text(Self.pretty(line, new: LevelWords.added(by: level))).font(.ui(size: 11.5, design: .monospaced)).lineSpacing(3).textSelection(.enabled)
-                    .frame(maxWidth: .infinity, alignment: .leading).padding(10).background(Theme.field, in: Theme.shape).overlay(Theme.shape.strokeBorder(Theme.line)) }
+                    .frame(maxWidth: .infinity, alignment: .leading).padding(12).background(Theme.field, in: Theme.shape).overlay(Theme.shape.strokeBorder(Theme.line)) }
                 if level != "names", line != nil {
                     (Text("Coloured").foregroundStyle(Theme.good) + Text(" is what level \(level) adds.")).font(.ui(size: 11.5)).foregroundStyle(Theme.faint)
                 }
@@ -194,7 +194,7 @@ struct SendLogView: View {
                 }
             }
             if let e = error {
-                HStack(alignment: .firstTextBaseline, spacing: 10) {
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
                     InlineError(text: e)
                     if unknownServer { Spacer(minLength: 0); Button("Choose Certificate…") { choose() }.buttonStyle(PillButton()) }
                 }
@@ -206,7 +206,7 @@ struct SendLogView: View {
                 Button(old == nil ? "Test and Switch On" : "Test and Save") { Task { await save() } }.buttonStyle(MainButton()).keyboardShortcut(.defaultAction).disabled(!ready)
             }
         }
-        .font(.ui(size: 13)).foregroundStyle(Theme.ink).padding(22).frame(width: S(500)).fixedSize(horizontal: false, vertical: true).background(Theme.paper)
+        .font(.ui(size: 13)).foregroundStyle(Theme.ink).padding(24).frame(width: S(500)).fixedSize(horizontal: false, vertical: true).background(Theme.paper)
         .interactiveDismissDisabled(working)
         .onAppear {
             if let o = old { product = o.product; address = o.address; level = o.level }
@@ -319,15 +319,13 @@ struct Choices<T: Hashable>: View {
             ForEach(options, id: \.0) { o in
                 let on = selection == o.0
                 Button { selection = o.0 } label: {
-                    Text(o.1).font(.ui(size: 13, weight: on ? .semibold : .medium)).foregroundStyle(on ? Theme.ink : Theme.soft).lineLimit(1)
-                        .frame(maxWidth: .infinity).padding(.horizontal, 6).frame(minHeight: S(26))
-                        .background { if on { RoundedRectangle(cornerRadius: 4, style: .continuous).fill(Theme.raised).strokeBorder(Theme.edge) } }
-                        .contentShape(Rectangle())
+                    Text(o.1)
+                        .frame(maxWidth: .infinity).segment(on, inset: 4) // they share the row's width
                 }
                 .buttonStyle(.plain).accessibilityAddTraits(on ? .isSelected : [])
             }
         }
-        .padding(2).background(Theme.field, in: Theme.shape).overlay(Theme.shape.strokeBorder(Theme.line))
+        .segmentGroup()
         .accessibilityElement(children: .contain).accessibilityLabel(title)
     }
 }

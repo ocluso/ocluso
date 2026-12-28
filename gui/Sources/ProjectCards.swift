@@ -18,7 +18,7 @@ struct ProjectCards: View {
     @Environment(\.accessibilityReduceMotion) private var still
 
     var body: some View {
-        let width = min(nav.width, S(1120)) - 56
+        let width = min(nav.width, S(1120)) - 2 * Space.page
         let cols = max(1, min(3, Int((width + 12) / (S(290) + 12))))
         let opened = folders.first { $0.id == open }
         let rest = folders.filter { $0.id != open }
@@ -64,7 +64,6 @@ struct ProjectCard: View {
     @ObservedObject private var nav = Nav.shared
     @ObservedObject private var usual = Usual.shared
 
-    private static let shape = RoundedRectangle(cornerRadius: 12, style: .continuous)
     private var project: ProjectInfo? { folder.project }
     private var isScratch: Bool { folder.id == Lanes.scratch }
     private var name: String { isScratch ? "Scratch folders" : Outside.text(Folder.name(folder.id), max: 60) }
@@ -89,16 +88,15 @@ struct ProjectCard: View {
             if isOpen { opened.padding(.horizontal, 16).padding(.bottom, 16).transition(.opacity) }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .background(Palette.box, in: Self.shape)
-        .overlay(Self.shape.strokeBorder(isOpen ? Palette.mintEdge : state.1 == .warn || hot != nil ? Palette.amberEdge : Palette.separator))
+        .boxed(edge: isOpen ? Palette.mintEdge : state.1 == .warn || hot != nil ? Palette.amberEdge : Palette.separator)
         .modifier(Lift(on: !isOpen))
     }
 
     // MARK: Closed
 
     private var closed: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            VStack(alignment: .leading, spacing: 5) {
+        VStack(alignment: .leading, spacing: 12) {
+            VStack(alignment: .leading, spacing: 4) {
                 HStack(spacing: 8) {
                     Text(name).font(.ui(size: 13, weight: .semibold)).foregroundStyle(Palette.ink).lineLimit(1).truncationMode(.middle)
                     StateChip(text: state.0, tone: state.1)
@@ -200,9 +198,9 @@ struct ProjectCard: View {
         let most = max(top.compactMap { $0.reach?.uses }.max() ?? 1, 1)
         let asked = Set(top.filter { asks($0) }.map(\.name))
         return DrawnIn { t in HStack(spacing: 0) {
-            VStack(alignment: .leading, spacing: 3) {
+            VStack(alignment: .leading, spacing: 4) {
                 UseBars(slots: lane.slots, span: .day, now: now).frame(height: S(28)).scaleEffect(x: 1, y: t, anchor: .bottom)
-                HStack { Text("yesterday \(HealthCard.hour(now))"); Spacer(); Text("now") }.font(.ui(size: 10)).monospacedDigit().foregroundStyle(Palette.dim)
+                HStack { Text("yesterday \(HealthCard.hour(now))"); Spacer(); Text("now") }.font(.ui(size: 11.5)).monospacedDigit().foregroundStyle(Palette.dim)
             }
             .frame(minWidth: 90, maxWidth: S(420)).accessibilityHidden(true)
             Canvas { ctx, size in
@@ -219,7 +217,7 @@ struct ProjectCard: View {
             .frame(width: S(64), height: height).accessibilityHidden(true)
             VStack(spacing: gap) {
                 ForEach(top, id: \.name) { k in box(k, height: boxH) }
-                if more > 0 { Text("\(more) more").font(.ui(size: 11.5)).foregroundStyle(Palette.faint).frame(maxWidth: .infinity, minHeight: boxH, alignment: .leading).padding(.leading, 10) }
+                if more > 0 { Text("\(more) more").font(.ui(size: 11.5)).foregroundStyle(Palette.faint).frame(maxWidth: .infinity, minHeight: boxH, alignment: .leading).padding(.leading, 12) }
             }
             .frame(width: S(250))
             Spacer(minLength: 0)
@@ -230,13 +228,13 @@ struct ProjectCard: View {
         let token = store.tokens.first { $0.name == k.name }
         let needs = token.map { $0.needsAttention } ?? false, asks = asks(k)
         let (says, tone) = said(k, token: token)
-        let face = VStack(alignment: .leading, spacing: 1) {
+        let face = VStack(alignment: .leading, spacing: 2) {
             Text(k.name).font(.mono(size: 13, weight: .semibold)).foregroundStyle(Palette.ink).lineLimit(1).truncationMode(.middle)
             Text(says).font(.ui(size: 11.5)).foregroundStyle(tone).lineLimit(1)
         }
-        .padding(.horizontal, 10).frame(maxWidth: .infinity, minHeight: height, maxHeight: height, alignment: .leading)
-        .background(Palette.window, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous)
+        .padding(.horizontal, 12).frame(maxWidth: .infinity, minHeight: height, maxHeight: height, alignment: .leading)
+        .background(Palette.window, in: Palette.control)
+        .overlay(Palette.control
             .strokeBorder(k.missing ? Palette.red.opacity(0.5) : needs || asks ? Palette.amberFill : Palette.separator, style: StrokeStyle(lineWidth: 1, dash: k.reach == nil && !k.missing ? [3, 2] : [])))
         .modifier(Pulse(on: asks))
         .contentShape(Rectangle())

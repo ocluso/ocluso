@@ -34,7 +34,7 @@ struct KeyUse: View {
 
     /// The label, then the control; what the choice means is in the tooltip.
     private func line<C: View>(_ title: String, _ meaning: String, @ViewBuilder control: () -> C) -> some View {
-        HStack(spacing: 10) {
+        HStack(spacing: 8) {
             Text(title).font(.ui(size: 11.5)).foregroundStyle(Theme.faint).fixedSize()
             Spacer(minLength: 8)
             control()

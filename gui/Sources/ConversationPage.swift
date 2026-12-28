@@ -43,7 +43,7 @@ struct ConversationPage: View {
                     if let h = hot { TalkHotBar(hot: h, name: "This conversation", now: now) }
                     if mode == .simple {
                         // With the bar above, the sentence leaves the loop to it.
-                        Text(summary(all, uses: uses, top: topKey, loops: hot == nil ? loops : [:], newHosts: newHosts, now: now))
+                        Said(summary(all, uses: uses, top: topKey, loops: hot == nil ? loops : [:], newHosts: newHosts, now: now), key: topKey)
                             .font(.ui(size: 13)).foregroundStyle(Palette.soft).fixedSize(horizontal: false, vertical: true).frame(maxWidth: 760, alignment: .leading)
                     }
                     visited(all)
@@ -53,7 +53,7 @@ struct ConversationPage: View {
                         MapBox {
                             KeyFlow(key: k, lanes: [{ l.title = title(first); return l }()],
                                     hosts: hosts,
-                                    title: "\(k) · \(span == .hour ? "this hour" : "24 h")", keyLine: "Open the key →", now: now,
+                                    title: "\(k) · \(span == .hour ? "this hour" : "24 h")", keyLine: Onward("Open the key"), now: now,
                                     openKey: { nav.open(.key(k)) })
                         } foot: {
                             LegendItem(look: .bar, text: span == .hour ? "uses in that minute" : "uses in that hour")
@@ -98,7 +98,7 @@ struct ConversationPage: View {
         let paused = isPaused(first)
         let state = paused ? ("paused", Palette.red) : recent ? ("running", Palette.green) : ("quiet since \(Self.clock(last.time))", Palette.faint)
         return HStack(alignment: .top, spacing: 16) {
-            VStack(alignment: .leading, spacing: 10) {
+            VStack(alignment: .leading, spacing: 12) {
                 (Text(title(first)).foregroundColor(Palette.ink) + Text(" · " + state.0).foregroundColor(state.1))
                     .font(.ui(size: 24, weight: .semibold)).lineLimit(2).fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader)
                 FlowRow(spacing: 8) {
@@ -110,7 +110,7 @@ struct ConversationPage: View {
                 }
                 if let e = error ?? pause.error { InlineError(text: e) }
             }
-            Spacer(minLength: 10)
+            Spacer(minLength: 8)
             HStack(spacing: 8) {
                 if working || pause.working { ProgressView().controlSize(.small) }
                 Button("History") { nav.showHistory(search: first.session ?? title(first)) }.buttonStyle(HomeButton())
@@ -247,7 +247,7 @@ struct ConversationPage: View {
         let rows = Dictionary(grouping: used, by: { $0.command! }).map { (cmd: $0.key, list: $0.value) }
             .sorted { ($0.list.count, $1.cmd) > ($1.list.count, $0.cmd) }.prefix(8)
         return VStack(alignment: .leading, spacing: 0) {
-            Text("Commands that used a key").font(.ui(size: 13, weight: .semibold)).foregroundStyle(Palette.ink).padding(.horizontal, 14).padding(.top, 12).padding(.bottom, 4)
+            Text("Commands that used a key").font(.ui(size: 13, weight: .semibold)).foregroundStyle(Palette.ink).padding(.horizontal, 16).padding(.top, 12).padding(.bottom, 4)
             ForEach(Array(rows.enumerated()), id: \.offset) { i, r in
                 let note: (String, Color) = r.list.contains { $0.event == "denied" } ? ("stopped", Palette.red)
                     : r.list.contains { Lanes.mark($0, newHosts) == .newPlace } ? ("new place", Palette.blue)
@@ -259,17 +259,16 @@ struct ConversationPage: View {
                     Text(note.0).font(.ui(size: 11.5)).foregroundStyle(note.1)
                 }
                 .padding(.vertical, 8).padding(.horizontal, 12)
-                .overlay(alignment: .top) { if i > 0 { Palette.separator.frame(height: 1) } }
+                .overlay(alignment: .top) { if i > 0 { Hairline() } }
             }
         }
         .padding(.vertical, 4)
-        .background(Palette.card.fill(Palette.box))
-        .overlay(Palette.card.strokeBorder(Palette.separator))
+        .boxed()
     }
 
     private func story(_ all: [AuditEntry], loops: [String: Loop], newHosts: Set<String>) -> some View {
         let lines = Self.story(all, loops: loops, newHosts: newHosts)
-        return VStack(alignment: .leading, spacing: 10) {
+        return VStack(alignment: .leading, spacing: 12) {
             Text("What happened").font(.ui(size: 13, weight: .semibold)).foregroundStyle(Palette.ink)
             ForEach(Array(lines.enumerated()), id: \.offset) { _, l in
                 HStack(alignment: .firstTextBaseline, spacing: 12) {

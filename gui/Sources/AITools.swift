@@ -23,7 +23,7 @@ struct StartedBy: View {
             if let done {
                 Text(done).font(.ui(size: 11.5)).foregroundStyle(Palette.green)
             } else if let u = unknown {
-                HStack(spacing: 10) {
+                HStack(spacing: 8) {
                     Text("Wasn\u{2019}t you?").font(.ui(size: 11.5)).foregroundStyle(Palette.soft)
                     Button("\(Outside.name(u, max: 30)) Is an AI Tool\u{2026}") { asking = true }.buttonStyle(PillButton()).disabled(working)
                 }
@@ -64,7 +64,7 @@ struct AddAITool: View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 8) {
                 TextField("Program or app, such as mytool", text: $program).textFieldStyle(.plain).font(.mono(size: 13)).focused($typing)
-                    .padding(.horizontal, 10).frame(width: 280, height: 28).background(Palette.field, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+                    .padding(.horizontal, 12).frame(width: 280, height: 28).fieldBox(on: typing)
                     .onSubmit { Task { await add() } }.accessibilityLabel("Program or app of the AI tool")
                 Button("Add") { Task { await add() } }.buttonStyle(PillButton()).disabled(working || name.isEmpty)
                 Button("Close") { open = false }.buttonStyle(LinkButton(quiet: true))

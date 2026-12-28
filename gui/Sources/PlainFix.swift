@@ -95,7 +95,7 @@ struct PlainFixCard: View {
         VStack(alignment: .leading, spacing: 12) {
             if fix.act == .deleteTyped { commands }
             ForEach(Array(fix.steps.enumerated()), id: \.offset) { i, s in
-                HStack(alignment: .firstTextBaseline, spacing: 10) {
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
                     if fix.ordered { Text("\(i + 1)").font(.ui(size: 11.5, weight: .medium)).monospacedDigit().foregroundStyle(Palette.faint).frame(width: S(12)).accessibilityHidden(true) }
                     VStack(alignment: .leading, spacing: 6) {
                         Text(s.text).font(.ui(size: 13)).foregroundStyle(Palette.soft).fixedSize(horizontal: false, vertical: true)

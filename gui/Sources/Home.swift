@@ -49,11 +49,11 @@ extension TokenStore {
     }
 }
 
-/// "All 9 keys ›"
+/// "All 9 keys", and on to them.
 struct MoreLabel: View {
     let text: String
     init(_ text: String) { self.text = text }
-    var body: some View { HStack(spacing: 3) { Text(text); Image(systemName: "chevron.right").font(.ui(size: 8.5, weight: .bold)) } }
+    var body: some View { Onward(text) }
 }
 
 /// A request that was just answered says so for a moment, then goes.
@@ -68,7 +68,7 @@ struct AskDone: View {
             }
             Spacer(minLength: 0)
         }
-        .padding(14).card(tint: done.stored ? Theme.good : nil)
+        .padding(16).boxed(edge: done.stored ? Palette.green : Palette.separator)
         .accessibilityElement(children: .combine)
     }
 }
@@ -79,19 +79,19 @@ struct AskCard: View {
     var compact = false // in the menu bar panel
     var body: some View {
         if case .ask(let a) = need {
-            VStack(alignment: .leading, spacing: compact ? 10 : 14) {
-                HStack(spacing: 10) {
+            VStack(alignment: .leading, spacing: compact ? 12 : 16) {
+                HStack(spacing: 8) {
                     ActorMark(actor: a.agent, size: compact ? 22 : 24)
-                    VStack(alignment: .leading, spacing: 1) {
-                        Text(a.title).font(.ui(size: compact ? 13 : 17, weight: .semibold)).foregroundStyle(Theme.ink).lineLimit(2).fixedSize(horizontal: false, vertical: true)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Said(a.title, size: compact ? 13 : 17, weight: .semibold).font(.ui(size: compact ? 13 : 17, weight: .semibold)).foregroundStyle(Theme.ink).lineLimit(2).fixedSize(horizontal: false, vertical: true)
                         Text(since(a)).font(.ui(size: 11.5, weight: .medium)).foregroundStyle(Theme.accent).lineLimit(1)
                     }
                     Spacer(minLength: 0)
                 }
                 AskForm(ask: a, compact: compact)
             }
-            .padding(compact ? 14 : 18).frame(maxWidth: .infinity, alignment: .leading)
-            .card(tint: Theme.accent)
+            .padding(compact ? 12 : 16).frame(maxWidth: .infinity, alignment: .leading)
+            .boxed(edge: Palette.mint)
         }
     }
     private func since(_ a: Ask) -> String {
@@ -182,9 +182,9 @@ struct KeyTable: View {
     @ViewBuilder private func head(_ title: String, _ key: String) -> some View {
         if let s = sort, !title.isEmpty {
             Button { s.wrappedValue = s.wrappedValue == key ? "" : key } label: {
-                HStack(spacing: 3) {
+                HStack(spacing: 4) {
                     Text(title).foregroundStyle(s.wrappedValue == key ? Theme.ink : Theme.faint)
-                    if s.wrappedValue == key { Image(systemName: "chevron.down").font(.ui(size: 8.5, weight: .bold)).foregroundStyle(Theme.ink) }
+                    if s.wrappedValue == key { Image(systemName: "chevron.down").font(.ui(size: 10, weight: .semibold)).foregroundStyle(Theme.ink) }
                 }
                 .contentShape(Rectangle())
             }
@@ -216,7 +216,7 @@ private struct KeyRow: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 if columns.provider { Text(ProviderStyle.info(t.provider).label).foregroundStyle(Theme.soft).truncationMode(.tail).frame(width: columns.w("provider", S(100)), alignment: .leading) }
                 HStack(spacing: 6) {
-                    Group { if let s = state.symbol { Image(systemName: s).font(.ui(size: 10.5, weight: .semibold)).foregroundStyle(state.tint) } else { StateDot(tint: nil) } }.frame(width: S(12))
+                    Group { if let s = state.symbol { Image(systemName: s).font(.ui(size: 10, weight: .semibold)).foregroundStyle(state.tint) } else { StateDot(tint: nil) } }.frame(width: S(12))
                     if columns.works { Text(state.word).foregroundStyle(state.symbol == nil ? Theme.soft : (t.isInvalid ? Theme.bad : Theme.ink)) }
                 }
                 .frame(width: columns.works ? columns.w("works", S(96)) : S(16), alignment: .leading).help(state.word)
@@ -247,8 +247,8 @@ private struct KeyRow: View {
                 let a = nav.mainAction(t)
                 Button(a.title.count > 9 ? "Open" : a.title) { if a.title.count > 9 { nav.open(.key(t.name)) } else { a.run() } }.buttonStyle(PillButton()).disabled(!a.enabled || store.loadState == .cliMissing).padding(.trailing, 8)
             } else if !columns.brief {
-                Menu { MenuItems(entries: nav.actions(t)) } label: { Image(systemName: "ellipsis").font(.ui(size: 12, weight: .semibold)).foregroundStyle(over ? Theme.ink : Theme.soft).frame(width: S(28), height: S(24)) }
-                    .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().padding(.trailing, 14)
+                Menu { MenuItems(entries: nav.actions(t)) } label: { Image(systemName: "ellipsis").font(.ui(size: 13, weight: .semibold)).foregroundStyle(over ? Theme.ink : Theme.soft).frame(width: S(28), height: S(24)) }
+                    .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().padding(.trailing, 16)
                     .help("Replace, check, and more").accessibilityLabel("More for \(t.name)")
             }
         }
@@ -280,7 +280,7 @@ private struct KeyRow: View {
 
     private func ends(_ t: Token) -> some View {
         let tint = t.needsAttention ? (t.rank == 0 ? Theme.bad : Theme.warn) : Theme.soft
-        return HStack(spacing: 10) {
+        return HStack(spacing: 8) {
             if columns.brief, t.ends == nil { EmptyView() } else {
             if columns.bar { LifeBar(spent: t.lifeSpent, tint: tint).frame(width: S(48)) }
             Text(KeyWords.left(t)).fontWeight(t.needsAttention && t.ends != nil ? .semibold : .regular).foregroundStyle(t.ends == nil ? Theme.faint : tint)
@@ -369,8 +369,8 @@ struct SnoozedLine: View {
         let keys = store.tokens.filter { $0.needsAttention && store.isSnoozed($0) }
         if !keys.isEmpty {
             HStack(spacing: 8) {
-                Image(systemName: "clock").font(.ui(size: 11)).foregroundStyle(Theme.faint)
-                Text(keys.count == 1 ? "\(keys[0].name) put off until \(store.snoozed[keys[0].name]!.formatted(.dateTime.weekday(.abbreviated).hour().minute()))" : "\(Fmt.count(keys.count, "key")) put off for later")
+                Image(systemName: "clock").font(.ui(size: 10)).foregroundStyle(Theme.faint)
+                Said(keys.count == 1 ? "\(keys[0].name) put off until \(store.snoozed[keys[0].name]!.formatted(.dateTime.weekday(.abbreviated).hour().minute()))" : "\(Fmt.count(keys.count, "key")) put off for later", key: keys.count == 1 ? keys[0].name : nil, size: 11.5)
                     .font(.ui(size: 11.5)).foregroundStyle(Theme.soft).lineLimit(1).truncationMode(.middle)
                     .help(keys.map { "\($0.name): until \(store.snoozed[$0.name]!.formatted(date: .abbreviated, time: .shortened))" }.joined(separator: "\n"))
                 Button("Show now") { for k in keys { store.unsnooze(k.name) } }.buttonStyle(LinkButton())

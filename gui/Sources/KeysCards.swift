@@ -16,7 +16,7 @@ struct KeyCards: View {
     @Environment(\.accessibilityReduceMotion) private var still
 
     var body: some View {
-        let width = min(nav.width, S(1120)) - 56
+        let width = min(nav.width, S(1120)) - 2 * Space.page
         let cols = max(1, min(3, Int((width + 12) / (S(290) + 12))))
         let opened = keys.first { $0.name == open }
         let rest = keys.filter { $0.name != open }
@@ -60,7 +60,6 @@ struct KeyCard: View {
     @ObservedObject private var usual = Usual.shared
     @ObservedObject private var sealed = SealedState.shared
 
-    private static let shape = RoundedRectangle(cornerRadius: 12, style: .continuous)
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -73,8 +72,7 @@ struct KeyCard: View {
             if isOpen { opened.padding(.horizontal, 16).padding(.bottom, 16).transition(.opacity) }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .background(Palette.box, in: Self.shape)
-        .overlay(Self.shape.strokeBorder(isOpen ? Palette.mintEdge : edge))
+        .boxed(edge: isOpen ? Palette.mintEdge : edge)
         .modifier(Lift(on: !isOpen))
     }
 
@@ -85,9 +83,9 @@ struct KeyCard: View {
     // MARK: Closed
 
     private var closed: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: 12) {
             HStack(alignment: .top, spacing: 12) {
-                VStack(alignment: .leading, spacing: 5) {
+                VStack(alignment: .leading, spacing: 4) {
                     Text(token.name).font(.mono(size: 13, weight: .semibold)).foregroundStyle(Palette.ink).lineLimit(1).truncationMode(.middle)
                     HStack(spacing: 8) {
                         StateChip(text: state.0, tone: state.1)
@@ -97,7 +95,7 @@ struct KeyCard: View {
                 Spacer(minLength: 0)
                 VStack(alignment: .trailing, spacing: 0) {
                     Text("\(lane.total)").font(.ui(size: 24, weight: .semibold)).monospacedDigit().foregroundStyle(times == nil ? Palette.ink : Palette.amber)
-                    Text("uses today").font(.ui(size: 10)).foregroundStyle(Palette.faint)
+                    Text("uses today").font(.ui(size: 11.5)).foregroundStyle(Palette.faint)
                 }
             }
             HealthStrip(lane: lane, now: now)
@@ -164,9 +162,9 @@ struct KeyCard: View {
         let height = max(CGFloat(n) * boxH + CGFloat(max(n - 1, 0)) * gap, S(34))
         let most = max(top.map(\.reach.uses).max() ?? 1, 1), waiting = waiting
         return DrawnIn { t in HStack(spacing: 0) {
-            VStack(alignment: .leading, spacing: 3) {
+            VStack(alignment: .leading, spacing: 4) {
                 UseBars(slots: lane.slots, span: .day, now: now).frame(height: S(28)).scaleEffect(x: 1, y: t, anchor: .bottom)
-                HStack { Text("yesterday \(HealthCard.hour(now))"); Spacer(); Text("now") }.font(.ui(size: 10)).monospacedDigit().foregroundStyle(Palette.dim)
+                HStack { Text("yesterday \(HealthCard.hour(now))"); Spacer(); Text("now") }.font(.ui(size: 11.5)).monospacedDigit().foregroundStyle(Palette.dim)
             }
             .frame(minWidth: 90, maxWidth: S(420)).accessibilityHidden(true)
             Canvas { ctx, size in
@@ -199,13 +197,13 @@ struct KeyCard: View {
     }
 
     private func box(_ name: String, _ says: String, tone: Color, edge: Color, height: CGFloat) -> some View {
-        VStack(alignment: .leading, spacing: 1) {
+        VStack(alignment: .leading, spacing: 2) {
             Text(name).font(.ui(size: 13, weight: .semibold)).foregroundStyle(Palette.ink).lineLimit(1).truncationMode(.tail)
             Text(says).font(.ui(size: 11.5)).foregroundStyle(tone).lineLimit(1)
         }
-        .padding(.horizontal, 10).frame(maxWidth: .infinity, minHeight: height, maxHeight: height, alignment: .leading)
-        .background(Palette.window, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(edge))
+        .padding(.horizontal, 12).frame(maxWidth: .infinity, minHeight: height, maxHeight: height, alignment: .leading)
+        .background(Palette.window, in: Palette.control)
+        .overlay(Palette.control.strokeBorder(edge))
         .accessibilityElement(children: .combine)
     }
 
@@ -238,7 +236,7 @@ struct KeysLegend: View {
     @State private var planting = false
 
     var body: some View {
-        FlowRow(spacing: 18) {
+        FlowRow(spacing: 16) {
             item(Palette.green, "used, all fine")
             item(Palette.amberFill, "far above usual, or asked")
             item(Palette.red, "refused or stopped")

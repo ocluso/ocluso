@@ -108,9 +108,9 @@ struct AskForm: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             if let r = ask.reason, !r.isEmpty {
-                HStack(alignment: .top, spacing: 10) {
+                HStack(alignment: .top, spacing: 8) {
                     RoundedRectangle(cornerRadius: 1).fill(Theme.accent.opacity(0.6)).frame(width: 2)
-                    VStack(alignment: .leading, spacing: 3) {
+                    VStack(alignment: .leading, spacing: 4) {
                         Eyebrow(text: "It says")
                         Text(Outside.text(r, max: 240)).font(.ui(size: 13)).foregroundStyle(Theme.ink).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
                     }

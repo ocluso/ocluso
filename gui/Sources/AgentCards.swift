@@ -19,7 +19,7 @@ struct AgentCards: View {
     @Environment(\.accessibilityReduceMotion) private var still
 
     var body: some View {
-        let width = min(nav.width, S(1120)) - 56
+        let width = min(nav.width, S(1120)) - 2 * Space.page
         let cols = width >= 2 * S(400) + 12 ? 2 : 1
         let rows = stride(from: 0, to: agents.count, by: cols).map { Array(agents[$0..<min($0 + cols, agents.count)]) }
         VStack(spacing: 12) {
@@ -61,7 +61,6 @@ struct AgentCard: View {
     @ObservedObject private var locks = LockdownWatch.shared
     @ObservedObject private var usual = Usual.shared
 
-    private static let shape = RoundedRectangle(cornerRadius: 12, style: .continuous)
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -77,11 +76,11 @@ struct AgentCard: View {
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
-                VStack(alignment: .trailing, spacing: 10) {
+                VStack(alignment: .trailing, spacing: 12) {
                     if !idle {
                         VStack(alignment: .trailing, spacing: 0) {
                             Text("\(lane.total)").font(.ui(size: 24, weight: .semibold)).monospacedDigit().foregroundStyle(hot == nil ? Palette.ink : Palette.amber)
-                            Text("uses today").font(.ui(size: 10)).foregroundStyle(Palette.faint)
+                            Text("uses today").font(.ui(size: 11.5)).foregroundStyle(Palette.faint)
                         }
                         .accessibilityElement(children: .combine)
                     }
@@ -95,8 +94,7 @@ struct AgentCard: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: stretch ? .infinity : nil, alignment: .topLeading)
-        .background(Palette.box, in: Self.shape)
-        .overlay(Self.shape.strokeBorder(lockOpen ? Palette.mintEdge : needsYou ? Palette.amberEdge : Palette.separator))
+        .boxed(edge: lockOpen ? Palette.mintEdge : needsYou ? Palette.amberEdge : Palette.separator)
         .accessibilityElement(children: .contain)
     }
 
@@ -198,7 +196,7 @@ struct AgentCard: View {
             if l.state == "unsupported" {
                 AgentState(text: "Lock down not offered yet", tone: nil)
             } else {
-                Button(action: toggleLock) { AgentState(text: l.title + " \u{203A}", tone: l.tone, on: lockOpen) }.buttonStyle(.plain)
+                Button(action: toggleLock) { AgentState(text: l.title, tone: l.tone, on: lockOpen, opens: true) }.buttonStyle(.plain)
                     .help(lockOpen ? "Close" : "What lock down is, and how to turn it on")
                     .accessibilityLabel(l.title).accessibilityHint("Shows lock down for \(agent.name)")
                     .accessibilityAddTraits(lockOpen ? [.isButton, .isSelected] : .isButton)
@@ -211,9 +209,9 @@ struct AgentCard: View {
         let text = l.state == "off"
             ? "Its commands may reach your keychain if they try. Lock down turns on \(agent.name)\u{2019}s own sandbox, so Ocluso is its only way to a key, and tests that from inside."
             : l.sub
-        return VStack(alignment: .leading, spacing: 10) {
+        return VStack(alignment: .leading, spacing: 12) {
             if !text.isEmpty { Text(text).font(.ui(size: 13)).foregroundStyle(Palette.soft).fixedSize(horizontal: false, vertical: true) }
-            HStack(spacing: 10) {
+            HStack(spacing: 8) {
                 if let a = l.action {
                     Button(a == "Lock Down\u{2026}" ? "Lock down\u{2026}" : a) { store.show(sheet: .lockdown(l.agent)) }.buttonStyle(HomeButton())
                         .disabled(store.loadState == .cliMissing)
@@ -248,14 +246,15 @@ struct AgentState: View {
     let text: String
     let tone: Color?
     var on = false
+    var opens = false
     var body: some View {
-        HStack(spacing: 5) {
+        HStack(spacing: 6) {
             if let tone { Circle().fill(tone).frame(width: 7, height: 7).accessibilityHidden(true) }
-            Text(text).font(.ui(size: 11.5)).foregroundStyle(tone == Palette.amber || tone == Palette.red ? tone! : Palette.soft).lineLimit(1)
+            (opens ? Onward(text) : Text(text)).font(.ui(size: 11.5)).foregroundStyle(tone == Palette.amber || tone == Palette.red ? tone! : Palette.soft).lineLimit(1)
         }
-        .padding(.horizontal, 8).padding(.vertical, 3)
-        .background(on ? Palette.mintBg : Palette.field, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 6, style: .continuous).strokeBorder(on ? Palette.mintEdge : Palette.separator))
+        .padding(.horizontal, 8).padding(.vertical, 2)
+        .background(on ? Palette.mintBg : Palette.field, in: Palette.segment)
+        .overlay(Palette.segment.strokeBorder(on ? Palette.mintEdge : Palette.separator))
         .contentShape(Rectangle()).fixedSize()
     }
 }

@@ -78,7 +78,7 @@ struct NewSSHView: View {
                 }
             }
         }
-        .font(.ui(size: 13)).padding(22).frame(width: S(560)).fixedSize(horizontal: false, vertical: true).background(Theme.paper)
+        .font(.ui(size: 13)).padding(24).frame(width: S(560)).fixedSize(horizontal: false, vertical: true).background(Theme.paper)
         .interactiveDismissDisabled(working)
         .onAppear(perform: load)
     }
@@ -101,14 +101,14 @@ struct NewSSHView: View {
     // MARK: Before there is a key
 
     private var form: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            VStack(alignment: .leading, spacing: 7) {
+        VStack(alignment: .leading, spacing: 16) {
+            VStack(alignment: .leading, spacing: 8) {
                 Text(old == nil ? "What is it for?" : "Where do you use the old key?").font(.ui(size: 13, weight: .semibold))
                 HStack(spacing: 8) { pick(.github, "GitHub"); pick(.server, "A server"); if old == nil { pick(.sign, "Signing commits") } }
             }
             if plan.use == .server {
                 TextField("Log in as", text: $server, prompt: Text("me@web.example.com, or a name from your SSH settings")).modifier(FieldLook()).accessibilityLabel("Server")
-                if hosts.count > 1 { FlowLayout(spacing: 5) { Text("Named for").foregroundStyle(Theme.soft).padding(.vertical, 2); ForEach(hosts.prefix(8), id: \.self) { h in Button { server = h } label: { Chip(text: h) }.buttonStyle(.plain) } } }
+                if hosts.count > 1 { FlowLayout(spacing: 6) { Text("Named for").foregroundStyle(Theme.soft).padding(.vertical, 2); ForEach(hosts.prefix(8), id: \.self) { h in Button { server = h } label: { Chip(text: h) }.buttonStyle(.plain) } } }
             }
             VStack(spacing: 0) {
                 option("AI agents may use it", "They can push and log in with it. They are never shown the key.", $agents)
@@ -120,7 +120,7 @@ struct NewSSHView: View {
                     HStack(spacing: 8) { SecureField("Passphrase", text: $pass, prompt: Text("Passphrase")).modifier(FieldLook()); SecureField("Again", text: $again, prompt: Text("The same again")).modifier(FieldLook()) }.padding([.horizontal, .bottom], 12)
                 }
             }
-            .card()
+            .boxed()
         }
         .foregroundStyle(Theme.ink).disabled(working)
     }
@@ -129,7 +129,7 @@ struct NewSSHView: View {
             .buttonStyle(MainButton(strong: false)).overlay(Theme.shape.strokeBorder(plan.use == u ? Theme.accent : .clear, lineWidth: 1.5).allowsHitTesting(false)).accessibilityAddTraits(plan.use == u ? .isSelected : [])
     }
     private func option(_ t: String, _ d: String, _ on: Binding<Bool>) -> some View {
-        Toggle(isOn: on) { VStack(alignment: .leading, spacing: 1) { Text(t); Text(d).font(.ui(size: 11.5)).foregroundStyle(Theme.soft).fixedSize(horizontal: false, vertical: true) }.frame(maxWidth: .infinity, alignment: .leading) }
+        Toggle(isOn: on) { VStack(alignment: .leading, spacing: 2) { Text(t); Text(d).font(.ui(size: 11.5)).foregroundStyle(Theme.soft).fixedSize(horizontal: false, vertical: true) }.frame(maxWidth: .infinity, alignment: .leading) }
             .toggleStyle(.switch).controlSize(.small).tint(Theme.good).padding(12)
     }
 
@@ -187,7 +187,7 @@ struct NewSSHView: View {
         switch s {
         case .place:
             Text(plan.use != .server ? (plan.use == .sign ? "On the page that opens, choose Signing Key as the type, paste it and save." : "Paste it on the page that opens, and save.") : "Ocluso logs in the way you do now and adds it next to the keys that are there.")
-            Text(pub).font(.ui(size: 11.5, design: .monospaced)).foregroundStyle(Theme.ink).textSelection(.enabled).lineLimit(3).padding(9).frame(maxWidth: .infinity, alignment: .leading).background(Theme.field, in: Theme.shape)
+            Text(pub).font(.ui(size: 11.5, design: .monospaced)).foregroundStyle(Theme.ink).textSelection(.enabled).lineLimit(3).padding(8).frame(maxWidth: .infinity, alignment: .leading).background(Theme.field, in: Theme.shape)
             HStack(spacing: 8) {
                 if plan.use == .server {
                     Button("Add It for Me") { Task { await add() } }.buttonStyle(MainButton())
@@ -205,7 +205,7 @@ struct NewSSHView: View {
             Text(plan.use == .sign ? "This changes your git settings, for all repositories. A test signature is checked first." : "This changes ~/.ssh/config.")
             if !changes.isEmpty {
                 VStack(alignment: .leading, spacing: 2) { ForEach(changes, id: \.self) { l in Text(l).foregroundStyle(l.hasPrefix("+") ? Theme.good : (l.hasPrefix("-") ? Theme.warn : Theme.soft)) } }
-                    .font(.ui(size: 11.5, design: .monospaced)).textSelection(.enabled).padding(9).frame(maxWidth: .infinity, alignment: .leading).background(Theme.field, in: Theme.shape)
+                    .font(.ui(size: 11.5, design: .monospaced)).textSelection(.enabled).padding(8).frame(maxWidth: .infinity, alignment: .leading).background(Theme.field, in: Theme.shape)
             }
             HStack(spacing: 8) {
                 Button(plan.use == .sign ? "Change Git Settings" : "Change SSH Settings") { Task { await change() } }.buttonStyle(MainButton())
@@ -284,9 +284,9 @@ struct StepRow<Content: View>: View {
         HStack(alignment: .top, spacing: 12) {
             VStack(spacing: 0) {
                 ZStack {
-                    Circle().fill(state == .done ? Theme.good.opacity(0.16) : (state == .now ? Theme.fill : Theme.pane))
+                    Circle().fill(state == .done ? Theme.good.opacity(0.16) : (state == .now ? Palette.mintFill : Theme.pane))
                     if state == .done { Image(systemName: "checkmark").font(.ui(size: 10, weight: .bold)).foregroundStyle(Theme.good) }
-                    else { Text("\(n)").font(.ui(size: 11.5, weight: .semibold)).foregroundStyle(state == .now ? Theme.onFill : Theme.soft) }
+                    else { Text("\(n)").font(.ui(size: 11.5, weight: .semibold)).foregroundStyle(state == .now ? Palette.onMint : Theme.soft) }
                 }
                 .frame(width: 24, height: 24)
                 if !last { Rectangle().fill(Theme.line).frame(width: 1.5).frame(minHeight: 10, maxHeight: .infinity) }
@@ -308,12 +308,12 @@ struct SSHUnfinished: View {
     @EnvironmentObject var store: TokenStore
     var body: some View {
         if let s = SSHSetup.all[token.name], s.step != .retire || s.oldFile != nil || s.oldToken != nil {
-            HStack(spacing: 10) {
+            HStack(spacing: 8) {
                 Text(s.step == .retire ? "The new key works. The old one, \(((s.old ?? "") as NSString).lastPathComponent), is still around." : "This key is made, but not in use yet.").font(.ui(size: 13)).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 8)
                 Button("Go On") { store.sheet = .newSSH(old: nil, name: nil, resume: token.name) }.buttonStyle(MainButton())
             }
-            .padding(14).card(tint: Theme.warn)
+            .padding(16).boxed(edge: Palette.amberEdge)
         }
     }
 }

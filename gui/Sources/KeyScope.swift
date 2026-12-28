@@ -38,7 +38,7 @@ struct KeyScopeChoice: View {
     var dirs: [String] { scope == "here" ? [here].compactMap { $0 } : scope == "some" ? folders.sorted() : [] }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: 12) {
             if showTitle { Text("Where can it be used?").font(.ui(size: 13, weight: .semibold)).foregroundStyle(Palette.ink) }
             HStack(alignment: .top, spacing: 8) {
                 ForEach(options, id: \.id) { o in card(o) }
@@ -62,17 +62,17 @@ struct KeyScopeChoice: View {
     private func card(_ o: Option) -> some View {
         let on = scope == o.id
         return Button { scope = o.id } label: {
-            VStack(alignment: .leading, spacing: 3) {
+            VStack(alignment: .leading, spacing: 4) {
                 Text(o.title).font(.ui(size: 13, weight: .semibold)).foregroundStyle(Palette.ink).lineLimit(1).truncationMode(.middle)
                 if !compact {
                     Text(o.help).font(.ui(size: 11.5)).foregroundStyle(Palette.faint).lineLimit(2).fixedSize(horizontal: false, vertical: true)
                 }
             }
-            .padding(.horizontal, 12).padding(.vertical, compact ? 8 : 10)
+            .padding(.horizontal, 12).padding(.vertical, compact ? 8 : 12)
             .frame(maxWidth: .infinity, alignment: .topLeading)
-            .background(Palette.box, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 9, style: .continuous).strokeBorder(on ? Palette.mintFill : Palette.separator, lineWidth: on ? 2 : 1))
-            .contentShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
+            .background(Palette.box, in: Palette.control)
+            .overlay(Palette.control.strokeBorder(on ? Palette.mint : Palette.edge, lineWidth: on ? EdgeWidth.on : EdgeWidth.rest))
+            .contentShape(Palette.control)
         }
         .buttonStyle(.plain)
         .accessibilityLabel(o.title).accessibilityHint(o.help)
@@ -86,9 +86,9 @@ struct KeyScopeChoice: View {
                 Button { if on { folders.remove(f) } else if ok { folders.insert(f) } } label: {
                     Text((on ? "✓ " : "") + Folder.name(Folder.short(f))).font(.mono(size: 13))
                         .foregroundStyle(on ? Palette.ink : Palette.faint)
-                        .padding(.horizontal, 10).frame(height: S(26))
+                        .padding(.horizontal, 12).frame(height: S(26))
                         .background(on ? Palette.mintBg : .clear, in: Capsule())
-                        .overlay(Capsule().strokeBorder(on ? Palette.mintFill : Palette.separator))
+                        .overlay(Capsule().strokeBorder(on ? Palette.mint : Palette.edge))
                         .contentShape(Capsule())
                 }
                 .buttonStyle(.plain).disabled(!ok && !on).help(ok ? Folder.short(f) : "\(Folder.short(f)) has a comma in its name, which Ocluso can't take as a folder here")
@@ -98,8 +98,8 @@ struct KeyScopeChoice: View {
                 guard let u = AppCommands.chooseProject() else { return }
                 if Self.usable(u.path) { folders.insert(u.path); refused = nil } else { refused = "\(Folder.name(Folder.short(u.path))) has a comma in its name, so it can't be chosen. Rename the folder to use it here." }
             } label: {
-                Text("+ Folder…").font(.ui(size: 13)).foregroundStyle(Palette.mint).padding(.horizontal, 10).frame(height: S(26))
-                    .overlay(Capsule().strokeBorder(Palette.separator, style: StrokeStyle(lineWidth: 1, dash: [3, 2])))
+                Text("+ Folder…").font(.ui(size: 13)).foregroundStyle(Palette.mint).padding(.horizontal, 12).frame(height: S(26))
+                    .overlay(Capsule().strokeBorder(Palette.edge, style: StrokeStyle(lineWidth: 1, dash: [3, 2])))
                     .contentShape(Capsule())
             }
             .buttonStyle(.plain)
@@ -114,14 +114,14 @@ struct KeyScopeChoice: View {
             : names.isEmpty ? "Choose at least one folder."
             : "\(name) goes only to \(names.formatted(.list(type: .and))). Anywhere else it " + (elsewhere == "never" ? "is refused, also with ocluso run -t." : "needs Touch ID each time.")
         return VStack(alignment: .leading, spacing: 4) {
-            Text(what).font(.ui(size: 13)).foregroundStyle(Palette.ink)
-            if scope != "all", !names.isEmpty, let s = standsIn { Text(s).font(.ui(size: 13)).foregroundStyle(Palette.soft) }
+            Said(what, key: keyName).font(.ui(size: 13)).foregroundStyle(Palette.ink)
+            if scope != "all", !names.isEmpty, let s = standsIn { Said(s).font(.ui(size: 13)).foregroundStyle(Palette.soft) }
             Text(cli).font(.mono(size: 11.5)).foregroundStyle(Palette.faint).lineLimit(2).textSelection(.enabled)
         }
         .fixedSize(horizontal: false, vertical: true)
-        .padding(.horizontal, 12).padding(.vertical, 10)
+        .padding(.horizontal, 12).padding(.vertical, 12)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Palette.field, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+        .background(Palette.field, in: Palette.control)
     }
 
     /// Keys for every project that give the same variable: in these folders this one takes their place.

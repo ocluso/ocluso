@@ -25,7 +25,7 @@ enum KeyHolder {
         guard available else { return "Not in this copy of the app. Ocluso.app from the website has it." }
         switch service.status {
         case .enabled: return "On. Keys you move into it can\u{2019}t be read by other programs, only used for their allowed hosts."
-        case .requiresApproval: return "Waiting for you to allow it in System Settings \u{2192} General \u{2192} Login Items."
+        case .requiresApproval: return "Waiting for you to allow it in System Settings \u{203A} General \u{203A} Login Items."
         default: return "Off. Keys stay in your login keychain, where shims hand them to commands."
         }
     }

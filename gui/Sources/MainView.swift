@@ -78,13 +78,13 @@ struct MainLayout: View {
                     }
                 }
             }
-            .overlay(alignment: .bottom) { VStack(spacing: 8) { Banners(); Toast() }.padding(.bottom, 14) }
+            .overlay(alignment: .bottom) { VStack(spacing: 8) { Banners(); Toast() }.padding(.bottom, 16) }
             .overlay(alignment: .topTrailing) {
                 if nav.searching, !firstRun {
                     ZStack(alignment: .topTrailing) {
                         // A click beside the panel closes it.
                         Color.black.opacity(0.001).onTapGesture { nav.searching = false }.accessibilityHidden(true)
-                        SearchPopover().padding(.top, 4).padding(.trailing, g.size.width < 500 ? 20 : 96)
+                        SearchPopover().padding(.top, 4).padding(.trailing, g.size.width < 500 ? 24 : 96)
                     }
                 }
             }
@@ -183,8 +183,8 @@ private struct BackBar: View {
     var body: some View {
         HStack(spacing: 6) {
             Button { nav.close() } label: {
-                HStack(spacing: 5) {
-                    Image(systemName: "chevron.left").font(.ui(size: 11, weight: .bold))
+                HStack(spacing: 6) {
+                    Image(systemName: "chevron.left").font(.ui(size: 10, weight: .semibold))
                     Text(nav.isSubpage ? nav.page.rawValue : nav.section.rawValue).font(.ui(size: 13, weight: .medium))
                 }
                 .foregroundStyle(Theme.soft).padding(.horizontal, 8).frame(minHeight: S(28)).contentShape(Rectangle())
@@ -192,7 +192,7 @@ private struct BackBar: View {
             .buttonStyle(.plain).help("Back (Esc)").accessibilityLabel("Back")
             Spacer(minLength: 0)
         }
-        .padding(.horizontal, 20).padding(.top, 10).padding(.bottom, -10)
+        .padding(.horizontal, 16).padding(.top, 12).padding(.bottom, -12) // the button has 8 of its own: its arrow is on the page's margin
         .frame(maxWidth: S(1120)).frame(maxWidth: .infinity)
     }
 }
@@ -238,12 +238,12 @@ struct FindField<Field: View, Trailing: View>: View {
     @ViewBuilder var trailing: Trailing
     var body: some View {
         let row = HStack(spacing: 8) {
-            Image(systemName: "magnifyingglass").font(.ui(size: 12)).foregroundStyle(Theme.soft).accessibilityHidden(true)
+            Image(systemName: "magnifyingglass").font(.ui(size: 13)).foregroundStyle(Theme.soft).accessibilityHidden(true)
             field.frame(height: S(18))
             trailing
         }
-        .padding(.horizontal, capsule ? 12 : 10).frame(minHeight: S(capsule ? 30 : 28))
-        if capsule { row.glass(Capsule(), fallback: Theme.field) } else { row.background(Theme.field, in: Theme.shape).overlay(Theme.shape.strokeBorder(Theme.line)) }
+        .padding(.horizontal, 12).frame(minHeight: S(capsule ? 30 : 28))
+        if capsule { row.glass(Capsule(), fallback: Theme.field) } else { row.fieldBox() }
     }
 }
 
@@ -265,15 +265,15 @@ struct Toast: View {
     var body: some View {
         Group {
             if let hold = store.clipboard {
-                HStack(spacing: 10) {
-                    Image(systemName: "doc.on.clipboard.fill").font(.ui(size: 11)).foregroundStyle(Theme.accent)
+                HStack(spacing: 8) {
+                    Image(systemName: "doc.on.clipboard.fill").font(.ui(size: 10)).foregroundStyle(Theme.accent)
                     ClipboardCountdown(hold: hold)
                     Button("Clear") { store.clearClipboard() }.buttonStyle(PillButton())
                 }
                 .modifier(Capsuled())
             } else if let n = store.notice, !n.isError {
                 HStack(spacing: 8) {
-                    Image(systemName: "checkmark").font(.ui(size: 11, weight: .semibold)).foregroundStyle(Theme.accent)
+                    Image(systemName: "checkmark").font(.ui(size: 10, weight: .semibold)).foregroundStyle(Theme.accent)
                     Text(n.text).lineLimit(1).truncationMode(.middle).help(n.text)
                 }
                 .modifier(Capsuled()).accessibilityAddTraits(.updatesFrequently)
@@ -434,7 +434,7 @@ struct Banners: View {
                 banner(p) { Button("Try again") { Task { await store.retry() } }.buttonStyle(PillButton()).disabled(store.busy) }
             }
             if let n = store.notice, n.isError {
-                banner(n.text) { Button { store.dismissNotice() } label: { Image(systemName: "xmark").font(.ui(size: 11, weight: .bold)) }.buttonStyle(.plain).foregroundStyle(Theme.soft).accessibilityLabel("Dismiss") }
+                banner(n.text) { Button { store.dismissNotice() } label: { Image(systemName: "xmark").font(.ui(size: 10, weight: .bold)) }.buttonStyle(.plain).foregroundStyle(Theme.soft).accessibilityLabel("Dismiss") }
             }
         }
         .padding(.horizontal, 12)
@@ -442,7 +442,7 @@ struct Banners: View {
         .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: store.loadState)
     }
     private func banner(_ text: String, @ViewBuilder action: () -> some View) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: 10) {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
             Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(Theme.bad).accessibilityHidden(true)
             Text(text).font(.ui(size: 13)).foregroundStyle(Theme.ink).lineLimit(5).textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading)
             action()

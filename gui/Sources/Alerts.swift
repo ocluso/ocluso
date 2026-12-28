@@ -347,12 +347,12 @@ struct AlertsResponse: Codable {
                 ? Tip(id: "alert-\(a.id)", symbol: a.kind == "touch-id" ? "touchid" : a.isKeychainRead ? "key" : "shield.slash", title: a.title, short: a.kind == "touch-id" ? "Touch ID" : a.isKeychainRead ? "keychain" : "protection",
                       text: a.text, button: "Review", command: "ocluso alerts", hideable: false) { AlertWatch.shared.review(a.id) }
                 : a.kind == "host" && n > 1
-                ? Tip(id: "alert-\(a.id)", symbol: "arrow.up.forward", title: "\(a.program) with \(a.keys) reached \(n) \(Outside.name(a.owner?.label ?? "", max: 40)) addresses", short: "new hosts",
+                ? Tip(id: "alert-\(a.id)", symbol: "globe", title: "\(a.program) with \(a.keys) reached \(n) \(Outside.name(a.owner?.label ?? "", max: 40)) addresses", short: "new hosts",
                       text: "\(a.program) connected to \(n) new hosts at \(Outside.name(a.owner?.label ?? "", max: 40)) while it had \(a.keys). Was that you?", button: "Review", command: "ocluso alerts", hideable: false) { AlertWatch.shared.review(a.id) }
                 : a.kind == "host"
-                ? Tip(id: "alert-\(a.id)", symbol: "arrow.up.forward", title: "\(a.program) with \(a.keys) reached \(Outside.name(a.host ?? "", max: 50))", short: "new host",
+                ? Tip(id: "alert-\(a.id)", symbol: "globe", title: "\(a.program) with \(a.keys) reached \(Outside.name(a.host ?? "", max: 50))", short: "new host",
                       text: "\(a.text) Was that you?", button: "Review", command: "ocluso alerts", hideable: false) { AlertWatch.shared.review(a.id) }
-                : Tip(id: "alert-\(a.id)", symbol: a.serious ? "eye" : "sparkles", title: "\(a.name) used \(a.keys) for the first time", short: "",
+                : Tip(id: "alert-\(a.id)", symbol: a.serious ? "eye" : "bell", title: "\(a.name) used \(a.keys) for the first time", short: "",
                       text: "For the first time, \(Fmt.ago(a.at)). \(a.serious ? a.text : "Was that you?")", button: "Review", command: "ocluso alerts", hideable: false) { AlertWatch.shared.review(a.id) }
         }
     }
@@ -416,7 +416,7 @@ struct AlertDetail: View {
                 ForEach(Array(AlertWatch.lines(item).enumerated()), id: \.offset) { _, l in
                     GridRow(alignment: .firstTextBaseline) { // a long folder takes two lines
                         Text(l.label).font(.ui(size: 11.5)).foregroundStyle(Theme.faint)
-                        Text(l.text).font(.ui(size: 13, design: l.mono ? .monospaced : .default)).foregroundStyle(l.odd ? Theme.warn : l.label.isEmpty ? Theme.ink : Theme.soft)
+                        Said(l.text).font(.ui(size: 13, design: l.mono ? .monospaced : .default)).foregroundStyle(l.odd ? Theme.warn : l.label.isEmpty ? Theme.ink : Theme.soft)
                             .textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
                     }
                     if l.label == "Address", item.cluster != nil, let c = item.cloud {
@@ -445,7 +445,7 @@ struct AlertDetail: View {
             }
             if tracing, let u = item.use { InlineTrace(ref: u) }
         }
-        .padding(.leading, 40).padding(.trailing, 14).padding(.top, 2).padding(.bottom, 12)
+        .padding(.leading, 40).padding(.trailing, 16).padding(.top, 2).padding(.bottom, 12)
     }
 }
 
@@ -513,7 +513,7 @@ struct InCloud: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             switch state {
-            case .waiting: HStack(spacing: 7) { ProgressView().controlSize(.small); Text("Looking in your account\u{2026}").foregroundStyle(Theme.soft) }
+            case .waiting: HStack(spacing: 8) { ProgressView().controlSize(.small); Text("Looking in your account\u{2026}").foregroundStyle(Theme.soft) }
             case .said(let p): Text((p.ok ? "\u{2713} " : "") + Outside.text(p.text, max: 300)).foregroundStyle(Theme.ink)
             case .failed(let why): Text(Outside.text(why, lines: true, max: 400)).foregroundStyle(Theme.warn); button
             case nil: button
@@ -534,16 +534,16 @@ struct ClaudeSays: View {
     @State private var shows = false
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 5) {
+        VStack(alignment: .leading, spacing: 4) {
             switch state {
             case .waiting:
-                HStack(spacing: 7) { ProgressView().controlSize(.small); Text("Asking \(AlertWatch.asker ?? "Claude")\u{2026}").foregroundStyle(Theme.soft) }
+                HStack(spacing: 8) { ProgressView().controlSize(.small); Text("Asking \(AlertWatch.asker ?? "Claude")\u{2026}").foregroundStyle(Theme.soft) }
             case .failed(let why):
                 Text(Outside.text(why, lines: true, max: 400)).foregroundStyle(Theme.warn)
             case .said(let a):
                 if let c = a.cloud, !looked { Text((c.ok ? "\u{2713} " : "") + Outside.text(c.text, max: 300)).foregroundStyle(Theme.ink) }
                 Text(Outside.text(a.answer, lines: true, max: 1600)).foregroundStyle(Theme.ink).textSelection(.enabled)
-                HStack(spacing: 10) {
+                HStack(spacing: 8) {
                     Text("\(a.by ?? "Claude")\u{2019}s opinion, which can be wrong").foregroundStyle(Theme.faint)
                     Button(shows ? "Hide what it got" : "Show what it got") { shows.toggle() }.buttonStyle(LinkButton())
                 }
@@ -554,7 +554,7 @@ struct ClaudeSays: View {
             }
         }
         .font(.ui(size: 13)).fixedSize(horizontal: false, vertical: true)
-        .padding(10).frame(maxWidth: 620, alignment: .leading)
+        .padding(12).frame(maxWidth: 620, alignment: .leading)
         .background(Theme.field, in: Theme.shape).overlay(Theme.shape.strokeBorder(Theme.edge, lineWidth: 1))
     }
 }
@@ -597,7 +597,7 @@ struct AlertGroupDetail: View {
                 ForEach(Array((shared + [AlertWatch.Line("When", when)]).enumerated()), id: \.offset) { _, l in
                     GridRow(alignment: .firstTextBaseline) {
                         Text(l.label).font(.ui(size: 11.5)).foregroundStyle(Theme.faint)
-                        Text(l.text).font(.ui(size: 13, design: l.mono ? .monospaced : .default)).foregroundStyle(Theme.soft)
+                        Said(l.text).font(.ui(size: 13, design: l.mono ? .monospaced : .default)).foregroundStyle(Theme.soft)
                             .textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
                     }
                 }
@@ -640,7 +640,7 @@ struct AlertGroupDetail: View {
             }
             if tracing, let u = lead.use { InlineTrace(ref: u) }
         }
-        .padding(.leading, 40).padding(.trailing, 14).padding(.top, 2).padding(.bottom, 12)
+        .padding(.leading, 40).padding(.trailing, 16).padding(.top, 2).padding(.bottom, 12)
     }
 
     /// One host: a tick, its name, and what Claude said about it.
@@ -669,15 +669,15 @@ struct ClaudeGroupSays: View {
     @State private var shows = false
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 5) {
+        VStack(alignment: .leading, spacing: 4) {
             switch state {
             case .waiting:
-                HStack(spacing: 7) { ProgressView().controlSize(.small); Text("Asking \(AlertWatch.asker ?? "Claude")\u{2026}").foregroundStyle(Theme.soft) }
+                HStack(spacing: 8) { ProgressView().controlSize(.small); Text("Asking \(AlertWatch.asker ?? "Claude")\u{2026}").foregroundStyle(Theme.soft) }
             case .failed(let why):
                 Text(Outside.text(why, lines: true, max: 400)).foregroundStyle(Theme.warn)
             case .said(let a):
                 Text(Outside.text(a.summary, lines: true, max: 800)).foregroundStyle(Theme.ink).textSelection(.enabled)
-                HStack(spacing: 10) {
+                HStack(spacing: 8) {
                     Text("\(a.by ?? "Claude")\u{2019}s opinion, which can be wrong. It ticked what it expects; nothing is answered until you click").foregroundStyle(Theme.faint)
                     Button(shows ? "Hide what it got" : "Show what it got") { shows.toggle() }.buttonStyle(LinkButton())
                 }
@@ -688,7 +688,7 @@ struct ClaudeGroupSays: View {
             }
         }
         .font(.ui(size: 13)).fixedSize(horizontal: false, vertical: true)
-        .padding(10).frame(maxWidth: 620, alignment: .leading)
+        .padding(12).frame(maxWidth: 620, alignment: .leading)
         .background(Theme.field, in: Theme.shape).overlay(Theme.shape.strokeBorder(Theme.edge, lineWidth: 1))
     }
 }

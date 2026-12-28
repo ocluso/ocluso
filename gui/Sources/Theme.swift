@@ -19,32 +19,31 @@ enum Theme {
     }
     static func hex(_ h: UInt32) -> Color { Color(nsColor: ns(h)) }
 
-    static let bg = dynamic(0xFFFFFF, 0x0D0E0F)      // pages
-    static let paper = dynamic(0xFFFFFF, 0x111314)   // sheets
-    static let pane = dynamic(0xF6F7F7, 0x121415)    // the sidebar, quiet parts of a page
-    static let field = dynamic(0xF3F5F5, 0x17191B)   // what you type into
-    static let raised = dynamic(0xFFFFFF, 0x1B1E20)  // plain buttons, chips
-    static let line = dynamic(0xE1E5E5, 0x25292B, strong: (0x6B7775, 0x8A9997))
-    static let edge = dynamic(0xCFD5D5, 0x33383B, strong: (0x4C5655, 0xA9B5B3)) // around what can be pressed
-    static let ink = dynamic(0x0C1011, 0xF1F3F3)
-    static let soft = dynamic(0x566061, 0xA0A7A8, strong: (0x2E3937, 0xD0DBD9))
-    static let faint = dynamic(0x657071, 0x8B9394, strong: (0x2E3937, 0xD0DBD9)) // labels over columns, hints
-    static let accent = dynamic(0x0A7566, 0x5EEAD4, strong: (0x054F45, 0x8AF5E3)) // links, and what is happening now
-    static let fill = dynamic(0x14B8A6, 0x5EEAD4)    // the main button: mint in both themes (APP_DESIGN §4)
-    static let onFill = dynamic(0x04201C, 0x04201C)  // text on it: 6.9:1 light, 11.6:1 dark
+    // The same colours as Palette, under the names the sheets, the menu bar panel and the older pages use. There is one
+    // set: a sheet has the page's surface, and "works" is one green wherever it is said.
+    static let bg = Palette.window
+    static let paper = Palette.window
+    static let pane = Palette.box        // a quiet part of a page
+    static let field = Palette.field     // what you type into
+    static let raised = Palette.field    // a chip, a tick box
+    static let hover = Palette.field
+    static let line = Palette.separator
+    static let edge = Palette.edge       // around what can be pressed
+    static let ink = Palette.ink
+    static let soft = Palette.soft
+    static let faint = Palette.faint     // labels over columns, hints
+    static let accent = Palette.mint     // links, and what is happening now
+    static let good = Palette.green
+    static let warn = Palette.amber
+    static let bad = Palette.red
     static let selection = dynamic(0xE9F1F0, 0x1A2221)
-    static let hover = dynamic(0xF3F5F5, 0x17191B)
-    static let good = dynamic(0x0A7F6E, 0x2CC4AE, strong: (0x075B4F, 0x7BE6D6))
-    static let warn = dynamic(0x9A5800, 0xF5B04C, strong: (0x6E4000, 0xFFCB94))
-    static let bad = dynamic(0xBF2317, 0xFF8E84, strong: (0x8F1309, 0xFFB4AD))
 
     // Who did it, in the charts. A stopped attempt also has its own shape.
     static let agent = dynamic(0x0A8F7C, 0x2CC4AE)
     static let you = dynamic(0x2F6FE4, 0x6FA3F7)
     static let blocked = dynamic(0xCC4116, 0xF0714A)
 
-    static let corner: CGFloat = 6
-    static let shape = RoundedRectangle(cornerRadius: corner, style: .continuous)
+    static let shape = Palette.control
 
     /// Text and the rows it sits in grow together. Set in Settings.
     static let textSizes: [(id: Int, name: String, scale: CGFloat)] = [(0, "Standard", 1.1), (1, "Large", 1.22), (2, "Larger", 1.36)]
@@ -58,37 +57,47 @@ func S(_ x: CGFloat) -> CGFloat { (x * Theme.scale).rounded() }
 extension Font {
     /// The system font, at the text size chosen in Settings.
     ///
-    /// Five sizes, and no others (decided 22 Dec 2026): 24 a page's headline, 17 a section's title, 13 body,
-    /// 11.5 secondary, 10 a small label. An icon may take the size that sits right beside its text.
-    /// Monospaced is for a key's name, a command, a path or a host: not for a sentence, an agent's name, a time
-    /// or a count. It is drawn a little smaller so it looks the same size as the text beside it.
+    /// Four sizes, and no others (decided 28 Dec 2026): 24 a page's headline, 17 a section's title, 13 body, 11.5
+    /// secondary. Headings are semibold, never bold, with the system's own letter-spacing. An icon is 10 beside or inside
+    /// a control, else 13, 17 or 24. Monospaced is for a key's name (`Said` finds them in a sentence), a command, a path
+    /// or a host: not for a sentence, an agent's name, a time or a count. It is drawn a little smaller so it looks the
+    /// same size as the text beside it.
     static func ui(size: CGFloat, weight: Font.Weight = .regular, design: Font.Design = .default) -> Font {
         .system(size: size * Theme.scale * (design == .monospaced ? 0.94 : 1), weight: weight, design: design)
     }
 }
 
-/// A part of a page with a hairline around it. `tint` colours the edge of the one that matters.
-struct Card: ViewModifier {
-    var tint: Color?
-    @Environment(\.colorSchemeContrast) private var contrast
-    func body(content: Content) -> some View {
-        let shape = RoundedRectangle(cornerRadius: 8, style: .continuous)
-        content.background(Theme.bg, in: shape).clipShape(shape)
-            .overlay(shape.strokeBorder(tint ?? Theme.line, lineWidth: contrast == .increased ? 1.5 : 1).allowsHitTesting(false))
-    }
-}
 extension View {
-    func card(tint: Color? = nil) -> some View { modifier(Card(tint: tint)) }
-    /// Every page has the same margins, and lines up with the bar on top.
+    /// Every page has the same margins, and lines up with the tabs on top.
     func page(_ width: CGFloat = 1120) -> some View {
-        padding(.horizontal, 28).padding(.top, 20).padding(.bottom, 32)
+        padding(.horizontal, Space.page).padding(.top, Space.page).padding(.bottom, Space.foot)
             .frame(maxWidth: S(width), alignment: .leading).frame(maxWidth: .infinity)
     }
 }
 
-/// A hairline between rows.
+/// A sentence, with each key's name in it in the code font: a key is a key at a glance. A name is what looks like a
+/// variable, GITHUB_TOKEN; `key` is one that may not. `size` and `weight` are
+/// the sentence's own.
+func Said(_ s: String, key: String? = nil, size: CGFloat = 13, weight: Font.Weight = .regular) -> Text {
+    let names = s.ranges(of: #/\b[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+\b/#) + (key.map { $0.isEmpty ? [] : s.ranges(of: $0) } ?? [])
+    var out = Text(""), at = s.startIndex
+    for r in names.sorted(by: { $0.lowerBound < $1.lowerBound }) where r.lowerBound >= at {
+        out = out + Text(s[at..<r.lowerBound]) + Text(s[r]).font(.mono(size: size, weight: weight))
+        at = r.upperBound
+    }
+    return out + Text(s[at...])
+}
+
+/// A link's words with where it leads: a chevron goes on in the app, ↗ leaves it for the browser. One text, arrow and
+/// all: as two views, a button's label is two buttons to a screen reader.
+func Onward(_ s: String, leaves: Bool = false) -> Text {
+    Text(s + "\u{00A0}") + Text(Image(systemName: leaves ? "arrow.up.right" : "chevron.right")).font(.ui(size: 10, weight: .semibold)).accessibilityLabel("")
+}
+
+/// A hairline between rows. In a card it runs from edge to edge: `out` is the card's inset, where the rows are inside it.
 struct Hairline: View {
-    var body: some View { Rectangle().fill(Theme.line).frame(height: 1).accessibilityHidden(true) }
+    var out: CGFloat = 0
+    var body: some View { Rectangle().fill(Palette.separator).frame(height: 1).padding(.horizontal, -out).accessibilityHidden(true) }
 }
 
 /// The top of a page: what it is, one line about it, and what you can do with all of it.
@@ -104,9 +113,9 @@ struct PageTop<Trailing: View>: View {
         .frame(maxWidth: .infinity, alignment: .leading)
     }
     private var words: some View {
-        VStack(alignment: .leading, spacing: 3) {
-            Text(title).font(.ui(size: 24, weight: .semibold)).tracking(-0.3).foregroundStyle(Theme.ink).lineLimit(2).fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader)
-            if !text.isEmpty { Text(text).font(.ui(size: 13)).foregroundStyle(Theme.soft).frame(idealWidth: 320, alignment: .leading).fixedSize(horizontal: false, vertical: true) }
+        VStack(alignment: .leading, spacing: 4) {
+            Said(title, size: 24, weight: .semibold).font(.ui(size: 24, weight: .semibold)).foregroundStyle(Theme.ink).lineLimit(2).fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader)
+            if !text.isEmpty { Said(text).font(.ui(size: 13)).foregroundStyle(Theme.soft).frame(idealWidth: 320, alignment: .leading).fixedSize(horizontal: false, vertical: true) }
         }
     }
 }
@@ -169,32 +178,13 @@ extension Token {
 /// A button. `strong` is the one main button on a page.
 struct MainButton: ButtonStyle {
     var strong = true
-    func makeBody(configuration c: Configuration) -> some View { ButtonFace(c: c, strong: strong, size: 12.5, pad: 11, height: 28) }
+    func makeBody(configuration c: Configuration) -> some View { ButtonFace(c: c, role: strong ? .main : .plain) }
 }
 
 /// The same, smaller, inside a row.
 struct PillButton: ButtonStyle {
     var strong = false
-    func makeBody(configuration c: Configuration) -> some View { ButtonFace(c: c, strong: strong, size: 12, pad: 9, height: 24) }
-}
-
-private struct ButtonFace: View {
-    let c: ButtonStyleConfiguration
-    let strong: Bool
-    let size: CGFloat, pad: CGFloat, height: CGFloat
-    @Environment(\.isEnabled) private var enabled
-    @State private var over = false
-    var body: some View {
-        c.label
-            .font(.ui(size: size, weight: .medium)).lineLimit(1).fixedSize()
-            .padding(.horizontal, S(pad)).frame(minHeight: S(height))
-            .foregroundStyle(strong ? Theme.onFill : Theme.ink)
-            .background(strong ? Theme.fill : (over ? Theme.hover : Theme.raised), in: Theme.shape)
-            .overlay { if !strong { Theme.shape.strokeBorder(Theme.edge) } }
-            .opacity(enabled ? (c.isPressed ? 0.75 : (over && strong ? 0.9 : 1)) : 0.45)
-            .contentShape(Rectangle()).contentShape(.focusEffect, Theme.shape)
-            .onHover { over = $0 }
-    }
+    func makeBody(configuration c: Configuration) -> some View { ButtonFace(c: c, role: strong ? .main : .plain, size: .small) }
 }
 
 /// Symbol button.
@@ -228,8 +218,8 @@ struct LinkButton: ButtonStyle {
 struct FieldLook: ViewModifier {
     var on = false // has the keyboard
     func body(content: Content) -> some View {
-        content.textFieldStyle(.plain).font(.ui(size: 13)).foregroundStyle(Theme.ink).padding(.horizontal, 10).frame(minHeight: S(32))
-            .background(Theme.field, in: Theme.shape).overlay(Theme.shape.strokeBorder(on ? Theme.accent : Theme.edge, lineWidth: on ? 1.5 : 1).allowsHitTesting(false))
+        content.textFieldStyle(.plain).font(.ui(size: 13)).foregroundStyle(Theme.ink).padding(.horizontal, 12).frame(minHeight: S(32))
+            .fieldBox(on: on)
     }
 }
 
@@ -266,8 +256,8 @@ struct Blank<Actions: View>: View {
     @ViewBuilder var actions: Actions
     var body: some View {
         VStack(spacing: 12) {
-            if failed { Image(systemName: "exclamationmark.triangle").font(.ui(size: 20)).foregroundStyle(Theme.warn).accessibilityHidden(true) } else { Mark(size: 24) }
-            VStack(spacing: 5) {
+            if failed { Image(systemName: "exclamationmark.triangle.fill").font(.ui(size: 24)).foregroundStyle(Palette.red).accessibilityHidden(true) } else { Mark(size: 24) }
+            VStack(spacing: 4) {
                 Text(title).font(.ui(size: 17, weight: .semibold)).foregroundStyle(Theme.ink).accessibilityAddTraits(.isHeader)
                 if !text.isEmpty { Text(text).font(.ui(size: 13)).foregroundStyle(Theme.soft).textSelection(.enabled) }
             }

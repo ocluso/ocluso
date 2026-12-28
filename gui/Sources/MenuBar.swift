@@ -9,7 +9,7 @@ struct MenuBarLabel: View {
         let n = Nav.shared.needCount // the same number as Home's headline
         let live = store.agentLive
         let silenced = SafetySwitches.shared.warnings // a switched-off alert keeps the dot until it is on again
-        HStack(spacing: 3) {
+        HStack(spacing: 4) {
             (store.clipboard != nil ? Image(systemName: "doc.on.clipboard.fill") : Image(nsImage: Brand.menuBar(live: live, dot: n > 0 || !store.asks.isEmpty || !silenced.isEmpty, paused: pause.all != nil)))
                 .accessibilityLabel("Ocluso" + (n == 1 && store.asks.isEmpty ? ", 1 thing needs you" : "") + (silenced.isEmpty ? "" : ", \(silenced.map(\.title).joined(separator: " and ")) off") + (live ? ", an agent is using a key" : ""))
             // A waiting agent says so in words: it is the one thing that can't wait.
@@ -74,26 +74,26 @@ struct MenuBarPanel: View {
         header
         if store.loadState != .cliMissing, !store.tokens.isEmpty {
             FindField { SearchField(text: $query, prompt: "Find, or paste a key to add it", focus: focus, pasted: { query = ""; adding = true }, entered: { if let t = rest.first, !q.isEmpty { store.show(.key(t.name)); query = "" } }) } trailing: { EmptyView() }
-                .padding(.horizontal, 12).padding(.bottom, 12)
+                .padding(.horizontal, 16).padding(.bottom, 12)
         }
         if let n = store.notice {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 Text(n.text).font(.ui(size: 11.5, weight: n.isError ? .regular : .medium)).foregroundStyle(n.isError ? Theme.bad : Theme.good).lineLimit(3).fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity, alignment: .leading)
                 if n.isError { Button { store.dismissNotice() } label: { Image(systemName: "xmark") }.buttonStyle(LinkButton(quiet: true)).accessibilityLabel("Dismiss") }
             }
-            .padding(.horizontal, 14).padding(.bottom, 10)
+            .padding(.horizontal, 16).padding(.bottom, 12)
         }
         // What can't wait is answered right here, without opening the window.
         if let first {
             let more = q.isEmpty ? Array(nav.needs.dropFirst().filter { if case .ask = $0 { return false }; return true }.prefix(2)) : []
             section("Needs you")
-            if case .ask = first { AskCard(need: first, compact: true).id(first.id).padding(.horizontal, 12).padding(.bottom, 8) } else { PanelNeed(need: first).id(first.id) }
+            if case .ask = first { AskCard(need: first, compact: true).id(first.id).padding(.horizontal, 16).padding(.bottom, 8) } else { PanelNeed(need: first).id(first.id) }
             ForEach(more) { PanelNeed(need: $0, quiet: true).id($0.id) }
             if q.isEmpty, nav.needs.count > 1 + more.count {
                 Button { store.show(); nav.go(.keys); HomeState.shared.all = true } label: { MoreLabel("\(nav.needs.count - 1 - more.count) more").frame(maxWidth: .infinity, alignment: .trailing) }
-                    .buttonStyle(LinkButton()).padding(.horizontal, 14).padding(.vertical, 8)
+                    .buttonStyle(LinkButton()).padding(.horizontal, 16).padding(.vertical, 8)
             }
-            Hairline()
+            if !q.isEmpty, !rest.isEmpty { Hairline() }
         }
         if q.isEmpty { now }
         if q.isEmpty { notes }
@@ -102,12 +102,12 @@ struct MenuBarPanel: View {
                 ForEach(rest.prefix(q.isEmpty ? Self.rows : 8)) { PanelRow(token: $0) }
                 if q.isEmpty, rest.count > Self.rows {
                     Button { store.show(); nav.go(.vault) } label: { MoreLabel("All \(keys.count) keys").frame(maxWidth: .infinity, minHeight: S(26), alignment: .trailing) }
-                        .buttonStyle(LinkButton()).padding(.horizontal, 14)
+                        .buttonStyle(LinkButton()).padding(.horizontal, 16)
                 }
             }
-            .padding(.vertical, 5)
+            .padding(.vertical, 4)
         } else if !q.isEmpty {
-            Text("No key matches").font(.ui(size: 13)).foregroundStyle(Theme.soft).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 14).padding(.bottom, 14)
+            Text("No key matches").font(.ui(size: 13)).foregroundStyle(Theme.soft).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 16).padding(.bottom, 16)
         }
         Hairline()
         VStack(spacing: 0) {
@@ -118,7 +118,7 @@ struct MenuBarPanel: View {
                 .simultaneousGesture(TapGesture().onEnded { NSApp.setActivationPolicy(.regular); NSApp.activate(ignoringOtherApps: true) })
             FooterRow(title: "Quit", shortcut: "⌘Q") { NSApp.terminate(nil) }
         }
-        .padding(.vertical, 5)
+        .padding(.vertical, 4)
     }
 
     /// Whether all agents are paused, and which Touch ID windows are open.
@@ -142,6 +142,7 @@ struct MenuBarPanel: View {
     /// Open Touch ID windows and a key on the clipboard: each with the one thing to do about it.
     @ViewBuilder private var notes: some View {
         if !windows.isEmpty || store.clipboard != nil {
+            Hairline()
             VStack(spacing: 0) {
                 ForEach(windows.prefix(3), id: \.self) { w in
                     let left = max(1, Int(w.until.timeIntervalSinceNow / 60))
@@ -156,18 +157,17 @@ struct MenuBarPanel: View {
                         Spacer(minLength: 6)
                         Button("Clear") { store.clearClipboard() }.buttonStyle(PillButton())
                     }
-                    .padding(.horizontal, 14).frame(minHeight: S(32))
+                    .padding(.horizontal, 16).frame(minHeight: S(32))
                 }
             }
             .padding(.vertical, 4)
-            Hairline()
         }
     }
 
     private var header: some View {
-        HStack(alignment: .center, spacing: 9) {
+        HStack(alignment: .center, spacing: 8) {
             Mark(size: 20)
-            VStack(alignment: .leading, spacing: 1) {
+            VStack(alignment: .leading, spacing: 2) {
                 Text(allPaused ? "All agents paused" : summary).font(.ui(size: 13, weight: .semibold)).foregroundStyle(allPaused ? Palette.red : Palette.ink).lineLimit(2).fixedSize(horizontal: false, vertical: true)
                 Text(allPaused ? "Your terminals still work" : store.busy ? "Checking…" : second).font(.ui(size: 11.5)).foregroundStyle(Palette.faint).lineLimit(1)
             }
@@ -180,11 +180,11 @@ struct MenuBarPanel: View {
                 .help(allPaused ? "AI agents get keys again" : "No AI agent gets a key until you resume. Terminals keep working")
             }
         }
-        .padding(.leading, 14).padding(.trailing, 10).padding(.vertical, 10).frame(minHeight: S(50))
+        .padding(.horizontal, 16).padding(.vertical, 8).frame(minHeight: S(50))
     }
 
     private func section(_ title: String) -> some View {
-        Text(title).font(.ui(size: 11.5, weight: .semibold)).foregroundStyle(Theme.faint).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 14).padding(.top, 10).padding(.bottom, 6).accessibilityAddTraits(.isHeader)
+        Text(title).font(.ui(size: 13, weight: .semibold)).foregroundStyle(Palette.ink).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 16).padding(.top, 12).padding(.bottom, 6).accessibilityAddTraits(.isHeader)
     }
 
     /// Conversations that used a key in the last quarter hour: a lane of minutes each, as on Home.
@@ -193,15 +193,16 @@ struct MenuBarPanel: View {
         let recent = Lanes.conversations(store.activity, span: .hour, now: nowDate)
             .filter { $0.slots.suffix(15).contains { $0.uses > 0 } || $0.marks.contains { $0.slot >= 45 } }.prefix(4)
         if !recent.isEmpty {
-            section("NOW · LAST 15 MIN")
+            Hairline() // each part draws the line above it, so two never meet
+            section("Now · last 15 min")
             ForEach(Array(recent), id: \.id) { l in
                 let bars = l.slots.suffix(15).map(\.uses)
                 let n = bars.reduce(0, +)
                 let waiting = store.asks.contains { a in l.session != nil && a.session == l.session }
                 let hot = bars.filter { $0 > 2 }.count >= 5
                 Button { store.show(); nav.open(.conversation(l.id)) } label: {
-                    HStack(spacing: 10) {
-                        VStack(alignment: .leading, spacing: 1) {
+                    HStack(spacing: 8) {
+                        VStack(alignment: .leading, spacing: 2) {
                             Text(l.session.flatMap { SessionNames.shared.name($0) }.map { "\(Agents.label(l.actor)) · \(Outside.name($0, max: 40))" } ?? l.title).font(.ui(size: 13, weight: .semibold)).foregroundStyle(Palette.ink)
                             Text(allPaused && l.actor != "human" ? "paused · keys refused" : waiting ? "waiting for you" : hot ? "busy · a loop?" : l.folder)
                                 .font(.ui(size: 11.5)).foregroundStyle(waiting || hot ? Palette.amber : Palette.faint)
@@ -219,12 +220,12 @@ struct MenuBarPanel: View {
                         if l.actor != "human", let s = l.session, !allPaused { PauseButton(session: s, compact: true) }
                     }
                     .opacity(allPaused && l.actor != "human" ? 0.45 : 1)
-                    .padding(.horizontal, 14).frame(minHeight: S(38)).contentShape(Rectangle())
+                    .padding(.horizontal, 16).frame(minHeight: S(38)).contentShape(Rectangle())
                 }
                 .buttonStyle(.plain).help("Open this conversation")
                 .accessibilityLabel("\(l.title), \(Fmt.count(n, "use")) in 15 minutes")
             }
-            Hairline().padding(.top, 6)
+            Color.clear.frame(height: 6)
         }
     }
 
@@ -267,16 +268,16 @@ private struct PanelNeed: View {
                 case .ask: EmptyView()
                 }
             }
-            .padding(.leading, 14).padding(.trailing, 12).padding(.vertical, quiet ? 7 : 10).background(quiet ? .clear : Theme.pane)
+            .padding(.horizontal, 16).padding(.vertical, quiet ? 8 : 12).background(quiet ? .clear : Theme.pane)
             if !quiet { Hairline() }
         }
     }
     private func words(_ mark: some View, _ title: String, _ detail: String, _ tint: Color, mono: Bool) -> some View {
         HStack(spacing: 8) {
             mark
-            VStack(alignment: .leading, spacing: 1) {
-                Text(title).font(.ui(size: 13, weight: mono ? .medium : .semibold, design: mono ? .monospaced : .default)).foregroundStyle(Theme.ink).truncationMode(.middle)
-                Text(detail).font(.ui(size: 11.5)).foregroundStyle(tint)
+            VStack(alignment: .leading, spacing: 2) {
+                Said(title, key: mono ? title : nil, weight: .semibold).font(.ui(size: 13, weight: .semibold)).foregroundStyle(Theme.ink).truncationMode(.middle)
+                Said(detail, size: 11.5).font(.ui(size: 11.5)).foregroundStyle(tint)
             }
             .lineLimit(1)
             Spacer(minLength: 6)
@@ -298,7 +299,7 @@ private struct PanelRow: View {
                 Spacer(minLength: 6)
                 Text(detail(t)).font(.ui(size: 11.5)).monospacedDigit().foregroundStyle(t.needsAttention ? (t.rank == 0 ? Theme.bad : Theme.warn) : Theme.soft).layoutPriority(1)
             }
-            .lineLimit(1).padding(.horizontal, 14).frame(minHeight: S(34))
+            .lineLimit(1).padding(.horizontal, 16).frame(minHeight: S(34))
             .background(over ? Theme.hover : .clear)
             .contentShape(Rectangle())
         }
@@ -331,7 +332,7 @@ private struct FooterLabel: View {
             Spacer()
             if let shortcut { Text(shortcut).font(.ui(size: 11.5)).foregroundStyle(Palette.faint) }
         }
-        .padding(.horizontal, 14).frame(minHeight: S(28))
+        .padding(.horizontal, 16).frame(minHeight: S(28))
         .background(over ? Theme.hover : .clear).contentShape(Rectangle()).onHover { over = $0 }
     }
 }
@@ -348,6 +349,6 @@ private struct NoteRow: View {
             Spacer(minLength: 6)
             Button(button, action: run).buttonStyle(PillButton())
         }
-        .padding(.horizontal, 14).frame(minHeight: S(32))
+        .padding(.horizontal, 16).frame(minHeight: S(32))
     }
 }

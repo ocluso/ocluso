@@ -82,11 +82,11 @@ struct CardChip: View {
     /// True only while what it names waits for your answer.
     var pulse = false
     var body: some View {
-        Text(text).font(mono ? .mono(size: 10, weight: .medium) : .ui(size: 10, weight: .medium)).monospacedDigit().lineLimit(1)
+        Text(text).font(mono ? .mono(size: 11.5, weight: .medium) : .ui(size: 11.5, weight: .medium)).monospacedDigit().lineLimit(1)
             .foregroundStyle(tone)
-            .padding(.horizontal, 7).padding(.vertical, 3)
-            .background(fill, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 6, style: .continuous)
+            .padding(.horizontal, 8).padding(.vertical, 2)
+            .background(fill, in: Palette.segment)
+            .overlay(Palette.segment
                 .strokeBorder(edge, style: StrokeStyle(lineWidth: 1, dash: look == .missing || look == .quiet ? [3, 2] : [])))
             .modifier(Pulse(on: pulse, radius: 6))
     }
@@ -120,9 +120,9 @@ struct HealthCard: View {
 
     var body: some View {
         Button(action: open) {
-            VStack(alignment: .leading, spacing: 10) {
+            VStack(alignment: .leading, spacing: 12) {
                 HStack(alignment: .top, spacing: 12) {
-                    VStack(alignment: .leading, spacing: 5) {
+                    VStack(alignment: .leading, spacing: 4) {
                         Text(name).font(mono ? .mono(size: 13, weight: .semibold) : .ui(size: 13, weight: .semibold))
                             .foregroundStyle(Palette.ink).lineLimit(1).truncationMode(.middle)
                         HStack(spacing: 8) {
@@ -133,23 +133,22 @@ struct HealthCard: View {
                     Spacer(minLength: 0)
                     VStack(alignment: .trailing, spacing: 0) {
                         Text("\(total)").font(.ui(size: 24, weight: .semibold)).monospacedDigit().foregroundStyle(tone == .warn && total > UseBars.busy ? Palette.amber : Palette.ink)
-                        Text(unit).font(.ui(size: 10)).foregroundStyle(Palette.faint)
+                        Text(unit).font(.ui(size: 11.5)).foregroundStyle(Palette.faint)
                     }
                 }
                 HealthStrip(lane: lane, now: now)
                 HStack {
                     Text("yesterday \(Self.hour(now))"); Spacer(); Text("now")
                 }
-                .font(.ui(size: 10)).monospacedDigit().foregroundStyle(Palette.dim)
+                .font(.ui(size: 11.5)).monospacedDigit().foregroundStyle(Palette.dim)
                 if !chips.isEmpty {
                     FlowRow(spacing: 6) { ForEach(chips.indices, id: \.self) { CardChip(text: chips[$0].0, look: chips[$0].1, mono: chipsMono) } }
                 }
             }
             .padding(16)
             .frame(maxWidth: .infinity, alignment: .topLeading)
-            .background(Palette.box, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(edge))
-            .contentShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .boxed(edge: edge)
+            .contentShape(Palette.card)
         }
         .buttonStyle(.plain)
         .accessibilityElement(children: .combine)
@@ -173,8 +172,8 @@ struct StateChip: View {
     let text: String
     var tone: Node.Tone = .plain
     var body: some View {
-        Text(text).font(.ui(size: 10, weight: .semibold)).foregroundStyle(colour)
-            .padding(.horizontal, 7).padding(.vertical, 1)
+        Text(text).font(.ui(size: 11.5, weight: .semibold)).foregroundStyle(colour)
+            .padding(.horizontal, 8).padding(.vertical, 2)
             .background(tone == .quiet ? Palette.field : colour.opacity(0.14), in: Capsule())
             .lineLimit(1).fixedSize()
     }
@@ -194,7 +193,7 @@ struct CardGrid<Content: View>: View {
 /// What the strip's colours mean, and the way back to the lanes.
 struct StripLegend: View {
     var body: some View {
-        HStack(spacing: 18) {
+        HStack(spacing: 16) {
             item(Palette.green, "keys used, all fine")
             item(Palette.amberFill, "asked, new place or far above usual")
             item(Palette.red, "refused or stopped")

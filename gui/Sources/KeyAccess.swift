@@ -18,8 +18,8 @@ private struct Panel<Content: View>: View {
     var body: some View {
         if bare {
             VStack(alignment: .leading, spacing: 0) {
-                if named { Text(title).font(.ui(size: 11.5, weight: .semibold)).foregroundStyle(Palette.faint).padding(.horizontal, 14).accessibilityAddTraits(.isHeader) }
-                if let note { Text(note).font(.ui(size: 11.5)).foregroundStyle(Palette.faint).padding(.horizontal, 14).padding(.bottom, 2) }
+                if named { Text(title).font(.ui(size: 13, weight: .semibold)).foregroundStyle(Palette.ink).padding(.horizontal, 16).accessibilityAddTraits(.isHeader) }
+                if let note { Text(note).font(.ui(size: 11.5)).foregroundStyle(Palette.faint).padding(.horizontal, 16).padding(.bottom, 2) }
                 content
             }
         } else {
@@ -30,8 +30,7 @@ private struct Panel<Content: View>: View {
                     if let note { Text(note).font(.ui(size: 11.5)).foregroundStyle(Palette.faint) }
                 }
                 VStack(alignment: .leading, spacing: 0) { content }
-                    .background(Palette.card.fill(Palette.box))
-                    .overlay(Palette.card.strokeBorder(Palette.separator))
+                    .boxed()
             }
         }
     }
@@ -76,25 +75,25 @@ struct KeyWho: View {
             // In the key page's line the sentence is said already, unless other rules add to it.
             let words = said(hand), told = !bare || hand || words != sentence
             if told {
-                Text(words)
+                Said(words, key: token.name)
                     .font(.ui(size: 13)).foregroundStyle(Palette.soft).fixedSize(horizontal: false, vertical: true)
-                    .padding(.horizontal, 14).padding(.vertical, 10)
+                    .padding(.horizontal, 16).padding(.vertical, 12)
             }
             if !hand {
-            if told { Palette.separator.frame(height: 1) }
-            Grid(alignment: .leading, horizontalSpacing: 10, verticalSpacing: 8) {
+            if told { Hairline() }
+            Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 8) {
                 GridRow {
                     Text("Who").font(.ui(size: 11.5, weight: .semibold)).foregroundStyle(Palette.faint)
                     ForEach(classes, id: \.0) { c in
-                        VStack(alignment: .leading, spacing: 1) {
+                        VStack(alignment: .leading, spacing: 2) {
                             Text(c.1).font(.ui(size: 11.5, weight: .semibold)).foregroundStyle(Palette.faint)
-                            Text(c.2).font(.ui(size: 10)).foregroundStyle(Palette.dim).lineLimit(1)
+                            Text(c.2).font(.ui(size: 11.5)).foregroundStyle(Palette.dim).lineLimit(1)
                         }
                     }
                 }
                 ForEach(Self.rows, id: \.0) { r in
                     GridRow {
-                        VStack(alignment: .leading, spacing: 1) {
+                        VStack(alignment: .leading, spacing: 2) {
                             Text(r.1).font(.ui(size: 13, weight: .semibold)).foregroundStyle(Palette.ink)
                             Text(r.2).font(.ui(size: 11.5)).foregroundStyle(Palette.faint)
                         }
@@ -102,16 +101,16 @@ struct KeyWho: View {
                     }
                 }
             }
-            .padding(.horizontal, 14).padding(.vertical, 12)
+            .padding(.horizontal, 16).padding(.vertical, 12)
             }
             if plain, let s = unused {
-                Palette.separator.frame(height: 1)
+                Hairline()
                 Text(s).font(.ui(size: 13)).foregroundStyle(Palette.amber).fixedSize(horizontal: false, vertical: true)
-                    .padding(.horizontal, 14).padding(.vertical, 10)
+                    .padding(.horizontal, 16).padding(.vertical, 12)
             }
             if file != saved || error != nil || done {
-                Palette.separator.frame(height: 1)
-                HStack(spacing: 10) {
+                Hairline()
+                HStack(spacing: 8) {
                     if let e = error { InlineError(text: e) } else if done { Text("Saved and signed. Agents can't change it.").font(.ui(size: 13, weight: .medium)).foregroundStyle(Palette.green) }
                     Spacer()
                     if working { ProgressView().controlSize(.small) }
@@ -120,14 +119,14 @@ struct KeyWho: View {
                         Button("Save with Touch ID") { Task { await save() } }.buttonStyle(MintButton()).disabled(working)
                     }
                 }
-                .padding(.horizontal, 14).padding(.vertical, 10)
+                .padding(.horizontal, 16).padding(.vertical, 12)
             }
         }
         HStack(spacing: 6) {
             Text(plain ? "Ocluso can't tell a read from a change for this key's commands." : "Agents name themselves, so this isn't a wall.").font(.ui(size: 11.5)).foregroundStyle(Palette.faint)
             InfoDot("The strictest setting wins: an agent is held to the You row too. Over SSH, Touch ID can't be asked, so it counts as Never.")
         }
-        .padding(.horizontal, bare ? 14 : 0)
+        .padding(.horizontal, bare ? 16 : 0)
         .task(id: token.name) { await loadRules() }
     }
 
@@ -177,8 +176,8 @@ struct KeyWho: View {
             done = false
         } label: {
             Text(label).font(.ui(size: 11.5, weight: .medium)).foregroundStyle(ink).frame(width: 118, height: 26)
-                .background(bg, in: RoundedRectangle(cornerRadius: 6))
-                .overlay { if v == "touch-id each" { RoundedRectangle(cornerRadius: 6).strokeBorder(Palette.amberEdge) } }
+                .background(bg, in: Palette.segment)
+                .overlay { if v == "touch-id each" { Palette.segment.strokeBorder(Palette.amberEdge) } }
         }
         .buttonStyle(.plain).disabled(locked || working).opacity(locked ? 0.6 : 1)
         .accessibilityLabel("\(label). Click to change")
@@ -248,7 +247,7 @@ struct KeyWhere: View {
 
     var body: some View {
         panel("Where") {
-            VStack(alignment: .leading, spacing: 10) {
+            VStack(alignment: .leading, spacing: 12) {
                 KeyScopeChoice(scope: $scope, folders: $folders, elsewhere: $other, keyName: token.name, variables: token.env ?? [token.name],
                                adding: false, compact: true, showTitle: false)
                 if let e = error { InlineError(text: e) }
@@ -261,7 +260,7 @@ struct KeyWhere: View {
                     }
                 }
             }
-            .padding(14)
+            .padding(16)
         }
         .onAppear(perform: reset)
         .onChange(of: token.only) { reset() }
@@ -301,7 +300,7 @@ struct KeyWhen: View {
                 }
                 Button("Add a time rule…") { UserDefaults.standard.set("rules", forKey: "settingsTab"); openSettings() }.buttonStyle(LinkButton())
             }
-            .padding(14).frame(maxWidth: .infinity, alignment: .leading)
+            .padding(16).frame(maxWidth: .infinity, alignment: .leading)
         }
     }
 }
@@ -332,16 +331,16 @@ struct LevelPicker: View {
             ForEach(Self.levels(kept: kept), id: \.id) { l in
                 let on = value == l.id
                 Button { value = l.id } label: {
-                    HStack(spacing: 10) {
-                        Circle().strokeBorder(on ? Palette.mintFill : Palette.separator, lineWidth: on ? 4.5 : 1.5).frame(width: 15, height: 15)
+                    HStack(spacing: 8) {
+                        Circle().strokeBorder(on ? Palette.mint : Palette.edge, lineWidth: on ? 4.5 : 1.5).frame(width: 15, height: 15)
                         Text(l.title).font(.ui(size: 13, weight: .semibold)).foregroundStyle(Palette.ink).lineLimit(1).frame(width: S(122), alignment: .leading)
                         Text(unavailable[l.id] ?? l.help).font(.ui(size: 13)).foregroundStyle(unavailable[l.id] == nil ? Palette.soft : Palette.faint).lineLimit(1)
                         Spacer(minLength: 8)
                         if !compact { Text(l.cost).font(.ui(size: 11.5)).foregroundStyle(Palette.faint) }
                     }
                     .padding(.horizontal, 12).frame(height: 36)
-                    .background(on ? Palette.mintBg : .clear, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-                    .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(on ? Palette.mintFill : Palette.separator))
+                    .background(on ? Palette.mintBg : .clear, in: Palette.control)
+                    .overlay(Palette.control.strokeBorder(on ? Palette.mint : Palette.edge))
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
@@ -377,7 +376,7 @@ struct KeyLevelControl: View {
 
     var body: some View {
         panel("How careful Ocluso is with it") {
-            VStack(alignment: .leading, spacing: 10) {
+            VStack(alignment: .leading, spacing: 12) {
                 if let i = info {
                     LevelPicker(value: Binding(get: { i.level }, set: { l in Task { await set(l) } }),
                                 unavailable: Dictionary((i.why_not ?? []).filter { !($0.level == "vault" && VaultSheet.can(token) && (VaultInstall.available || VaultInstall.inPreview)) }.map { ($0.level, LevelPicker.short($0.level, $0.why)) }, uniquingKeysWith: { a, _ in a }), kept: token.keptIn)
@@ -388,7 +387,7 @@ struct KeyLevelControl: View {
                     ProgressView().controlSize(.small)
                 }
             }
-            .padding(14).frame(maxWidth: .infinity, alignment: .leading)
+            .padding(16).frame(maxWidth: .infinity, alignment: .leading)
         }
         .task(id: token.name) { await load() }
     }

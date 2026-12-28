@@ -72,9 +72,9 @@ struct LaneMapSample: View {
             HStack(spacing: 0) {
                 Color.clear.frame(width: Lane.labelWidth)
                 HStack { ForEach(["12:00", "12:15", "12:30", "12:45"], id: \.self) { Text($0); Spacer() }; Text("now").foregroundStyle(Palette.ink) }
-                    .font(.ui(size: 10)).monospacedDigit().foregroundStyle(Palette.dim).frame(width: track)
+                    .font(.ui(size: 11.5)).monospacedDigit().foregroundStyle(Palette.dim).frame(width: track)
                 Spacer().frame(width: lines)
-                Text("KEYS IT REACHED · THIS HOUR").font(.ui(size: 10, weight: .medium)).tracking(0.8).foregroundStyle(Palette.dim).fixedSize()
+                Text("Keys it reached · this hour").font(.ui(size: 11.5, weight: .medium)).foregroundStyle(Palette.dim).fixedSize()
             }
             ZStack(alignment: .topLeading) {
                 FlowLines(links: links, focus: focus)

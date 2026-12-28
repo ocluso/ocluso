@@ -105,7 +105,7 @@ struct MoveMCPView: View {
                     }
                 }
                 if let r = running {
-                    HStack(spacing: 10) {
+                    HStack(spacing: 8) {
                         Text("\(r.localizedName ?? "The app") is open. Quit it first, or it may write its old settings back.").foregroundStyle(Theme.warn)
                         Button("Quit \(r.localizedName ?? "it")") { r.terminate() }.buttonStyle(PillButton())
                     }
@@ -126,7 +126,7 @@ struct MoveMCPView: View {
             .controlSize(.large)
         }
         .font(.ui(size: 13)).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
-        .padding(22).frame(width: files.isEmpty ? 520 : 660).background(Theme.paper)
+        .padding(24).frame(width: files.isEmpty ? 520 : 660).background(Theme.paper)
         .interactiveDismissDisabled(moving)
         .task { await load() }
         .task { while !Task.isCancelled { running = openApp(); try? await Task.sleep(for: .seconds(1)) } }
@@ -140,7 +140,7 @@ struct MoveMCPView: View {
     }
 
     private func step(_ symbol: String, _ text: String) -> some View {
-        HStack(spacing: 11) { SymbolMark(symbol: symbol, size: 24); Text(text) }
+        HStack(spacing: 12) { SymbolMark(symbol: symbol, size: 24); Text(text) }
     }
 
     private func load() async {
@@ -173,11 +173,11 @@ struct SetupChanges: View {
             ScrollView { Text(text).font(.ui(size: 11.5, design: .monospaced)).foregroundStyle(Theme.soft).textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading).padding(12) }
         } else {
             ScrollView {
-                VStack(alignment: .leading, spacing: 14) {
+                VStack(alignment: .leading, spacing: 16) {
                     ForEach(files) { f in
                         VStack(alignment: .leading, spacing: 6) {
                             Text(f.title).font(.ui(size: 13, weight: .semibold, design: .monospaced)).foregroundStyle(Theme.ink).lineLimit(1).truncationMode(.middle).textSelection(.enabled)
-                            if !f.rows.isEmpty { CodeLines(rows: f.rows, signs: true, maxHeight: 300).card() }
+                            if !f.rows.isEmpty { CodeLines(rows: f.rows, signs: true, maxHeight: 300).boxed() }
                         }
                     }
                 }

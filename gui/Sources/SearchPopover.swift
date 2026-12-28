@@ -15,27 +15,27 @@ struct SearchPopover: View {
             if let c = nav.caught { paste(c) }
             if groups.isEmpty, nav.caught == nil {
                 (Text("Nothing found. ").foregroundColor(Palette.soft) + Text("Paste a key to add it.").foregroundColor(Palette.faint))
-                    .font(.ui(size: 13)).padding(.horizontal, 10).padding(.top, 14).padding(.bottom, 12)
+                    .font(.ui(size: 13)).padding(.horizontal, 12).padding(.top, 16).padding(.bottom, 12)
             }
             ForEach(groups) { g in
-                Text(g.title.uppercased()).font(.ui(size: 10, weight: .semibold)).tracking(0.4).foregroundStyle(Palette.faint)
-                    .padding(.horizontal, 10).padding(.top, 8).padding(.bottom, 3).accessibilityAddTraits(.isHeader)
+                Text(g.title).font(.ui(size: 13, weight: .semibold)).foregroundStyle(Palette.ink)
+                    .padding(.horizontal, 12).padding(.top, 8).padding(.bottom, 4).accessibilityAddTraits(.isHeader)
                 ForEach(g.items, id: \.self) { i in SearchRow(item: i, selected: i == selected, replacing: nav.caught != nil) }
             }
-            HStack(spacing: 14) {
+            HStack(spacing: 12) {
                 Text("↑↓ move"); Text("↩ open"); Text("Esc close")
                 Spacer(minLength: 0)
             }
             .font(.ui(size: 11.5)).foregroundStyle(Palette.faint)
-            .padding(.horizontal, 10).padding(.top, 8).padding(.bottom, 4)
-            .overlay(alignment: .top) { Palette.separator.frame(height: 1) }
+            .padding(.horizontal, 12).padding(.top, 8).padding(.bottom, 4)
+            .overlay(alignment: .top) { Hairline() }
             .padding(.top, 4)
             .accessibilityHidden(true)
         }
         .padding(6)
         .frame(width: min(440, max(300, nav.width - 40)))
-        .background(Palette.raised, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(Palette.separator))
+        .background(Palette.raised, in: Palette.card)
+        .overlay(Palette.card.strokeBorder(Palette.separator))
         .shadow(color: .black.opacity(0.28), radius: 18, y: 10)
         .accessibilityElement(children: .contain).accessibilityLabel("Search results")
     }
@@ -43,25 +43,25 @@ struct SearchPopover: View {
     /// Where the toolbar has no room for the field, it is here.
     private var field: some View {
         HStack(spacing: 8) {
-            Image(systemName: "magnifyingglass").font(.ui(size: 11, weight: .semibold)).foregroundStyle(Palette.faint).accessibilityHidden(true)
+            Image(systemName: "magnifyingglass").font(.ui(size: 10, weight: .semibold)).foregroundStyle(Palette.faint).accessibilityHidden(true)
             if preview { Text(nav.query.isEmpty ? nav.searchPrompt : nav.query).font(.ui(size: 13)).foregroundStyle(Palette.soft); Spacer() }
             else { SearchField(text: $nav.query, prompt: nav.searchPrompt, focus: nav.focusSearch).frame(height: 18) }
             Text("⌘F").font(.ui(size: 11.5)).foregroundStyle(Palette.faint)
         }
-        .padding(.horizontal, 10).frame(height: 30)
-        .background(Palette.field, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+        .padding(.horizontal, 12).frame(height: 30)
+        .fieldBox(on: true)
     }
 
     private func paste(_ c: Nav.Caught) -> some View {
-        HStack(spacing: 10) {
+        HStack(spacing: 8) {
             (Text(c.label.map { "Looks like \(Self.article($0)) \($0) key. " } ?? "Looks like a key. ") + Text("It isn\u{2019}t searched or kept until you add it.").foregroundColor(Palette.soft))
                 .font(.ui(size: 13)).foregroundStyle(Palette.ink).fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 0)
             Button(c.name.map { "Add as \($0)" } ?? "Add\u{2026}") { nav.addCaught() }.buttonStyle(MintButton()).lineLimit(1).fixedSize()
         }
-        .padding(10)
-        .background(Palette.mintBg, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(Palette.mintEdge))
+        .padding(12)
+        .background(Palette.mintBg, in: Palette.control)
+        .overlay(Palette.control.strokeBorder(Palette.mintEdge))
         .padding(.vertical, 4)
     }
     static func article(_ s: String) -> String { "AEIOU".contains(s.prefix(1).uppercased()) ? "an" : "a" }
@@ -79,15 +79,15 @@ private struct SearchRow: View {
     var body: some View {
         let l = look
         Button { nav.openFound(item) } label: {
-            HStack(spacing: 10) {
-                Image(systemName: l.icon).font(.ui(size: 12)).foregroundStyle(selected ? Palette.onMint : Palette.faint).frame(width: 18)
+            HStack(spacing: 8) {
+                Image(systemName: l.icon).font(.ui(size: 13)).foregroundStyle(selected ? Palette.onMint : Palette.faint).frame(width: 18)
                 Text(l.title).font(l.mono ? .mono(size: 13) : .ui(size: 13)).lineLimit(1).truncationMode(.middle)
                 Spacer(minLength: 8)
                 Text(l.sub).font(.ui(size: 11.5)).foregroundStyle(selected ? Palette.onMint : l.warn ? Palette.amber : Palette.faint).lineLimit(1).layoutPriority(1)
             }
             .foregroundStyle(selected ? Palette.onMint : Palette.ink)
-            .padding(.horizontal, 10).frame(minHeight: S(31))
-            .background(selected ? Palette.mintFill : over ? Palette.field : .clear, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+            .padding(.horizontal, 12).frame(minHeight: S(31))
+            .background(selected ? Palette.mintFill : over ? Palette.field : .clear, in: Palette.segment)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain).onHover { over = $0 }
@@ -105,9 +105,9 @@ private struct SearchRow: View {
         case .folder(let f): return ("folder", Folder.short(f), store.knownFolders.first { $0.folder == f }.map { Fmt.count($0.keys.count, "key") } ?? "", true, false)
         case .command(let c): return (nav.commands.first { $0.title == c }?.symbol ?? "return", c, nav.commands.first { $0.title == c }?.shortcut ?? "", false, false)
         case .task(let id):
-            guard let t = store.tasks.first(where: { $0.id == id }) else { return ("arrow.up.right", "", "", true, false) }
+            guard let t = store.tasks.first(where: { $0.id == id }) else { return ("clock.arrow.circlepath", "", "", true, false) }
             let e = t.entries.first
-            return ("arrow.up.right", e?.command.map { ConversationPage.short($0, max: 60) } ?? t.title, [e?.tokens?.first, Fmt.ago(t.last)].compactMap { $0 }.joined(separator: " \u{00B7} "), true, false)
+            return ("clock.arrow.circlepath", e?.command.map { ConversationPage.short($0, max: 60) } ?? t.title, [e?.tokens?.first, Fmt.ago(t.last)].compactMap { $0 }.joined(separator: " \u{00B7} "), true, false)
         case .tool(let id):
             let t = store.tools.first { $0.id == id }
             return (id == "shell" ? "terminal" : "sparkles", id == "shell" ? "Terminal" : t?.name ?? id, IntegrationWords.tool(t?.status ?? ""), false, ["partial", "missing"].contains(t?.status ?? ""))

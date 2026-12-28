@@ -37,23 +37,23 @@ struct HistoryPage: View {
             VStack(alignment: .leading, spacing: 0) {
                 MapHeadline(text: Self.headline(all, range: range)) // the time as a whole, whatever is filtered
                 controls(all)
-                    .padding(.top, 14)
-                if loading { ProgressView().controlSize(.small).padding(.top, 20) }
+                    .padding(.top, 16)
+                if loading { ProgressView().controlSize(.small).padding(.top, 24) }
                 let hosts = HomeMap.newHosts(alerts.items)
                 // A day or less is one list: a conversation that ran past midnight stays one line.
                 let split = flat || range == "7d" || range == "30d"
                 ForEach(Array((split ? days(rows) : rows.isEmpty ? [] : [("", Array(rows.prefix(shown)))]).enumerated()), id: \.element.0) { n, d in
                     let (day, list) = d
                     if day.isEmpty { Color.clear.frame(height: 16) }
-                    else { Text(day).font(.ui(size: 13, weight: .semibold)).foregroundStyle(Palette.soft).padding(.top, 18).padding(.bottom, 8).padding(.leading, 4) }
+                    else { Text(day).font(.ui(size: 13, weight: .semibold)).foregroundStyle(Palette.soft).padding(.top, 16).padding(.bottom, 8).padding(.leading, 4) }
                     if flat {
                         VStack(spacing: 0) {
                             ForEach(Array(list.enumerated()), id: \.element.id) { i, e in
-                                if i > 0 { Rectangle().fill(Palette.separator).frame(height: 1) }
+                                if i > 0 { Hairline() }
                                 row(e, yes: event == Self.earlierYes && (i == 0 || Self.earlierWords(list[i - 1]) != Self.earlierWords(e)))
                             }
                         }
-                        .background(Palette.box, in: Palette.card).overlay(Palette.card.strokeBorder(Palette.separator))
+                        .boxed()
                     } else {
                         HistoryTalks(talks: HistoryTalk.list(list, day: day, hosts: hosts), lead: n > 0 ? nil : event == Self.earlierYes ? "Nobody was asked about these: a yes you gave before still covered them." : "One line per conversation. Open one for its commands.")
                             .id(day + who + event + range + search) // what is open belongs to one set of lines
@@ -77,9 +77,9 @@ struct HistoryPage: View {
                     }
                     Spacer()
                 }
-                .font(.ui(size: 11.5)).padding(.top, 14)
+                .font(.ui(size: 11.5)).padding(.top, 16)
                 if !rows.isEmpty, !flat, event != Self.earlierYes {
-                    PageHint("history", "Open a stopped command to see why it was stopped, and whether the agent got the key another way later.").padding(.top, 14)
+                    PageHint("history", "Open a stopped command to see why it was stopped, and whether the agent got the key another way later.").padding(.top, 16)
                 }
             }
             .page()
@@ -196,17 +196,16 @@ struct HistoryPage: View {
         let events = ["All", "Stopped", "Touch ID", "New place"] + (["All", "Stopped", "Touch ID", "New place"].contains(event) ? [] : [event])
         return FlowRow(spacing: 12) {
             HStack(spacing: 6) {
-                Image(systemName: "magnifyingglass").font(.ui(size: 11, weight: .semibold)).foregroundStyle(Palette.faint)
+                Image(systemName: "magnifyingglass").font(.ui(size: 10, weight: .semibold)).foregroundStyle(Palette.faint)
                 TextField("Search commands, keys, folders", text: $nav.history.search).textFieldStyle(.plain).font(.ui(size: 13))
             }
-            .padding(.horizontal, 8).frame(width: 280, height: 28)
-            .background(Palette.field, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+            .padding(.horizontal, 12).frame(width: 280).frame(minHeight: S(30)).fieldBox()
             SettingsChoice(options: whos, value: $nav.history.who)
             if agents.count > 1 {
                 Menu {
                     ForEach(agents, id: \.0) { t in Button("\(t.0) \u{00B7} \(Fmt.count(t.1, "line"))") { nav.history.who = t.0 } }
                 } label: { Text("One agent").font(.ui(size: 11.5)).foregroundColor(Palette.soft) }
-                    .menuStyle(.borderlessButton).fixedSize().frame(height: 28).help("Only one AI tool\u{2019}s lines")
+                    .menuStyle(.borderlessButton).fixedSize().frame(minHeight: S(30)).help("Only one AI tool\u{2019}s lines")
             }
             SettingsChoice(options: events.map { ($0, $0) }, value: $nav.history.event)
             SettingsChoice(options: ["1h", "24h", "7d", "30d"].map { ($0, $0) }, value: $nav.history.range)
@@ -237,7 +236,7 @@ struct HistoryPage: View {
                 HistoryWhat(e: e, stopped: k == .stopped, why: !isOpen, yes: yes)
                 if let key = (e.tokens ?? []).first {
                     Text(key).font(.mono(size: 11.5, weight: .medium)).foregroundStyle(Palette.soft).lineLimit(1)
-                        .padding(.horizontal, 7).padding(.vertical, 2).background(Palette.field, in: RoundedRectangle(cornerRadius: 6))
+                        .padding(.horizontal, 8).padding(.vertical, 2).background(Palette.field, in: Palette.segment)
                         .frame(maxWidth: 200, alignment: .trailing)
                 }
                 Text(result).font(.ui(size: 11.5)).foregroundStyle(tone).lineLimit(1).fixedSize().frame(minWidth: 120, alignment: .trailing)
@@ -245,8 +244,8 @@ struct HistoryPage: View {
                     Button(isOpen ? "Close" : "Trace") { if isOpen { nav.historyOpen.remove(e.id) } else { nav.historyOpen.insert(e.id) } }.buttonStyle(PillButton())
                 }
             }
-            .padding(.horizontal, 14).padding(.vertical, 9)
-            if isOpen, !ref.isEmpty { InlineTrace(ref: ref).padding(.leading, 66).padding(.trailing, 14).padding(.bottom, 12) }
+            .padding(.horizontal, 16).padding(.vertical, 8)
+            if isOpen, !ref.isEmpty { InlineTrace(ref: ref).padding(.leading, 16 + S(38) + 12).padding(.trailing, 16).padding(.bottom, 12) }
         }
         .accessibilityElement(children: .combine)
     }
@@ -313,7 +312,7 @@ struct HistoryWhat: View {
     var yes = false
     var body: some View {
         let cmd = HistoryPage.command(e), reason = stopped ? HistoryPage.reason(e) : yes ? HistoryPage.earlierWords(e) : ""
-        VStack(alignment: .leading, spacing: 1) {
+        VStack(alignment: .leading, spacing: 2) {
             if cmd == e.event, !reason.isEmpty {
                 Text(reason + ".").font(.ui(size: 13)).foregroundStyle(Palette.ink).lineLimit(2).fixedSize(horizontal: false, vertical: true)
             } else {
@@ -382,10 +381,10 @@ struct InlineTrace: View {
                 ProgressView().controlSize(.small)
             }
         }
-        .padding(.horizontal, 14).padding(.vertical, 12)
+        .padding(.horizontal, 16).padding(.vertical, 12)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Palette.window, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(Palette.separator))
+        .background(Palette.window, in: Palette.control)
+        .overlay(Palette.control.strokeBorder(Palette.separator))
         .task {
             let r = await CLI.run(["log", "--trace", ref, "--json"], timeout: 20)
             if let t = r.json(TraceResponse.self) { trace = t } else { failed = r.message.isEmpty ? "Couldn\u{2019}t read the trace." : r.message }

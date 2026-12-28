@@ -20,18 +20,18 @@ struct SetupPage<Icon: View, Buttons: View, Cards: View>: View {
 
     var body: some View {
         Scroll {
-            VStack(alignment: .leading, spacing: 14) {
+            VStack(alignment: .leading, spacing: 16) {
                 HStack(alignment: .center, spacing: 16) {
                     icon.frame(width: 40, height: 40)
                     VStack(alignment: .leading, spacing: 8) {
                         (Text(head).foregroundColor(Palette.ink) + Text(soft.isEmpty ? "" : " " + soft).foregroundColor(Palette.faint))
-                            .font(.ui(size: 24, weight: .bold)).fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader)
+                            .font(.ui(size: 24, weight: .semibold)).fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader)
                         if let c = chip {
                             HStack(spacing: 6) {
                                 Circle().fill(c.tone).frame(width: 7, height: 7)
                                 Text(c.text).font(.ui(size: 11.5)).foregroundStyle(c.tone).lineLimit(1)
                             }
-                            .padding(.horizontal, 9).frame(height: 22).background(c.tone.opacity(0.13), in: Capsule())
+                            .padding(.horizontal, 8).frame(height: 22).background(c.tone.opacity(0.13), in: Capsule())
                         }
                     }
                     Spacer(minLength: 8)
@@ -42,10 +42,10 @@ struct SetupPage<Icon: View, Buttons: View, Cards: View>: View {
                 if mode == .simple, let s = simple {
                     Text(s).font(.ui(size: 13)).foregroundStyle(Palette.ink).lineSpacing(3).fixedSize(horizontal: false, vertical: true)
                         .padding(16).frame(maxWidth: .infinity, alignment: .leading)
-                        .background(Palette.box, in: Palette.card).overlay(Palette.card.strokeBorder(Palette.separator))
+                        .boxed()
                 } else { cards }
             }
-            .padding(.horizontal, 28).padding(.vertical, 20)
+            .padding(.horizontal, 24).padding(.vertical, 24)
             .frame(maxWidth: S(1120), alignment: .leading).frame(maxWidth: .infinity)
         }
     }
@@ -67,12 +67,12 @@ struct SetupCard<Rows: View>: View {
             _VariadicView.Tree(Lined()) { rows }
         }
         .padding(.horizontal, 16).padding(.bottom, 6)
-        .background(Palette.box, in: Palette.card).overlay(Palette.card.strokeBorder(Palette.separator))
+        .boxed()
     }
     private struct Lined: _VariadicView_MultiViewRoot {
         func body(children: _VariadicView.Children) -> some View {
             ForEach(Array(children.enumerated()), id: \.element.id) { i, child in
-                if i > 0 { Palette.separator.frame(height: 1) }
+                if i > 0 { Hairline(out: Space.box) }
                 child
             }
         }
@@ -95,8 +95,8 @@ struct SetupRow<Trailing: View>: View {
             Group {
                 switch mark {
                 case .bad: Circle().fill(Palette.red).frame(width: 9, height: 9).accessibilityLabel("Broken")
-                case .warn: Image(systemName: "exclamationmark.triangle.fill").font(.ui(size: 11)).foregroundStyle(Palette.amber).accessibilityLabel("Needs a look")
-                case .good: Image(systemName: "checkmark").font(.ui(size: 11, weight: .bold)).foregroundStyle(Palette.green).accessibilityLabel("Fine")
+                case .warn: Image(systemName: "exclamationmark.triangle.fill").font(.ui(size: 10)).foregroundStyle(Palette.amber).accessibilityLabel("Needs a look")
+                case .good: Image(systemName: "checkmark").font(.ui(size: 10, weight: .bold)).foregroundStyle(Palette.green).accessibilityLabel("Fine")
                 case .off: Circle().strokeBorder(Palette.faint, lineWidth: 1.5).frame(width: 10, height: 10).accessibilityLabel("Not set up")
                 case .busy: ProgressView().controlSize(.small)
                 case .none: Color.clear
@@ -114,7 +114,7 @@ struct SetupRow<Trailing: View>: View {
             Spacer(minLength: 8)
             trailing
         }
-        .padding(.vertical, 10)
+        .padding(.vertical, 12)
         .accessibilityElement(children: .contain)
     }
 }
@@ -139,8 +139,8 @@ struct CopyCommand: View {
             }
             .buttonStyle(PillButton())
         }
-        .padding(.leading, 10).padding(.trailing, 4).frame(height: 30).frame(maxWidth: 420)
-        .background(Palette.field, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+        .padding(.leading, 12).padding(.trailing, 4).frame(height: 30).frame(maxWidth: 420)
+        .background(Palette.field, in: Palette.control)
     }
 }
 

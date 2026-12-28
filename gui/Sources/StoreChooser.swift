@@ -42,8 +42,8 @@ struct StoreChooser: View {
             }
             .padding(.horizontal, plain ? 0 : 16).padding(.vertical, plain ? 0 : 12)
             if isManager {
-                if !plain { Rectangle().fill(Palette.separator).frame(height: 1) }
-                placeRow.padding(.horizontal, plain ? 0 : 16).padding(.top, plain ? 10 : 12).padding(.bottom, plain ? 0 : 12)
+                if !plain { Hairline() }
+                placeRow.padding(.horizontal, plain ? 0 : 16).padding(.top, 12).padding(.bottom, plain ? 0 : 12)
             }
             if let e = error { InlineError(text: e).padding(.horizontal, plain ? 0 : 16).padding(.top, plain ? 8 : 0).padding(.bottom, plain ? 0 : 12) }
         }

@@ -34,9 +34,8 @@ struct TalkHotBar: View {
                     .help(pause.all != nil ? "All agents are paused" : paused ? "It gets keys again" : "It gets no key until you resume it. Terminals keep working")
             }
         }
-        .padding(.horizontal, 16).padding(.vertical, 10)
-        .background(Palette.box, in: HomeTiles.shape)
-        .overlay(HomeTiles.shape.strokeBorder(paused ? Palette.separator : Palette.amberEdge))
+        .padding(.horizontal, 16).padding(.vertical, 12)
+        .boxed(edge: paused ? Palette.separator : Palette.amberEdge)
         .accessibilityElement(children: .contain)
         .task { await pause.refresh() }
     }
@@ -62,13 +61,13 @@ struct LineEndBox: View {
     let end: LineEnd
     let height: CGFloat
     var body: some View {
-        let face = VStack(alignment: .leading, spacing: 1) {
+        let face = VStack(alignment: .leading, spacing: 2) {
             Text(end.name).font(end.mono ? .mono(size: 13, weight: .semibold) : .ui(size: 13, weight: .semibold)).foregroundStyle(Palette.ink).lineLimit(1).truncationMode(.middle)
             Text(end.says).font(.ui(size: 11.5)).foregroundStyle(end.tone).lineLimit(1)
         }
         .padding(.horizontal, 12).frame(maxWidth: .infinity, minHeight: height, maxHeight: height, alignment: .leading)
-        .background(Palette.window, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(end.edge, style: StrokeStyle(lineWidth: 1, dash: end.dashed ? [3, 2] : [])))
+        .background(Palette.window, in: Palette.control)
+        .overlay(Palette.control.strokeBorder(end.edge, style: StrokeStyle(lineWidth: 1, dash: end.dashed ? [3, 2] : [])))
         .contentShape(Rectangle())
         if let open = end.open {
             Button(action: open) { face }.buttonStyle(.plain).help(end.help).accessibilityLabel("\(end.name), \(end.says)")
@@ -102,7 +101,7 @@ struct BoxesLine: View {
         let rows = max(left.count, right.count, 1)
         let height = CGFloat(rows) * (boxH + gap) - gap
         let y = { (i: Int, n: Int) -> CGFloat in (height - (CGFloat(n) * (boxH + gap) - gap)) / 2 + CGFloat(i) * (boxH + gap) + boxH / 2 }
-        DrawnIn { t in VStack(alignment: .leading, spacing: 10) {
+        DrawnIn { t in VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 0) {
                 VStack(spacing: gap) { ForEach(left) { LineEndBox(end: $0, height: boxH) } }
                     .frame(width: min(S(280), width * 0.4))
@@ -140,10 +139,10 @@ struct BarsLine: View {
         let boxH = S(40), gap: CGFloat = 6, n = keys.count + (more > 0 ? 1 : 0)
         let height = max(CGFloat(n) * boxH + CGFloat(max(n - 1, 0)) * gap, S(34))
         DrawnIn { t in HStack(spacing: 0) {
-            VStack(alignment: .leading, spacing: 3) {
+            VStack(alignment: .leading, spacing: 4) {
                 UseBars(slots: lane.slots, span: lane.span, now: now).frame(height: S(28)).scaleEffect(x: 1, y: t, anchor: .bottom)
                 HStack { Text(lane.span == .hour ? Lanes.clock(now.addingTimeInterval(-3600)) : "yesterday \(HealthCard.hour(now))"); Spacer(); Text("now") }
-                    .font(.ui(size: 10)).monospacedDigit().foregroundStyle(Palette.dim)
+                    .font(.ui(size: 11.5)).monospacedDigit().foregroundStyle(Palette.dim)
             }
             .frame(minWidth: 90, maxWidth: S(420)).accessibilityHidden(true)
             Canvas { ctx, size in
@@ -159,7 +158,7 @@ struct BarsLine: View {
             .frame(width: S(64), height: height).accessibilityHidden(true)
             VStack(spacing: gap) {
                 ForEach(keys) { LineEndBox(end: $0, height: boxH) }
-                if more > 0 { Text("\(more) more").font(.ui(size: 11.5)).foregroundStyle(Palette.faint).frame(maxWidth: .infinity, minHeight: boxH, alignment: .leading).padding(.leading, 10) }
+                if more > 0 { Text("\(more) more").font(.ui(size: 11.5)).foregroundStyle(Palette.faint).frame(maxWidth: .infinity, minHeight: boxH, alignment: .leading).padding(.leading, 12) }
             }
             .frame(width: S(250))
             Spacer(minLength: 0)
@@ -172,8 +171,8 @@ struct LineBoxed<Content: View>: View {
     @ViewBuilder var content: Content
     var body: some View {
         VStack(alignment: .leading, spacing: 12) { content }
-            .padding(18).frame(maxWidth: .infinity, alignment: .leading)
-            .background(Palette.box, in: HomeTiles.shape).overlay(HomeTiles.shape.strokeBorder(Palette.separator))
+            .padding(16).frame(maxWidth: .infinity, alignment: .leading)
+            .boxed()
     }
 }
 

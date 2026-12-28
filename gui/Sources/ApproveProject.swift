@@ -21,7 +21,7 @@ struct ApproveProjectSheet: View {
     private var dropped: [String] { changed && project.nowTokens != nil ? project.tokens.filter { !asksNow.contains($0) } : [] }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
+        VStack(alignment: .leading, spacing: 16) {
             VStack(alignment: .leading, spacing: 4) {
                 Text(changed ? "Its key list changed" : "Approve this key list").font(.ui(size: 17, weight: .semibold)).foregroundStyle(Theme.ink)
                     .accessibilityAddTraits(.isHeader)
@@ -66,7 +66,7 @@ struct ApproveProjectSheet: View {
                     .buttonStyle(MainButton()).keyboardShortcut(.defaultAction).disabled(working)
             }
         }
-        .font(.ui(size: 13)).foregroundStyle(Theme.ink).padding(22).frame(width: S(640)).fixedSize(horizontal: false, vertical: true).background(Theme.paper)
+        .font(.ui(size: 13)).foregroundStyle(Theme.ink).padding(24).frame(width: S(640)).fixedSize(horizontal: false, vertical: true).background(Theme.paper)
     }
 
     private func keyLine(_ k: String) -> some View {
@@ -81,11 +81,11 @@ struct ApproveProjectSheet: View {
 
     private func box<C: View>(_ title: String, @ViewBuilder _ c: () -> C) -> some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text(title).font(.ui(size: 11.5, weight: .semibold)).foregroundStyle(Palette.faint).textCase(.uppercase)
+            Text(title).font(.ui(size: 13, weight: .semibold)).foregroundStyle(Palette.ink)
             c()
         }
         .padding(12).frame(maxWidth: .infinity, alignment: .topLeading)
-        .background(Palette.box, in: Palette.card).overlay(Palette.card.strokeBorder(Palette.separator))
+        .boxed()
     }
 
     private func approve() async {

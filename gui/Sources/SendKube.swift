@@ -24,7 +24,7 @@ struct SendKubeView: View {
     private var ready: Bool { !working && !context.isEmpty && !clean(namespace).isEmpty && !clean(secret).isEmpty && !clean(key).isEmpty && ![namespace, secret, key].contains { KeyShape.matches(clean($0)) } }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
+        VStack(alignment: .leading, spacing: 16) {
             SheetTop(title: "Send \(token.name) to Kubernetes", same: "ocluso send \(token.name) k8s:…",
                      intro: "Puts the key into a Kubernetes Secret and keeps that copy in step when you replace it. Only people can do this; AI agents can't.")
             if let p = plan { look(p) } else { form }
@@ -37,7 +37,7 @@ struct SendKubeView: View {
                 else { Button("Next") { Task { await preview() } }.buttonStyle(MainButton()).keyboardShortcut(.defaultAction).disabled(!ready) }
             }
         }
-        .font(.ui(size: 13)).foregroundStyle(Theme.ink).padding(22).frame(width: S(460)).fixedSize(horizontal: false, vertical: true).background(Theme.paper)
+        .font(.ui(size: 13)).foregroundStyle(Theme.ink).padding(24).frame(width: S(460)).fixedSize(horizontal: false, vertical: true).background(Theme.paper)
         .interactiveDismissDisabled(working)
         .task {
             key = token.env?.first ?? token.name
@@ -71,8 +71,8 @@ struct SendKubeView: View {
     }
 
     private func look(_ p: Plan) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            VStack(alignment: .leading, spacing: 3) {
+        VStack(alignment: .leading, spacing: 12) {
+            VStack(alignment: .leading, spacing: 4) {
                 Text("\(clean(secret)) in \(clean(namespace))").font(.ui(size: 13, weight: .semibold))
                 Text(Outside.text(p.server, max: 120)).font(.ui(size: 13, design: .monospaced)).foregroundStyle(Theme.soft).textSelection(.enabled).lineLimit(2)
             }

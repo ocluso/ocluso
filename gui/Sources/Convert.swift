@@ -54,7 +54,7 @@ struct ConvertView: View {
     private var missing: Int { changes.filter { $0.action == "add" }.count }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
+        VStack(alignment: .leading, spacing: 16) {
             SheetTop(title: done ? "\(name) is converted" : "Convert \(Folder.short(url.path))", same: "Ocluso convert \(name)", intro: done ? nil : "Keys move into Ocluso; the file keeps only names. Values that aren't secrets stay as they are.")
             if plan != nil {
                 if done { finished } else {
@@ -67,7 +67,7 @@ struct ConvertView: View {
                 if let c = change, !c.lines.isEmpty { ChangeView(path: url.path, change: c, maxHeight: 220) }
                 if !done, let s = plan?.shim, !s.isEmpty, changes.contains(where: \.ready) {
                     Toggle(isOn: $link) {
-                        VStack(alignment: .leading, spacing: 1) {
+                        VStack(alignment: .leading, spacing: 2) {
                             Text("Let \(Outside.name(s)) get these keys by itself")
                             Text("Ocluso then starts \(Outside.name(s)) for you, and hands over keys only in folders you approved.").font(.ui(size: 11.5)).foregroundStyle(Theme.soft).fixedSize(horizontal: false, vertical: true)
                         }
@@ -91,7 +91,7 @@ struct ConvertView: View {
             .controlSize(.large)
         }
         .font(.ui(size: 13)).foregroundStyle(Theme.ink)
-        .padding(22).frame(width: 660).fixedSize(horizontal: false, vertical: true).background(Theme.paper)
+        .padding(24).frame(width: 660).fixedSize(horizontal: false, vertical: true).background(Theme.paper)
         .interactiveDismissDisabled(working)
         .task { await load() }
         .task(id: chosen) { await preview() }
@@ -112,7 +112,7 @@ struct ConvertView: View {
     @ViewBuilder private var hazards: some View {
         let h = Array(Set(file?.hazards ?? [])).sorted()
         if !h.isEmpty {
-            HStack(alignment: .top, spacing: 10) {
+            HStack(alignment: .top, spacing: 8) {
                 Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(Theme.warn).accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 4) {
                     Text("This could break something. Those lines are left out unless you tick them.").fontWeight(.semibold)
@@ -128,8 +128,8 @@ struct ConvertView: View {
 
     private var list: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 10) { ForEach(changes) { row($0) } }
-                .padding(14).frame(maxWidth: .infinity, alignment: .leading)
+            VStack(alignment: .leading, spacing: 12) { ForEach(changes) { row($0) } }
+                .padding(16).frame(maxWidth: .infinity, alignment: .leading)
         }
         .frame(height: min(CGFloat(changes.count) * 44 + 20, change == nil ? 284 : 196))
         .background(Theme.raised, in: Theme.shape)
@@ -137,14 +137,14 @@ struct ConvertView: View {
     }
 
     private func row(_ c: ConvertResponse.Change) -> some View {
-        HStack(alignment: .center, spacing: 10) {
+        HStack(alignment: .center, spacing: 8) {
             if c.ready, !done {
                 Toggle(c.var, isOn: Binding(get: { chosen.contains(c.var) }, set: { if $0 { chosen.insert(c.var) } else { chosen.remove(c.var) } })).labelsHidden().toggleStyle(.checkbox).disabled(working).frame(width: 16)
             } else {
                 let moved = done && c.ready
-                Image(systemName: moved ? "checkmark" : (c.action == "add" ? "plus" : "minus")).font(.ui(size: 11, weight: .bold)).foregroundStyle(moved ? Theme.good : (c.action == "add" ? Theme.warn : Theme.soft)).frame(width: 16).accessibilityHidden(true)
+                Image(systemName: moved ? "checkmark" : (c.action == "add" ? "plus" : "minus")).font(.ui(size: 10, weight: .bold)).foregroundStyle(moved ? Theme.good : (c.action == "add" ? Theme.warn : Theme.soft)).frame(width: 16).accessibilityHidden(true)
             }
-            VStack(alignment: .leading, spacing: 1) {
+            VStack(alignment: .leading, spacing: 2) {
                 Text(c.var).font(.ui(size: 13, weight: .semibold, design: .monospaced)).lineLimit(1).truncationMode(.middle)
                 Text(words(c)).font(.ui(size: 11.5)).foregroundStyle((c.grant == true || c.risky) && !done ? Theme.warn : Theme.soft).lineLimit(2).help(words(c))
             }

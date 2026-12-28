@@ -41,7 +41,7 @@ struct AgentPage: View {
         // The conversation of its that uses a key far above the usual rate this hour.
         let hot = HotTalk.now(store, now: now).first { ids.contains($0.lane) }
         Scroll {
-            VStack(alignment: .leading, spacing: 18) {
+            VStack(alignment: .leading, spacing: 16) {
                 top(talks, keys: keys)
                 if let h = hot { TalkHotBar(hot: h, now: now) }
                 if mode == .detailed, !talks.isEmpty { map(talks, now: now) }
@@ -65,14 +65,14 @@ struct AgentPage: View {
     private func top(_ talks: [LaneData], keys: Set<String>) -> some View {
         let sessions = talks.compactMap(\.session)
         let allPaused = !sessions.isEmpty && sessions.allSatisfy(pause.sessions.contains)
-        return HStack(alignment: .top, spacing: 14) {
+        return HStack(alignment: .top, spacing: 12) {
             ToolMark(id: tool.id, size: 44)
-            VStack(alignment: .leading, spacing: 10) {
+            VStack(alignment: .leading, spacing: 12) {
                 MapHeadline(text: talks.isEmpty ? "\(tool.name) used no key today." : "\(tool.name) used \(Fmt.count(keys.count, "key")) in \(Fmt.count(talks.count, "conversation")) today.")
                 FlowRow(spacing: 8) { ForEach(facts(talks, allPaused: allPaused), id: \.0) { FactChip(text: $0.0, tone: $0.1) } }
                 if let e = pause.error { InlineError(text: e) }
             }
-            Spacer(minLength: 10)
+            Spacer(minLength: 8)
             HStack(spacing: 8) {
                 if pause.working { ProgressView().controlSize(.small) }
                 if !sessions.isEmpty {
@@ -143,7 +143,7 @@ struct AgentPage: View {
         if talks.count > shown.count { more.append(Fmt.count(talks.count - shown.count, "quieter conversation")) }
         if all.count > keys.count { more.append(Fmt.count(all.count - keys.count, "more key")) }
         return LineBoxed {
-            BoxesLine(left: left, right: right, links: links, more: more, width: min(nav.width, S(1120)) - 56 - 36)
+            BoxesLine(left: left, right: right, links: links, more: more, width: min(nav.width, S(1120)) - 2 * Space.page - 2 * Space.box)
         }
         .accessibilityElement(children: .contain).accessibilityLabel(summary(talks))
     }
@@ -160,13 +160,13 @@ struct AgentPage: View {
             MapNode(id: k, name: k, state: r.uses == 0 ? "refused \(Fmt.count(r.stopped, "time"))" : Fmt.count(r.uses, "use") + (r.stopped > 0 ? " · \(r.stopped) stopped" : ""),
                     tone: r.uses == 0 ? .bad : .plain, openTitle: store.tokens.contains { $0.name == k } ? "Open \(k)" : nil)
         }
-        let rows = shown.map { l in MapRow(lane: l, height: 46, label: AnyView(
+        let rows = shown.map { l in MapRow(lane: l, height: S(52), label: AnyView(
             Button { focus = nil; focusLane = focusLane == l.id ? nil : l.id } label: { LaneLabel(lane: l) }.buttonStyle(.plain).modifier(SpeaksLane())
         )) }
         return MapBox {
             VStack(alignment: .leading, spacing: 8) {
                 HStack {
-                    Text("Last 24 hours").font(.ui(size: 11.5, weight: .semibold)).foregroundStyle(Palette.faint)
+                    Text("Last 24 hours").font(.ui(size: 13, weight: .semibold)).foregroundStyle(Palette.ink)
                     Spacer()
                     MapLink(title: "History") { nav.showHistory(actor: actor) }
                 }
@@ -231,8 +231,7 @@ struct AgentPage: View {
                         .help("Settings \u{203A} Rules").accessibilityLabel("Change how agents keep to their project")
                 }
             }
-            .background(Palette.box, in: HomeTiles.shape)
-            .overlay(HomeTiles.shape.strokeBorder(Palette.separator))
+            .boxed()
         }
     }
 
@@ -300,7 +299,7 @@ struct AgentPage: View {
             Text("Your company's settings for \(tool.name) switch off hooks, so Ocluso's guard can't stop a command that would print a key. Ask whoever manages this Mac to allow Ocluso's hooks in \(tool.name)'s managed settings.")
                 .font(.ui(size: 13)).foregroundStyle(Palette.soft).fixedSize(horizontal: false, vertical: true)
         }
-        .padding(14).frame(width: 320)
+        .padding(16).frame(width: 320)
     }
 
     // MARK: Keys it may use
@@ -331,12 +330,11 @@ struct AgentPage: View {
                             Spacer(minLength: 8)
                             Text(used ? "used today" : "not today").font(.ui(size: 11.5)).foregroundStyle(used ? Palette.mint : Palette.faint)
                         }
-                        .padding(.horizontal, 14).padding(.vertical, 9)
-                        .overlay(alignment: .top) { if i > 0 { Palette.separator.frame(height: 1) } }
+                        .padding(.horizontal, 16).padding(.vertical, 8)
+                        .overlay(alignment: .top) { if i > 0 { Hairline() } }
                     }
                 }
-                .background(Palette.card.fill(Palette.box))
-                .overlay(Palette.card.strokeBorder(Palette.separator))
+                .boxed()
             }
             if keysOpen, !not.isEmpty {
                 HStack(spacing: 8) {
