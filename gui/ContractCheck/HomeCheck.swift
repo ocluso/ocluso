@@ -25,6 +25,25 @@ import Foundation
     }
     check(HomeTiles.dayWords(.unreadable("x"), stopped: 0, refused: 0).1 && HomeTiles.dayWords(.read, stopped: 0, refused: 0).0 == "No key was refused", "the tile's words")
     check(HomeOverview.headline(needs: 0, checked: true, day: .read) == "Everything is in order." && HomeOverview.headline(needs: 0, checked: false, day: .read) != "Everything is in order.", "the headline")
+    // The first steps on a new Mac: each ticks for its own reason, and none before it is known.
+    func plan(_ agents: [String] = ["Claude Code"], keys: Int = 0, used: String? = nil, found: FirstStepsPlan.Found? = .init(keys: 21, logins: 10, places: 9), reviewed: Bool = false) -> FirstStepsPlan {
+        FirstStepsPlan(installed: ["Claude Code"], connected: agents, keys: keys, used: used, found: found, reviewed: reviewed)
+    }
+    check(plan([]).next == .agents && plan().next == .key && plan(keys: 1).next == .use && plan(keys: 1, used: "x").next == .review && plan(keys: 1, used: "x", reviewed: true).finished, "the order of the first steps")
+    check(plan().headline.contains("aren\u{2019}t protected yet") && !plan([]).headline.contains("connected"), "the first steps' headline: \(plan([]).headline)")
+    check(!plan(keys: 1, used: "x", found: nil).finished && plan(keys: 1, used: "x", found: .init()).finished, "the last step ticks before Ocluso has looked, or not when nothing is found")
+    check(!FirstStepsPlan(installed: [], connected: [], keys: 0, used: nil, found: nil, reviewed: false).steps[0].done
+        && FirstStepsPlan(installed: [], connected: [], keys: 0, used: nil, found: .init(), reviewed: false).steps[0].done, "a Mac without agents")
+    check(plan(keys: 0, used: "x").steps[1].done, "a key that was used and deleted counts as never stored")
+    check(plan().steps[3].says == "Any program can read 21 keys and 10 logins. 9 more places to look at." && FirstStepsPlan.says(.init(keys: 1)) == "Any program can read 1 key." && FirstStepsPlan.says(.init(places: 1)) == "1 place to look at.", "what was found: \(plan().steps[3].says)")
+    check(["logins", "ssh", "env-~/x"].allSatisfy(FirstStepsPlan.covers) && !FirstStepsPlan.covers("missing-~/x"), "what the last step stands for")
+    // They start only on a Mac without keys, never after an update on one that has some.
+    let token = try! Fmt.decoder().decode(ListResponse.self, from: Data(#"{"tokens":[{"name":"A","env":["A"],"provider":"github","commands":["gh"],"store":"macos-keychain","health":{"level":0,"status":"ok"}}]}"#.utf8)).tokens
+    check(FirstSteps.starts(tokens: []) && !FirstSteps.starts(tokens: token), "who gets the first steps")
+    // Only an agent that can have a guard is told that it is off.
+    func tool(_ parts: [IntegrationsResponse.Part]?) -> IntegrationsResponse.Tool { .init(id: "x", name: "X", status: "connected", parts: parts) }
+    check(tool([.init(name: "commands", ok: true), .init(name: "guard", ok: false)]).guardOff, "a guard that is off isn't noticed")
+    check(![tool([.init(name: "guard", ok: true)]), tool([.init(name: "MCP server", ok: true)]), tool([.init(name: "commands", ok: true), .init(name: "MCP server", ok: true)]), tool(nil)].contains(where: \.guardOff), "an agent that can't have a guard needs a look")
     // Warnings can be hidden, and come back when they say something else. Failures can't be.
     typealias C = DoctorResponse.Check
     let warn = C(id: "claude-hooks", title: "Claude Code", status: "warn", detail: "a"), fail = C(id: "shims", title: "Commands", status: "fail", detail: "b")

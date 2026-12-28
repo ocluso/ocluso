@@ -5,6 +5,7 @@
 #   gui/render-pages.sh                  PNGs in build/pages
 #   gui/render-pages.sh --site           also writes them as site/app-*.webp (needs cwebp: brew install webp)
 #   gui/render-pages.sh [--site] DIR [NAME...]   another folder; only the pictures named (app-main app-keys ...)
+#   gui/render-pages.sh DIR first-steps-1-empty first-steps-2-stored first-steps-3-used   Home on a new Mac
 #
 # Nothing of yours gets into a picture and nothing of yours is touched: the renderer never starts the installed
 # ocluso (the fixture answers in its place), and it runs in an empty home folder with an empty environment, so

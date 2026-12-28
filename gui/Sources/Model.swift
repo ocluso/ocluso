@@ -915,6 +915,7 @@ final class TokenStore: ObservableObject {
             loadState = .failed("The ocluso command gave an answer this app can't read. One of them may be out of date. Update it with: brew upgrade ocluso")
         }
         await loadDay()
+        FirstSteps.shared.look(self)
     }
 
     /// What was read of the last 24 hours, so that a refresh only reads what is new.
