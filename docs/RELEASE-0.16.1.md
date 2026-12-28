@@ -10,6 +10,9 @@ What to do next is easier to see on a new Mac, and Clean up shows how to fix eac
   from the shell history.
 - **`ocluso cleanup --typed`** shows the commands in your shell history that hold a key, as dots, also a key Ocluso
   doesn't store, and deletes them after a yes. That can't be undone. AI agents can't run it.
+- **Uninstalling keeps what is yours.** `ocluso teardown` could delete a whole file that setup had made, such as
+  `~/.claude/CLAUDE.md`, with what you had added to it. Now it takes out only Ocluso's part, and deletes the file only if
+  nothing else is in it.
 - **Fixed:** an agent that can't have a guard, such as VS Code, no longer counts as one that needs a look, and a password
   file you deleted leaves Clean up.
 - **Releases:** the Mac app is now built, signed, notarized and published by the release workflow, with a signed
