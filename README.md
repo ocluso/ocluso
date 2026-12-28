@@ -61,12 +61,27 @@ git clone https://github.com/ocluso/ocluso && cd ocluso
 
 Use `./install.sh --no-gui` for the CLI only.
 
-**Uninstall.** Run `ocluso teardown`. It lists the `.env` files and MCP servers that rely on ocluso; put back the
-keys you still need with `ocluso copy NAME`, and key files and SSH keys with `ocluso keep --back NAME`. If you keep the
-keys in your keychain for something else, or go back to an older ocluso, first store them plain:
-`ocluso migrate --to keychain --plain` ([why](#standard-keys-are-encrypted-mac-signed-ocluso)). Then `brew uninstall --cask ocluso-app` and `brew uninstall ocluso`, or delete `~/.local/bin/ocluso` and
-`~/Applications/Ocluso.app`. `~/.config/ocluso` holds your key files and the list of your key names: without it, ocluso can't find their values in
-the keychain again, so delete it last.
+**Uninstall.** Run `ocluso uninstall`. It shows a plan and asks first (`--dry-run` only shows it). Then it
+
+1. puts your keys back in plain text where they were: shell files, `.env` and other config files, MCP settings, the logins
+   of gh, npm, aws, docker and terraform, kubeconfig, key files and SSH keys;
+2. takes away what else ocluso added: its lines in `~/.ssh/config`, commit checks, decoys, `ocluso lockdown`'s settings;
+3. stores the keys in your keychain so that they can be read without ocluso
+   ([why that is needed](#standard-keys-are-encrypted-mac-signed-ocluso)), also those behind Touch ID;
+4. looks again, and only when nothing needs ocluso any more does it disconnect your shell and AI tools, as `ocluso teardown` does.
+
+- If a step fails, it stops there. Ocluso is still connected, so everything goes on working, and the next run goes on from there.
+- A file that git has is left alone, because a plain key in it could end up in a commit. `--in-git` writes it anyway.
+- A file that changed since you approved it is left alone too. If something can't be put back, nothing is changed until you
+  see to it, or say `--anyway`; that thing then stops working without ocluso.
+- Keys in the [Vault](docs/BROKER.md) come back with a script of their own: `ocluso broker uninstall`.
+- What doesn't come back: entries deleted from your shell history, commands taken out of Claude Code's settings, and keys
+  that were replaced. An MCP server that had no `args` has an empty list now. Ocluso only knows the files it changed or you
+  approved; look through other projects for `ocluso://` yourself.
+
+No stored key and no program is deleted. It ends by saying how: `brew uninstall --cask ocluso-app` and `brew uninstall ocluso`, or delete
+`~/.local/bin/ocluso` and `~/Applications/Ocluso.app`. Delete `~/.config/ocluso` last: it holds the list of your key names, the
+activity log and copies of files from before setup.
 
 ### Coming from tokenward
 
@@ -160,7 +175,8 @@ secret managers, SSH keys, version managers, scripts and cron, and log tools:
 | `trust [DIR\|FILE] [--yes]` / `untrust [DIR\|FILE]` / `trust --list` | Approve a repo's `.ocluso.toml` and the references in its `.env` on this machine. Nothing they ask for is injected before that. Humans only |
 | `shims [list\|sync\|add CMD\|rm CMD]` | Commands that get tokens automatically |
 | `programs [allow CMD [PROGRAM]\|forget CMD]` | Which program each of those names is. Another one with that name asks once |
-| `setup` / `teardown` | Integrate shell + agents / undo everything. Both list the files they would change and ask first; `--diff` (or `d` at the prompt) shows every changed line, `--dry-run` only previews. `setup --agents-only` (or `a` at the prompt) leaves your terminal as it is |
+| `setup` / `teardown` | Integrate shell + agents / undo that; keys stay in ocluso (to leave it: `uninstall`). Both list the files they would change and ask first; `--diff` (or `d` at the prompt) shows every changed line, `--dry-run` only previews. `setup --agents-only` (or `a` at the prompt) leaves your terminal as it is |
+| `uninstall [--dry-run] [--in-git] [--anyway]` | Put every key back where it was, then disconnect. Shows the plan and asks first. Humans only. See [Install](#install) |
 | `hacked` / `hacked --cancel [NAME…]` | A break-in? Every key, the worst first, and cancel them at once. Humans only. See [below](#after-a-break-in) |
 | `alerts` / `alerts ok` | Did something new use a key, or was anything refused? Humans only. See [below](#when-something-new-uses-a-key) |
 | `logins` / `logins move [gh\|npm\|aws\|docker\|terraform]` | Take over the logins those programs keep themselves. Humans only. See [below](#logins-of-gh-npm-aws-docker-and-terraform) |

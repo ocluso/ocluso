@@ -754,7 +754,7 @@ func (a *App) noteConverted() {
 		a.printf("To put a key back into such a file: ocluso copy NAME, paste it, then ocluso untrust FILE\n")
 	}
 	if len(f.Tokens) > 0 {
-		a.printf("Deleting ocluso? First put back what you need with: ocluso copy NAME\nKeep %s, or the list of key names is gone and ocluso can't find their values again.\n", tilde(config.Dir()))
+		a.printf("Deleting ocluso? Run this first: ocluso uninstall. It puts your keys back where they were, and stores the others so that they can be read without ocluso.\nKeep %s, or the list of key names is gone and ocluso can't find their values again.\n", tilde(config.Dir()))
 	}
 }
 

@@ -61,6 +61,9 @@ func (a *App) noteUpgrade(cmd string) {
 	if c := findCommand(cmd); cmd != "_home" && (c == nil || c.group == "" || c.nested || c.name == "mcp" || c.name == "completion") || !a.atTerminal() {
 		return
 	}
+	if cmd == "uninstall" { // nothing may come back after it
+		return
+	}
 	if cmd != "doctor" && cmd != "teardown" { // doctor changes nothing
 		a.healShims()
 		a.healSSH()

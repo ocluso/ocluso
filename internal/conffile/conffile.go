@@ -591,3 +591,6 @@ func (f *File) parseText() {
 }
 
 var textRefRe = regexp.MustCompile(`ocluso://[A-Za-z0-9_][A-Za-z0-9_.\-]{0,127}`)
+
+// Quoted writes s as a double-quoted string of the format.
+func Quoted(format, s string) string { return `"` + escape(format, s) + `"` }

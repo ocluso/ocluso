@@ -134,7 +134,9 @@
     </figure>
     <p>Then quit and reopen your AI tools, because they keep running the old version until you do. For the Mac app, <code>brew upgrade --cask ocluso-app</code>, or download it again. Built from source: <code>git pull &amp;&amp; ./install.sh</code> in the folder you cloned. Then quit Ocluso from its menu bar icon and open it again.</p>
     <h3 id="uninstall">Uninstall</h3>
-    <p>Run <code>ocluso teardown</code> to remove the shell and agent integration, which also lists the <code>.env</code> files and MCP servers that rely on ocluso. Put back the keys you still need with <code>ocluso copy NAME</code>. Then <code>brew uninstall --cask ocluso-app</code> and <code>brew uninstall ocluso</code>, or delete <code>~/.local/bin/ocluso</code> and <code>~/Applications/Ocluso.app</code>. Delete <code>~/.config/ocluso</code> last: it holds the list of your key names. Values stay in your keychain until you remove them with <code>ocluso rm NAME</code>.</p>
+    <p>Run <code>ocluso uninstall</code>. It shows a plan and asks first; <code>--dry-run</code> only shows it. Your keys go back in plain text to the files and logins they came from, the ones in your keychain are stored so that they can be read without ocluso, and your shell and AI tools are disconnected last, once nothing needs ocluso. If a step fails it stops, everything goes on working, and the next run goes on from there.</p>
+    <p>Files that git has are left alone, because a plain key in them could end up in a commit; <code>--in-git</code> writes them anyway. Deleted history entries and keys that were replaced don't come back.</p>
+    <p>It deletes no stored key and no program, and ends by saying how: <code>brew uninstall --cask ocluso-app</code> and <code>brew uninstall ocluso</code>, or delete <code>~/.local/bin/ocluso</code> and <code>~/Applications/Ocluso.app</code>. Delete <code>~/.config/ocluso</code> last: it holds the list of your key names.</p>
   </section>
 
   <section id="quickstart" aria-labelledby="h-quickstart">
