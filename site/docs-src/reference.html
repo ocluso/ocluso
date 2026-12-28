@@ -189,7 +189,7 @@ ocluso run -- make deploy</code></pre>
       <dt>shell/init.sh</dt><dd>The shell integration script your rc file loads.</dd>
       <dt>trusted-projects.json</dt><dd>Repository files you have approved.</dd>
       <dt>audit.log</dt><dd>The audit trail.</dd>
-      <dt>setup-manifest.json, backups/</dt><dd>What setup changed, and the originals, so teardown can undo it. An original is a plain copy, so it can hold a secret the file already held; <code>ocluso cleanup</code> blanks stored values there once the live file no longer has them.</dd>
+      <dt>setup-manifest.json, backups/</dt><dd>What setup changed, and copies of the files as they were, so teardown can undo it. Keys in a known format are blanked out in a copy, but it can hold another secret that was in the file; <code>ocluso cleanup</code> blanks stored values there once the live file no longer has them. Teardown deletes the copies of the files it puts back.</dd>
       <dt>shell/scrub</dt><dd>Names of variables that open terminals should unset after <code>cleanup</code> or <code>unset</code>, and a mark that tells them to load their history again.</dd>
     </dl>
     <h3 id="envvars">Environment variables</h3>

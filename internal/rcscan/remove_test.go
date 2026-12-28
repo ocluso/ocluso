@@ -180,17 +180,64 @@ func TestScrubBackups(t *testing.T) {
 	write(rc, "export K="+val+"\nexport L="+val+"TAIL99\n")
 	write(mcp, `{"k":"`+val+`"}`)
 	sec := map[string]string{"K": val, "L": val + "TAIL99"}
-	if n, err := ScrubBackups(dir, home, sec, true); n != 1 || err != nil {
-		t.Fatalf("dry run: %d %v", n, err)
+	if n, err := ScrubBackups(dir, home, Scrub{Secrets: sec, Known: true, DryRun: true}); n.Files != 1 || err != nil {
+		t.Fatalf("dry run: %+v %v", n, err)
 	}
-	if n, err := ScrubBackups(dir, home, sec, false); n != 1 || err != nil {
-		t.Fatalf("%d %v", n, err)
+	if n, err := ScrubBackups(dir, home, Scrub{Secrets: sec, Known: true}); n.Files != 1 || len(n.Lone) != 0 || err != nil {
+		t.Fatalf("%+v %v", n, err)
 	}
 	if b, _ := os.ReadFile(rc); strings.Contains(string(b), val) || strings.Contains(string(b), "TAIL99") {
 		t.Error("value left in the backup of a cleaned file")
 	}
 	if b, _ := os.ReadFile(mcp); !strings.Contains(string(b), val) {
 		t.Error("a backup teardown may still restore was changed")
+	}
+}
+
+// A key with a known format goes from a copy whether ocluso stores it or not,
+// but one that may be nowhere else only when asked for.
+func TestScrubBackupsKnownFormats(t *testing.T) {
+	const body = "RtGb7KpLw2QzNc9VdHs4JmTy6BfXr3PkWn8C"
+	inFile, gone, had := "ghp_"+body, "gho_"+body, "ghu_"+body
+	home, dir, away := t.TempDir(), t.TempDir(), t.TempDir()
+	write := func(p, s string) string {
+		os.MkdirAll(filepath.Dir(p), 0o700)
+		os.WriteFile(p, []byte(s), 0o600)
+		return p
+	}
+	read := func(p string) string { b, _ := os.ReadFile(p); return string(b) }
+	write(filepath.Join(home, ".zshrc"), "export A="+inFile+"\n")
+	rc := write(filepath.Join(dir, "s1", ".zshrc"), "export A="+inFile+"\nexport B="+gone+"\nexport C="+had+"\nexport D=ordinary\n")
+	write(filepath.Join(home, "plain"), "x\n")
+	plain := write(filepath.Join(dir, "s1", "plain"), "nothing here: ghp_short, "+val+"\n")
+	lost := write(filepath.Join(dir, "s1", ".cursor__mcp.json"), `{"k":"`+val+`"}`) // its file is gone
+	out := write(filepath.Join(away, "mcp.json"), inFile)                           // not under home
+	outCopy := write(filepath.Join(dir, "s2", BackupName(home, out)), inFile)
+
+	o := Scrub{Secrets: map[string]string{"K": val}, Ours: func(k string) bool { return k == had }}
+	if _, err := ScrubBackups(dir, home, o); err != nil || !strings.Contains(read(rc), inFile) {
+		t.Errorf("only stored values were asked for: %v", err)
+	}
+	if strings.Contains(read(lost), val) {
+		t.Error("a stored value stays in the copy of a file that is gone")
+	}
+	write(plain, "nothing here: ghp_short\n")
+	o.Known = true
+	if n, err := ScrubBackups(dir, home, o); err != nil || n.Files != 2 || len(n.Lone) != 1 || n.Lone[0] != rc {
+		t.Fatalf("%+v %v", n, err)
+	}
+	if want := "export A=" + Blank + "\nexport B=" + gone + "\nexport C=" + Blank + "\nexport D=ordinary\n"; read(rc) != want {
+		t.Error("wrong values blanked in .zshrc's copy")
+	}
+	if read(outCopy) != Blank {
+		t.Error("the copy of a file outside home keeps its key")
+	}
+	if read(plain) != "nothing here: ghp_short\n" {
+		t.Error("a copy without a key was changed")
+	}
+	o.Lone = true
+	if n, err := ScrubBackups(dir, home, o); err != nil || n.Files != 1 || len(n.Lone) != 0 || strings.Contains(read(rc), body) {
+		t.Errorf("asked for, the last one stays: %+v %v", n, err)
 	}
 }
 

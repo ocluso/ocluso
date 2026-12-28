@@ -11,6 +11,9 @@
 //     ocluso wrote it, the original bytes are restored exactly; otherwise
 //     only ocluso's block/keys are removed, keeping the user's later edits.
 //     A file that setup made is deleted only if nothing else is in it.
+//   - The copies it keeps of the originals hold no key in a known format. Such
+//     a copy is never restored: ocluso's block/keys are removed instead.
+//     Teardown deletes the copies it has no more use for.
 package setup
 
 import (
@@ -50,6 +53,7 @@ type Options struct {
 func (o Options) manifestPath() string { return filepath.Join(o.ConfigDir, "setup-manifest.json") }
 func (o Options) initPath() string     { return filepath.Join(o.ConfigDir, "shell", "init.sh") }
 func (o Options) shimDir() string      { return filepath.Join(o.ConfigDir, "shims") }
+func (o Options) backupDir() string    { return filepath.Join(o.ConfigDir, "backups") }
 
 // FileRecord is what the manifest remembers about one file.
 type FileRecord struct {
@@ -772,7 +776,8 @@ func (o Options) revertTarget(t target, rec *FileRecord, before string) (after s
 }
 
 // Apply writes planned changes. For setup it backs up originals and records
-// a manifest; for teardown it removes manifest entries.
+// a manifest; for teardown it removes manifest entries, and the backups that
+// have no more use.
 func Apply(o Options, changes []Change, isSetup bool) error {
 	man, err := LoadManifest(o)
 	if err != nil {
@@ -808,11 +813,17 @@ func Apply(o Options, changes []Change, isSetup bool) error {
 				if !strings.Contains(c.before, "ocluso >>>") && !strings.Contains(c.before, " hook claude-") &&
 					!strings.Contains(c.before, " hook codex-") && !strings.Contains(c.before, " hook cursor-") &&
 					!strings.Contains(c.before, " hook gemini-") && !strings.Contains(c.before, " hook devin-") && !strings.Contains(c.before, " hook junie-") && !strings.Contains(c.before, `OCLUSO_AGENT: "goose"`) && !strings.Contains(c.before, `"ocluso"`) {
-					bp := filepath.Join(o.ConfigDir, "backups", stamp, strings.TrimPrefix(strings.ReplaceAll(o.rel(c.Path), "/", "__"), "~__"))
+					bp := filepath.Join(o.backupDir(), stamp, rcscan.BackupName(o.Home, c.Path))
 					if err := os.MkdirAll(filepath.Dir(bp), 0o700); err != nil {
 						return err
 					}
-					if err := os.WriteFile(bp, []byte(c.before), 0o600); err != nil {
+					// The file itself keeps its keys, so the copy needs none. Only a
+					// file that setup replaces whole is nowhere else.
+					keep := c.before
+					if c.rec.Kind != "owned" {
+						keep = rcscan.BlankKeys(keep)
+					}
+					if err := os.WriteFile(bp, []byte(keep), 0o600); err != nil {
 						return err
 					}
 					c.rec.Backup = bp
@@ -847,14 +858,23 @@ func Apply(o Options, changes []Change, isSetup bool) error {
 		for _, d := range createdDirs {
 			os.Remove(d)
 		}
-		return writeAtomic(o.manifestPath(), string(b)+"\n", true)
+		if err := writeAtomic(o.manifestPath(), string(b)+"\n", true); err != nil {
+			return err
+		}
+		o.dropUsedBackups(changes, nil)
+		return nil
 	}
 	if !isSetup {
 		os.Remove(filepath.Join(o.ConfigDir, "shell", "scrub"))
-		// Everything ocluso added is gone; the manifest goes too (backups stay).
+		// Everything ocluso added is gone; the manifest goes too.
 		if err := os.Remove(o.manifestPath()); err != nil && !errors.Is(err, os.ErrNotExist) {
 			return err
 		}
+		rest := man
+		if len(o.Only) > 0 {
+			rest = nil
+		}
+		o.dropUsedBackups(changes, rest)
 		// Directories setup created that are now empty (e.g. the config dir on
 		// a fresh machine once the manifest is gone).
 		for _, d := range createdDirs {
@@ -869,6 +889,28 @@ func Apply(o Options, changes []Change, isSetup bool) error {
 		return err
 	}
 	return writeAtomic(o.manifestPath(), string(b)+"\n", false)
+}
+
+// dropUsedBackups deletes the backups of the files that teardown restored or
+// cleaned, once each is seen to hold what teardown wrote. rest, if not nil, has
+// the files teardown had nothing to do in; those without a trace of ocluso
+// need no backup either. The backup of a file that is gone, deleted by the user
+// or by teardown, may be its only copy and stays, like one that can't be
+// deleted: the caller tells the user what is left (rcscan.Backups).
+func (o Options) dropUsedBackups(changes []Change, rest *Manifest) {
+	for _, c := range changes {
+		if now, ok, err := readFile(c.Path); err == nil && ok && c.Action != "delete" && now == c.after {
+			_ = rcscan.DropBackups(o.backupDir(), o.Home, c.Path)
+		}
+	}
+	if rest != nil {
+		for p := range rest.Files {
+			if now, ok, err := readFile(p); err == nil && ok && !strings.Contains(now, "ocluso") {
+				_ = rcscan.DropBackups(o.backupDir(), o.Home, p)
+			}
+		}
+	}
+	os.Remove(o.backupDir()) // only succeeds if empty
 }
 
 func writeAtomic(path, content string, existed bool) error {
