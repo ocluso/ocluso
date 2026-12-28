@@ -123,6 +123,8 @@ struct IntegrationsResponse: Codable, Equatable {
             return c.args[2]
         }
         var guarded: Bool { parts?.contains { $0.name == "guard" && $0.ok } == true }
+        /// It can have a guard and hasn't. Claude Desktop, and VS Code without Copilot, list no such part: there is none to turn on.
+        var guardOff: Bool { parts?.contains { $0.name == "guard" && !$0.ok } == true }
     }
     struct Server: Codable, Hashable, Identifiable {
         var id: String { "\(file ?? "")|\(folder ?? "")|\(app ?? "")|\(server)" }

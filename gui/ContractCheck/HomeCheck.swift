@@ -40,6 +40,10 @@ import Foundation
     // They start only on a Mac without keys, never after an update on one that has some.
     let token = try! Fmt.decoder().decode(ListResponse.self, from: Data(#"{"tokens":[{"name":"A","env":["A"],"provider":"github","commands":["gh"],"store":"macos-keychain","health":{"level":0,"status":"ok"}}]}"#.utf8)).tokens
     check(FirstSteps.starts(tokens: []) && !FirstSteps.starts(tokens: token), "who gets the first steps")
+    // Only an agent that can have a guard is told that it is off.
+    func tool(_ parts: [IntegrationsResponse.Part]?) -> IntegrationsResponse.Tool { .init(id: "x", name: "X", status: "connected", parts: parts) }
+    check(tool([.init(name: "commands", ok: true), .init(name: "guard", ok: false)]).guardOff, "a guard that is off isn't noticed")
+    check(![tool([.init(name: "guard", ok: true)]), tool([.init(name: "MCP server", ok: true)]), tool([.init(name: "commands", ok: true), .init(name: "MCP server", ok: true)]), tool(nil)].contains(where: \.guardOff), "an agent that can't have a guard needs a look")
     // Warnings can be hidden, and come back when they say something else. Failures can't be.
     typealias C = DoctorResponse.Check
     let warn = C(id: "claude-hooks", title: "Claude Code", status: "warn", detail: "a"), fail = C(id: "shims", title: "Commands", status: "fail", detail: "b")

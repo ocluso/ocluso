@@ -241,7 +241,8 @@ enum Made {
             ["id": id, "name": name, "status": status, "automatic": true, "parts": parts.map { ["name": $0, "ok": status == "connected"] }]
         }
         return ["tools": [tool("shell", "Terminal", "connected", parts: ["commands"]), tool("claude", "Claude Code", "connected"), tool("codex", "Codex", "connected"),
-                          tool("cursor", "Cursor", "connected"), tool("gemini", "Gemini CLI", "connected"), tool("windsurf", "Windsurf", "not_installed")],
+                          tool("cursor", "Cursor", "connected"), tool("gemini", "Gemini CLI", "connected"),
+                          tool("claude-desktop", "Claude Desktop", "connected", parts: ["MCP server"]), tool("vscode", "VS Code", "connected", parts: ["commands", "MCP server"]), tool("windsurf", "Windsurf", "not_installed")],
                 "mcp_servers": [
                     ["server": "github", "app": "Claude Code", "file": "\(folder("shop-api"))/.mcp.json", "status": "protected", "keys": ["GITHUB_PERSONAL_ACCESS_TOKEN"], "tokens": ["GITHUB_TOKEN"], "folder": folder("shop-api")],
                     ["server": "stripe", "app": "Cursor", "file": "\(home)/.cursor/mcp.json", "status": "protected", "keys": ["STRIPE_API_KEY"], "tokens": ["STRIPE_KEY"]],

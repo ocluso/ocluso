@@ -218,7 +218,7 @@ struct AgentsMap: View {
     private func state(_ a: Agent) -> (String, Node.Tone) {
         guard let t = a.tool else { return ("Not set up", .quiet) }
         switch t.status {
-        case "connected": return t.guarded || t.parts == nil ? ("Connected", .good) : ("Connected, no guard", .warn)
+        case "connected": return t.guardOff ? ("Connected, guard off", .warn) : ("Connected", .good)
         case "partial": return ("Partly connected", .warn)
         case "missing": return ("Not connected", .warn)
         default: return (t.status, .quiet)

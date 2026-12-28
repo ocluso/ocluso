@@ -264,7 +264,7 @@ struct HomeTiles: View {
     private var seen: [Seen] {
         var out: [Seen] = []
         for t in store.tools where t.id != "shell" && ["connected", "partial"].contains(t.status) {
-            let off = (t.id == "claude" && store.notes.contains { $0.id == "claude-hooks" }) || (t.parts != nil && !t.guarded)
+            let off = (t.id == "claude" && store.notes.contains { $0.id == "claude-hooks" }) || t.guardOff
             out.append(Seen(id: Agents.actor(tool: t.id), name: t.name, problem: off ? "guard is off" : t.status == "partial" ? "partly set up" : nil))
         }
         let known = Set(out.map(\.id))
