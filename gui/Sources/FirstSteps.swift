@@ -68,16 +68,16 @@ struct FirstStepsPlan: Equatable {
     }
     let steps: [Step]
     let headline: String
-    /// An agent is connected, so the thing to try is something to ask it; else it is a command to type.
-    let byAgent: Bool
+    /// What to try, and who can: nil while there is no key.
+    let trial: Trial?
 
     var next: Kind? { steps.first { !$0.done }?.kind }
     var finished: Bool { next == nil }
 
     /// `installed` and `connected` are agents by name; `found` is nil while Ocluso still looks.
-    init(installed: [String], connected: [String], keys: Int, used: String?, found: Found?, reviewed: Bool) {
+    init(installed: [String], connected: [String], keys: Int, trial: Trial? = nil, used: String?, found: Found?, reviewed: Bool) {
         let known = found != nil
-        byAgent = !connected.isEmpty
+        self.trial = trial
         let agents = Step(kind: .agents, title: "Connect your agents",
                           says: !known && installed.isEmpty ? "Looking\u{2026}" : installed.isEmpty ? "None found on this Mac. Your own commands work without one."
                               : connected.isEmpty ? "They use your keys without being shown one." : connected.formatted(.list(type: .and)),
@@ -85,8 +85,8 @@ struct FirstStepsPlan: Equatable {
         // A key that was used was stored, also if it is gone since.
         let key = Step(kind: .key, title: "Store your first key", says: keys > 0 ? "\(Fmt.count(keys, "key")) in Ocluso" : used != nil ? "Done" : "Paste one, and choose the commands that get it, such as gh.",
                        done: keys > 0 || used != nil, button: "Add a Key\u{2026}")
-        let who = connected.first
-        let use = Step(kind: .use, title: "See it work", says: used ?? (keys == 0 ? "\(who.map { "Ask \($0) to run" } ?? "Run") a command that needs the key." : "\(who.map { "Ask \($0) this" } ?? "Run this in a new terminal"). The step ticks itself once the key is used."),
+        let use = Step(kind: .use, title: "See it work", says: used ?? (keys == 0 ? "\(connected.first.map { "Ask \($0) to run" } ?? "Run") a command that needs the key."
+                           : "\(trial?.says(agents: !connected.isEmpty) ?? "Use it once.") The step ticks itself once the key is used."),
                        done: used != nil)
         let review = Step(kind: .review, title: "Look at what else is in the open", says: found.map(Self.says) ?? "Looking\u{2026}", done: reviewed || found?.none == true, button: known ? "Review" : nil)
         steps = [agents, key, use, review]
@@ -107,19 +107,43 @@ struct FirstStepsPlan: Equatable {
     static func covers(_ tip: String) -> Bool { ["plain", "rc", "mcp", "ssh", "logins"].contains(tip) || tip.hasPrefix("env-") }
 }
 
-extension TokenStore {
-    /// What to ask an agent, or type, to see a key work: a command that gets it by itself, or `ocluso run`.
-    func tryOut(_ name: String? = nil) -> (ask: String, command: String) {
-        let gets = Set(tokens.flatMap { $0.commands ?? [] })
-        if gets.contains("gh") { return ("List my open pull requests with gh", "gh pr list") }
-        if gets.contains("npm") { return ("Run npm whoami", "npm whoami") }
-        let run = "ocluso run -t \(name ?? tokens.first?.name ?? "NAME") -- true"
-        return ("Run this: \(run)", run)
+/// What to try to see a key work: something to ask an agent that may have it, else a command to type.
+struct Trial: Equatable {
+    var key: String
+    var agent: String? // nil: no agent may, so it is for the user
+    var ask: String
+    var command: String
+    /// What to copy.
+    var line: String { agent == nil ? command : ask }
+
+    /// "Ask Claude Code this.", or why it is up to you though agents are connected.
+    func says(agents: Bool) -> String {
+        if let agent { return "Ask \(agent) this." }
+        return agents ? "\(key) is off-limits to your agents, so run this yourself in a new terminal." : "Run this in a new terminal."
     }
 
+    /// `agents` as the log and the keys name them. A key an agent may use comes first: gh's, npm's, the one just stored, any.
+    static func pick(_ tokens: [Token], first: String? = nil, agents: [String]) -> Trial? {
+        let gets = { (c: String) in tokens.first { ($0.commands ?? []).contains(c) } }
+        let order = [gets("gh"), gets("npm"), tokens.first { $0.name == first }].compactMap { $0 } + tokens
+        for t in order { if let a = agents.first(where: { may($0, t) }) { return Trial(t, agent: Agents.label(a)) } }
+        return order.first.map { Trial($0, agent: nil) }
+    }
+    private static func may(_ agent: String, _ t: Token) -> Bool { t.locked_only != true && t.agents?.contains(agent) != false }
+
+    private init(_ t: Token, agent: String?) {
+        let gets = t.commands ?? [], run = "ocluso run -t \(t.name) -- true"
+        (key, self.agent) = (t.name, agent)
+        (ask, command) = gets.contains("gh") ? ("List my open pull requests with gh", "gh pr list") : gets.contains("npm") ? ("Run npm whoami", "npm whoami") : ("Run this: \(run)", run)
+    }
+}
+
+extension TokenStore {
     fileprivate var firstStepsPlan: FirstStepsPlan {
         let agents = tools.filter { $0.id != "shell" && $0.status != "not_installed" }, p = plainKeys, steps = FirstSteps.shared
-        return FirstStepsPlan(installed: agents.map(\.name), connected: agents.filter { ["connected", "partial"].contains($0.status) }.map(\.name), keys: tokens.count, used: steps.used,
+        let connected = agents.filter { ["connected", "partial"].contains($0.status) }
+        return FirstStepsPlan(installed: agents.map(\.name), connected: connected.map(\.name), keys: tokens.count,
+                              trial: Trial.pick(tokens, agents: connected.map { Agents.actor(tool: $0.id) }), used: steps.used,
                               found: reportsLoaded ? .init(keys: p.shell + p.env + p.mcp + p.files, logins: Logins.shared.open.count, places: PlainWatch.shared.others.count) : nil,
                               reviewed: steps.reviewed)
     }
@@ -149,7 +173,7 @@ struct FirstStepsCard: View {
             VStack(spacing: 0) {
                 ForEach(plan.steps) { s in
                     if s.kind != .agents { Hairline() }
-                    row(s, next: plan.next == s.kind, byAgent: plan.byAgent)
+                    row(s, next: plan.next == s.kind, trial: plan.trial)
                 }
             }
             .background(Palette.box, in: HomeTiles.shape)
@@ -157,7 +181,7 @@ struct FirstStepsCard: View {
         }
     }
 
-    private func row(_ s: FirstStepsPlan.Step, next: Bool, byAgent: Bool) -> some View {
+    private func row(_ s: FirstStepsPlan.Step, next: Bool, trial: Trial?) -> some View {
         HStack(alignment: .top, spacing: 12) {
             ZStack {
                 Circle().strokeBorder(next ? Palette.mint : Palette.separator, lineWidth: 1.5)
@@ -168,9 +192,8 @@ struct FirstStepsCard: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(s.title).font(.ui(size: 13, weight: .semibold)).foregroundStyle(s.done ? Palette.soft : Palette.ink)
                 Text(s.says).font(.ui(size: 13)).foregroundStyle(Palette.soft).fixedSize(horizontal: false, vertical: true)
-                if s.kind == .use, next {
-                    let t = store.tryOut()
-                    CommandSnippet(command: byAgent ? t.ask : t.command).frame(maxWidth: S(460)).padding(.top, 6)
+                if s.kind == .use, next, let trial {
+                    CommandSnippet(command: trial.line).frame(maxWidth: S(460)).padding(.top, 6)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)

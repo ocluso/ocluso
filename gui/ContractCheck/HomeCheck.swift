@@ -40,6 +40,17 @@ import Foundation
     // They start only on a Mac without keys, never after an update on one that has some.
     let token = try! Fmt.decoder().decode(ListResponse.self, from: Data(#"{"tokens":[{"name":"A","env":["A"],"provider":"github","commands":["gh"],"store":"macos-keychain","health":{"level":0,"status":"ok"}}]}"#.utf8)).tokens
     check(FirstSteps.starts(tokens: []) && !FirstSteps.starts(tokens: token), "who gets the first steps")
+    // What to try is something the key allows: never "ask Claude Code" for a key it can't have.
+    func key(_ name: String, _ more: String = "") -> Token {
+        try! Fmt.decoder().decode(ListResponse.self, from: Data(#"{"tokens":[{"name":"\#(name)","store":"macos-keychain","health":{"level":0,"status":"ok"}\#(more)}]}"#.utf8)).tokens[0]
+    }
+    let off = key("test", #","agent_denied":true"#), both = ["claude-code", "codex"]
+    let mine = Trial.pick([off], agents: both)
+    check(mine?.agent == nil && mine?.line == "ocluso run -t test -- true" && mine?.says(agents: true).contains("off-limits") == true, "a key off-limits to agents: \(String(describing: mine))")
+    check(Trial.pick([key("A")], agents: both)?.line == "Run this: ocluso run -t A -- true" && Trial.pick([key("A")], agents: [])?.says(agents: false) == "Run this in a new terminal.", "a key anyone may use")
+    check(Trial.pick([key("A", #","agent_denied":true,"agents_allowed":["codex"]"#)], agents: both)?.agent == "Codex" && Trial.pick([key("A", #","locked_only":true"#)], agents: both)?.agent == nil, "a key some may use")
+    check(Trial.pick([key("GH", #","commands":["gh"],"agent_denied":true"#), key("B")], agents: both)?.key == "B" && Trial.pick([], agents: both) == nil, "a key an agent may use comes first")
+    check(FirstStepsPlan(installed: ["Claude Code"], connected: ["Claude Code"], keys: 1, trial: mine, used: nil, found: nil, reviewed: false).steps[2].says.contains("run this yourself"), "step 3 for such a key")
     // Only an agent that can have a guard is told that it is off.
     func tool(_ parts: [IntegrationsResponse.Part]?) -> IntegrationsResponse.Tool { .init(id: "x", name: "X", status: "connected", parts: parts) }
     check(tool([.init(name: "commands", ok: true), .init(name: "guard", ok: false)]).guardOff, "a guard that is off isn't noticed")

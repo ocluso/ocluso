@@ -131,6 +131,9 @@ struct SaidLine: View {
         Task { await look(at: due.sorted(), tell: true) }
     }
 
+    /// After something was cleaned up here: what is gone should go from the page too.
+    func again() async { await look(tell: false) }
+
     /// The folders ocluso knows changed. Called after the app reloaded them.
     func known(_ now: [String]) {
         guard on, !looking, lastFull != .distantPast, Date().timeIntervalSince(lastFull) > Self.pause else { return }

@@ -58,7 +58,7 @@ import SwiftUI
         return offline.contains { message.contains($0) } ? "\(provider(t)) didn't answer. Are you online?" : message
     }
 
-    static func sentence(_ s: String) -> String { s.prefix(1).uppercased() + s.dropFirst() }
+    nonisolated static func sentence(_ s: String) -> String { s.prefix(1).uppercased() + s.dropFirst() }
 
     static func agents(_ t: Token) -> String {
         guard let some = t.agents else { return "Can use it, not print it" }

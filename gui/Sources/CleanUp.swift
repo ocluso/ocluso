@@ -55,6 +55,21 @@ import SwiftUI
         await finish(n > 0 ? Done(text: "\(Fmt.count(n, "key")) in the Trash", trashed: moved) : nil)
     }
 
+    /// One file or folder, from its row. Undo puts it back.
+    func trash(_ path: String) async {
+        guard progress == nil else { return }
+        clear()
+        progress = "Moving to the Trash\u{2026}"
+        let from = URL(fileURLWithPath: Folder.full(path))
+        var now: NSURL?, d: Done?
+        do {
+            try FileManager.default.trashItem(at: from, resultingItemURL: &now)
+            d = Done(text: "\(from.lastPathComponent) is in the Trash", trashed: now.map { [(from, $0 as URL)] } ?? [])
+        } catch { problems.append("\(from.lastPathComponent): \(error.localizedDescription)") }
+        await PlainWatch.shared.again()
+        await finish(d)
+    }
+
     func protect() async {
         let seen = protectable, store = TokenStore.shared
         guard progress == nil, !seen.isEmpty else { return }
@@ -98,6 +113,7 @@ import SwiftUI
         }
         // The last one went: ~/.ssh/config needs no lines of Ocluso's. This refuses while there are keys.
         if !d.kept.isEmpty, !store.tokens.contains(where: { $0.key_file?.isSSH == true }) { _ = await store.perform(["ssh", "off"]) }
+        await PlainWatch.shared.again() // a file may be on its list again
         await finish(left.trashed.isEmpty && left.kept.isEmpty ? nil : left)
     }
 

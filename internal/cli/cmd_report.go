@@ -456,7 +456,7 @@ func (a *App) reportPlaces(f *store.File, unattended bool) (places reportPlaces,
 	term.addKeys("variables", names, values, maybe)
 
 	finder := commitcheck.NewFinder(nil)
-	hist := place("history", "Shell history", "ocluso cleanup, for keys stored in ocluso")
+	hist := place("history", "Shell history", "ocluso cleanup --typed")
 	for _, file := range rcscan.HistoryFiles(home) {
 		fh, err := os.Open(file)
 		if err != nil {
