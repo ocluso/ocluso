@@ -66,11 +66,21 @@ struct RenderPages {
 
     /// Home on a new Mac, a picture for each stage. Only when named, on their own: they are of another made-up Mac.
     @MainActor static var firstSteps: [Shot] {
-        [("first-steps-1-empty", Made.Fresh.empty), ("first-steps-2-stored", .stored), ("first-steps-3-used", .used)].map { name, stage in
+        [("first-steps-1-empty", Made.Fresh.empty), ("first-steps-2-stored", .stored), ("first-steps-2-off-limits", .offLimits), ("first-steps-3-used", .used)].map { name, stage in
             page(name) { store, _ in
                 SetupRun.shared.leave() // past the welcome, as after Skip setup or its last step
                 Made.fresh = stage
                 await store.refresh()
+            }
+        } + Made.plainPlaces.map { p in
+            let place = p["place"] as! String, file = p["file"] as! String
+            return page("first-steps-clean-" + (file as NSString).lastPathComponent.replacingOccurrences(of: ".", with: ""), tall: true) { store, nav in
+                SetupRun.shared.leave()
+                Made.fresh = .stored
+                await store.refresh()
+                await PlainWatch.shared.again()
+                PlainPage.previewOpen = "other-\(place)|\(file)"
+                nav.go(.clean)
             }
         }
     }

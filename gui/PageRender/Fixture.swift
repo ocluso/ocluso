@@ -287,7 +287,7 @@ enum Made {
     // MARK: A new Mac
 
     /// For the pictures of the first steps: nothing stored yet, then a key, then its first use. Set before anything is asked.
-    enum Fresh { case empty, stored, used }
+    enum Fresh { case empty, stored, offLimits, used }
     nonisolated(unsafe) static var fresh: Fresh?
 
     private static func freshAnswer(_ f: Fresh, _ args: [String]) -> CLI.Result? {
@@ -295,7 +295,9 @@ enum Made {
         case "list":
             var l = list
             l["removed_keys"] = 0
-            l["tokens"] = f == .empty ? [] : Array((list["tokens"] as! [[String: Any]]).prefix(1))
+            var first = Array((list["tokens"] as! [[String: Any]]).prefix(1))
+            if f == .offLimits { first[0]["agent_denied"] = true; first[0]["commands"] = [String]() }
+            l["tokens"] = f == .empty ? [] : first
             return json(l)
         case "log" where !args.contains("--trace") && !args.contains("--to"):
             let use: [String: Any] = ["time": iso(ago(minutes: 1)), "id": "f1", "event": "access", "actor": "claude-code", "tokens": ["GITHUB_TOKEN"], "command": "gh pr list", "cwd": folder("web"), "pid": 4242, "session": "first", "result": "ok"]
@@ -305,9 +307,21 @@ enum Made {
         case "alerts": return json(["items": [[String: Any]]()])
         case "level": return json(["broker_installed": false, "keys": [[String: Any]]()])
         case "logins": return json(["logins": (1...10).map { ["tool": $0 < 10 ? "aws" : "terraform", "what": "profile \($0)", "state": "open"] }])
+        case "_plain": return json(["new": [[String: Any]](), "others": plainPlaces])
+        case "cleanup" where args.contains("--typed"):
+            return json(["typed": [["file": "\(home)/.zsh_history", "line": 1284, "text": "curl https://api.example.com/v1/orders -H 'Authorization: Bearer ••••••••'"]], "deleted": 0])
         default: return nil
         }
     }
+
+    /// For the pictures of Clean up: one of each place that Ocluso doesn't move by itself.
+    static let plainPlaces: [[String: Any]] = [
+        ["place": "aws", "file": "\(home)/.aws/old-secret", "names": ["AWS secret key, alone in its file"], "fix": "if nothing uses this copy, delete it", "fix_command": "rm ~/.aws/old-secret"],
+        ["place": "history", "file": "\(home)/.zsh_history", "more": 1, "fix": "ocluso cleanup --typed ~/.zsh_history", "fix_command": "ocluso cleanup --typed ~/.zsh_history"],
+        ["place": "kubernetes", "file": "\(home)/.kube/config", "names": ["staging-admin", "prod-viewer"], "fix": "ocluso kube move", "fix_command": "ocluso kube move", "kubectl_reads": true],
+        ["place": "kubernetes", "file": "\(home)/.kube/config-old", "names": ["staging-admin"], "fix": "If it is an old copy, delete it: rm ~/.kube/config-old", "fix_command": "rm ~/.kube/config-old", "kubectl_reads": false],
+        ["place": "passwords", "file": "\(home)/.git-credentials", "more": 3],
+    ]
 
     // MARK: The answers
 

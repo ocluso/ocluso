@@ -679,9 +679,9 @@ struct Proof: View {
     @ObservedObject private var run = SetupRun.shared
 
     /// The first thing an agent did with a key since the setup.
-    private var use: AuditEntry? { store.activity.filter { $0.isAgent && $0.time > run.since && $0.event == "access" && !($0.tokens ?? []).isEmpty }.min { $0.time < $1.time } }
-    private var agent: String? { ["claude", "codex", "gemini", "cursor"].first { id in store.setupStatus[id] == "set up" }.map(SetupRun.tool) }
-    private var ask: String { store.tryOut(run.added ?? run.chosen.first?.name).ask }
+    private var use: AuditEntry? { store.activity.filter { ($0.isAgent || trial?.agent == nil) && $0.time > run.since && $0.event == "access" && !($0.tokens ?? []).isEmpty }.min { $0.time < $1.time } }
+    private var agents: [String] { ["claude", "codex", "gemini", "cursor"].filter { store.setupStatus[$0] == "set up" } }
+    private var trial: Trial? { Trial.pick(store.tokens, first: run.added ?? run.chosen.first?.name, agents: agents.map(Agents.actor(tool:))) }
 
     var body: some View {
         if !framed {
@@ -702,11 +702,12 @@ struct Proof: View {
                     .font(.ui(size: 13, design: .monospaced)).textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading).padding(10).background(Theme.field, in: Theme.shape)
                 }
             }
-            if let agent {
-                card("Now try your own agent", "\(agent == "Cursor" ? "Restart Cursor" : "Open a new terminal, start \(agent)") and ask:") {
-                    CommandSnippet(command: ask)
+            if !agents.isEmpty, let t = trial {
+                card(t.agent == nil ? "Now try it yourself" : "Now try your own agent",
+                     t.agent.map { "\($0 == "Cursor" ? "Restart Cursor" : "Open a new terminal, start \($0)") and ask:" } ?? t.says(agents: true)) {
+                    CommandSnippet(command: t.line)
                     if let u = use {
-                        Label("\(Agents.label(u.actor)) used \((u.tokens ?? []).first ?? "a key") without being shown it", systemImage: "checkmark").font(.ui(size: 13, weight: .medium)).foregroundStyle(Theme.good).fixedSize(horizontal: false, vertical: true)
+                        Label("\(u.isAgent ? Agents.label(u.actor) : "You") used \((u.tokens ?? []).first ?? "a key")\(u.isAgent ? " without being shown it" : "")", systemImage: "checkmark").font(.ui(size: 13, weight: .medium)).foregroundStyle(Theme.good).fixedSize(horizontal: false, vertical: true)
                     } else {
                         HStack(spacing: 8) { ProgressView().controlSize(.mini); Text("Waiting for its first use of a key…").font(.ui(size: 13)).foregroundStyle(Theme.soft) }
                     }
