@@ -207,21 +207,6 @@ struct StripLegend: View {
     }
 }
 
-/// The way to the timeline and lines, and the way back, at the foot of a section's page. The toolbar has no
-/// switch any more, so each direction has to be on the page.
-struct BackToDetailed: View {
-    @AppStorage(ViewMode.key) private var mode = ViewMode.standard
-    var body: some View {
-        HStack(spacing: 4) {
-            Text(mode == .simple ? "The timeline and lines are hidden." : "Showing the timeline and lines.").foregroundStyle(Palette.faint)
-            Button(mode == .simple ? "Show them" : "Hide them") { withMotion(.easeOut(duration: 0.2)) { mode = mode == .simple ? .detailed : .simple } }
-                .buttonStyle(.plain).foregroundStyle(Palette.mint)
-                .help("Also in the View menu (⌘⇧S)")
-        }
-        .font(.ui(size: 11.5))
-    }
-}
-
 /// Lays its children out left to right, wrapping onto new lines.
 struct FlowRow: Layout {
     var spacing: CGFloat = 6

@@ -46,12 +46,10 @@ struct HomeMap: View {
                 } else if mode == .simple {
                     HomeCards(groups: groups, now: now)
                     PageHint("home", "Click a conversation to see which keys it used. Paste a key into Search to add it.")
-                    HStack { BackToDetailed(); Spacer() }
                 } else {
                     HomeLanes(groups: groups, now: now, span: span, hosts: hosts, width: width)
                         .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading) // it may be narrower than it was: a scroll bar that comes takes room
                     foot(groups, span: span, now: now)
-                    HStack { BackToDetailed(); Spacer() }
                 }
             }
             .background(GeometryReader { g in Color.clear.onAppear { width = g.size.width }.onChange(of: g.size.width) { width = g.size.width } })

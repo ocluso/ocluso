@@ -63,7 +63,6 @@ struct ConversationPage: View {
                         if nav.width < KeyFlow.wideFrom + 112 { HostChips(hosts: hosts) { if let a = $0.alert { nav.open(.alert(a)) } } }
                     }
                     if mode == .simple, let l = lane, !l.reach.isEmpty { line(l, all: all, hot: hot, now: now) }
-                    if lane != nil, topKey != nil { BackToDetailed() }
                     commands(all, loops: loops, newHosts: newHosts)
                     story(all, loops: loops, newHosts: newHosts)
                     // The hint names a button, so it shows only where that button is: an agent's conversation

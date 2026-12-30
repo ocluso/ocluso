@@ -49,6 +49,17 @@ extension Nav {
     }
 }
 
+extension Nav {
+    /// The page has a timeline as well as its cards, so the switch in the toolbar changes something.
+    var hasTimeline: Bool {
+        switch opened {
+        case nil: return [.keys, .vault, .projects, .integrations, .mcp].contains(page)
+        case .key, .folder, .tool, .server, .conversation, .alert: return true
+        default: return false
+        }
+    }
+}
+
 /// Simple shows cards and sentences; Detailed shows lanes and lines. One setting for every screen.
 enum ViewMode: String {
     case simple, detailed
@@ -83,11 +94,13 @@ struct MainToolbar: ToolbarContent {
         if #available(macOS 26.0, *) {
             ToolbarItem(placement: .navigation) { SectionSwitch(store: store, nav: nav).padding(.leading, 12) }.sharedBackgroundVisibility(.hidden)
             ToolbarSpacer(.flexible)
+            ToolbarItem(placement: .primaryAction) { ViewModeSwitch(nav: nav) }.sharedBackgroundVisibility(.hidden)
             ToolbarItem(placement: .primaryAction) { SettingsGear() }.sharedBackgroundVisibility(.hidden)
             ToolbarItem(placement: .primaryAction) { ToolbarSearch(nav: nav, busy: store.busy) }.sharedBackgroundVisibility(.hidden)
             ToolbarItem(placement: .primaryAction) { MainActionButton(store: store, section: nav.section) }.sharedBackgroundVisibility(.hidden)
         } else {
             ToolbarItem(placement: .navigation) { SectionSwitch(store: store, nav: nav).padding(.leading, 12) }
+            ToolbarItem(placement: .primaryAction) { ViewModeSwitch(nav: nav) }
             ToolbarItem(placement: .primaryAction) { SettingsGear() }
             ToolbarItem(placement: .primaryAction) { ToolbarSearch(nav: nav, busy: store.busy) }
             ToolbarItem(placement: .primaryAction) { MainActionButton(store: store, section: nav.section) }
@@ -104,7 +117,7 @@ struct SectionSwitch: View {
         HStack(spacing: 2) {
             ForEach(Nav.Section.allCases) { s in segment(s) }
         }
-        .fixedSize() // never squeezed: under 940 points the names go, they are not cut
+        .fixedSize() // never squeezed: under 980 points the names go, they are not cut
         .segmentGroup(edge: false)
         .accessibilityElement(children: .contain).accessibilityLabel("Sections")
     }
@@ -136,7 +149,7 @@ struct SectionSwitch: View {
     }
 
     /// Below this width the sections show their symbols only, so search and the main button stay in the toolbar.
-    static let namesFrom: CGFloat = 940
+    static let namesFrom: CGFloat = 980
 
     /// What needs you in each place. Home counts nothing of its own: everything on it is somewhere else too.
     private func count(_ s: Nav.Section) -> Int {
@@ -169,6 +182,38 @@ struct SettingsGear: View {
     }
 }
 
+/// Cards, or the timeline and its lines: two symbols in one group, in the toolbar because it changes the whole page.
+/// It is always there, and dim on a page that has one view, so nothing beside it moves.
+struct ViewModeSwitch: View {
+    @ObservedObject var nav: Nav
+    @AppStorage(ViewMode.key) private var mode = ViewMode.standard
+    @AppStorage(ViewMode.hintKey) private var hintDone = false
+    var body: some View {
+        HStack(spacing: 2) {
+            button(.simple, "rectangle.grid.1x2", "Cards")
+            button(.detailed, "chart.bar.xaxis", "Timeline and lines")
+        }
+        .segmentGroup(edge: false)
+        .disabled(!nav.hasTimeline).opacity(nav.hasTimeline ? 1 : 0.45)
+        .accessibilityElement(children: .contain).accessibilityLabel("View")
+    }
+
+    private func button(_ m: ViewMode, _ symbol: String, _ name: String) -> some View {
+        let on = mode == m
+        return Button { withMotion(.easeOut(duration: 0.2)) { mode = m }; hintDone = true } label: {
+            Image(systemName: symbol).font(.system(size: 13, weight: .medium))
+                .foregroundStyle(on ? Palette.ink : Palette.soft)
+                .frame(width: 30, height: 26)
+                .background { if on { SelectedSegment() } }
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .help(nav.hasTimeline ? "\(name) (⌘⇧S)" : "This page has one view")
+        .accessibilityLabel(name)
+        .accessibilityAddTraits(on ? [.isButton, .isSelected] : .isButton)
+    }
+}
+
 /// The search field; under 860 points an icon, and the panel has the field. Not `.searchable`: a pasted key must
 /// be caught before it is ever drawn, and the arrows, Return and Escape belong to the panel.
 struct ToolbarSearch: View {
@@ -188,7 +233,7 @@ struct ToolbarSearch: View {
                 if busy { ProgressView().controlSize(.mini).accessibilityLabel("Working") }
             }
             .padding(.horizontal, 8)
-            .frame(width: nav.width < 960 ? 160 : 200, height: 28)
+            .frame(width: nav.width < 1060 ? 160 : 200, height: 28)
             .background(Palette.field, in: Palette.control)
             .help("Search, or paste a key to add it (⌘F)")
         }

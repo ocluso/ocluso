@@ -364,7 +364,7 @@ struct AppearanceSettings: View {
             }
             .padding(.bottom, 24)
             SettingsGroup {
-                SettingsRow(label: "Timeline and lines", help: "On Home, Projects, Keys and Agents. Also at the foot of each, and ⌘⇧S.") {
+                SettingsRow(label: "Timeline and lines", help: "On Home, Projects, Keys and Agents. Also in the toolbar, and ⌘⇧S.") {
                     SettingsChoice(options: [(ViewMode.simple, "Hidden"), (ViewMode.detailed, "Shown")], value: $viewMode)
                 }
                 SettingsRow(label: "Text size", help: "Also ⌘+ and ⌘−.") {

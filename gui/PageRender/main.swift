@@ -201,6 +201,7 @@ struct WindowChrome<Page: View>: View {
                 .padding(.leading, 20)
                 SectionSwitch(store: store, nav: nav).padding(.leading, 10)
                 Spacer(minLength: 8)
+                ViewModeSwitch(nav: nav)
                 SettingsGear()
                 ToolbarSearch(nav: nav, busy: false)
                 MainActionButton(store: store, section: nav.section)

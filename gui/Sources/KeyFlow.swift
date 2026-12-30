@@ -253,7 +253,6 @@ struct KeyTop: View {
                 } else {
                     Text(sentence(lanes, hosts: hosts, total: total)).font(.ui(size: 13)).foregroundStyle(Palette.soft).fixedSize(horizontal: false, vertical: true)
                 }
-                if !lanes.isEmpty { BackToDetailed() }
             } else {
                 KeyHotBar(token: t, now: now)
                 MapBox {
@@ -267,7 +266,6 @@ struct KeyTop: View {
                     if lanes.count > Self.shown { MapLink(title: allLanes ? "Show fewer" : "\(lanes.count - Self.shown) more") { allLanes.toggle() } }
                 }
                 if narrow { HostChips(hosts: hosts) { if let a = $0.alert { nav.open(.alert(a)) } } }
-                BackToDetailed()
             }
         }
     }

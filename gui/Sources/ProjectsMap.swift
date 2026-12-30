@@ -58,7 +58,6 @@ struct ProjectsMap: View {
                     }
                     Spacer(minLength: 8)
                 }
-                BackToDetailed()
                 }
             }
             .page()
@@ -100,7 +99,6 @@ struct ProjectsMap: View {
             }
             .font(.ui(size: 11.5)).foregroundStyle(Palette.faint)
         }
-        BackToDetailed()
         if store.canConvert { PageHint("projects", "Drop a project folder on this window to set it up. A teammate who clones it is asked once, and copies no key.") }
     }
 

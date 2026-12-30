@@ -52,7 +52,6 @@ struct MCPPage: View {
         let grouped = quiet.count > Self.quietCards
         ServerCards(servers: grouped ? sorted(all).filter(Self.hasKey) : sorted(all), starts: starts(all), open: $open)
         if grouped { noKey(quiet) }
-        BackToDetailed()
         hint
     }
 
@@ -214,7 +213,6 @@ struct MCPPage: View {
             Text("Couldn\u{2019}t read \(b.file.map(Folder.short) ?? b.title)\(b.reason.map { " (\($0))" } ?? "").")
                 .font(.ui(size: 11.5)).foregroundStyle(Palette.amber).fixedSize(horizontal: false, vertical: true)
         }
-        BackToDetailed()
         hint
     }
 

@@ -70,7 +70,6 @@ struct ProjectTop: View {
                     Spacer(minLength: 8)
                 }
             }
-            if !lanes.isEmpty { BackToDetailed() }
             let side = nav.width < 700 ? AnyLayout(VStackLayout(alignment: .leading, spacing: 16)) : AnyLayout(HStackLayout(alignment: .top, spacing: 12))
             side {
                 group("Only for this project", "Refused in any other folder", k.own,

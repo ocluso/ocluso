@@ -93,7 +93,6 @@ struct AgentsMap: View {
                         LegendItem(look: .newPlace, text: "new place")
                         Spacer(minLength: 8)
                     }
-                    BackToDetailed()
                 }
             }
             .page()
@@ -144,7 +143,6 @@ struct AgentsMap: View {
         }
         .font(.ui(size: 11.5)).foregroundStyle(Palette.faint)
         if adding { AddAITool(open: $adding) }
-        BackToDetailed()
         if !list.isEmpty, !none { PageHint("agents", "Ask an agent to run a command that needs a key, such as gh pr list. It gets the result, never the key.") }
     }
 

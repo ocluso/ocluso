@@ -84,6 +84,11 @@ inset, `Hairline(out: Space.box)` does that.
 28 high with 12 at each side; small ones 24 with 8. Buttons that stand together, as at the foot of a sheet, are one size.
 Hover, press, focus and being off look the same on all of them. Text on a fill is at least 4.5:1 in both themes.
 
+## What changes a whole page
+
+Sits above the page, always in one place, and never at its foot: a control you find after scrolling past what it changes is
+found too late. Where it has nothing to do it dims; it does not go, so nothing beside it moves.
+
 ## Colour
 
 There is one set, `Palette`. `Theme`'s names are the same colours. Mint is the accent, amber needs you, red is refused or
@@ -118,6 +123,7 @@ body text, 17 and 24 on their own. One symbol has one meaning:
 | `globe` | a host |
 | `scope` | a decoy |
 | `gearshape` | Settings |
+| `rectangle.grid.1x2`, `chart.bar.xaxis` | a page as cards, or as a timeline |
 | `clock.arrow.circlepath` | a command that ran |
 | `exclamationmark.triangle.fill` | trouble: amber needs you, red failed |
 

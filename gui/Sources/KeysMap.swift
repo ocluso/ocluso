@@ -102,7 +102,6 @@ struct KeysMap: View {
                     KeyCards(keys: few, day: lanes, hour: Lanes.keys(store.activity, span: .hour, now: now), now: now, open: $open)
                     HStack { Spacer(); more(keys.count) }
                     KeysLegend()
-                    BackToDetailed()
                 } else {
                 MapBox {
                     LaneMap(rows: few.map { row($0, lanes[$0.name], now: now) }, nodes: who(lanes), axis: axisLabels(.day, now: now),
@@ -115,7 +114,6 @@ struct KeysMap: View {
                     Spacer(minLength: 8)
                     more(keys.count)
                 }
-                BackToDetailed()
                 }
                 SnoozedLine()
                 // Off, decoys are one line in the legend; planted, they have their card.

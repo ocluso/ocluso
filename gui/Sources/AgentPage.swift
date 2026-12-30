@@ -46,7 +46,6 @@ struct AgentPage: View {
                 if let h = hot { TalkHotBar(hot: h, now: now) }
                 if mode == .detailed, !talks.isEmpty { map(talks, now: now) }
                 if mode == .simple, !talks.isEmpty { line(talks, hot: hot) }
-                if !talks.isEmpty { BackToDetailed() }
                 protection(strong: hot == nil)
                 AskEachSection(actor: actor, talks: talks)
                 if !store.tokens.isEmpty { mayUse(keys) }
