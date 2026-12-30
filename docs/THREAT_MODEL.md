@@ -214,6 +214,10 @@ Other limits:
   GUI's periodic check if enabled. The metadata file is not integrity-protected, so an
   attacker running as you could point `--api-url` at their server. Again: same-user
   attackers are out of scope.
+- **The look for a new version** asks GitHub once a day, in the background, and sends no key, version or id. The
+  answer is used only as a version number: three plain numbers in the address of a release of this project, or it
+  is ignored. Someone who controls GitHub's answer can make ocluso name a version that doesn't exist, or hide one
+  that does, and nothing more: the command it shows is fixed in ocluso, and it never downloads or installs.
 
 **A key file while a command has it.** Programs that take a key as a file need a path, so a copy is in a private
 temporary folder while the command runs, where your other programs can read it. If ocluso is killed, the copy goes the

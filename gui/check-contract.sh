@@ -128,6 +128,10 @@ mkdir -p "$T/A.app/Contents/Library/LaunchAgents" "$T/A.app/Contents/Resources"
 touch "$T/A.app/Contents/Library/LaunchAgents/dev.ocluso.holder.plist" "$T/A.app/Contents/Resources/ocluso-holder"
 "$T/contract" holder "$T/A.app" yes </dev/null
 "$TW" programs --json | "$T/contract" programs
+# With the variable set, so that this asks nobody. Under an AI agent it says nothing.
+echo '{"on":false,"by_env":true,"current":"0.16.1","by":"cask","command":"brew upgrade --cask ocluso-app"}' | "$T/contract" updates
+OCLUSO_NO_UPDATE_CHECK=1 "$TW" _update >"$T/updates"
+if [ -s "$T/updates" ]; then "$T/contract" updates <"$T/updates"; else echo "skipped updates: it is not for AI agents"; fi
 for r in where integrations sources policy providers; do "$TW" $r --json | "$T/contract" $r; done
 # A key for impact to talk about: names only, kept in another manager, so no keychain is touched
 # (and an AI agent running this script, which may not add keys, can still check the contract).

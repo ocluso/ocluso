@@ -484,6 +484,7 @@ struct GeneralSettings: View {
                         SettingsSwitch(label: "Ask providers regularly", on: $store.backgroundChecks)
                     }
                 }
+                UpdatesRow()
             }
             SettingsGroup(title: "Downloads") {
                 SafetyRow(id: "downloads", label: "Watch Downloads for key files", help: "Only while Ocluso is open. SSH keys, AWS keys and files with a password always ask first.")

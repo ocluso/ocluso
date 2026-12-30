@@ -533,6 +533,8 @@ type Settings struct {
 	// They live here, not in the app's preferences, because agents can't
 	// change this file and every change is logged (ocluso notify).
 	Notify Notify `json:"notify,omitzero"`
+	// UpdatesOff: ocluso doesn't look for new releases (ocluso updates off).
+	UpdatesOff bool `json:"updates_off,omitempty"`
 	// Paused: agents, or single agent conversations, that get no keys for now.
 	// Kept in tokens-extra.json.
 	Paused *Paused `json:"paused,omitempty"`

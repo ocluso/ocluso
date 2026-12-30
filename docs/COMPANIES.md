@@ -1,7 +1,11 @@
 # For companies: are there API keys in plain text on our laptops?
 
 `ocluso report --summary --json` answers with numbers only, so your device management (Jamf, Kandji,
-Intune…) can collect it. There is no Ocluso server, and Ocluso sends nothing itself.
+Intune…) can collect it. There is no Ocluso server, and Ocluso never sends these numbers itself.
+
+By itself, Ocluso asks GitHub once a day which release is the newest, to tell the person about it. The request
+holds nothing about the person, their keys or the laptop. If you handle updates yourself, set
+`OCLUSO_NO_UPDATE_CHECK=1` on the laptops ([how](../README.md#new-versions)).
 
 ```json
 {"schema":1,"ocluso":"0.3.0","at":"2026-12-07T09:00Z","plain_text_keys":3,"possible_keys":1,"removed_keys":9,
