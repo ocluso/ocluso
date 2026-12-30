@@ -1038,7 +1038,11 @@ func (a *App) cmdShims(in []string) error {
 					}
 				}
 			}
-			a.printf("  %-14s %s\n", c, firstNonEmpty(strings.Join(by, ", "), "(project tokens only)"))
+			without := ""
+			if keyOptional(f, c) {
+				without = "   (key optional)"
+			}
+			a.printf("  %-14s %s%s\n", c, firstNonEmpty(strings.Join(by, ", "), "(project tokens only)"), without)
 		}
 		if !strings.Contains(":"+os.Getenv("PATH")+":", ":"+config.ShimDir()+":") {
 			a.printf("note: the shim dir is not on your PATH; run `ocluso setup` (or use `ocluso run`).\n")
@@ -1088,6 +1092,8 @@ func (a *App) cmdShims(in []string) error {
 				return err
 			})
 		})
+	case "optional", "required":
+		return a.cmdShimsOptional(in[0] == "optional", in[1:])
 	}
 	return usagef("unknown shims subcommand %q", in[0])
 }

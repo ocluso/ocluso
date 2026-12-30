@@ -187,6 +187,11 @@ func (a *App) ruleAsk(t *store.Token, sets []*rules.Set, u rules.Use, r rules.Re
 	scope := "rule:" + t.Name + ":" + act.Class.String()
 	deny := func(why string) error {
 		err := a.ruleDeny(t, u, r, why)
+		var no notApproved
+		if errors.As(err, &no) {
+			no.unanswered = true
+			err = no
+		}
 		if a.timed != nil {
 			a.timed.refuse(a.stateKey(scope), err)
 		}

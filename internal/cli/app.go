@@ -555,10 +555,13 @@ type resolved struct {
 	files   []string // paths of key files, lent until keys.close
 	keys    keyDir
 
-	rawRefused []string // keys whose refusal to this command, which needs the key itself, is logged
+	rawRefused []string    // keys whose refusal to this command, which needs the key itself, is logged
+	unread     []unreadKey // keys that could not be had, when that isn't an error (shimstop.go)
 }
 
 // resolveTokens loads values for names (explicit=true: errors are fatal).
+// Otherwise a key that ocluso decides not to give is said here, and one that it
+// can't get is left in r.unread for the caller: goWithout or warnUnread.
 // cmd (basename of the program, "" if unknown) selects per-command env names.
 func (a *App) resolveTokens(f *store.File, names []string, aliases map[string]string, explicit bool, cmd string) (out *resolved, _ error) {
 	r := &resolved{env: map[string]string{}}
@@ -637,6 +640,10 @@ func (a *App) resolveTokens(f *store.File, names []string, aliases map[string]st
 			if explicit {
 				return nil, err
 			}
+			if !a.withheld(err) {
+				r.miss(t.Name, err.Error())
+				continue
+			}
 			a.eprintf("ocluso: %v (not injected)\n", err)
 			continue
 		}
@@ -684,6 +691,10 @@ func (a *App) resolveTokens(f *store.File, names []string, aliases map[string]st
 				if explicit {
 					return nil, err
 				}
+				if !a.withheld(err) {
+					r.miss(t.Name, fmt.Sprintf("%s not injected: %v", t.Name, err))
+					continue
+				}
 				a.eprintf("ocluso: warning: %s not injected: %v\n", t.Name, err)
 				continue
 			}
@@ -709,6 +720,10 @@ func (a *App) resolveTokens(f *store.File, names []string, aliases map[string]st
 			if explicit {
 				return nil, err
 			}
+			if !a.withheld(err) {
+				r.miss(t.Name, err.Error())
+				continue
+			}
 			a.eprintf("ocluso: %v (not injected)\n", err)
 			continue
 		} else if done {
@@ -717,6 +732,8 @@ func (a *App) resolveTokens(f *store.File, names []string, aliases map[string]st
 		v, err := kr.Fetch(t.Name)
 		if err == nil && dotenv.IsRef(v) {
 			err = errors.New("it holds an ocluso:// reference instead of a key; replace it with `ocluso rotate " + t.Name + "`")
+		} else if err == nil && v == "" {
+			err = errors.New("its value is empty; store it again: ocluso rotate " + t.Name)
 		}
 		if err != nil {
 			where := kr.Description()
@@ -733,6 +750,10 @@ func (a *App) resolveTokens(f *store.File, names []string, aliases map[string]st
 			if explicit {
 				return nil, errors.New(msg)
 			}
+			if !a.withheld(err) {
+				r.miss(t.Name, msg)
+				continue
+			}
 			a.eprintf("ocluso: warning: %s\n", msg)
 			continue
 		}
@@ -742,7 +763,11 @@ func (a *App) resolveTokens(f *store.File, names []string, aliases map[string]st
 				v, err = r.keys.lend(t, k.File)
 			}
 			if err != nil {
-				return nil, fmt.Errorf("%s: %w", t.Name, err)
+				if explicit {
+					return nil, fmt.Errorf("%s: %w", t.Name, err)
+				}
+				r.miss(t.Name, fmt.Sprintf("%s: %v", t.Name, err))
+				continue
 			}
 			values[t.Name] = v
 			for _, e := range t.EnvFor(cmd) {
@@ -776,7 +801,11 @@ func (a *App) resolveTokens(f *store.File, names []string, aliases map[string]st
 		if explicit {
 			return nil, err
 		}
-		a.eprintf("ocluso: warning: short-lived key not injected: %v\n", err)
+		for _, n := range r.names {
+			if shortLived(f, f.Get(n)) {
+				r.miss(n, fmt.Sprintf("short-lived key not injected: %v", err))
+			}
+		}
 		r.drop(func(n string) bool { t := f.Get(n); return t != nil && (t.Provider == "aws" || shortLived(f, t)) })
 	}
 	if awsSet == "keys" && r.env["AWS_ACCESS_KEY_ID"] != "" && r.env["AWS_SECRET_ACCESS_KEY"] != "" && r.env["AWS_SESSION_TOKEN"] == "" {

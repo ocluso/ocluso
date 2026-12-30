@@ -40,7 +40,7 @@ npm run dev
 
 When `npm run dev` starts, ocluso runs `vault kv get` with your Vault token, takes the value, gives it to that one command and hides it in the output. Nothing is written to disk or cached between runs, so when someone rotates the key in Vault, your next command gets the new one.
 
-**Ocluso never signs you in.** If your session has run out, `ocluso run` stops before the command starts and says what to type (`vault login`, `aws sso login`, `gcloud auth login`…). A linked command warns and runs without the key. A manager that doesn't answer is stopped after 30 seconds.
+**Ocluso never signs you in.** If your session has run out, `ocluso run` stops before the command starts and says what to type (`vault login`, `aws sso login`, `gcloud auth login`…). A linked command stops too, unless you said that its key is optional (`ocluso shims optional COMMAND`). A manager that doesn't answer is stopped after 30 seconds.
 
 ## References for each manager
 

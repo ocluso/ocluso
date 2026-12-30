@@ -158,7 +158,7 @@ secret managers, SSH keys, version managers, scripts and cron, and log tools:
 | `move --save` / `move FILE` | Set up your keys [on a new computer](#a-new-computer). Humans only |
 | `project init [KEY…]` / `project check` | `.ocluso.toml`: per-repo token names, safe to commit. Without names, `init` lists the keys the code reads and asks which to write down. `--agents-md` also adds a section to the repo's AGENTS.md |
 | `trust [DIR\|FILE] [--yes]` / `untrust [DIR\|FILE]` / `trust --list` | Approve a repo's `.ocluso.toml` and the references in its `.env` on this machine. Nothing they ask for is injected before that. Humans only |
-| `shims [list\|sync\|add CMD\|rm CMD]` | Commands that get tokens automatically |
+| `shims [list\|sync\|add CMD\|rm CMD]` | Commands that get tokens automatically. `shims optional CMD` lets one run [without a key that can't be read](#when-a-key-cant-be-read) |
 | `programs [allow CMD [PROGRAM]\|forget CMD]` | Which program each of those names is. Another one with that name asks once |
 | `setup` / `teardown` | Integrate shell + agents / undo everything. Both list the files they would change and ask first; `--diff` (or `d` at the prompt) shows every changed line, `--dry-run` only previews. `setup --agents-only` (or `a` at the prompt) leaves your terminal as it is |
 | `hacked` / `hacked --cancel [NAME…]` | A break-in? Every key, the worst first, and cancel them at once. Humans only. See [below](#after-a-break-in) |
@@ -1147,6 +1147,44 @@ In a folder, the first of these decides: your choice (`ocluso use`), an approved
 themselves, and says what any other folder gets and where a project-only key is refused. `--json`
 is for scripts. Linked config files such as `.npmrc` are not looked at.
 
+### When a key can't be read
+
+A command linked to a key does not start when ocluso can't get that key: the keychain gives an error, the value is
+missing, you say no to Touch ID, a secret manager has signed you out, a key that ends by itself can't be made. Without its
+key, the program could go on with another login it finds, such as another cloud account in an old file.
+
+```console
+$ tofu apply
+ocluso: not run: tofu gets its key AWS_PROD from ocluso, which could not get it:
+  cannot read AWS_PROD from macOS Keychain: not found in keychain
+  Without it, tofu could go on with another login it finds.
+  See what is wrong:            ocluso check AWS_PROD
+  Run it without, this once:    OCLUSO_NO_INJECT=1 tofu ...
+  Always run it without then:   ocluso shims optional tofu
+```
+
+The exit code is 1. The same holds for the keys of an approved `.ocluso.toml`, an approved `.env` and linked config files.
+An AI agent is told to ask you, not how to go around it.
+
+**To have it as it was before**, with a warning only:
+
+```sh
+OCLUSO_NO_INJECT=1 tofu plan      # this once, without any of ocluso's keys
+ocluso shims optional make npm    # these run without a key that can't be read
+ocluso shims optional --all       # every command (undo: ocluso shims required --all)
+```
+
+Agents can't change this setting, and `ocluso shims` shows it. A key chosen with `ocluso use` or `--only` for a folder
+still has to be there.
+
+**These run anyway**, with the message they had before:
+
+- Commands that have no use for a key: `--help`, `--version`, `completion`, signing in (`aws sso login`, `vault login`), and what
+  works only on this computer, where ocluso knows the program (`git status`, `tofu fmt`, `gh config`).
+- Keys that ocluso decided not to give: off-limits to AI agents, refused by your rules, your company or `ocluso remote refuse`,
+  paused, kept to other folders, or held where this program can't use them.
+- What a project asks for and you have not approved or stored, and keys kept from package installs.
+
 ### Keys in MCP server settings
 
 Many MCP servers are set up with a key written in a file such as `~/.cursor/mcp.json`.
@@ -1921,7 +1959,7 @@ ocluso migrate --to keychain GITHUB_TOKEN                     # copy it into the
 - Put the reference in quotes. `#field` picks one field of a JSON secret (AWS, Google, Azure).
   For AWS, add `profile=` so that the same account is always used.
 - Ocluso never signs you in. If you are signed out, `run` stops before the command starts and says
-  what to type; a shim warns and runs the command without the key. A tool that does not answer is
+  what to type; a linked command [stops too](#when-a-key-cant-be-read). A tool that does not answer is
   stopped after 30 seconds (1Password: 60).
 - **Keeper** needs its Secrets Manager CLI (`ksm`, not Keeper Commander) with a profile made once by
   `ksm profile init`. **Proton Pass** needs `pass-cli login`; a session made with `pass-cli agent` is

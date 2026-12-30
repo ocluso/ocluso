@@ -541,6 +541,7 @@ func (s *mcpServer) runCommand(ctx context.Context, a *App, raw json.RawMessage,
 	r, err := a.resolveTokens(f, sel.names, sel.aliases, explicit, "")
 	if r != nil {
 		defer r.keys.close()
+		a.warnUnread(r) // in the result: the shims in the snippet decide for their own commands
 	}
 	if err == nil {
 		err = sel.enforce(r)

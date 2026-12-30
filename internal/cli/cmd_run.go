@@ -383,7 +383,9 @@ func runKeys(f *store.File, proj *project.Project, dir, cmd string, args []strin
 	return applyUses(f, dir, filepath.Base(cmd), names, aliases, false, true)
 }
 
-// cmdShimExec is invoked by a shim: inject bound/project tokens, or exec directly.
+// cmdShimExec is invoked by a shim: inject bound/project tokens, or exec
+// directly. Without a key that it could not get, the command does not start
+// (shimstop.go).
 func (a *App) cmdShimExec(in []string) (int, error) {
 	if len(in) == 0 {
 		return exitUsage, usagef("shim-exec needs a command")
@@ -558,6 +560,10 @@ func (a *App) cmdShimExec(in []string) (int, error) {
 			r.unnamed(f, trusted, aliases, filepath.Base(cmd))
 		}
 		if e := sel.enforce(r); e != nil {
+			a.warnUnread(r)
+			return exitErr, e
+		}
+		if e := a.goWithout(f, r, in); e != nil {
 			return exitErr, e
 		}
 		if err != nil {
@@ -566,6 +572,9 @@ func (a *App) cmdShimExec(in []string) (int, error) {
 		} else {
 			if useEnv || linked {
 				if err := a.addEnvRefs(f, r, env, false, true, filepath.Base(cmd)); err != nil {
+					return exitErr, err
+				}
+				if err := a.goWithout(f, r, in); err != nil {
 					return exitErr, err
 				}
 			}

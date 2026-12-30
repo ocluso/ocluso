@@ -232,11 +232,11 @@ func TestTwoManagersInOneCommand(t *testing.T) {
 	set("signedout", "1")
 	out, errb, code = s.tw("", nil, append(append([]string{}, run[:8]...), "echo", "STARTED")...)
 	must(t, code != 0 && !strings.Contains(out, "STARTED"), "half the keys: %s %s", out, errb)
-	// Through a shim the command runs without that key, and says so.
+	// Nor through a shim, and it says how to sign in.
 	s.tw("", nil, "edit", "GITHUB_TOKEN", "--for", "apicall")
 	path := "PATH=" + filepath.Join(s.home, ".config", "ocluso", "shims") + ":" + s.fakebin + ":/usr/bin:/bin"
-	out, errb, _ = s.run(s.home, "", s.env(path), "/bin/sh", "-c", "apicall hi")
-	must(t, strings.Contains(out, "apicall args: hi") && strings.Contains(errb, "vault login"), "shim: %s %s", out, errb)
+	out, errb, code = s.run(s.home, "", s.env(path), "/bin/sh", "-c", "apicall hi")
+	must(t, code != 0 && !strings.Contains(out, "apicall args") && strings.Contains(errb, "vault login"), "shim: %d %s %s", code, out, errb)
 	// A check command started in the background reads nothing either.
 	s.tw("", nil, "edit", "OTHER_KEY", "--check-cmd", "apicall x")
 	n := runs()
@@ -381,7 +381,8 @@ func TestAddFromOnePasswordLink(t *testing.T) {
 	s.assertNoLeak(v)
 }
 
-// Lost access to one key is reported as a problem, and the others still work.
+// Lost access to one key is reported as a problem. A command linked to it
+// stops, or gets the others if the user said that its key is optional.
 func TestOneForbiddenKey(t *testing.T) {
 	s := newSandbox(t)
 	set, _ := standIns(t, s)
@@ -398,8 +399,11 @@ func TestOneForbiddenKey(t *testing.T) {
 		must(t, (x.LastCheck != nil) == (x.Name == "A_KEY"), "%s: %v", x.Name, x.LastCheck)
 	}
 	os.WriteFile(filepath.Join(s.fakebin, "apicall"), []byte("#!/bin/sh\necho \"a=${A_KEY:+set} b=${B_KEY:+set}\"\n"), 0o755)
-	out, errb, _ := s.tw("", nil, "shim-exec", "apicall")
-	must(t, strings.Contains(out, "a= b=set") && strings.Contains(errb, "A_KEY"), "shim: %s %s", out, errb)
+	out, errb, code := s.tw("", nil, "shim-exec", "apicall")
+	must(t, code != 0 && out == "" && strings.Contains(errb, "gets its key A_KEY from ocluso"), "shim: %d %s %s", code, out, errb)
+	s.tw("", nil, "shims", "optional", "apicall")
+	out, errb, _ = s.tw("", nil, "shim-exec", "apicall")
+	must(t, strings.Contains(out, "a= b=set") && strings.Contains(errb, "A_KEY"), "shim, optional: %s %s", out, errb)
 }
 
 // The older 1Password store asks for Touch ID too, so nothing that runs by
