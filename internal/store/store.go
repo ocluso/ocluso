@@ -496,6 +496,9 @@ type Removed struct {
 type Settings struct {
 	WarnDays   int      `json:"warn_days,omitempty"`   // default 14
 	ExtraShims []string `json:"extra_shims,omitempty"` // shim these even if no token binds them
+	// KeyOptional: commands that start without their key when it can't be had
+	// (ocluso shims optional), "*" for all. Others stop.
+	KeyOptional []string `json:"key_optional,omitempty"`
 	// Kubernetes: contexts off-limits to agents, the shims that watch over
 	// them, and extra programs that may sign in.
 	KubeProtected []KubeCluster `json:"kube_protected,omitempty"`

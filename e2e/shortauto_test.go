@@ -119,7 +119,10 @@ func TestShortLivedTailscale(t *testing.T) {
 	must(t, !strings.Contains(o, "key=") && strings.Contains(e, "does not accept the OAuth client"), "refused: %s%s", o, e)
 	os.WriteFile(filepath.Join(x.fakebin, "apicall"), []byte("#!/bin/sh\n"+script+"\n"), 0o755)
 	o, e, _ = x.run(x.home, "", x.sandbox.env(x.env...), twBin, "shim-exec", "apicall")
-	must(t, strings.Contains(o, "id=none secret=none") && !strings.Contains(o, "key=") && strings.Contains(e, "not injected"), "shim, refused: %s%s", o, e)
+	must(t, o == "" && strings.Contains(e, "not run: apicall") && strings.Contains(e, "not injected"), "shim, refused: %s%s", o, e)
+	x.do("", "shims", "optional", "apicall")
+	o, e, _ = x.run(x.home, "", x.sandbox.env(x.env...), twBin, "shim-exec", "apicall")
+	must(t, strings.Contains(o, "id=none secret=none") && !strings.Contains(o, "key=") && strings.Contains(e, "not injected"), "shim, refused, optional: %s%s", o, e)
 
 	// The log says each key that was made, never a value.
 	log, _ := os.ReadFile(filepath.Join(x.conf, "audit.log"))
