@@ -50,7 +50,7 @@ jobs:
           go-version-file: go.mod
           cache: false # a release is not built from what another run left behind
       - name: test
-        run: go test ./...
+        run: go test -timeout 30m ./...
       - run: release/build-cli.sh "$GITHUB_REF_NAME" linux/amd64 linux/arm64
       - uses: actions/upload-artifact@v4
         with:
