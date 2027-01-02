@@ -27,9 +27,10 @@ import (
 	"github.com/ocluso/ocluso/internal/store"
 )
 
-// Sending the activity log somewhere else (see package shiplog). This and the
-// checks of keys are the only network calls ocluso makes by itself, and this
-// one only after the user or the company's policy turned it on.
+// Sending the activity log somewhere else (see package shiplog). This, the
+// checks of keys and the daily look for a new release (updates.go) are the only
+// network calls ocluso makes by itself, and this one only after the user or the
+// company's policy turned it on.
 
 // logTokenName is the receiver's token in the system keychain. It is no key
 // of the user's: no list shows it and no command can get it. The value starts
@@ -204,14 +205,19 @@ func startSender(ts []logTarget) {
 	if testing.Testing() || !slices.ContainsFunc(ts, func(t logTarget) bool { return !t.q.Sending() && t.q.Due() }) {
 		return
 	}
+	startInBackground("_ship")
+}
+
+// startInBackground runs `ocluso ARG` in a process that nobody waits for.
+func startInBackground(arg string) {
 	self, err := os.Executable()
 	if err != nil {
 		return
 	}
-	// Through a shell that ends at once, so that the sender belongs to the
+	// Through a shell that ends at once, so that the process belongs to the
 	// system. As a child it would stay behind as a zombie of an MCP server, or
 	// of the user's program where ocluso becomes that program.
-	cmd := exec.Command("/bin/sh", "-c", `"$0" _ship </dev/null >/dev/null 2>&1 &`, self)
+	cmd := exec.Command("/bin/sh", "-c", `"$0" "$1" </dev/null >/dev/null 2>&1 &`, self, arg)
 	cmd.Dir = "/"
 	// What it needs, none of the user's keys, and nothing with which one
 	// command could spoil it for the others.

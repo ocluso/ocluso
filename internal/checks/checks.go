@@ -1,6 +1,7 @@
 // Package checks tests whether a token still works by calling its provider.
-// Besides `ocluso log --to`, these are the only network calls ocluso makes by
-// itself, and only when asked (`ocluso check`, or the GUI's periodic check).
+// Besides `ocluso log --to` and the daily look for a new release (package
+// update), these are the only network calls ocluso makes by itself, and only
+// when asked (`ocluso check`, or the GUI's periodic check).
 package checks
 
 import (

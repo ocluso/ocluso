@@ -61,6 +61,28 @@ git clone https://github.com/ocluso/ocluso && cd ocluso
 
 Use `./install.sh --no-gui` for the CLI only.
 
+### New versions
+
+Only the latest release gets security fixes ([SECURITY.md](SECURITY.md)), so ocluso says when there is a newer one: in
+your terminal after a command you typed, at most once a day, and in the app under **Needs you**. It names what updates
+the copy you have, and never downloads or installs anything itself:
+
+| Installed with | Update |
+|---|---|
+| `brew install ocluso/tap/ocluso` | `brew update && brew upgrade ocluso` |
+| `brew install --cask ocluso/tap/ocluso-app` | `brew upgrade --cask ocluso-app` |
+| `Ocluso.zip` or a CLI archive | download it again from [the latest release](https://github.com/ocluso/ocluso/releases/latest) |
+| `./install.sh` | `git pull && ./install.sh` in the folder you cloned |
+
+- **What it sends.** At most once a day, in the background, a request to GitHub for the page of the latest release. It
+  is the same for everybody: nothing about you, your keys or your computer, not even which version you have. As with
+  any web page, GitHub sees the address it comes from. Of the answer, only the version number is used.
+- Linked commands, `ocluso run`, scripts, CI, MCP and AI agents never ask and never show it. Offline, nothing is said.
+- `ocluso updates off`, or the app's Settings › General, turns it off. `ocluso updates` shows what is known.
+- For managed computers, `OCLUSO_NO_UPDATE_CHECK=1` turns it off whatever the setting says, for example in
+  `/etc/zshenv`. An app opened from the Dock doesn't read shell files: `launchctl setenv OCLUSO_NO_UPDATE_CHECK 1` at
+  login does it for the Mac app.
+
 **Uninstall.** Run `ocluso teardown`. It lists the `.env` files and MCP servers that rely on ocluso; put back the
 keys you still need with `ocluso copy NAME`, and key files and SSH keys with `ocluso keep --back NAME`. If you keep the
 keys in your keychain for something else, or go back to an older ocluso, first store them plain:
@@ -2315,6 +2337,7 @@ and its middle line turns mint while an agent uses a key.
   the value is marked concealed so clipboard managers skip it.
 - Text size is in Settings (or ⌘+ and ⌘−). Light or dark, Increase Contrast, Reduce Transparency and
   Reduce Motion follow your Mac's own settings.
+- A newer version of Ocluso shows in **Needs you**, with [how to update](#new-versions).
 - Notifications when a key runs out, stops working or is due for replacement, and background
   checks every N hours (Settings; on by default, 12h).
 

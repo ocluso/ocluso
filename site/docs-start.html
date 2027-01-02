@@ -67,6 +67,7 @@
           <li class="sub"><a href="#install-app">The macOS app</a></li>
           <li class="sub"><a href="#from-source">From source</a></li>
           <li class="sub"><a href="#update">Update</a></li>
+          <li class="sub"><a href="#new-versions">Hear about a new version</a></li>
           <li class="sub"><a href="#uninstall">Uninstall</a></li>
           <li><a href="#quickstart">Quick start</a></li>
           <li class="sub"><a href="#migrate-credentials">Move existing credentials</a></li>
@@ -133,6 +134,14 @@
 <span class="p">$ </span>ocluso setup     <span class="cm"># shows what changed for your shell and AI tools, if anything</span></code></pre>
     </figure>
     <p>Then quit and reopen your AI tools, because they keep running the old version until you do. For the Mac app, <code>brew upgrade --cask ocluso-app</code>, or download it again. Built from source: <code>git pull &amp;&amp; ./install.sh</code> in the folder you cloned. Then quit Ocluso from its menu bar icon and open it again.</p>
+    <h3 id="new-versions">Hear about a new version</h3>
+    <p>Before 1.0, only the latest release gets security fixes, so ocluso tells you when there is a newer one: in your terminal after a command you typed, at most once a day, and in the Mac app under <strong>Needs you</strong>. It names the command that updates the copy you have. It never downloads or installs anything itself.</p>
+    <ul>
+      <li><strong>What it sends.</strong> At most once a day, in the background, it asks GitHub for the page of the latest release. The request is the same for everybody: nothing about you, your keys or your computer, not even which version you have. As with any web page, GitHub sees the address it comes from. Of the answer, ocluso uses the version number and nothing else.</li>
+      <li><strong>Where it stays quiet.</strong> Linked commands, <code>ocluso run</code>, scripts, CI, MCP and AI agents never ask and never show it. Offline, nothing is said and nothing waits.</li>
+      <li><strong>Turn it off.</strong> <code>ocluso updates off</code>, or in the app under Settings, General. <code>ocluso updates</code> shows what is known.</li>
+      <li><strong>On managed computers.</strong> Set <code>OCLUSO_NO_UPDATE_CHECK=1</code> for everyone, for example in <code>/etc/zshenv</code>. An app opened from the Dock doesn't read shell files: for the Mac app, also run <code>launchctl setenv OCLUSO_NO_UPDATE_CHECK 1</code> at login.</li>
+    </ul>
     <h3 id="uninstall">Uninstall</h3>
     <p>Run <code>ocluso teardown</code> to remove the shell and agent integration, which also lists the <code>.env</code> files and MCP servers that rely on ocluso. Put back the keys you still need with <code>ocluso copy NAME</code>. Then <code>brew uninstall --cask ocluso-app</code> and <code>brew uninstall ocluso</code>, or delete <code>~/.local/bin/ocluso</code> and <code>~/Applications/Ocluso.app</code>. Delete <code>~/.config/ocluso</code> last: it holds the list of your key names. Values stay in your keychain until you remove them with <code>ocluso rm NAME</code>.</p>
   </section>

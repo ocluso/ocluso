@@ -32,7 +32,7 @@ func (a *App) Run(argv []string) int {
 	cmd, rest := argv[0], argv[1:]
 	var err error
 	code := -1
-	if cmd != "_ship" && cmd != "help" && cmd != "_ssh-ready" {
+	if cmd != "_ship" && cmd != "_update" && cmd != "help" && cmd != "_ssh-ready" {
 		tickSender()
 	}
 	// Help and colour are the same for every command, and help never runs it.
@@ -223,6 +223,10 @@ func (a *App) Run(argv []string) int {
 		err = a.cmdLevel(rest)
 	case "notify":
 		err = a.cmdNotify(rest)
+	case "updates":
+		err = a.cmdUpdates(rest)
+	case "_update":
+		err = a.cmdUpdateCheck()
 	case "remote":
 		err = a.cmdRemote(rest)
 	case "sign-in-app":
@@ -285,6 +289,7 @@ func (a *App) Run(argv []string) int {
 		}
 		err = a.unknownCommand(cmd, rest)
 	}
+	defer a.noteNewer(cmd, rest)
 	defer a.noteUpgrade(cmd)
 	a.noteRemoved(argv)
 	a.settle(err)
