@@ -219,7 +219,8 @@ ocluso cleanup ~/.zshrc:19        # just this line
   asks again the next time. If a key in the command is not in ocluso, `cleanup` asks about it separately, and
   `--yes` leaves it alone. Passwords are found where the command names them (`PGPASSWORD=`, `--token`,
   an `Authorization` header); others can be missed. If git has the file, its history may keep the key.
-- **Setup's backups** of files it edited are blanked too.
+- **Setup's backups** of files it edited are blanked too, also of keys in a known format that ocluso doesn't
+  store. If such a key is no longer in the file either, `cleanup` asks first, and `--yes` leaves it alone.
 - **Open terminals** (zsh, bash) unset the variable at their next prompt. For one that was only set by
   a command in your history, `cleanup` asks first. To do just this: `ocluso unset NAME`. Close fish
   terminals, and any opened before an `ocluso setup` that includes this.
@@ -2322,12 +2323,13 @@ The app never displays a stored value. It drives the CLI, and new values pass to
 ## Agents
 
 `ocluso setup` lists every file it would touch (what it keeps there and how many lines
-change), applies only after you confirm, and backs up originals. Press `d` at the prompt, or
+change), applies only after you confirm, and keeps a copy of each file as it was in
+`~/.config/ocluso/backups`, with keys in a known format blanked out. Press `d` at the prompt, or
 pass `--diff`, to read a unified diff of every changed line first; `--dry-run` previews
 without asking. Press `a` there, or pass `--agents-only`, to connect your AI tools and leave
 your shell file as it is ([what that means](#without-shims-in-your-terminal)). `ocluso teardown` undoes it. A file you haven't touched
 since is restored byte-for-byte; otherwise only ocluso's block or keys are removed and
-your later edits are kept. Running setup again is a no-op.
+your later edits are kept. The copies of those files are then deleted. Running setup again is a no-op.
 
 | Where | What setup adds |
 |---|---|
