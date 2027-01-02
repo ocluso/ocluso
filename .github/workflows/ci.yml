@@ -53,7 +53,8 @@ jobs:
         run: go vet ./...
       - name: test
         # The e2e tests build their own binary with -tags testkeyring; nothing touches a real keychain.
-        run: go test ./...
+        # They take about ten minutes on a Mac runner, which is where Go stops a package by itself.
+        run: go test -timeout 30m ./...
       - name: build
         run: make build
       - name: GUI/CLI contract
