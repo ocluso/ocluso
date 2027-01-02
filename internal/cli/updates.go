@@ -69,7 +69,7 @@ func typedCommand(cmd string) bool {
 // noteNewer runs after a command: it tells a person about a newer release, and
 // has GitHub asked if that is due. It waits for nothing and says no error.
 func (a *App) noteNewer(cmd string, rest []string) {
-	if releasePage == "" || !typedCommand(cmd) || cmd == "teardown" || a.Agent || os.Getenv("CI") != "" || !update.Known(Version) ||
+	if releasePage == "" || !typedCommand(cmd) || cmd == "teardown" || cmd == "uninstall" || a.Agent || os.Getenv("CI") != "" || !update.Known(Version) ||
 		slices.ContainsFunc(rest, func(s string) bool { return s == "--json" || s == "--quiet" || s == "-q" }) || !personAt(a) {
 		return
 	}

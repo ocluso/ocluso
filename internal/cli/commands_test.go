@@ -191,7 +191,7 @@ func TestDidYouMean(t *testing.T) {
 	key := "gh" + "p_q8Zt3LmN7vXc2RbW5yKdA4sF6gH9jP1uE0oT"
 	for in, want := range map[string]string{
 		"lst": "Did you mean list?", "lits": "Did you mean list?", "rotat": "Did you mean rotate?", "comit-check": "Did you mean commit-check?", "new": "Did you mean add?",
-		"uninstall": "Did you mean teardown?", "integ": "Did you mean integrations?", "history": "Did you mean log?", "zzqqxx": "Unknown command zzqqxx.\nTry: ocluso help",
+		"uninstal": "Did you mean uninstall?", "integ": "Did you mean integrations?", "history": "Did you mean log?", "zzqqxx": "Unknown command zzqqxx.\nTry: ocluso help",
 		"list --jsn": "unknown option --jsn. Did you mean --json?\nTry:   ocluso list --json ", "list --exitcode": "Did you mean --exit-code?", "setup claude": "setup does not take claude",
 		"add": "Try:   ocluso add GITHUB_TOKEN", "backend set": "Try:   ocluso backend set 1password", "log --since": "Try:   ocluso log GITHUB_TOKEN --since 7d", "help lst": "Did you mean list?",
 		"rotate github_token": "Did you mean GITHUB_TOKEN?", "rotate GITHUB_TOKN": "Did you mean GITHUB_TOKEN?", "rotate NPM_AUTH": "$NPM_AUTH comes from work", "where WORK": "Did you mean work?",

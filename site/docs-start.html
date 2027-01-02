@@ -143,7 +143,9 @@
       <li><strong>On managed computers.</strong> Set <code>OCLUSO_NO_UPDATE_CHECK=1</code> for everyone, for example in <code>/etc/zshenv</code>. An app opened from the Dock doesn't read shell files: for the Mac app, also run <code>launchctl setenv OCLUSO_NO_UPDATE_CHECK 1</code> at login.</li>
     </ul>
     <h3 id="uninstall">Uninstall</h3>
-    <p>Run <code>ocluso teardown</code> to remove the shell and agent integration, which also lists the <code>.env</code> files and MCP servers that rely on ocluso. Put back the keys you still need with <code>ocluso copy NAME</code>. Then <code>brew uninstall --cask ocluso-app</code> and <code>brew uninstall ocluso</code>, or delete <code>~/.local/bin/ocluso</code> and <code>~/Applications/Ocluso.app</code>. Delete <code>~/.config/ocluso</code> last: it holds the list of your key names. Values stay in your keychain until you remove them with <code>ocluso rm NAME</code>.</p>
+    <p>Run <code>ocluso uninstall</code>. It shows a plan and asks first; <code>--dry-run</code> only shows it. Your keys go back in plain text to the files and logins they came from, the ones in your keychain are stored so that they can be read without ocluso, and your shell and AI tools are disconnected last, once nothing needs ocluso. If a step fails it stops, everything goes on working, and the next run goes on from there.</p>
+    <p>Files that git has are left alone, because a plain key in them could end up in a commit; <code>--in-git</code> writes them anyway. Deleted history entries and keys that were replaced don't come back.</p>
+    <p>It deletes no stored key and no program, and ends by saying how: <code>brew uninstall --cask ocluso-app</code> and <code>brew uninstall ocluso</code>, or delete <code>~/.local/bin/ocluso</code> and <code>~/Applications/Ocluso.app</code>. Delete <code>~/.config/ocluso</code> last: it holds the list of your key names.</p>
   </section>
 
   <section id="quickstart" aria-labelledby="h-quickstart">

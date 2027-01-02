@@ -259,6 +259,8 @@ func (a *App) Run(argv []string) int {
 		err = a.cmdSetup(rest, true)
 	case "teardown":
 		err = a.cmdSetup(rest, false)
+	case "uninstall":
+		err = a.cmdUninstall(rest)
 	case "view":
 		err = a.cmdView(rest)
 	case "scan-rc":

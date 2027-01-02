@@ -1087,6 +1087,15 @@ func (a *App) kubeRestore(p *args) error {
 	if !a.confirm("Write this login back in plain text?") {
 		return errors.New("aborted; nothing changed")
 	}
+	if err := a.kubeBack(t, where); err != nil {
+		return err
+	}
+	a.printf("Written back. Ocluso still stores it too; delete that with: ocluso rm %s\n", t.Name)
+	return nil
+}
+
+// kubeBack writes t's login into the kubeconfig entries where, in plain text.
+func (a *App) kubeBack(t *store.Token, where []*kubeUser) error {
 	s, err := a.fetchKube(t)
 	if err != nil {
 		return fmt.Errorf("cannot read %s: %w", t.Name, err)
@@ -1116,7 +1125,6 @@ func (a *App) kubeRestore(p *args) error {
 		}
 	}
 	a.audit(audit.Entry{Event: "edit", Via: "cli", Tokens: []string{t.Name}, Result: "login written back to kubeconfig"})
-	a.printf("Written back. Ocluso still stores it too; delete that with: ocluso rm %s\n", t.Name)
 	return nil
 }
 

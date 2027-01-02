@@ -109,6 +109,7 @@ func TestNewVersionSilent(t *testing.T) {
 		"completion":          {[]string{"completion", "zsh"}, nil},
 		"Tab":                 {[]string{"_complete", "li"}, nil},
 		"teardown":            {[]string{"teardown", "--dry-run"}, nil},
+		"uninstall":           {[]string{"uninstall", "--dry-run"}, nil},
 		"the variable":        {[]string{"policy"}, func(t *testing.T, _ *App) { t.Setenv(update.OffEnv, "1") }},
 		"an unknown version":  {[]string{"policy"}, func(*testing.T, *App) { Version = "fc8e1b7" }},
 		"no settings folder":  {[]string{"policy"}, func(*testing.T, *App) { os.RemoveAll(config.Dir()) }},
