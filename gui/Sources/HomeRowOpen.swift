@@ -17,9 +17,9 @@ struct HomeRowOpen: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            if lines { line.padding(.bottom, 10) }
+            if lines { line.padding(.bottom, 12) }
             ForEach(Self.commands(row, since: since, now: now)) { q in
-                HStack(spacing: 14) {
+                HStack(spacing: 12) {
                     Text(q.id).font(.mono(size: 13)).foregroundStyle(Palette.ink).lineLimit(1).truncationMode(.middle).frame(maxWidth: 330, alignment: .leading).help(q.id)
                     Text(q.count).foregroundStyle(q.tone).monospacedDigit().fixedSize().frame(width: S(80), alignment: .leading)
                     Text(q.ago).foregroundStyle(Palette.faint).fixedSize()
@@ -70,13 +70,13 @@ struct HomeRowOpen: View {
                 ForEach(top, id: \.key) { k, v in
                     let hot = row.hot?.key == k, asks = v.uses == 0 && v.asking > 0 // Home only counts a request that still waits
                     Button { nav.open(.key(k)) } label: {
-                        VStack(alignment: .leading, spacing: 1) {
+                        VStack(alignment: .leading, spacing: 2) {
                             Text(k).font(.mono(size: 13, weight: .semibold)).foregroundStyle(Palette.ink).lineLimit(1).truncationMode(.middle)
                             Text(said(k, v, hot: hot)).font(.ui(size: 11.5)).foregroundStyle(hot || asks ? Palette.amber : v.uses == 0 ? Palette.red : Palette.faint).lineLimit(1)
                         }
-                        .padding(.horizontal, 10).frame(maxWidth: .infinity, minHeight: boxH, maxHeight: boxH, alignment: .leading)
-                        .background(Palette.window, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-                        .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(hot || asks ? Palette.amberFill : Palette.separator))
+                        .padding(.horizontal, 12).frame(maxWidth: .infinity, minHeight: boxH, maxHeight: boxH, alignment: .leading)
+                        .background(Palette.window, in: Palette.control)
+                        .overlay(Palette.control.strokeBorder(hot || asks ? Palette.amberFill : Palette.separator))
                         .modifier(Pulse(on: asks))
                         .contentShape(Rectangle())
                     }
@@ -134,16 +134,16 @@ struct PageHint: View {
     }
     var body: some View {
         if !done {
-            HStack(spacing: 10) {
+            HStack(spacing: 8) {
                 Image(systemName: "lightbulb").font(.ui(size: 13)).foregroundStyle(Palette.mint).accessibilityHidden(true)
                 Text(text).font(.ui(size: 13)).foregroundStyle(Palette.ink).fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 8)
                 Button("Got it") { withMotion(.easeOut(duration: 0.2)) { done = true } }.buttonStyle(.plain)
                     .font(.ui(size: 13, weight: .medium)).foregroundStyle(Palette.mint)
             }
-            .padding(.horizontal, 14).padding(.vertical, 10)
-            .background(Palette.mintBg, in: HomeTiles.shape)
-            .overlay(HomeTiles.shape.strokeBorder(Palette.mintEdge))
+            .padding(.horizontal, 16).padding(.vertical, 12)
+            .background(Palette.mintBg, in: Palette.card)
+            .overlay(Palette.card.strokeBorder(Palette.mintEdge))
             .accessibilityElement(children: .contain)
             .transition(.opacity)
         }

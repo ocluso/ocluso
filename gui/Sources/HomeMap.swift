@@ -30,27 +30,26 @@ struct HomeMap: View {
         let recent = groups.allSatisfy { $0.rows.allSatisfy { $0.entries.allSatisfy { now.timeIntervalSince($0.time) <= 1800 } } }
         let span = minutes ?? (recent ? 30 : 60)
         Scroll {
-            VStack(alignment: .leading, spacing: 14) {
+            VStack(alignment: .leading, spacing: 16) {
                 HomeOverview(width: width)
                 ForEach(store.asks.map(Need.ask)) { AskCard(need: $0) }
                 if let a = store.justAnswered { AskDone(done: a) }
-                head(groups).padding(.top, 10)
+                head(groups).padding(.top, 12)
                 if groups.isEmpty {
-                    HStack(spacing: 10) {
+                    HStack(spacing: 8) {
                         if store.dayState == .loading { ProgressView().controlSize(.small) }
                         Text(store.dayState.says ?? "Nothing used a key.").font(.ui(size: 13)).foregroundStyle(store.dayState.failed ? Palette.amber : Palette.soft)
                             .help({ if case .unreadable(let why) = store.dayState { return Outside.text(why, max: 400) }; return "" }())
                         Spacer()
                     }
-                    .padding(16).background(Palette.box, in: HomeTiles.shape).overlay(HomeTiles.shape.strokeBorder(Palette.separator))
+                    .padding(16).boxed()
                 } else if mode == .simple {
                     HomeCards(groups: groups, now: now)
                     PageHint("home", "Click a conversation to see which keys it used. Paste a key into Search to add it.")
-                    HStack { BackToDetailed(); Spacer() }
                 } else {
                     HomeLanes(groups: groups, now: now, span: span, hosts: hosts, width: width)
+                        .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading) // it may be narrower than it was: a scroll bar that comes takes room
                     foot(groups, span: span, now: now)
-                    HStack { BackToDetailed(); Spacer() }
                 }
             }
             .background(GeometryReader { g in Color.clear.onAppear { width = g.size.width }.onChange(of: g.size.width) { width = g.size.width } })
@@ -67,7 +66,7 @@ struct HomeMap: View {
         let warn = store.dayState.failed ? "The latest couldn\u{2019}t be read." : decoy ? "A decoy was used." : hot > 0 ? "\(hot) \(hot == 1 ? "is" : "are") far above \(hot == 1 ? "its" : "their") usual rate."
             : stopped > 0 ? "\(stopped) stopped or refused." : new > 0 ? "A key went to a new place." : ""
         return HStack(alignment: .firstTextBaseline, spacing: 12) {
-            Text("In the last hour").font(.ui(size: 17, weight: .bold)).foregroundStyle(Palette.ink).accessibilityAddTraits(.isHeader)
+            Text("In the last hour").font(.ui(size: 17, weight: .semibold)).foregroundStyle(Palette.ink).accessibilityAddTraits(.isHeader)
             if !groups.isEmpty {
                 (Text(agents.isEmpty ? "No agent used a key." : Fmt.count(agents.count, "conversation") + (warn.isEmpty ? ". Nothing unusual." : ". "))
                     + Text(warn).foregroundColor(Palette.amber).fontWeight(.semibold))
@@ -81,8 +80,8 @@ struct HomeMap: View {
         let from = 60 - span
         let marks = Set(groups.flatMap(\.rows).flatMap(\.lane.marks).filter { $0.slot >= from }.map(\.kind))
         return ViewThatFits(in: .horizontal) {
-            HStack(spacing: 18) { spans(span); legend(marks); Spacer(minLength: 8) }
-            VStack(alignment: .leading, spacing: 8) { HStack(spacing: 18) { legend(marks) }; HStack(spacing: 18) { spans(span); Spacer(minLength: 8) } }
+            HStack(spacing: 16) { spans(span); legend(marks); Spacer(minLength: 8) }
+            VStack(alignment: .leading, spacing: 8) { HStack(spacing: 16) { legend(marks) }; HStack(spacing: 16) { spans(span); Spacer(minLength: 8) } }
         }
         .font(.ui(size: 13)).foregroundStyle(Palette.faint)
     }
@@ -116,7 +115,7 @@ struct HomeCards: View {
 
     var body: some View {
         // Wide enough that an open row has room for its bars and the keys it reached.
-        LazyVGrid(columns: [GridItem(.adaptive(minimum: 430), spacing: 14, alignment: .top)], spacing: 14) {
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: 430), spacing: 12, alignment: .top)], spacing: 12) {
             ForEach(groups) { card($0) }
         }
     }
@@ -124,16 +123,16 @@ struct HomeCards: View {
     private func card(_ g: HomeGroup) -> some View {
         let all = open.contains(g.id), rows = all ? g.rows : Array(g.rows.prefix(Self.few))
         return VStack(alignment: .leading, spacing: 0) {
-            GroupName(group: g, size: 15)
-            Text(Self.sentence(g)).font(.ui(size: 13)).foregroundStyle(Palette.soft).fixedSize(horizontal: false, vertical: true).padding(.top, 4).padding(.bottom, 12)
+            GroupName(group: g)
+            Said(Self.sentence(g)).font(.ui(size: 13)).foregroundStyle(Palette.soft).fixedSize(horizontal: false, vertical: true).padding(.top, 4).padding(.bottom, 12)
             ForEach(rows) { r in
-                Hairline()
+                Hairline(out: Space.box)
                 let on = home.row == r.id
                 Button { withMotion(.easeOut(duration: 0.2)) { home.row = on ? nil : r.id; home.key = nil; home.minute = nil } } label: {
                     let (note, bad) = r.note(paused: pause.sessions)
-                    HStack(spacing: 10) {
+                    HStack(spacing: 8) {
                         LaneBadge(actor: r.lane.actor, size: S(16)).frame(width: S(22), height: S(22))
-                            .background(Palette.field, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+                            .background(Palette.field, in: Palette.segment)
                         Text(r.title).fontWeight(on ? .semibold : .regular).lineLimit(1).truncationMode(.tail).foregroundStyle(Palette.ink)
                         if !note.isEmpty { Text(note).font(.ui(size: 11.5, weight: .semibold)).foregroundStyle(bad ? Palette.red : Palette.amber).fixedSize() }
                         Spacer(minLength: 0)
@@ -148,20 +147,19 @@ struct HomeCards: View {
                 .accessibilityAddTraits(on ? .isSelected : [])
                 if on {
                     HomeRowOpen(row: r, now: now, since: now.addingTimeInterval(-3600), lines: true)
-                        .padding(.leading, S(32)).padding(.top, 4).padding(.bottom, 14)
+                        .padding(.leading, S(22) + 8).padding(.top, 4).padding(.bottom, 16)
                         .transition(.opacity)
                 }
             }
             if g.rows.count > Self.few {
-                Hairline()
+                Hairline(out: Space.box)
                 Button(all ? "Show fewer" : "\(g.rows.count - Self.few) more") { if all { open.remove(g.id) } else { open.insert(g.id) } }
                     .buttonStyle(.plain).font(.ui(size: 13)).foregroundStyle(Palette.mint).frame(minHeight: S(36))
             }
         }
-        .padding(.horizontal, 16).padding(.top, 14).padding(.bottom, 8)
+        .padding(.horizontal, 16).padding(.top, 16).padding(.bottom, 8)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Palette.box, in: HomeTiles.shape)
-        .overlay(HomeTiles.shape.strokeBorder(Palette.separator))
+        .boxed()
     }
 
     /// "Claude Code used GITHUB_TOKEN 15 times and 2 other keys. 2 refused."
@@ -182,7 +180,6 @@ struct HomeCards: View {
 /// A project's name, which opens the project.
 struct GroupName: View {
     let group: HomeGroup
-    var size: CGFloat = 14
     var body: some View {
         Button {
             switch group.kind {
@@ -191,8 +188,8 @@ struct GroupName: View {
             default: Nav.shared.go(.activity)
             }
         } label: {
-            HStack(alignment: .firstTextBaseline, spacing: 10) {
-                Text(group.name).font(.ui(size: size, weight: size > 14 ? .semibold : .bold)).foregroundStyle(Palette.ink)
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Text(group.name).font(.ui(size: 13, weight: .semibold)).foregroundStyle(Palette.ink)
                 if !group.sub.isEmpty { Text(group.sub).font(.ui(size: 13)).foregroundStyle(Palette.faint) }
             }
             .lineLimit(1).contentShape(Rectangle())
@@ -282,8 +279,7 @@ struct HomeLanes: View {
             .frame(width: max(width, 1), height: height, alignment: .topLeading)
             .accessibilityElement(children: .contain)
         }
-        .background(Palette.box, in: HomeTiles.shape)
-        .overlay(HomeTiles.shape.strokeBorder(Palette.separator))
+        .boxed()
         .onChange(of: [Set(rows.map(\.row.id)), Set(rows.flatMap(\.reach.keys)), Set([home.row, home.key].compactMap { $0 })], initial: true) { _, now in home.keep(rows: now[0], keys: now[1]) }
     }
 
@@ -416,12 +412,12 @@ struct HomeLanes: View {
         let (note, bad) = window == nil ? r.note(paused: pause.sessions) : ("", false)
         let ago = window == nil ? Self.ago(r.last, now) : ""
         return ZStack(alignment: .topLeading) {
-            if on { RoundedRectangle(cornerRadius: 9, style: .continuous).fill(Palette.mint.opacity(0.08)).overlay(RoundedRectangle(cornerRadius: 9, style: .continuous).strokeBorder(Palette.mintEdge)) }
+            if on { Palette.control.fill(Palette.mint.opacity(0.08)).overlay(Palette.control.strokeBorder(Palette.mintEdge)) }
             HStack(spacing: 0) {
                 Button { toggle(r) } label: {
-                    HStack(spacing: 10) {
+                    HStack(spacing: 8) {
                         LaneBadge(actor: r.lane.actor, size: S(18)).frame(width: S(22), height: S(22))
-                            .background(Palette.field, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+                            .background(Palette.field, in: Palette.segment)
                         Text(r.title).font(.ui(size: 13, weight: on ? .semibold : .regular)).foregroundStyle(Palette.ink).lineLimit(1).truncationMode(.tail)
                         if !note.isEmpty { Text(note).font(.ui(size: 11.5, weight: .semibold)).foregroundStyle(bad ? Palette.red : Palette.amber).fixedSize() }
                         Spacer(minLength: 0)
@@ -439,9 +435,9 @@ struct HomeLanes: View {
                     if let s = r.lane.slots.indices.max(by: { r.lane.slots[$0].uses < r.lane.slots[$1].uses }), r.lane.slots[s].uses > 0 { home.minute = PickedSlot(row: r.id, slot: s) }
                 }
                 bars(r, c).padding(.leading, 6)
-                if !c.wide { chips(p).padding(.leading, 14).frame(width: 150, alignment: .leading) }
+                if !c.wide { chips(p).padding(.leading, 16).frame(width: 150, alignment: .leading) }
             }
-            if on { opened(p).padding(.leading, S(44)).padding(.trailing, 14).padding(.top, rowH + 2) }
+            if on { opened(p).padding(.leading, 12 + S(22) + 8).padding(.trailing, 16).padding(.top, rowH + 2) }
         }
         .frame(width: c.end - 12 + (c.wide ? 0 : 150), height: p.height, alignment: .topLeading)
         .opacity(opacity)
@@ -524,7 +520,7 @@ struct HomeLanes: View {
     private func keyBox(_ k: KeyBox, _ c: Columns) -> some View {
         let (state, tone) = says(k), on = home.key == k.id
         let dim = (home.key != nil && !on) || (home.row != nil && !k.lit)
-        let shape = RoundedRectangle(cornerRadius: 10, style: .continuous)
+        let shape = Palette.control
         return Button { home.key = on ? nil : k.id; home.row = nil; home.minute = nil } label: {
             VStack(alignment: .leading, spacing: 2) {
                 Text(k.id).font(.mono(size: 13, weight: .semibold)).foregroundStyle(Palette.ink).truncationMode(.middle)
@@ -561,11 +557,11 @@ struct HomeLanes: View {
                 if i < 3 { Spacer(minLength: 2) }
             }
         }
-        .font(.ui(size: 10)).monospacedDigit().frame(width: c.barsW).offset(x: c.bars, y: 18).accessibilityHidden(true)
+        .font(.ui(size: 11.5)).monospacedDigit().frame(width: c.barsW).offset(x: c.bars, y: 18).accessibilityHidden(true)
     }
 
     @ViewBuilder private var corner: some View {
-        HStack(spacing: 14) {
+        HStack(spacing: 12) {
             if let k = home.key { MapLink(title: "Open this key") { nav.open(.key(k)) } }
             if !home.back {
                 Button { home.back = true; home.at = nil; home.minute = nil } label: {
@@ -596,8 +592,8 @@ struct HomeLanes: View {
             .tint(Palette.blue).controlSize(.small).accessibilityLabel("The minute to look at")
             .accessibilityValue(at.map { Lanes.clock(Lanes.time(of: $0, span: .hour, now: now)) } ?? "now")
         let buttons = HStack(spacing: 6) {
-            Button("‹ Event") { home.at = events.last { $0 < (at ?? 59) } ?? first }.disabled(!events.contains { $0 < (at ?? 59) }).help("The event before")
-            Button("Event ›") { home.at = events.first { $0 > (at ?? 59) }.flatMap { $0 >= 59 ? nil : $0 } }.disabled(at == nil).help("The event after")
+            Button { home.at = events.last { $0 < (at ?? 59) } ?? first } label: { Text(Image(systemName: "chevron.left")).font(.ui(size: 10, weight: .semibold)).accessibilityLabel("Earlier") + Text("\u{00A0}Event") }.disabled(!events.contains { $0 < (at ?? 59) }).help("The event before")
+            Button { home.at = events.first { $0 > (at ?? 59) }.flatMap { $0 >= 59 ? nil : $0 } } label: { Onward("Event") }.disabled(at == nil).help("The event after")
             Button("Back to now") { home.back = false; home.at = nil }.buttonStyle(BlueButton())
         }
         .buttonStyle(HomeButton()).fixedSize()
@@ -605,15 +601,15 @@ struct HomeLanes: View {
             HStack(spacing: 0) {
                 Text("Drag to any minute").font(.ui(size: 13, weight: .semibold)).foregroundStyle(Palette.ink).padding(.leading, 24).frame(width: c.bars, alignment: .leading)
                 slider.frame(width: c.barsW)
-                Spacer(minLength: 10)
+                Spacer(minLength: 8)
                 if c.wide { buttons.padding(.trailing, 16) }
             }
             HStack {
                 Text(note).font(.ui(size: 13)).foregroundStyle(at == nil ? Palette.faint : Palette.blue).lineLimit(c.wide ? 1 : 2).padding(.leading, 24)
                     .frame(maxWidth: c.wide ? c.bars + c.barsW : .infinity, alignment: c.wide ? .trailing : .leading).help(note)
-                if !c.wide { Spacer(minLength: 10); buttons.padding(.trailing, 16) }
+                if !c.wide { Spacer(minLength: 8); buttons.padding(.trailing, 16) }
             }
         }
-        .padding(.vertical, 10)
+        .padding(.vertical, 12)
     }
 }

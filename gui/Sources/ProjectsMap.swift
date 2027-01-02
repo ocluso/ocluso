@@ -58,7 +58,6 @@ struct ProjectsMap: View {
                     }
                     Spacer(minLength: 8)
                 }
-                BackToDetailed()
                 }
             }
             .page()
@@ -84,8 +83,7 @@ struct ProjectsMap: View {
                     NeedRow(need: .tip(t))
                 }
             }
-            .background(Palette.box, in: HomeTiles.shape)
-            .overlay(HomeTiles.shape.strokeBorder(Palette.separator))
+            .boxed()
         }
         if folders.isEmpty {
             Blank(title: "No project uses a key yet", text: "Set one up to say which keys it may use. A teammate who clones it is asked once, and copies no key.") {
@@ -101,7 +99,6 @@ struct ProjectsMap: View {
             }
             .font(.ui(size: 11.5)).foregroundStyle(Palette.faint)
         }
-        BackToDetailed()
         if store.canConvert { PageHint("projects", "Drop a project folder on this window to set it up. A teammate who clones it is asked once, and copies no key.") }
     }
 
@@ -203,7 +200,7 @@ struct ProjectsMap: View {
                     .accessibilityLabel(expanded ? "Hide conversations" : "\(Fmt.count(mine.count, "conversation")) today")
                 }
                 if f.id != Lanes.scratch {
-                    Button { nav.open(.folder(f.id)) } label: { Image(systemName: "chevron.right").font(.ui(size: 11, weight: .semibold)) }
+                    Button { nav.open(.folder(f.id)) } label: { Image(systemName: "chevron.right").font(.ui(size: 10, weight: .semibold)) }
                         .buttonStyle(IconButton()).help("Open \(name)").accessibilityLabel("Open \(name)")
                 }
             }
@@ -227,11 +224,11 @@ struct ProjectsMap: View {
         let recent = last.map { now.timeIntervalSince($0) <= 3600 } ?? false // the hour slot that ends now
         let status = recent ? "active this hour" : last.map { "last use before \(f.string(from: $0.addingTimeInterval(3600)))" } ?? ""
         let label = HStack(spacing: 0) {
-            Rectangle().fill(Palette.separator).frame(width: 2).padding(.trailing, 14)
-            VStack(alignment: .leading, spacing: 1) {
-                (Text(lane.title).font(.ui(size: 11.5, weight: .semibold)) + Text(" · " + status).font(.ui(size: 10)).foregroundColor(recent ? Palette.green : Palette.dim))
+            Rectangle().fill(Palette.separator).frame(width: 2).padding(.trailing, 16)
+            VStack(alignment: .leading, spacing: 2) {
+                (Text(lane.title).font(.ui(size: 11.5, weight: .semibold)) + Text(" · " + status).font(.ui(size: 11.5)).foregroundColor(recent ? Palette.green : Palette.dim))
                     .foregroundStyle(Palette.ink).lineLimit(1).truncationMode(.middle)
-                Text(Fmt.count(l.total, "use")).font(.ui(size: 10)).foregroundStyle(Palette.faint)
+                Text(Fmt.count(l.total, "use")).font(.ui(size: 11.5)).foregroundStyle(Palette.faint)
             }
             Spacer(minLength: 0)
         }

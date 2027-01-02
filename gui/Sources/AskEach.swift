@@ -98,11 +98,10 @@ struct AskEachRows: View {
             } else {
                 VStack(spacing: 0) {
                     ForEach(Array(places.enumerated()), id: \.element.id) { i, p in
-                        row(p).overlay(alignment: .top) { if i > 0 { Palette.separator.frame(height: 1) } }
+                        row(p).overlay(alignment: .top) { if i > 0 { Hairline() } }
                     }
                 }
-                .background(Palette.card.fill(Palette.box))
-                .overlay(Palette.card.strokeBorder(Palette.separator))
+                .boxed()
             }
             if let e = error { InlineError(text: e) }
         }
@@ -111,7 +110,7 @@ struct AskEachRows: View {
     private func row(_ p: AskEachPlace) -> some View {
         HStack(spacing: 12) {
             Image(systemName: p.folder == nil ? "clock.arrow.circlepath" : "folder").font(.ui(size: 13)).foregroundStyle(Palette.soft).frame(width: 16).accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 1) {
+            VStack(alignment: .leading, spacing: 2) {
                 Text(p.title).font(p.folder == nil ? .ui(size: 13, weight: .semibold) : .mono(size: 13, weight: .semibold)).foregroundStyle(Palette.ink).lineLimit(1).truncationMode(.middle)
                 Text(p.path).font(.ui(size: 11.5)).foregroundStyle(Palette.faint).lineLimit(1).truncationMode(.middle)
             }
@@ -131,7 +130,7 @@ struct AskEachRows: View {
             .frame(width: S(180), alignment: .trailing)
             .disabled(working != nil)
         }
-        .padding(.horizontal, 14).padding(.vertical, 9)
+        .padding(.horizontal, 16).padding(.vertical, 8)
         .accessibilityElement(children: .contain)
     }
 }
@@ -162,7 +161,7 @@ struct AskEachProject: View {
             }
         }
         .popover(isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } })) {
-            Text(error ?? "").font(.ui(size: 13)).foregroundStyle(Palette.ink).fixedSize(horizontal: false, vertical: true).padding(14).frame(width: 300, alignment: .leading)
+            Text(error ?? "").font(.ui(size: 13)).foregroundStyle(Palette.ink).fixedSize(horizontal: false, vertical: true).padding(16).frame(width: 300, alignment: .leading)
         }
         .task { list = await AskEachList.load() }
     }

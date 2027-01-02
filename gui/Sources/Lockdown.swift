@@ -114,12 +114,11 @@ struct LockdownSection: View {
                 }
                 VStack(spacing: 0) {
                     ForEach(Array(agents.enumerated()), id: \.element.id) { i, a in
-                        if i > 0 { Rectangle().fill(Palette.separator).frame(height: 1) }
+                        if i > 0 { Hairline() }
                         LockdownRow(status: a, enabled: preview != nil || store.loadState != .cliMissing) { store.show(sheet: .lockdown(a.agent)) }
                     }
                 }
-                .background(Palette.box, in: Palette.card)
-                .overlay(Palette.card.strokeBorder(Palette.separator))
+                .boxed()
             }
         }
         .task { if preview == nil { await watch.refresh() } }
@@ -243,9 +242,9 @@ struct LockdownSheet: View {
                     if showDiff {
                         ScrollView {
                             Text(p.diff).font(.ui(size: 11.5, design: .monospaced)).foregroundStyle(Palette.soft)
-                                .textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading).padding(10)
+                                .textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading).padding(12)
                         }
-                        .frame(maxHeight: S(220)).background(Palette.field, in: Palette.small)
+                        .frame(maxHeight: S(220)).background(Palette.field, in: Palette.control)
                     }
                 }
             } else if !testOnly && error == nil {
@@ -262,7 +261,7 @@ struct LockdownSheet: View {
                     .disabled(phase == .locking || phase == .testing || (!testOnly && plan == nil))
             }
         }
-        .font(.ui(size: 13)).foregroundStyle(Theme.ink).padding(22).frame(width: S(720)).fixedSize(horizontal: false, vertical: true).background(Theme.paper)
+        .font(.ui(size: 13)).foregroundStyle(Theme.ink).padding(24).frame(width: S(720)).fixedSize(horizontal: false, vertical: true).background(Theme.paper)
         .task { if !testOnly && !previewing { await loadPlan() } }
         .onDisappear { test?.terminate() }
     }
@@ -280,8 +279,8 @@ struct LockdownSheet: View {
             Text(title).font(.ui(size: 13, weight: .semibold)).padding(.bottom, 2)
             c()
         }
-        .padding(.horizontal, 14).padding(.vertical, 10).frame(maxWidth: .infinity, alignment: .topLeading)
-        .background(Palette.box, in: Palette.card).overlay(Palette.card.strokeBorder(Palette.separator))
+        .padding(.horizontal, 16).padding(.vertical, 12).frame(maxWidth: .infinity, alignment: .topLeading)
+        .boxed()
     }
 
     private func line(_ mark: String, _ tone: Color, _ text: String) -> some View {
@@ -289,7 +288,7 @@ struct LockdownSheet: View {
             Text(mark).foregroundStyle(tone).accessibilityHidden(true)
             Text(text).fixedSize(horizontal: false, vertical: true)
         }
-        .font(.ui(size: 13)).padding(.vertical, 3)
+        .font(.ui(size: 13)).padding(.vertical, 2)
     }
 
     /// Testing inside the sandbox: the ask, then each check green or red, then the verdict.
@@ -304,31 +303,31 @@ struct LockdownSheet: View {
                         Spacer(minLength: 4)
                         Button("Copy") { NSPasteboard.general.clearContents(); NSPasteboard.general.setString(cmd, forType: .string) }.buttonStyle(PillButton())
                     }
-                    .padding(8).background(Palette.field, in: Palette.small)
+                    .padding(8).background(Palette.field, in: Palette.control)
                 }
                 .padding(.vertical, 4)
             } else if result == nil {
                 ProgressView().controlSize(.small)
             }
             ForEach(result?.checks ?? []) { k in
-                HStack(spacing: 10) {
+                HStack(spacing: 8) {
                     Text(k.ok ? "\u{2713}" : "\u{2717}").font(.ui(size: 13, weight: .bold)).foregroundStyle(k.ok ? Palette.green : Palette.red).frame(width: 16)
                         .accessibilityLabel(k.ok ? "passed" : "failed")
                     Text(Prose.named(k.ok ? k.text : (k.found ?? k.text))).font(.ui(size: 13)).frame(maxWidth: .infinity, alignment: .leading)
                     Text(k.how).font(.ui(size: 11.5, design: .monospaced)).foregroundStyle(Palette.faint).lineLimit(1).truncationMode(.middle)
                 }
-                .padding(.vertical, 3)
+                .padding(.vertical, 2)
             }
             if let r = result {
                 Text(verdict(r)).font(.ui(size: 13)).fixedSize(horizontal: false, vertical: true)
-                    .padding(.horizontal, 10).padding(.vertical, 8).frame(maxWidth: .infinity, alignment: .leading)
-                    .background(r.state == "locked" ? Palette.mintBg : Palette.amberBg, in: Palette.small)
-                    .overlay(Palette.small.strokeBorder(r.state == "locked" ? Palette.mintEdge : Palette.amberEdge))
+                    .padding(.horizontal, 12).padding(.vertical, 8).frame(maxWidth: .infinity, alignment: .leading)
+                    .background(r.state == "locked" ? Palette.mintBg : Palette.amberBg, in: Palette.control)
+                    .overlay(Palette.control.strokeBorder(r.state == "locked" ? Palette.mintEdge : Palette.amberEdge))
                     .padding(.top, 6)
             }
         }
-        .padding(.horizontal, 14).padding(.vertical, 10).frame(maxWidth: .infinity, alignment: .leading)
-        .background(Palette.box, in: Palette.card).overlay(Palette.card.strokeBorder(Palette.separator))
+        .padding(.horizontal, 16).padding(.vertical, 12).frame(maxWidth: .infinity, alignment: .leading)
+        .boxed()
     }
 
     private func verdict(_ r: LockdownStatus) -> String {

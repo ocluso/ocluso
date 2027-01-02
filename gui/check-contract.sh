@@ -3,12 +3,38 @@
 set -eu
 cd "$(dirname "$0")/.."
 T=$(mktemp -d)
-# Text has five sizes and follows the Text size setting (Theme.swift, Font.ui). Only the toolbar is fixed.
-if grep -nE 'Text\(("[^"]*"|[A-Za-z0-9_.]*)\)\.font\(\.(ui|mono)\(size: [0-9.]+' gui/Sources/*.swift | grep -vE 'size: (10|11\.5|13|17|24|40)[,)]'; then
-	echo "FAILED: a text size that is not 10, 11.5, 13, 17 or 24" >&2; exit 1
+# Text has four sizes and follows the Text size setting (Theme.swift, Font.ui). Only the toolbar is fixed.
+if grep -nE 'Text\(("[^"]*"|[A-Za-z0-9_.]*)\)\.font\(\.(ui|mono)\(size: [0-9.]+' gui/Sources/*.swift | grep -vE 'size: (11\.5|13|17|24)[,)]'; then
+	echo "FAILED: a text size that is not 11.5, 13, 17 or 24" >&2; exit 1
 fi
-if grep -nE '\.system\(size: [0-9]' gui/Sources/*.swift | grep -v '^gui/Sources/Frame.swift:'; then
+if grep -nE '\.system\(size: [0-9]' gui/Sources/*.swift | grep -vE '^gui/Sources/(Frame|Layout).swift:'; then
 	echo "FAILED: a fixed font size outside the toolbar; use .ui(size:)" >&2; exit 1
+fi
+# Every text has one of four sizes and every icon one of its own few, wherever on the line the size is said.
+if grep -noE '\.(ui|mono)\(size: [0-9.]+' $(ls gui/Sources/*.swift) | grep -vE 'size: (10|11\.5|13|17|24)$'; then
+	echo "FAILED: a size that is not 11.5, 13, 17 or 24 (10 for a small icon)" >&2; exit 1
+fi
+if grep -nE 'size: 10[,)]' gui/Sources/*.swift | grep -vE 'systemName|\.icon\.font'; then
+	echo "FAILED: 10 is for a small icon; text is 11.5 at least" >&2; exit 1
+fi
+if grep -nE '\.tracking\(|\.textCase\(\.uppercase|[tT]itle\.uppercased\(\)|size: (17|24), weight: \.bold' gui/Sources/*.swift; then
+	echo "FAILED: letter-spacing of its own, capitals for a label, or a bold heading" >&2; exit 1
+fi
+# One arrow on in the app, one out of it (Onward), and one sign for trouble.
+if grep -nE '"[^"]* (→|\\u\{2192\})"|"exclamationmark\.(triangle|circle(\.fill)?|octagon(\.fill)?)"|"arrow\.up\.forward"' gui/Sources/*.swift; then
+	echo "FAILED: an arrow or a warning sign of its own; use Onward or exclamationmark.triangle.fill" >&2; exit 1
+fi
+# Gaps, corners and edges come from one scale (Layout.swift, docs/DESIGN-SYSTEM.md). An indent over 32 lines something up.
+pages=$(ls gui/Sources/*.swift | grep -vE '/(Layout|LanePreviews|LaneFixture|BrandIcons)\.swift')
+if grep -nE '\b(HStack|VStack|LazyVStack|LazyVGrid|HStackLayout|VStackLayout|FlowRow|FlowLayout)\(.*spacing: [0-9]+[,)]|GridItem\(.*spacing: [0-9]+[,)]|\.padding\((\.[a-z]+, |\[[^]]*\], )?-?[0-9]+\)' $pages | grep -v '#Preview' |
+	grep -E 'spacing: ([1357]|9|1[0134578]|19|2[0-35-9]|3[013-9]|[4-9][0-9])[,)]|padding\((\.[a-z]+, |\[[^]]*\], )?-?([1357]|9|1[0134578]|19|2[0-35-9]|3[01])\)'; then
+	echo "FAILED: a gap that is not 2, 4, 6, 8, 12, 16, 24 or 32" >&2; exit 1
+fi
+if grep -nE 'RoundedRectangle\(cornerRadius: ([4-9]|[1-9][0-9])' $pages; then
+	echo "FAILED: a corner of its own; use Palette.mark, .segment, .control or .card" >&2; exit 1
+fi
+if grep -nE 'Palette\.box, in: Palette\.card|Palette\.card\.fill\(Palette\.box\)' $pages | grep -v '/Settings.swift'; then
+	echo "FAILED: a card drawn by hand; use .boxed()" >&2; exit 1
 fi
 CLANG_MODULE_CACHE_PATH="$T/modules"; export CLANG_MODULE_CACHE_PATH
 # Everything but the app's own entry point.

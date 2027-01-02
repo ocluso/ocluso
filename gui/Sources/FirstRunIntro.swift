@@ -10,12 +10,12 @@ struct WhatItDoes: View {
 
     var body: some View {
         let place = store.addedKeysLabel
-        VStack(alignment: .leading, spacing: 20) {
+        VStack(alignment: .leading, spacing: 24) {
             Text("Your keys are in files any program can read.\nOcluso moves them into \(place), and your tools work as before.")
-                .font(.ui(size: 24, weight: .bold)).tracking(-0.3).foregroundStyle(Palette.ink).fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader)
+                .font(.ui(size: 24, weight: .semibold)).foregroundStyle(Palette.ink).fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader)
             Group {
                 if wide {
-                    HStack(alignment: .top, spacing: 14) {
+                    HStack(alignment: .top, spacing: 12) {
                         Today().frame(maxWidth: S(350)) // its labels are short: the other side needs the room
                         Image(systemName: "arrow.right").font(.ui(size: 17)).foregroundStyle(Palette.faint).padding(.top, S(86)).accessibilityHidden(true)
                         WithOcluso(place: place).frame(maxWidth: .infinity)
@@ -28,15 +28,14 @@ struct WhatItDoes: View {
                     }
                 }
             }
-            .padding(.horizontal, 20).padding(.vertical, 20)
-            .background(Palette.box, in: HomeTiles.shape)
-            .overlay(HomeTiles.shape.strokeBorder(Palette.separator))
+            .padding(.horizontal, 24).padding(.vertical, 24)
+            .boxed()
             let promises = Group {
                 promise("Nothing to learn", "You type the same commands. Ocluso gives each one its key.")
                 promise("Your agents keep working", "Claude Code, Codex and Cursor run the commands. Ocluso doesn\u{2019}t show them a key.")
                 promise("You see what happened", "Which agent used which key, and what was stopped.")
             }
-            if wide { HStack(alignment: .top, spacing: 12) { promises }.fixedSize(horizontal: false, vertical: true) } else { VStack(spacing: 10) { promises } }
+            if wide { HStack(alignment: .top, spacing: 12) { promises }.fixedSize(horizontal: false, vertical: true) } else { VStack(spacing: 12) { promises } }
             Text(Seatbelt.text + " For the keys that matter most, Ocluso can ask for \(Sensor.has ? "Touch ID" : "your Mac password").")
                 .font(.ui(size: 11.5)).foregroundStyle(Palette.faint).fixedSize(horizontal: false, vertical: true)
         }
@@ -47,10 +46,9 @@ struct WhatItDoes: View {
             Text(title).font(.ui(size: 13, weight: .semibold)).foregroundStyle(Palette.ink)
             Text(text).font(.ui(size: 13)).foregroundStyle(Palette.soft).fixedSize(horizontal: false, vertical: true)
         }
-        .padding(.horizontal, 16).padding(.vertical, 14)
+        .padding(.horizontal, 16).padding(.vertical, 12)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .background(Palette.box, in: HomeTiles.shape)
-        .overlay(HomeTiles.shape.strokeBorder(Palette.separator))
+        .boxed()
         .accessibilityElement(children: .combine)
     }
 }
@@ -65,13 +63,13 @@ private struct PictureBox: View {
     var tone = Palette.faint
     var height: CGFloat
     var body: some View {
-        VStack(alignment: .leading, spacing: 1) {
+        VStack(alignment: .leading, spacing: 2) {
             Text(title).font(mono ? .mono(size: 13, weight: .medium) : .ui(size: 13)).foregroundStyle(Palette.ink).lineLimit(1).minimumScaleFactor(0.8)
             if !says.isEmpty { Text(says).font(.ui(size: 11.5)).foregroundStyle(tone).lineLimit(1).minimumScaleFactor(0.8) }
         }
         .padding(.horizontal, 12).frame(maxWidth: .infinity, minHeight: height, maxHeight: height, alignment: .leading)
-        .background(fill, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 9, style: .continuous).strokeBorder(edge))
+        .background(fill, in: Palette.control)
+        .overlay(Palette.control.strokeBorder(edge))
     }
 }
 
@@ -86,8 +84,8 @@ private struct FileBox: View {
             Text(line).font(.mono(size: 11.5, weight: .medium)).foregroundStyle(bad ? Palette.red : Palette.ink).lineLimit(1).minimumScaleFactor(0.7)
         }
         .padding(.horizontal, 12).frame(maxWidth: .infinity, minHeight: height, maxHeight: height, alignment: .leading)
-        .background(Palette.window, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 9, style: .continuous).strokeBorder(bad ? Palette.red.opacity(0.7) : Palette.separator))
+        .background(Palette.window, in: Palette.control)
+        .overlay(Palette.control.strokeBorder(bad ? Palette.red.opacity(0.7) : Palette.separator))
     }
 }
 

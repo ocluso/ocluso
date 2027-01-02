@@ -32,7 +32,7 @@ struct ProjectSetupView: View {
     private var commandList: [String] { commands.split { $0 == "," || $0.isWhitespace }.map(String.init) }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
+        VStack(alignment: .leading, spacing: 16) {
             PageHeader(title: done ? "\(Folder.name(path)) is set up" : "Set up \(Folder.name(path))", text: path) { SymbolMark(symbol: "folder.fill", size: 40) } action: { EmptyView() }
             if let f = found {
                 if done { finished } else if f.exists {
@@ -56,7 +56,7 @@ struct ProjectSetupView: View {
             .controlSize(.large)
         }
         .font(.ui(size: 13)).foregroundStyle(Theme.ink)
-        .padding(22).frame(width: 560).fixedSize(horizontal: false, vertical: true).background(Theme.paper)
+        .padding(24).frame(width: 560).fixedSize(horizontal: false, vertical: true).background(Theme.paper)
         .interactiveDismissDisabled(working)
         .task { await load() }
     }
@@ -64,8 +64,8 @@ struct ProjectSetupView: View {
     @ViewBuilder private func choose(_ f: ProjectFound) -> some View {
         Text("Its code reads these keys. Tick the ones you need on your own machine.").foregroundStyle(Theme.soft).fixedSize(horizontal: false, vertical: true)
         ScrollView {
-            VStack(alignment: .leading, spacing: 10) { ForEach(f.keys) { row($0) } }
-                .padding(14).frame(maxWidth: .infinity, alignment: .leading)
+            VStack(alignment: .leading, spacing: 12) { ForEach(f.keys) { row($0) } }
+                .padding(16).frame(maxWidth: .infinity, alignment: .leading)
         }
         .frame(height: min(CGFloat(f.keys.count) * 44 + 20, 284))
         .background(Theme.raised, in: Theme.shape).overlay(Theme.shape.strokeBorder(Theme.line))
@@ -77,9 +77,9 @@ struct ProjectSetupView: View {
     }
 
     private func row(_ k: ProjectFound.Key) -> some View {
-        HStack(spacing: 10) {
+        HStack(spacing: 8) {
             Toggle(k.name, isOn: Binding(get: { chosen.contains(k.name) }, set: { if $0 { chosen.insert(k.name) } else { chosen.remove(k.name) } })).labelsHidden().toggleStyle(.checkbox).disabled(working).frame(width: 16)
-            VStack(alignment: .leading, spacing: 1) {
+            VStack(alignment: .leading, spacing: 2) {
                 Text(k.name).font(.ui(size: 13, weight: .semibold, design: .monospaced)).lineLimit(1).truncationMode(.middle)
                 if let f = k.file { Text(Outside.text(f, max: 120) + (k.line.map { ":\($0)" } ?? "")).font(.ui(size: 11.5)).foregroundStyle(Theme.soft).lineLimit(1).truncationMode(.middle) }
             }
@@ -90,7 +90,7 @@ struct ProjectSetupView: View {
 
     @ViewBuilder private var finished: some View {
         if let n = missing.first {
-            HStack(spacing: 10) {
+            HStack(spacing: 8) {
                 Text("Still missing: \(missing.prefix(3).joined(separator: ", "))\(missing.count > 3 ? " and \(missing.count - 3) more" : "")").foregroundStyle(Theme.warn).fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 6)
                 Button("Add key…") { store.sheet = .addNamed(n) }.buttonStyle(PillButton(strong: true))

@@ -14,10 +14,12 @@ enum Palette {
     /// Grouped boxes: the timeline, need cards, Simple rows.
     static let box = dynamic(0xF7F7F9, 0x262628, strong: (0xFFFFFF, 0x1E1E1E))
     static let separator = Color(nsColor: .separatorColor)
+    /// Around what can be pressed or typed in. A card and the lines in it have the quieter `separator`.
+    static let edge = dynamic(0xC7C7CC, 0x4A4A4D, strong: (0x4C4C50, 0xAEAEB2))
     static let field = Color(nsColor: .quaternarySystemFill)
     static let ink = Color(nsColor: .labelColor)
     static let soft = dynamic(0x3C3C43, 0xC7C7CC, strong: (0x1D1D1F, 0xF2F2F7))
-    static let faint = dynamic(0x6C6C70, 0xA1A1A6, strong: (0x3C3C43, 0xD1D1D6))
+    static let faint = dynamic(0x68686C, 0xA1A1A6, strong: (0x3C3C43, 0xD1D1D6))
     /// Times on an axis.
     static let dim = dynamic(0x6C6C70, 0x98989D, strong: (0x3C3C43, 0xD1D1D6))
 
@@ -49,15 +51,20 @@ enum Palette {
 
     /// Refused, stopped, paused.
     static let red = dynamic(0xC4321F, 0xFF6961, strong: (0x8F1309, 0xFFB4AD))
+    /// Text on the red fill: 5.5:1 light, 6.9:1 dark. White on the dark theme's red is 2.8:1.
+    static let onRed = dynamic(0xFFFFFF, 0x1C0503)
     /// A new place, the Time Machine, time rules.
     static let blue = dynamic(0x0060DF, 0x409CFF, strong: (0x0048A8, 0x8CC4FF))
+    static let onBlue = dynamic(0xFFFFFF, 0x04121F)
     /// Working, done.
     static let green = dynamic(0x1D7A3A, 0x30D158, strong: (0x145A2A, 0x7BE495))
 
     // MARK: Shapes
 
-    static let small = RoundedRectangle(cornerRadius: 6, style: .continuous)
-    static let card = RoundedRectangle(cornerRadius: 10, style: .continuous)
+    static let mark = RoundedRectangle(cornerRadius: Corner.mark, style: .continuous)
+    static let segment = RoundedRectangle(cornerRadius: Corner.segment, style: .continuous)
+    static let control = RoundedRectangle(cornerRadius: Corner.control, style: .continuous)
+    static let card = RoundedRectangle(cornerRadius: Corner.card, style: .continuous)
 
     /// `strong` is used while Increase Contrast is on.
     static func dynamic(_ light: UInt32, _ dark: UInt32, strong: (light: UInt32, dark: UInt32)? = nil) -> Color {

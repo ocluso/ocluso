@@ -67,12 +67,11 @@ struct AlertsPage: View {
                 .font(.ui(size: 13)).foregroundStyle(Palette.soft).fixedSize(horizontal: false, vertical: true)
         }
         return Group {
-            if nav.width >= 900 { HStack(spacing: 18) { AlertPicture(); words } } else { VStack(alignment: .leading, spacing: 12) { AlertPicture(); words } }
+            if nav.width >= 900 { HStack(spacing: 16) { AlertPicture(); words } } else { VStack(alignment: .leading, spacing: 12) { AlertPicture(); words } }
         }
-        .padding(.horizontal, 18).padding(.vertical, 16)
+        .padding(.horizontal, 16).padding(.vertical, 16)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Palette.box, in: HomeTiles.shape)
-        .overlay(HomeTiles.shape.strokeBorder(Palette.separator))
+        .boxed()
     }
 
     // MARK: Stopped today
@@ -100,8 +99,7 @@ struct AlertsPage: View {
                         .padding(.horizontal, 16).frame(minHeight: S(44))
                     }
                 }
-                .background(Palette.box, in: HomeTiles.shape)
-                .overlay(HomeTiles.shape.strokeBorder(Palette.separator))
+                .boxed()
                 HStack(spacing: 4) {
                     Text("These need no answer.").foregroundStyle(Palette.faint)
                     if all.count > 5 { Button("All \(all.count) in History") { nav.showHistory(event: "Stopped") }.buttonStyle(.plain).foregroundStyle(Palette.mint) }
@@ -145,8 +143,7 @@ struct AlertsPage: View {
                         row(name: a.name + (a.project.map { " \u{00B7} " + $0 } ?? ""), says: Text(Self.did(g)), verdict: "Answered", when: a.last) { EmptyView() }
                     }
                 }
-                .background(Palette.box, in: HomeTiles.shape)
-                .overlay(HomeTiles.shape.strokeBorder(Palette.separator))
+                .boxed()
                 if all.count > week.count {
                     Button(older ? "Only this week" : "\(all.count - week.count) older") { older.toggle() }.buttonStyle(.plain)
                         .font(.ui(size: 11.5)).foregroundStyle(Palette.mint)
@@ -193,7 +190,7 @@ struct AlertsPage: View {
     }
 
     private var foot: some View {
-        FlowRow(spacing: 18) {
+        FlowRow(spacing: 16) {
             HStack(spacing: 4) {
                 Text("Ocluso learns for three days before something new is news.").foregroundStyle(Palette.faint)
                 InfoDot("Hosts of one program, one key and one company make one alert, so one answer covers them all. Ocluso only sees what goes through it.")
@@ -218,8 +215,7 @@ struct AlertsPage: View {
                 row(g)
             }
         }
-        .background(Palette.box, in: HomeTiles.shape)
-        .overlay(HomeTiles.shape.strokeBorder(Palette.separator))
+        .boxed()
         if open.count > Self.first {
             Button(all ? "Show the newest \(Self.first)" : "Show all \(open.count)") { withMotion { all.toggle() } }.buttonStyle(.plain)
                 .font(.ui(size: 11.5)).foregroundStyle(Palette.mint)
@@ -242,7 +238,7 @@ struct AlertsPage: View {
         return VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 12) {
                 HistoryMark(kind: Self.mark(a)).frame(width: 12)
-                Text(Self.title(g)).font(.ui(size: 13, weight: .semibold)).foregroundStyle(Palette.ink)
+                Said(Self.title(g), weight: .semibold).font(.ui(size: 13, weight: .semibold)).foregroundStyle(Palette.ink)
                     .lineLimit(isOpen ? nil : 2).fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity, alignment: .leading)
                 Text(Calendar.current.isDateInToday(a.at) ? Lanes.clock(a.at) : Self.day(a.at)).font(.ui(size: 11.5)).monospacedDigit().foregroundStyle(Palette.faint).fixedSize()
                 if isOpen, a.kind == "host" || a.kind == "new" || a.kind == "remote" { MapLink(title: "Its page") { nav.open(.alert(a.id)) } }
@@ -276,9 +272,9 @@ struct AlertPicture: View {
     }
 
     private func box(_ text: String, fill: Color, edge: Color, dashed: Bool = false) -> some View {
-        Text(text).font(.ui(size: 13)).foregroundStyle(Palette.ink).padding(.horizontal, 14).frame(height: S(40))
-            .background(fill, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 9, style: .continuous).strokeBorder(edge, style: StrokeStyle(lineWidth: 1, dash: dashed ? [5, 4] : [])))
+        Text(text).font(.ui(size: 13)).foregroundStyle(Palette.ink).padding(.horizontal, 16).frame(height: S(40))
+            .background(fill, in: Palette.control)
+            .overlay(Palette.control.strokeBorder(edge, style: StrokeStyle(lineWidth: 1, dash: dashed ? [5, 4] : [])))
     }
 
     private struct Line: Shape {

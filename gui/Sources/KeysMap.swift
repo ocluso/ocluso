@@ -17,14 +17,14 @@ struct BoxLabel<Trailing: View>: View {
     var body: some View {
         HStack(spacing: 6) {
             Button(action: action) {
-                VStack(alignment: .leading, spacing: 5) {
+                VStack(alignment: .leading, spacing: 4) {
                     Text(name).font(mono ? .mono(size: 11.5, weight: .semibold) : .ui(size: 11.5, weight: .semibold)).foregroundStyle(Palette.ink)
                         .lineLimit(1).truncationMode(.middle)
                     HStack(spacing: 6) {
-                        Text(state).font(.ui(size: 10, weight: .semibold)).foregroundStyle(chipText)
-                            .padding(.horizontal, 7).padding(.vertical, 1).background(chipFill, in: Capsule())
+                        Text(state).font(.ui(size: 11.5, weight: .semibold)).foregroundStyle(chipText)
+                            .padding(.horizontal, 8).padding(.vertical, 2).background(chipFill, in: Capsule())
                             .lineLimit(1).fixedSize()
-                        Text(detail).font(.ui(size: 10)).foregroundStyle(Palette.faint).lineLimit(1).truncationMode(.tail)
+                        Text(detail).font(.ui(size: 11.5)).foregroundStyle(Palette.faint).lineLimit(1).truncationMode(.tail)
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -36,8 +36,8 @@ struct BoxLabel<Trailing: View>: View {
             trailing
         }
         .padding(.leading, 12).padding(.trailing, 6).padding(.vertical, 8)
-        .background(focused ? Palette.mintBg : Palette.window.opacity(0.5), in: Palette.card)
-        .overlay(Palette.card.strokeBorder(focused ? Palette.mint : edge, lineWidth: focused ? 1.5 : 1))
+        .background(focused ? Palette.mintBg : Palette.window.opacity(0.5), in: Palette.control)
+        .overlay(Palette.control.strokeBorder(focused ? Palette.mint : edge, lineWidth: focused ? 1.5 : 1))
         .padding(.trailing, 12)
     }
 
@@ -102,7 +102,6 @@ struct KeysMap: View {
                     KeyCards(keys: few, day: lanes, hour: Lanes.keys(store.activity, span: .hour, now: now), now: now, open: $open)
                     HStack { Spacer(); more(keys.count) }
                     KeysLegend()
-                    BackToDetailed()
                 } else {
                 MapBox {
                     LaneMap(rows: few.map { row($0, lanes[$0.name], now: now) }, nodes: who(lanes), axis: axisLabels(.day, now: now),
@@ -115,7 +114,6 @@ struct KeysMap: View {
                     Spacer(minLength: 8)
                     more(keys.count)
                 }
-                BackToDetailed()
                 }
                 SnoozedLine()
                 // Off, decoys are one line in the legend; planted, they have their card.
@@ -169,14 +167,13 @@ struct KeysMap: View {
                 if needs.count > 3 {
                     Hairline()
                     Button { allNeeds.toggle() } label: {
-                        Text(allNeeds ? "Show fewer" : "Show all \(needs.count) \u{2192}").font(.ui(size: 13)).foregroundStyle(Palette.mint)
+                        (allNeeds ? Text("Show fewer") : Onward("Show all \(needs.count)")).font(.ui(size: 13)).foregroundStyle(Palette.mint)
                             .frame(maxWidth: .infinity, minHeight: S(42), alignment: .leading).padding(.horizontal, 16).contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
                 }
             }
-            .background(Palette.box, in: HomeTiles.shape)
-            .overlay(HomeTiles.shape.strokeBorder(Palette.separator))
+            .boxed()
         }
     }
 
@@ -200,7 +197,7 @@ struct KeysMap: View {
             focus = nil
             focusLane = focusLane == t.name ? nil : t.name
         } trailing: {
-            Button { nav.open(.key(t.name)) } label: { Image(systemName: "chevron.right").font(.ui(size: 11, weight: .semibold)) }
+            Button { nav.open(.key(t.name)) } label: { Image(systemName: "chevron.right").font(.ui(size: 10, weight: .semibold)) }
                 .buttonStyle(IconButton()).help("Open \(t.name)").accessibilityLabel("Open \(t.name)")
         }
         return MapRow(lane: l, height: 58, label: AnyView(label))

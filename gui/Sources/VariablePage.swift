@@ -64,7 +64,7 @@ struct VariablePage: View {
 
     var body: some View {
         Scroll {
-            VStack(alignment: .leading, spacing: 14) {
+            VStack(alignment: .leading, spacing: 16) {
                 VStack(alignment: .leading, spacing: 4) {
                     if let w = which { Text(w.keys.count == 1 ? "1 key gives this variable" : "\(w.keys.count) keys give this variable").font(.ui(size: 13)).foregroundStyle(Palette.faint) }
                     HStack(spacing: 8) {
@@ -73,13 +73,13 @@ struct VariablePage: View {
                     }
                 }
                 if let w = which {
-                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 280), spacing: 10, alignment: .top)], spacing: 10) { ForEach(w.keys, id: \.self) { card($0) } }
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 280), spacing: 12, alignment: .top)], spacing: 12) { ForEach(w.keys, id: \.self) { card($0) } }
                     table(w)
                     if !note.isEmpty { Text(note).font(.ui(size: 13, weight: .semibold)).foregroundStyle(Palette.green).textSelection(.enabled) }
                     if let e = error { InlineError(text: e) }
                 } else if let e = error { InlineError(text: e) } else { ProgressView().controlSize(.small) }
             }
-            .padding(.horizontal, 28).padding(.vertical, 20)
+            .padding(.horizontal, 24).padding(.vertical, 24)
             .frame(maxWidth: S(1120), alignment: .leading).frame(maxWidth: .infinity)
         }
         .task(id: variable) { await load() }
@@ -99,8 +99,8 @@ struct VariablePage: View {
                 Text(((k.commands ?? []).isEmpty ? "Only with ocluso run" : AgentPage.names(k.commands ?? [])) + (only.isEmpty ? "" : k.elsewhere == "touch-id" ? " \u{00B7} asks elsewhere" : " \u{00B7} refused elsewhere"))
                     .font(.ui(size: 13)).foregroundStyle(Palette.soft).lineLimit(1)
             }
-            .padding(.horizontal, 14).padding(.vertical, 12).frame(maxWidth: .infinity, alignment: .leading)
-            .background(Palette.box, in: Palette.card).overlay(Palette.card.strokeBorder(Palette.separator)).contentShape(Rectangle())
+            .padding(.horizontal, 16).padding(.vertical, 12).frame(maxWidth: .infinity, alignment: .leading)
+            .boxed().contentShape(Rectangle())
         }
         .buttonStyle(.plain).help("Open \(k.name)")
     }
@@ -108,12 +108,12 @@ struct VariablePage: View {
     private func table(_ w: WhichResponse) -> some View {
         VStack(spacing: 0) {
             HStack(spacing: 12) { Text("Project").frame(width: S(230), alignment: .leading); Text("Gets").frame(width: S(210), alignment: .leading); Text("Because").frame(maxWidth: .infinity, alignment: .leading) }
-                .font(.ui(size: 11.5, weight: .semibold)).foregroundStyle(Palette.faint).padding(.vertical, 9)
-            ForEach(w.folders) { f in Palette.separator.frame(height: 1); row(f, w) }
-            Palette.separator.frame(height: 1)
+                .font(.ui(size: 11.5, weight: .semibold)).foregroundStyle(Palette.faint).padding(.vertical, 8)
+            ForEach(w.folders) { f in Hairline(); row(f, w) }
+            Hairline()
             row(w.any_other, w)
         }
-        .padding(.horizontal, 14).background(Palette.box, in: Palette.card).overlay(Palette.card.strokeBorder(Palette.separator))
+        .padding(.horizontal, 16).boxed()
     }
 
     private func row(_ f: WhichResponse.Folder, _ w: WhichResponse) -> some View {
@@ -131,7 +131,7 @@ struct VariablePage: View {
             Text(because(f)).font(.ui(size: 13)).foregroundStyle(f.gets.contains { $0.status != "given" } ? Palette.amber : Palette.soft)
                 .fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity, alignment: .leading)
         }
-        .padding(.vertical, 9)
+        .padding(.vertical, 8)
         .accessibilityElement(children: .contain)
     }
 

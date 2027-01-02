@@ -352,7 +352,7 @@ struct VaultSheet: View {
             if let e = install.error { InlineError(text: e) }
         } buttons: {
             if install.working { ProgressView().controlSize(.small) }
-            Button(install.done.isEmpty ? "Cancel" : "Done") { dismiss() }.buttonStyle(PillButton()).keyboardShortcut(.cancelAction).disabled(install.working)
+            Button(install.done.isEmpty ? "Cancel" : "Done") { dismiss() }.buttonStyle(MainButton(strong: false)).keyboardShortcut(.cancelAction).disabled(install.working)
             if install.done.isEmpty {
                 Button(install.working ? "Working\u{2026}" : install.error != nil ? "Try Again" : only != nil ? "Move" : picked.isEmpty ? "Set Up" : "Set Up and Move \(picked.count)") { Task { await go() } }
                     .buttonStyle(MintButton()).keyboardShortcut(.defaultAction).disabled(install.working || !ready || !(VaultInstall.available || VaultInstall.inPreview))
@@ -365,7 +365,7 @@ struct VaultSheet: View {
     private func row(_ t: Token) -> some View {
         let on = picked.contains(t.name)
         return VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 10) {
+            HStack(spacing: 8) {
                 Toggle(t.name, isOn: Binding(get: { on }, set: { if $0 { picked.insert(t.name) } else { picked.remove(t.name) } })).toggleStyle(.checkbox).labelsHidden().disabled(only != nil)
                 Text(t.name).font(.mono(size: 13, weight: .semibold)).foregroundStyle(on ? Palette.ink : Palette.soft).lineLimit(1).truncationMode(.middle)
                 Spacer(minLength: 8)
@@ -376,14 +376,14 @@ struct VaultSheet: View {
             }
             if on {
                 TextField("Hosts it may go to, such as api.example.com", text: Binding(get: { hosts[t.name] ?? "" }, set: { hosts[t.name] = $0 }))
-                    .textFieldStyle(.plain).font(.mono(size: 13)).padding(.horizontal, 10).frame(height: S(28))
-                    .background(Palette.field, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
-                    .overlay { if bad(t.name) { RoundedRectangle(cornerRadius: 7, style: .continuous).strokeBorder(Palette.amberEdge) } }
-                    .padding(.leading, 26).accessibilityLabel("Hosts for \(t.name)")
-                if list(t.name).contains(where: { $0.hasPrefix("*.") }) { Text("Anyone who can host there could get the key.").font(.ui(size: 13)).foregroundStyle(Palette.amber).padding(.leading, 26) }
+                    .textFieldStyle(.plain).font(.mono(size: 13)).padding(.horizontal, 12).frame(height: S(28))
+                    .fieldBox()
+                    .overlay { if bad(t.name) { Palette.control.strokeBorder(Palette.amberFill) } }
+                    .padding(.leading, 24).accessibilityLabel("Hosts for \(t.name)")
+                if list(t.name).contains(where: { $0.hasPrefix("*.") }) { Text("Anyone who can host there could get the key.").font(.ui(size: 13)).foregroundStyle(Palette.amber).padding(.leading, 24) }
             }
         }
-        .padding(.vertical, 9)
+        .padding(.vertical, 8)
     }
 
     private func fill() {
@@ -410,9 +410,9 @@ struct VaultSheet: View {
 struct VaultSteps: View {
     let steps: [VaultInstall.Step]
     var body: some View {
-        VStack(alignment: .leading, spacing: 9) {
+        VStack(alignment: .leading, spacing: 8) {
             ForEach(steps) { s in
-                HStack(spacing: 10) {
+                HStack(spacing: 8) {
                     Group {
                         switch s.mark {
                         case .waiting: Circle().strokeBorder(Palette.faint, lineWidth: 1.5).frame(width: 9, height: 9)
@@ -428,7 +428,7 @@ struct VaultSteps: View {
                 .accessibilityLabel(s.text + ", " + (["waiting": "waiting", "busy": "in progress", "done": "done", "failed": "failed"]["\(s.mark)"] ?? ""))
             }
         }
-        .padding(14).frame(maxWidth: .infinity, alignment: .leading)
-        .background(Palette.box, in: Palette.card).overlay(Palette.card.strokeBorder(Palette.separator))
+        .padding(16).frame(maxWidth: .infinity, alignment: .leading)
+        .boxed()
     }
 }

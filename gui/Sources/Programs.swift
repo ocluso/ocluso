@@ -204,10 +204,9 @@ struct ProgramsPage: View {
                     if let sub, programs != nil { Text(sub).font(.ui(size: 13)).foregroundStyle(Palette.soft).fixedSize(horizontal: false, vertical: true) }
                 }
                 ProgramsPicture(command: first?.name ?? "gh", path: first?.now.path.map(Folder.short), wide: wide)
-                    .padding(.horizontal, 18).padding(.vertical, 18)
+                    .padding(.horizontal, 16).padding(.vertical, 16)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(Palette.box, in: HomeTiles.shape)
-                    .overlay(HomeTiles.shape.strokeBorder(Palette.separator))
+                    .boxed()
                 if programs == nil {
                     Text("Looking\u{2026}").font(.ui(size: 13)).foregroundStyle(Palette.faint)
                 } else if !all.isEmpty {
@@ -218,8 +217,7 @@ struct ProgramsPage: View {
                             row(c, wide: wide, real: shown == nil, end: all.contains { $0.now.needsYou } ? Self.askWidth : Self.endWidth)
                         }
                     }
-                    .background(Palette.box, in: HomeTiles.shape)
-                    .overlay(HomeTiles.shape.strokeBorder(Palette.separator))
+                    .boxed()
                 }
                 if shown == nil, let f = watch.failed {
                     Text("Ocluso couldn\u{2019}t list the programs: \(f)").font(.ui(size: 11.5)).foregroundStyle(Palette.amber).fixedSize(horizontal: false, vertical: true)
@@ -249,7 +247,7 @@ struct ProgramsPage: View {
             Text("Gets").frame(width: S(Self.getsWidth + end) + 12, alignment: .leading)
         }
         .font(.ui(size: 11.5)).foregroundStyle(Palette.faint).lineLimit(1)
-        .padding(.horizontal, 16).padding(.vertical, 9)
+        .padding(.horizontal, 16).padding(.vertical, 8)
         .accessibilityHidden(true)
     }
 
@@ -258,7 +256,7 @@ struct ProgramsPage: View {
         let name = Text(c.name).font(.mono(size: 13, weight: .semibold)).foregroundStyle(Palette.ink).lineLimit(1).truncationMode(.middle)
         // The same words as the key's page uses for this command (CommandProgram.check and .chip).
         let says = now.state == "refused" ? (now.why ?? now.check) : now.check
-        let which = VStack(alignment: .leading, spacing: 3) {
+        let which = VStack(alignment: .leading, spacing: 4) {
             if let p = now.path {
                 Text(Outside.text(Folder.short(p), max: 200)).font(.mono(size: 13)).foregroundStyle(Palette.soft).lineLimit(1).truncationMode(.middle)
                     .help(now.real == nil || now.real == p ? Folder.short(p) : "\(Folder.short(p)), which is \(Folder.short(now.real!))")
@@ -321,14 +319,14 @@ struct ProgramsPage: View {
                 }
             } else {
                 VStack(alignment: .leading, spacing: 6) {
-                    HStack(spacing: 10) { name; how; Spacer(minLength: 8); forgetButton }
+                    HStack(spacing: 8) { name; how; Spacer(minLength: 8); forgetButton }
                     which
                     if isOpen, !more.isEmpty { others.transition(.opacity) }
                     if !c.keys.isEmpty { keys }
                 }
             }
             if wide, isOpen, !more.isEmpty {
-                others.padding(.leading, S(Self.nameWidth) + 12).padding(.top, 10).padding(.trailing, S(Self.getsWidth + end) + 24).transition(.opacity)
+                others.padding(.leading, S(Self.nameWidth) + 12).padding(.top, 12).padding(.trailing, S(Self.getsWidth + end) + 24).transition(.opacity)
             }
         }
         .padding(.horizontal, 16).padding(.vertical, 12)
@@ -354,8 +352,7 @@ struct ProgramsPage: View {
                     askRow(a, known: programs.contains { $0.command == a.command && $0.allowed && [$0.path, $0.real ?? $0.path].contains(Folder.full(a.path)) }, wide: wide, real: real)
                 }
             }
-            .background(Palette.box, in: HomeTiles.shape)
-            .overlay(HomeTiles.shape.strokeBorder(Palette.separator))
+            .boxed()
             if asks.count > 8 {
                 Text("The newest 8 of \(asks.count) programs that asked.").font(.ui(size: 11.5)).foregroundStyle(Palette.faint)
             }
@@ -388,12 +385,12 @@ struct ProgramsPage: View {
                 }
             } else {
                 VStack(alignment: .leading, spacing: 6) {
-                    HStack(spacing: 10) { name; outcome; day; Spacer(minLength: 8); allowButton }
+                    HStack(spacing: 8) { name; outcome; day; Spacer(minLength: 8); allowButton }
                     words
                 }
             }
         }
-        .padding(.horizontal, 16).padding(.vertical, 10).frame(minHeight: S(48))
+        .padding(.horizontal, 16).padding(.vertical, 8).frame(minHeight: S(48))
         .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityElement(children: .contain)
     }
@@ -507,7 +504,7 @@ struct ProgramsPicture: View {
         var labelBelow = false
         let height: CGFloat
         var body: some View {
-            let shape = RoundedRectangle(cornerRadius: 9, style: .continuous)
+            let shape = Palette.control
             let small = Text(label).font(.ui(size: 11.5)).foregroundStyle(tone).lineLimit(1).minimumScaleFactor(0.8)
             let main = Text(text).font(mono ? .mono(size: 13, weight: .medium) : .ui(size: 13)).foregroundStyle(Palette.ink).lineLimit(1).truncationMode(.middle).minimumScaleFactor(0.8)
             VStack(alignment: .leading, spacing: 2) {

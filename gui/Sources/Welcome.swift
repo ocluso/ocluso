@@ -55,11 +55,11 @@ struct InstallCLI: View {
     var body: some View {
         VStack(spacing: 0) {
             SymbolMark(symbol: "terminal", tint: Palette.soft, size: 56)
-            Text("One thing to install").font(.ui(size: 24, weight: .bold)).foregroundStyle(Palette.ink).padding(.top, 18).accessibilityAddTraits(.isHeader)
+            Text("One thing to install").font(.ui(size: 24, weight: .semibold)).foregroundStyle(Palette.ink).padding(.top, 16).accessibilityAddTraits(.isHeader)
             Text("Run this in a terminal:").font(.ui(size: 13)).foregroundStyle(Palette.soft).padding(.top, 6)
-            CopyCommand(command: "brew install ocluso/tap/ocluso").fixedSize().padding(.top, 14)
+            CopyCommand(command: "brew install ocluso/tap/ocluso").fixedSize().padding(.top, 16)
             HStack(spacing: 8) { ProgressView().controlSize(.small); Text("Waiting. This page moves on by itself.") }
-                .font(.ui(size: 13)).foregroundStyle(Palette.faint).padding(.top, 18)
+                .font(.ui(size: 13)).foregroundStyle(Palette.faint).padding(.top, 16)
         }
         .padding(24).frame(maxWidth: .infinity, maxHeight: .infinity)
         .task {

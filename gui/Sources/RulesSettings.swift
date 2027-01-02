@@ -25,7 +25,7 @@ struct RulesSettings: View {
     @State private var then = "deny"
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 22) {
+        VStack(alignment: .leading, spacing: 0) {
             let waiting = proposals.filter { $0.state == "waiting" }
             if !waiting.isEmpty {
                 SettingsGroup(title: "Waiting for you") {
@@ -85,7 +85,7 @@ struct RulesSettings: View {
                 }
                 ForEach(Array(file.mine.enumerated()), id: \.offset) { i, r in
                     SettingsRow(label: r.sentence, help: r.on ? "" : "Off") {
-                        HStack(spacing: 10) {
+                        HStack(spacing: 8) {
                             Button { file.mine.remove(at: i) } label: { Image(systemName: "xmark") }.buttonStyle(IconButton()).help("Remove this rule").accessibilityLabel("Remove")
                             if listing != nil { SettingsSwitch(label: r.sentence, on: $file.mine[i].on) }
                         }
@@ -131,7 +131,7 @@ struct RulesSettings: View {
                                 Button { file.cloneN = min(50, file.cloneN + 1) } label: { Text("+").frame(width: 22, height: 20) }.buttonStyle(.plain).accessibilityLabel("More")
                             }
                             .font(.ui(size: 13, weight: .medium)).foregroundStyle(Palette.soft)
-                            .background(Palette.field, in: RoundedRectangle(cornerRadius: 6))
+                            .background(Palette.field, in: Palette.segment)
                         }
                     }
                 }
@@ -186,8 +186,8 @@ struct RulesSettings: View {
     private func proposalRow(_ p: Proposal) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(alignment: .top, spacing: 12) {
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(p.sentence).font(.ui(size: 13)).foregroundStyle(Palette.ink).fixedSize(horizontal: false, vertical: true)
+                VStack(alignment: .leading, spacing: 4) {
+                    Said(p.sentence).font(.ui(size: 13)).foregroundStyle(Palette.ink).fixedSize(horizontal: false, vertical: true)
                     Text("\(Agents.label(p.agent ?? "An agent"))\(p.kind == "remove" ? " wants it removed" : p.less == true ? " · looser" : "")\(p.why.map { ": “\(Outside.text($0, max: 160))”" } ?? "")")
                         .font(.ui(size: 11.5)).foregroundStyle(Palette.faint).fixedSize(horizontal: false, vertical: true)
                     ForEach(p.warnings ?? [], id: \.self) { w in Text(w).font(.ui(size: 11.5)).foregroundStyle(Palette.amber).fixedSize(horizontal: false, vertical: true) }
@@ -226,7 +226,7 @@ struct RulesSettings: View {
     // MARK: Builder
 
     private var builder: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: 12) {
             HStack {
                 Text("Key").font(.ui(size: 13)).foregroundStyle(Palette.ink)
                 Spacer()
@@ -275,7 +275,7 @@ struct RulesSettings: View {
     // MARK: Saving
 
     private var footer: some View {
-        HStack(spacing: 10) {
+        HStack(spacing: 8) {
             if let e = error { InlineError(text: e) } else if let d = done { Text(d).font(.ui(size: 13, weight: .medium)).foregroundStyle(Palette.green) }
             Spacer()
             if working { ProgressView().controlSize(.small) }

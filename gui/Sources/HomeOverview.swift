@@ -23,10 +23,10 @@ struct HomeOverview: View {
     /// A new Mac: the first steps, then what needs you besides them.
     private func steps(_ needs: [Need]) -> some View {
         let other = needs.filter { if case .tip(let t) = $0 { return !FirstStepsPlan.covers(t.id) }; return true }
-        return VStack(alignment: .leading, spacing: 14) {
+        return VStack(alignment: .leading, spacing: 16) {
             FirstStepsCard()
             if !other.isEmpty {
-                Text("Also needs you").font(.ui(size: 17, weight: .bold)).foregroundStyle(Palette.ink).padding(.top, 10).accessibilityAddTraits(.isHeader)
+                Text("Also needs you").font(.ui(size: 17, weight: .semibold)).foregroundStyle(Palette.ink).padding(.top, 12).accessibilityAddTraits(.isHeader)
                 list(other)
             }
             EarlierLine()
@@ -35,17 +35,17 @@ struct HomeOverview: View {
 
     private func overview(_ needs: [Need]) -> some View {
         let wide = width >= S(900)
-        return VStack(alignment: .leading, spacing: 14) {
+        return VStack(alignment: .leading, spacing: 16) {
             Text(Self.headline(needs: needs.count, checked: store.loadState == .loaded && store.reportsLoaded, day: store.dayState))
-                .font(.ui(size: 24, weight: .bold)).tracking(-0.26).foregroundStyle(Palette.ink)
+                .font(.ui(size: 24, weight: .semibold)).foregroundStyle(Palette.ink)
                 .accessibilityAddTraits(.isHeader)
             if needs.isEmpty {
                 HomeTiles(columns: wide ? 4 : 2)
             } else {
-                let layout = wide ? AnyLayout(HStackLayout(alignment: .top, spacing: 14)) : AnyLayout(VStackLayout(spacing: 14))
+                let layout = wide ? AnyLayout(HStackLayout(alignment: .top, spacing: 12)) : AnyLayout(VStackLayout(spacing: 16))
                 layout {
                     list(needs).frame(maxWidth: .infinity)
-                    HomeTiles(columns: 2).frame(width: wide ? ((width - 14) * 0.46).rounded() : nil)
+                    HomeTiles(columns: 2).frame(width: wide ? ((width - Space.box) * 0.46).rounded() : nil)
                 }
             }
             EarlierLine()
@@ -68,14 +68,13 @@ struct HomeOverview: View {
             if needs.count > 3 {
                 Hairline()
                 Button { home.all.toggle() } label: {
-                    Text(home.all ? "Show fewer" : "Show all \(needs.count) →").font(.ui(size: 13)).foregroundStyle(Palette.mint)
+                    (home.all ? Text("Show fewer") : Onward("Show all \(needs.count)")).font(.ui(size: 13)).foregroundStyle(Palette.mint)
                         .frame(maxWidth: .infinity, minHeight: S(42), alignment: .leading).padding(.horizontal, 16).contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
             }
         }
-        .background(Palette.box, in: HomeTiles.shape)
-        .overlay(HomeTiles.shape.strokeBorder(Palette.separator))
+        .boxed()
     }
 }
 
@@ -92,7 +91,7 @@ struct NeedRow: View {
         case .key(let t):
             let a = nav.mainAction(t)
             let opens = a.title == "Open"
-            row(bad: t.rank == 0, name: t.name, says: Self.says(t), button: a.title == "Replace" ? "Replace…" : a.title, enabled: a.enabled) { if opens { nav.open(.key(t.name)) } else { a.run() } }
+            row(bad: t.rank == 0, name: t.name, key: t.name, says: Self.says(t), button: a.title == "Replace" ? "Replace…" : a.title, enabled: a.enabled) { if opens { nav.open(.key(t.name)) } else { a.run() } }
                 .contextMenu { MenuItems(entries: nav.actions(t)) }
         case .tip(let t):
             let line = t.line ?? (t.title, t.short.isEmpty ? "" : "· " + t.short.prefix(1).lowercased() + t.short.dropFirst())
@@ -101,10 +100,10 @@ struct NeedRow: View {
         }
     }
 
-    private func row(bad: Bool, name: String, says: String, button: String, enabled: Bool, act: @escaping () -> Void) -> some View {
+    private func row(bad: Bool, name: String, key: String? = nil, says: String, button: String, enabled: Bool, act: @escaping () -> Void) -> some View {
         HStack(spacing: 12) {
             Circle().fill(bad ? Palette.red : Palette.amberFill).frame(width: 9, height: 9).accessibilityHidden(true)
-            (Text(name).fontWeight(.semibold).foregroundColor(Palette.ink) + Text(" " + says).foregroundColor(Palette.soft))
+            (Said(name, key: key, weight: .semibold).fontWeight(.semibold).foregroundColor(Palette.ink) + Said(" " + says).foregroundColor(Palette.soft))
                 .font(.ui(size: 13)).lineLimit(3).fixedSize(horizontal: false, vertical: true) // a sentence ends; it isn't cut
                 .frame(maxWidth: .infinity, alignment: .leading).help("\(name) \(says)")
             later.opacity(over ? 1 : 0.75) // always in sight: nobody finds a button that shows only under the pointer
@@ -184,7 +183,7 @@ struct EarlierLine: View {
                 .buttonStyle(HomeButton()).accessibilityLabel("Review, \(says)")
             }
             .padding(.horizontal, 16).frame(minHeight: S(42))
-            .background(Palette.box, in: HomeTiles.shape).overlay(HomeTiles.shape.strokeBorder(Palette.separator))
+            .boxed()
             .help("Nobody was asked about these: a yes you gave before still covered them. Review lists them in History.")
             .contextMenu { Button("Don\u{2019}t Show This") { store.hiddenTips.insert(Self.tip) } }
             .accessibilityElement(children: .contain)
@@ -192,25 +191,10 @@ struct EarlierLine: View {
     }
 }
 
-/// The quiet button on Home: 28 high, no edge.
+/// The button at the end of a line: plain, or mint where it is the one to press.
 struct HomeButton: ButtonStyle {
     var strong = false
-    func makeBody(configuration c: Configuration) -> some View { Face(c: c, strong: strong) }
-    private struct Face: View {
-        let c: ButtonStyleConfiguration
-        let strong: Bool
-        @Environment(\.isEnabled) private var enabled
-        @State private var over = false
-        var body: some View {
-            c.label.font(.ui(size: 13, weight: strong ? .semibold : .regular)).lineLimit(1).fixedSize()
-                .foregroundStyle(strong ? Palette.onMint : Palette.ink)
-                .padding(.horizontal, 12).frame(height: S(28))
-                .background(strong ? Palette.mintFill : Palette.field, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
-                .overlay { if over || c.isPressed { RoundedRectangle(cornerRadius: 7, style: .continuous).fill(Color.primary.opacity(c.isPressed ? 0.12 : 0.06)) } }
-                .opacity(enabled ? 1 : 0.5)
-                .contentShape(Rectangle()).onHover { over = $0 }
-        }
-    }
+    func makeBody(configuration c: Configuration) -> some View { ButtonFace(c: c, role: strong ? .main : .plain) }
 }
 
 // MARK: - Tiles
@@ -222,7 +206,6 @@ struct HomeTiles: View {
     @ObservedObject private var nav = Nav.shared
     @ObservedObject private var sealed = SealedState.shared
     @ObservedObject private var logins = Logins.shared
-    static let shape = RoundedRectangle(cornerRadius: 12, style: .continuous)
 
     var body: some View {
         LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12), count: columns), spacing: 12) {
@@ -283,8 +266,8 @@ struct HomeTiles: View {
             HStack(spacing: 4) {
                 ForEach(all.prefix(8), id: \.id) { a in
                     ActorMark(actor: a.id, size: S(17)).frame(width: S(24), height: S(20))
-                        .background(a.problem == nil ? Palette.field : Palette.amberBg, in: RoundedRectangle(cornerRadius: 5, style: .continuous))
-                        .overlay { if a.problem != nil { RoundedRectangle(cornerRadius: 5, style: .continuous).strokeBorder(Palette.amberEdge) } }
+                        .background(a.problem == nil ? Palette.field : Palette.amberBg, in: Palette.mark)
+                        .overlay { if a.problem != nil { Palette.mark.strokeBorder(Palette.amberEdge) } }
                 }
                 if all.count > 8 { Text("+\(all.count - 8)").font(.ui(size: 11.5)).foregroundStyle(Palette.faint).padding(.leading, 4) }
             }
@@ -343,10 +326,10 @@ struct OverviewTile<Picture: View>: View {
     var body: some View {
         Button(action: open) {
             VStack(alignment: .leading, spacing: 0) {
-                HStack(alignment: .firstTextBaseline, spacing: 10) {
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
                     Text(title).font(.ui(size: 13)).foregroundStyle(Palette.faint)
                     Spacer(minLength: 0)
-                    Text(number).font(.ui(size: 17, weight: .bold)).monospacedDigit().foregroundStyle(Palette.ink)
+                    Text(number).font(.ui(size: 17, weight: .semibold)).monospacedDigit().foregroundStyle(Palette.ink)
                 }
                 .lineLimit(1)
                 Spacer(minLength: 2)
@@ -354,10 +337,9 @@ struct OverviewTile<Picture: View>: View {
                 Spacer(minLength: 2)
                 Text(says).font(.ui(size: 13)).foregroundStyle(warn ? Palette.amber : Palette.faint).lineLimit(1).truncationMode(.tail)
             }
-            .padding(.horizontal, 14).padding(.vertical, 11).frame(height: S(87))
-            .background(Palette.box, in: HomeTiles.shape)
-            .overlay(HomeTiles.shape.strokeBorder(over ? Palette.faint.opacity(0.6) : Palette.separator))
-            .contentShape(HomeTiles.shape)
+            .padding(.horizontal, 16).padding(.vertical, 12).frame(height: S(87))
+            .boxed(edge: over ? Palette.faint.opacity(0.6) : Palette.separator)
+            .contentShape(Palette.card)
         }
         .buttonStyle(.plain).onHover { over = $0 }.help(tip.isEmpty ? says : tip)
         .accessibilityElement(children: .ignore).accessibilityLabel("\(title), \(number). \(says)").accessibilityAddTraits(.isButton)

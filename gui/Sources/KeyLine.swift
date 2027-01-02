@@ -25,9 +25,8 @@ struct KeyHotBar: View {
                         .help(pause.all != nil ? "All agents are paused" : paused ? "It gets keys again" : "It gets no key until you resume it. Terminals keep working")
                 }
             }
-            .padding(.horizontal, 16).padding(.vertical, 10)
-            .background(Palette.box, in: HomeTiles.shape)
-            .overlay(HomeTiles.shape.strokeBorder(Palette.amberEdge))
+            .padding(.horizontal, 16).padding(.vertical, 12)
+            .boxed(edge: Palette.amberEdge)
             .accessibilityElement(children: .contain)
             .task { await pause.refresh() }
         }
@@ -82,13 +81,13 @@ struct KeyLine: View {
                     }
                 }
                 .frame(minWidth: 30, maxWidth: 110).frame(height: height).accessibilityHidden(true)
-                VStack(alignment: .leading, spacing: 3) {
+                VStack(alignment: .leading, spacing: 4) {
                     Text(key).font(.mono(size: 13, weight: .semibold)).foregroundStyle(Palette.ink).lineLimit(2).truncationMode(.middle)
                     Text(Fmt.count(day.total, "use") + " today" + (day.stopped > 0 ? " \u{00B7} \(day.stopped) stopped" : "")).font(.ui(size: 11.5)).foregroundStyle(Palette.soft).lineLimit(1)
                 }
-                .padding(.horizontal, 14).frame(width: min(S(200), width * 0.34), height: S(64), alignment: .leading)
-                .background(Palette.mintBg, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-                .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(Palette.mintFill))
+                .padding(.horizontal, 16).frame(width: min(S(200), width * 0.34), height: S(64), alignment: .leading)
+                .background(Palette.mintBg, in: Palette.control)
+                .overlay(Palette.control.strokeBorder(Palette.mint))
                 .accessibilityElement(children: .combine)
                 if wide {
                     Canvas { ctx, size in
@@ -126,13 +125,13 @@ struct KeyLine: View {
     }
 
     private func box(_ name: String, _ says: String, mono: Bool, tone: Color, edge: Color, height: CGFloat) -> some View {
-        VStack(alignment: .leading, spacing: 1) {
+        VStack(alignment: .leading, spacing: 2) {
             Text(name).font(mono ? .mono(size: 13) : .ui(size: 13, weight: .semibold)).foregroundStyle(Palette.ink).lineLimit(1).truncationMode(.middle)
             Text(says).font(.ui(size: 11.5)).foregroundStyle(tone).lineLimit(1)
         }
         .padding(.horizontal, 12).frame(maxWidth: .infinity, minHeight: height, maxHeight: height, alignment: .leading)
-        .background(Palette.window, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(edge))
+        .background(Palette.window, in: Palette.control)
+        .overlay(Palette.control.strokeBorder(edge))
         .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
     }
@@ -187,8 +186,7 @@ struct KeySettings: View {
                 SealedOnKey(token: token)
             }
         }
-        .background(Palette.box, in: HomeTiles.shape)
-        .overlay(HomeTiles.shape.strokeBorder(Palette.separator))
+        .boxed()
         .environment(\.inKeyRow, true)
         .task(id: token.name) { await sealed.refresh() }
         .onAppear { if let r = nav.keyRow { open = r; nav.keyRow = nil } }
@@ -209,7 +207,7 @@ struct KeySettings: View {
             }
             .padding(.horizontal, 16).padding(.vertical, 8).frame(minHeight: S(48))
             if isOpen {
-                VStack(alignment: .leading, spacing: 14) { editor() }
+                VStack(alignment: .leading, spacing: 16) { editor() }
                     .padding(.horizontal, 2).padding(.bottom, 12)
             }
         }

@@ -187,7 +187,7 @@ enum Sensor {
             for _ in 0..<10 where !(await CLI.run(["holder", "status", "--json"], timeout: 5).ok) { try? await Task.sleep(for: .milliseconds(500)) }
         }
         guard KeyHolder.on else {
-            warnings.append("\(want.map(\.name).formatted(.list(type: .and))) stayed in the keychain: allow Ocluso in System Settings \u{2192} General \u{2192} Login Items, then seal \(want.count == 1 ? "it" : "them") from \(want.count == 1 ? "its page" : "their pages").")
+            warnings.append("\(want.map(\.name).formatted(.list(type: .and))) stayed in the keychain: allow Ocluso in System Settings \u{203A} General \u{203A} Login Items, then seal \(want.count == 1 ? "it" : "them") from \(want.count == 1 ? "its page" : "their pages").")
             return
         }
         for r in want {
@@ -307,7 +307,7 @@ struct SetupRows: View {
                     Color.clear.frame(width: S(34), height: 1)
                     HStack { Text(after ? "Now" : "Who will get it"); Spacer(minLength: 0); if !after { Text("How careful") } }.frame(width: S(330), alignment: .leading)
                 }
-                .font(.ui(size: 11.5, weight: .medium)).foregroundStyle(Theme.faint).padding(.bottom, 7).accessibilityHidden(true)
+                .font(.ui(size: 11.5, weight: .medium)).foregroundStyle(Theme.faint).padding(.bottom, 8).accessibilityHidden(true)
             }
             ForEach(run.rows) { r in
                 Hairline()
@@ -327,14 +327,14 @@ struct SetupRows: View {
                     lead(r).frame(width: S(18))
                     name.frame(maxWidth: .infinity, alignment: .leading)
                     place.frame(width: S(150), alignment: .leading)
-                    Image(systemName: "arrow.right").font(.ui(size: 11)).foregroundStyle(gone ? Theme.good : Theme.faint).frame(width: S(34)).accessibilityHidden(true)
+                    Image(systemName: "arrow.right").font(.ui(size: 10)).foregroundStyle(gone ? Theme.good : Theme.faint).frame(width: S(34)).accessibilityHidden(true)
                     who(r).frame(width: S(330), alignment: .leading)
                 }
             } else {
-                HStack(alignment: .firstTextBaseline, spacing: 10) {
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
                     lead(r).frame(width: S(18))
-                    VStack(alignment: .leading, spacing: 5) {
-                        HStack(spacing: 10) { name; Spacer(minLength: 0); place }
+                    VStack(alignment: .leading, spacing: 4) {
+                        HStack(spacing: 8) { name; Spacer(minLength: 0); place }
                         who(r)
                     }
                 }
@@ -349,8 +349,8 @@ struct SetupRows: View {
         case .waiting:
             Toggle("Move \(r.name) out of \(r.place)", isOn: Binding(get: { r.on }, set: { _ in run.toggle(r) })).toggleStyle(.checkbox).labelsHidden().tint(Theme.accent)
         case .moving, .checking: ProgressView().controlSize(.mini)
-        case .good: Image(systemName: "checkmark").font(.ui(size: 11, weight: .semibold)).foregroundStyle(Theme.good).accessibilityLabel("Done")
-        case .bad: Image(systemName: "exclamationmark.triangle").font(.ui(size: 11, weight: .semibold)).foregroundStyle(Theme.bad).accessibilityLabel("Problem")
+        case .good: Image(systemName: "checkmark").font(.ui(size: 10, weight: .semibold)).foregroundStyle(Theme.good).accessibilityLabel("Done")
+        case .bad: Image(systemName: "exclamationmark.triangle.fill").font(.ui(size: 10, weight: .semibold)).foregroundStyle(Theme.bad).accessibilityLabel("Problem")
         case .stayed: Color.clear.frame(height: 1)
         }
     }
@@ -383,14 +383,14 @@ struct CarePicker: View {
     @EnvironmentObject var store: TokenStore
     @State private var explaining = false
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 12) {
                 Text("How careful?").font(.ui(size: 13, weight: .semibold)).foregroundStyle(Palette.ink)
                 SettingsChoice(options: SetupRun.Care.allCases.map { ($0, $0.rawValue) }, value: $run.care)
             }
             Text(says).font(.ui(size: 13)).foregroundStyle(Palette.soft).fixedSize(horizontal: false, vertical: true)
             LevelCards()
-            HStack(spacing: 5) {
+            HStack(spacing: 6) {
                 Text("Two stronger levels, for later: Never handed out and Vault.").font(.ui(size: 11.5)).foregroundStyle(Palette.faint)
                 Button("See all five") { explaining.toggle() }.buttonStyle(.plain).font(.ui(size: 11.5)).foregroundStyle(Palette.mint)
                     .popover(isPresented: $explaining, arrowEdge: .bottom) { LevelsExplained() }
@@ -427,7 +427,7 @@ private struct LevelCards: View {
     var body: some View {
         let n = counts
         // Side by side at every width the window allows: each card wraps its own words.
-        HStack(alignment: .top, spacing: 10) { ForEach(cards, id: \.id) { card($0, n[$0.id] ?? 0) } }
+        HStack(alignment: .top, spacing: 8) { ForEach(cards, id: \.id) { card($0, n[$0.id] ?? 0) } }
             .fixedSize(horizontal: false, vertical: true)
     }
 
@@ -453,8 +453,8 @@ private struct LevelCards: View {
         }
         .padding(12)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .background(on ? Palette.mintBg.opacity(0.45) : Palette.field, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(on ? Palette.mintFill : Palette.separator))
+        .background(on ? Palette.mintBg.opacity(0.45) : Palette.field, in: Palette.card)
+        .overlay(Palette.card.strokeBorder(on ? Palette.mint : Palette.edge))
         .accessibilityElement(children: .combine)
     }
 
@@ -466,7 +466,7 @@ private struct LevelCards: View {
     /// The key's way to a command: straight there, through your finger, or never leaving Ocluso.
     private func picture(_ id: String, _ on: Bool) -> some View {
         let ink = on ? Palette.mint : Palette.soft
-        return HStack(spacing: 5) {
+        return HStack(spacing: 6) {
             tile(id == "sealed" ? "lock" : "key", ink)
             if id == "ask" { tile(Sensor.has ? "touchid" : "rectangle.and.pencil.and.ellipsis", ink) } else {
                 Image(systemName: id == "sealed" ? "arrow.left.arrow.right" : "arrow.right").font(.ui(size: 10, weight: .semibold)).foregroundStyle(Palette.faint)
@@ -479,8 +479,8 @@ private struct LevelCards: View {
     private func tile(_ symbol: String, _ ink: Color) -> some View {
         Image(systemName: symbol).font(.ui(size: 13, weight: .medium)).foregroundStyle(ink)
             .frame(width: S(28), height: S(28))
-            .background(Palette.field, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 7, style: .continuous).strokeBorder(Palette.separator))
+            .background(Palette.field, in: Palette.control)
+            .overlay(Palette.control.strokeBorder(Palette.separator))
     }
 }
 
@@ -537,10 +537,10 @@ private struct LevelChip: View {
             Button { picking.toggle() } label: {
                 HStack(spacing: 4) {
                     Text(title).font(.ui(size: 11.5, weight: row.level == "standard" ? .regular : .semibold))
-                    Image(systemName: "chevron.down").font(.ui(size: 8.5, weight: .bold))
+                    Image(systemName: "chevron.down").font(.ui(size: 10, weight: .semibold))
                 }
                 .foregroundStyle(row.sealed ? Palette.mint : row.level == "ask" ? Palette.ink : Palette.soft)
-                .padding(.horizontal, 10).frame(height: S(23))
+                .padding(.horizontal, 12).frame(height: S(23))
                 .background(row.sealed ? Palette.mintBg : .clear, in: Capsule(style: .circular))
                 .overlay(Capsule(style: .circular).strokeBorder(row.sealed ? Palette.mintFill : Palette.separator))
                 .contentShape(Capsule(style: .circular))
@@ -579,7 +579,7 @@ struct LevelList: View {
                             .font(.ui(size: 13)).foregroundStyle(off ? Palette.faint : Palette.soft).lineLimit(1)
                         Spacer(minLength: 0)
                     }
-                    .padding(.horizontal, 10).frame(height: S(30)).contentShape(Rectangle())
+                    .padding(.horizontal, 12).frame(height: S(30)).contentShape(Rectangle())
                 }
                 .buttonStyle(.plain).disabled(off)
                 .accessibilityLabel("\(l.title): \(l.says)").accessibilityAddTraits(on ? .isSelected : [])
@@ -602,7 +602,7 @@ private struct AskUse: View {
 
     var body: some View {
         if typing {
-            VStack(alignment: .leading, spacing: 3) {
+            VStack(alignment: .leading, spacing: 4) {
                 HStack(spacing: 6) {
                     TextField("Command", text: $other, prompt: Text("a command, like deno")).focused($focused).modifier(FieldLook(on: focused)).onSubmit { Task { await add() } }.onExitCommand { typing = false }
                     Button("Add") { Task { await add() } }.buttonStyle(PillButton())
@@ -611,7 +611,7 @@ private struct AskUse: View {
             }
             .onAppear { focused = true }
         } else {
-            FlowLayout(spacing: 5) {
+            FlowLayout(spacing: 6) {
                 if !row.on { Text("What uses it?").font(.ui(size: 13)).foregroundStyle(Theme.warn).padding(.vertical, 2) }
                 ForEach(guesses, id: \.self) { g in
                     pick(g, row.to.contains(g)) { run.answer(row, to: row.to.contains(g) ? row.to.filter { $0 != g } : row.to + [g]) }
@@ -644,8 +644,8 @@ private struct PickChip: View {
     let act: () -> Void
     var body: some View {
         Button(action: act) {
-            Text(text).font(.ui(size: 13, design: mono ? .monospaced : .default)).foregroundStyle(on ? Theme.accent : Theme.ink).padding(.horizontal, 7).padding(.vertical, 2)
-                .background(Theme.raised, in: RoundedRectangle(cornerRadius: 4)).overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(on ? Theme.accent : Theme.edge)).contentShape(Rectangle())
+            Text(text).font(.ui(size: 13, design: mono ? .monospaced : .default)).foregroundStyle(on ? Theme.accent : Theme.ink).padding(.horizontal, 8).padding(.vertical, 2)
+                .background(Theme.raised, in: Palette.mark).overlay(Palette.mark.strokeBorder(on ? Theme.accent : Theme.edge)).contentShape(Rectangle())
         }
         .buttonStyle(.plain).accessibilityAddTraits(on ? .isSelected : [])
     }
@@ -656,11 +656,11 @@ struct Staying: View {
     let plan: StartPlan
     var body: some View {
         DisclosureGroup {
-            VStack(alignment: .leading, spacing: 5) {
+            VStack(alignment: .leading, spacing: 4) {
                 ForEach(plan.fixed) { k in Text("\(k.name) in \(Folder.short(k.file)): \(k.reason ?? "")").fixedSize(horizontal: false, vertical: true) }
                 ForEach(plan.left ?? [], id: \.self) { Text($0).fixedSize(horizontal: false, vertical: true) }
             }
-            .foregroundStyle(Theme.soft).textSelection(.enabled).padding(.top, 5)
+            .foregroundStyle(Theme.soft).textSelection(.enabled).padding(.top, 4)
         } label: { Text("\(plan.staying) more \(plan.staying == 1 ? "needs" : "need") a look from you").foregroundStyle(Theme.soft) }
         .font(.ui(size: 11.5))
     }
@@ -686,7 +686,7 @@ struct Proof: View {
     var body: some View {
         if !framed {
             VStack(alignment: .leading, spacing: 6) {
-                Text("See it work").font(.ui(size: 24, weight: .semibold)).tracking(-0.5).accessibilityAddTraits(.isHeader)
+                Text("See it work").font(.ui(size: 24, weight: .semibold)).accessibilityAddTraits(.isHeader)
                 Text("Your commands get the key. If one prints it, you and your agents see a placeholder.").font(.ui(size: 13)).foregroundStyle(Theme.soft).fixedSize(horizontal: false, vertical: true)
             }
             .padding(.bottom, 24)
@@ -699,7 +699,7 @@ struct Proof: View {
                         Text("$ printenv \(m.env)").foregroundStyle(Theme.ink)
                         Text(m.text).foregroundStyle(Theme.accent)
                     }
-                    .font(.ui(size: 13, design: .monospaced)).textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading).padding(10).background(Theme.field, in: Theme.shape)
+                    .font(.ui(size: 13, design: .monospaced)).textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading).padding(12).background(Theme.field, in: Theme.shape)
                 }
             }
             if !agents.isEmpty, let t = trial {
@@ -719,9 +719,9 @@ struct Proof: View {
             Button("Open Ocluso") { run.leave() }.buttonStyle(MainButton()).keyboardShortcut(.defaultAction)
             if !run.apps.isEmpty { Text("Open \(run.apps.formatted(.list(type: .and))) again, so \(run.apps.count == 1 ? "its" : "their") MCP servers get their keys.").font(.ui(size: 13)).foregroundStyle(Theme.warn) }
         }
-        .padding(.top, 22)
+        .padding(.top, 24)
         }
-        if !run.chosen.isEmpty { Text("These keys were in plain text until now. When you have a minute, replace each one.").font(.ui(size: 11.5)).foregroundStyle(Theme.soft).padding(.top, 14) }
+        if !run.chosen.isEmpty { Text("These keys were in plain text until now. When you have a minute, replace each one.").font(.ui(size: 11.5)).foregroundStyle(Theme.soft).padding(.top, 16) }
         Color.clear.frame(height: 1).task {
             while !Task.isCancelled, use == nil {
                 try? await Task.sleep(for: .seconds(3))
@@ -732,12 +732,12 @@ struct Proof: View {
 
     private func card<C: View>(_ title: String, _ text: String, @ViewBuilder _ content: () -> C) -> some View {
         VStack(alignment: .leading, spacing: 12) {
-            VStack(alignment: .leading, spacing: 3) {
+            VStack(alignment: .leading, spacing: 4) {
                 Text(title).font(.ui(size: 13, weight: .semibold))
-                Text(text).font(.ui(size: 13)).foregroundStyle(Theme.soft).fixedSize(horizontal: false, vertical: true)
+                Said(text).font(.ui(size: 13)).foregroundStyle(Theme.soft).fixedSize(horizontal: false, vertical: true)
             }
             content()
         }
-        .padding(16).frame(maxWidth: .infinity, alignment: .leading).card()
+        .padding(16).frame(maxWidth: .infinity, alignment: .leading).boxed()
     }
 }

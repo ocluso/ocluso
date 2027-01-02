@@ -58,7 +58,7 @@ struct SaidLine: View {
     var warn = false
     var command: String?
     var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 10) {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
             Text(text).font(.ui(size: 11.5)).foregroundStyle(warn ? Palette.amber : Palette.soft).fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
             if let c = command, !c.isEmpty {
                 Button("Copy") {

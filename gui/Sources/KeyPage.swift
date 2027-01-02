@@ -19,7 +19,7 @@ struct KeyPage: View {
         GeometryReader { _ in
             ScrollViewReader { proxy in
             Scroll {
-                VStack(alignment: .leading, spacing: 18) {
+                VStack(alignment: .leading, spacing: 16) {
                     KeyTop(token: t)
                     unfinished(t)
                     SSHUnfinished(token: t)
@@ -51,7 +51,7 @@ struct KeyPage: View {
         if stage != .none {
             HStack(spacing: 12) {
                 SymbolMark(symbol: stage == .stored ? "key.slash" : "arrow.triangle.2.circlepath", tint: Theme.warn)
-                VStack(alignment: .leading, spacing: 1) {
+                VStack(alignment: .leading, spacing: 2) {
                     Text(stage == .stored ? (unsure ? "The new key is stored, but not confirmed" : "The new key is stored. Revoke the old one") : "You started replacing this key").font(.ui(size: 13, weight: .semibold)).foregroundStyle(Theme.ink)
                     Text(stage == .stored ? (unsure ? "Keep the old one until a check says the new one works." : "Until then the old key may still work.") : "Nothing has changed yet. The current key is still the one in use.").font(.ui(size: 11.5)).foregroundStyle(Theme.soft)
                 }
@@ -106,16 +106,16 @@ struct KeyPage: View {
                 MapLink(title: "History") { nav.showHistory(search: t.name) }
             }
             VStack(alignment: .leading, spacing: 0) {
-                if places.isEmpty { Text("Not used yet.").font(.ui(size: 13)).foregroundStyle(Palette.faint).padding(.vertical, 7) }
+                if places.isEmpty { Text("Not used yet.").font(.ui(size: 13)).foregroundStyle(Palette.faint).padding(.vertical, 8) }
                 ForEach(Array((allFolders ? places : Array(places.prefix(shown))).enumerated()), id: \.element.id) { i, p in
-                    if i > 0 { Hairline() }
+                    if i > 0 { Hairline(out: Space.box) }
                     FolderRow(place: p)
                 }
                 if places.count > shown, !allFolders { Button("\(places.count - shown) more") { allFolders = true }.buttonStyle(LinkButton()).padding(.vertical, 6) }
-                ConnectedTo(token: t).padding(.top, 14)
+                ConnectedTo(token: t).padding(.top, 16)
             }
-            .padding(.horizontal, 14).padding(.vertical, 8).frame(maxWidth: .infinity, alignment: .leading)
-            .background(Palette.card.fill(Palette.box)).overlay(Palette.card.strokeBorder(Palette.separator))
+            .padding(.horizontal, 16).padding(.vertical, 8).frame(maxWidth: .infinity, alignment: .leading)
+            .boxed()
         }
     }
 }
@@ -131,13 +131,13 @@ struct KeyPanel: View {
         let t = token
         VStack(alignment: .leading, spacing: 8) {
             if titled { Text("About it").font(.ui(size: 13, weight: .semibold)).foregroundStyle(Palette.ink).accessibilityAddTraits(.isHeader) }
-            details(t).background(Palette.card.fill(Palette.box)).overlay(Palette.card.strokeBorder(Palette.separator))
+            details(t).boxed()
         }
     }
 
     private func details(_ t: Token) -> some View {
         VStack(alignment: .leading, spacing: 0) {
-            LifeSummary(token: t).padding(14)
+            LifeSummary(token: t).padding(16)
             // The commands it is given to are listed above, with their programs (KeyCommands).
             if t.commands?.isEmpty != false { section("To use it") { use(t) } }
             if !simpleName(t) || t.commands?.isEmpty == false, t.key_file?.isSSH != true {
@@ -156,9 +156,9 @@ struct KeyPanel: View {
             if let c = t.copies, !c.isEmpty { section("Copies") { copies(t, c) } }
             if let s = t.last_check?.scopes, !s.isEmpty { section("Allowed to") { ChipRow(items: s) } }
             if let n = t.note, !n.isEmpty { section("Note") { Text(n).textSelection(.enabled).fixedSize(horizontal: false, vertical: true) } }
-            if KeyUse.shows(t) { Hairline(); KeyUse(token: t).padding(14) }
-            if t.hasValue { Hairline(); AgentAccess(token: t).padding(14) }
-            if t.hasValue, t.aws_profile == nil { Hairline(); RecordHosts(token: t).padding(14) }
+            if KeyUse.shows(t) { Hairline(); KeyUse(token: t).padding(16) }
+            if t.hasValue { Hairline(); AgentAccess(token: t).padding(16) }
+            if t.hasValue, t.aws_profile == nil { Hairline(); RecordHosts(token: t).padding(16) }
         }
         .font(.ui(size: 13)).foregroundStyle(Theme.ink)
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -167,11 +167,11 @@ struct KeyPanel: View {
     private func section(_ label: String, @ViewBuilder content: () -> some View) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             Hairline()
-            VStack(alignment: .leading, spacing: 5) {
+            VStack(alignment: .leading, spacing: 4) {
                 Text(label).font(.ui(size: 11.5)).foregroundStyle(Theme.faint).accessibilityAddTraits(.isHeader)
                 content()
             }
-            .padding(.horizontal, 14).padding(.vertical, 11)
+            .padding(.horizontal, 16).padding(.vertical, 12)
         }
     }
 
@@ -180,9 +180,9 @@ struct KeyPanel: View {
 
     @ViewBuilder private func use(_ t: Token) -> some View {
         if let c = t.commands, !c.isEmpty {
-            FlowLayout(spacing: 5) {
+            FlowLayout(spacing: 6) {
                 ForEach(c, id: \.self) { Chip(text: $0) }
-                if simpleName(t) { Text("as").foregroundStyle(Theme.soft).padding(.horizontal, 3).padding(.vertical, 1); Chip(text: t.envLabels[0]) }
+                if simpleName(t) { Text("as").foregroundStyle(Theme.soft).padding(.horizontal, 4).padding(.vertical, 2); Chip(text: t.envLabels[0]) }
             }
             if let shell = store.setupStatus["shell"], shell != "set up", shell != "left out" { // left out: their choice
                 HStack(spacing: 8) {
@@ -226,9 +226,9 @@ struct FolderRow: View {
     let place: WhereResponse.Place
     var body: some View {
         Button { if !place.isUnknown { Nav.shared.open(.folder(Folder.short(place.folder))) } } label: {
-            HStack(spacing: 10) {
-                Image(systemName: place.isUnknown ? "server.rack" : (place.isGone ? "questionmark.folder" : "folder")).font(.ui(size: 12)).foregroundStyle(Theme.soft).frame(width: 16).accessibilityHidden(true)
-                VStack(alignment: .leading, spacing: 1) {
+            HStack(spacing: 8) {
+                Image(systemName: place.isUnknown ? "server.rack" : (place.isGone ? "questionmark.folder" : "folder")).font(.ui(size: 13)).foregroundStyle(Theme.soft).frame(width: 16).accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 2) {
                     HStack(alignment: .firstTextBaseline, spacing: 6) {
                         Text(place.isUnknown ? (place.mcp_servers?.joined(separator: ", ") ?? "No known folder") : Folder.name(place.folder)).fontWeight(.medium).foregroundStyle(place.stale == true ? Theme.soft : Theme.ink).lineLimit(1).truncationMode(.middle)
                         PlaceMarks(place: place)
@@ -239,7 +239,7 @@ struct FolderRow: View {
                 Spacer(minLength: 6)
                 Text(place.last.map { Fmt.ago($0) } ?? "not used yet").font(.ui(size: 11.5)).foregroundStyle(Theme.soft).fixedSize()
             }
-            .font(.ui(size: 13)).padding(.vertical, 7).frame(minHeight: S(30)).contentShape(Rectangle())
+            .font(.ui(size: 13)).padding(.vertical, 8).frame(minHeight: S(30)).contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .help(place.isUnknown ? "" : Folder.short(place.folder))
@@ -272,12 +272,12 @@ struct LifeSummary: View {
         let bad = t.isInvalid || (t.ends.map { $0 <= Date() && !t.endIsReminder } ?? false)
         let tint = bad ? Theme.bad : (t.needsAttention ? Theme.warn : Theme.soft)
         VStack(alignment: .leading, spacing: 8) {
-            VStack(alignment: .leading, spacing: 1) {
+            VStack(alignment: .leading, spacing: 2) {
                 Text(headline(t)).font(.ui(size: 17, weight: .semibold)).foregroundStyle(bad || t.needsAttention ? tint : Theme.ink)
                 Text(detail(t)).font(.ui(size: 11.5)).foregroundStyle(Theme.soft).fixedSize(horizontal: false, vertical: true)
             }
             if t.ends != nil || t.isInvalid {
-                VStack(spacing: 5) {
+                VStack(spacing: 4) {
                     LifeBar(spent: t.isInvalid ? 1 : t.lifeSpent, tint: tint, height: 4)
                     HStack {
                         Text(start(t))
@@ -329,7 +329,7 @@ struct FolderPage: View {
         let keys = store.knownFolders.first { $0.folder == folder }?.keys ?? []
         let gone = !keys.isEmpty && !keys.contains { !$0.place.isGone }
         Scroll {
-            VStack(alignment: .leading, spacing: 18) {
+            VStack(alignment: .leading, spacing: 16) {
                 ProjectTop(folder: Folder.short(folder))
                 if !gone { envFiles; projectFile }
             }
@@ -384,7 +384,7 @@ struct FolderPage: View {
                 }
             }
         } else if Folder.isPrivate(folder), store.places != nil {
-            HStack(spacing: 10) {
+            HStack(spacing: 8) {
                 Text(looking ? "Looking…" : "Ocluso hasn't looked for .env files here, because macOS may ask you first.").font(.ui(size: 13)).foregroundStyle(Theme.soft).fixedSize(horizontal: false, vertical: true)
                 Button("Look") {
                     looking = true
@@ -405,7 +405,7 @@ struct PageHeader<Mark: View, Action: View>: View {
     @ViewBuilder var mark: Mark
     @ViewBuilder var action: Action
     var body: some View {
-        HStack(spacing: 14) {
+        HStack(spacing: 12) {
             mark
             VStack(alignment: .leading, spacing: 2) {
                 Text(title).font(.ui(size: 17, weight: .semibold)).foregroundStyle(Theme.ink).lineLimit(2).minimumScaleFactor(0.7).truncationMode(.middle).accessibilityAddTraits(.isHeader).help(title)
@@ -433,7 +433,7 @@ struct AgentAccess: View {
 
     var body: some View {
         let all = agents
-        VStack(alignment: .leading, spacing: 7) {
+        VStack(alignment: .leading, spacing: 8) {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 Text("AI agents").font(.ui(size: 11.5)).foregroundStyle(Theme.faint).accessibilityAddTraits(.isHeader)
                 Spacer(minLength: 8)
@@ -450,7 +450,7 @@ struct AgentAccess: View {
                     ForEach(all, id: \.self) { a in
                         let on = allowed(a)
                         Button { Task { await toggle(a) } } label: {
-                            HStack(spacing: 5) {
+                            HStack(spacing: 6) {
                                 ActorMark(actor: a, size: 16).saturation(on ? 1 : 0)
                                 Text(Agents.label(a)).font(.ui(size: 11.5, weight: .medium)).foregroundStyle(Theme.ink).strikethrough(!on, color: Theme.soft).lineLimit(1)
                             }
@@ -472,7 +472,7 @@ struct AgentAccess: View {
 
     /// Only for locked agents (lock down): an agent that isn't locked and tested doesn't get it.
     private var lockedOnly: some View {
-        HStack(alignment: .center, spacing: 10) {
+        HStack(alignment: .center, spacing: 8) {
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 6) {
                     Text("Only for locked agents").font(.ui(size: 13)).foregroundStyle(Theme.ink)
@@ -535,9 +535,9 @@ struct Badge: View {
     let tint: Color?
     var help = ""
     var body: some View {
-        Text(text).font(.ui(size: 10, weight: .medium)).foregroundStyle(tint ?? Theme.faint).lineLimit(1).fixedSize()
-            .padding(.horizontal, 5).frame(minHeight: S(16))
-            .overlay(RoundedRectangle(cornerRadius: 4, style: .continuous).strokeBorder(tint?.opacity(0.45) ?? Theme.edge, style: StrokeStyle(lineWidth: 1, dash: tint == nil ? [2, 2] : [])))
+        Text(text).font(.ui(size: 11.5, weight: .medium)).foregroundStyle(tint ?? Theme.faint).lineLimit(1).fixedSize()
+            .padding(.horizontal, 4).frame(minHeight: S(16))
+            .overlay(Palette.mark.strokeBorder(tint?.opacity(0.45) ?? Theme.edge, style: StrokeStyle(lineWidth: 1, dash: tint == nil ? [2, 2] : [])))
             .help(help)
     }
 }
@@ -554,12 +554,12 @@ struct ReplaceImpact: View {
     var body: some View {
         let restart = impact.places.filter { !$0.isUnknown && !$0.isGone && $0.stale != true }
         let quiet = impact.places.filter { !$0.isUnknown && !$0.isGone && $0.stale == true }
-        let layout = wide ? AnyLayout(HStackLayout(alignment: .top, spacing: 22)) : AnyLayout(VStackLayout(alignment: .leading, spacing: 16))
+        let layout = wide ? AnyLayout(HStackLayout(alignment: .top, spacing: 24)) : AnyLayout(VStackLayout(alignment: .leading, spacing: 16))
         VStack(alignment: .leading, spacing: 12) {
             let noCopies = impact.copies.isEmpty && (impact.idle_commands ?? []).isEmpty
             let steps = impact.steps.filter { !$0.hasPrefix("Restart anything") }.count
             Button { open.toggle() } label: {
-                HStack(alignment: .firstTextBaseline, spacing: 10) {
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
                     Eyebrow(text: "If you replace it")
                     if !open {
                         Text([restart.isEmpty ? "nothing to restart" : "restart \(restart.count == 1 ? Folder.name(restart[0].folder) : Fmt.count(restart.count, "folder"))",
@@ -569,7 +569,7 @@ struct ReplaceImpact: View {
                     }
                     Spacer(minLength: 8)
                     if open { Text("Other uses are possible").font(.ui(size: 11.5)).foregroundStyle(Theme.faint).help(impact.coverage) }
-                    Image(systemName: "chevron.right").font(.ui(size: 10, weight: .bold)).foregroundStyle(Theme.soft).rotationEffect(.degrees(open ? 90 : 0))
+                    Image(systemName: "chevron.right").font(.ui(size: 10, weight: .semibold)).foregroundStyle(Theme.soft).rotationEffect(.degrees(open ? 90 : 0))
                 }
                 .contentShape(Rectangle())
             }
@@ -606,7 +606,7 @@ struct ReplaceImpact: View {
             }
             }
         }
-        .padding(16).card()
+        .padding(16).boxed()
     }
 
     /// The folders are listed under Where it was used; here only what that means for a replacement.
@@ -618,7 +618,7 @@ struct ReplaceImpact: View {
     }
 
     private func column(_ title: String, _ n: Int?, @ViewBuilder _ rows: () -> some View) -> some View {
-        VStack(alignment: .leading, spacing: 7) {
+        VStack(alignment: .leading, spacing: 8) {
             Text(n.map { "\(title) · \($0)" } ?? title).font(.ui(size: 11.5, weight: .medium)).foregroundStyle(Theme.faint)
             rows()
         }
@@ -629,7 +629,7 @@ struct ReplaceImpact: View {
     /// "Ocluso can check it · see who it is · replace it · cancel: on their page"
     private func abilities(_ p: ProviderInfo) -> some View {
         let all: [(String, String, Bool?)] = [("check", "check it", p.check), ("identity", "see who it is", p.identity), ("expiry", "see its end date", p.expiry), ("rotate", "replace it by itself", p.rotate), ("cancel", "cancel the old one", p.cancel)]
-        return VStack(alignment: .leading, spacing: 5) {
+        return VStack(alignment: .leading, spacing: 4) {
             Text("What Ocluso can do with \(p.label)").font(.ui(size: 11.5)).foregroundStyle(Theme.faint).padding(.top, 4)
             FlowLayout(spacing: 4) {
                 ForEach(all, id: \.0) { k, words, on in
@@ -660,7 +660,7 @@ struct ConnectedTo: View {
                     Text("Nothing yet.").font(.ui(size: 13)).foregroundStyle(Theme.soft).padding(.top, 2)
                 }
                 ForEach(Array((all ? hosts : Array(hosts.prefix(5))).enumerated()), id: \.element.id) { i, h in
-                    if i > 0 { Hairline() }
+                    if i > 0 { Hairline(out: Space.box) }
                     HostRow(host: h, alert: alerts.items.first { $0.kind == "host" && $0.host == h.host && $0.tokens?.contains(token.name) == true })
                 }
                 if hosts.count > 5, !all { Button("\(hosts.count - 5) more") { all = true }.buttonStyle(LinkButton()).padding(.top, 6) }
@@ -677,9 +677,9 @@ struct HostRow: View {
     let host: WhereResponse.Host
     var alert: AlertsResponse.Item? // still open: the first connection there was lately
     var body: some View {
-        HStack(spacing: 10) {
-            Image(systemName: "arrow.up.forward").font(.ui(size: 11, weight: .semibold)).foregroundStyle(Theme.soft).frame(width: 16).accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 1) {
+        HStack(spacing: 8) {
+            Image(systemName: "globe").font(.ui(size: 13)).foregroundStyle(Theme.soft).frame(width: 16).accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 2) {
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
                     Text(Outside.name(host.host, max: 80)).font(.ui(size: 13, weight: .medium, design: .monospaced)).foregroundStyle(Theme.ink).lineLimit(1).truncationMode(.middle).textSelection(.enabled)
                     if let a = alert {
@@ -692,7 +692,7 @@ struct HostRow: View {
             Text(Fmt.ago(host.last)).font(.ui(size: 11.5)).foregroundStyle(Theme.soft).fixedSize()
                 .help("First \(host.first.formatted(date: .abbreviated, time: .shortened)), last \(host.last.formatted(date: .abbreviated, time: .shortened))")
         }
-        .font(.ui(size: 13)).padding(.vertical, 7).frame(minHeight: S(30))
+        .font(.ui(size: 13)).padding(.vertical, 8).frame(minHeight: S(30))
     }
 
     /// "Claude Code, You · curl, node · 12 times"
@@ -710,7 +710,7 @@ struct RecordHosts: View {
     @State private var working = false
 
     var body: some View {
-        HStack(spacing: 10) {
+        HStack(spacing: 8) {
             VStack(alignment: .leading, spacing: 2) {
                 Text("Note which hosts it reaches").font(.ui(size: 13)).foregroundStyle(Theme.ink)
                 Text(token.record_hosts == true ? "You get an alert for a new one" : "Off").font(.ui(size: 11.5)).foregroundStyle(Theme.soft)

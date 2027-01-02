@@ -155,7 +155,7 @@ struct TokenForm: View {
             if let t = existing, done == nil {
                 SheetTop(title: "Edit \(t.name)", same: close == nil ? "ocluso edit \(t.name)" : nil,
                          intro: "What it is called, which commands get it and when it needs care. The value can't be seen or changed here: Replace does that.")
-                    .padding([.horizontal, .top], close == nil ? 20 : 16).padding(.bottom, 8)
+                    .padding([.horizontal, .top], close == nil ? 24 : 16).padding(.bottom, 8)
             } else if done == nil, !canvas { HStack(spacing: 12) {
                 ProviderMark(provider: provider == "auto" ? existing?.provider ?? found?.provider : provider, name: name, size: 36)
                 VStack(alignment: .leading) {
@@ -165,7 +165,7 @@ struct TokenForm: View {
                 }
                 Spacer()
             }
-            .padding([.horizontal, .top], close == nil ? 20 : 16).padding(.bottom, close == nil ? 8 : 0) }
+            .padding([.horizontal, .top], close == nil ? 24 : 16).padding(.bottom, close == nil ? 8 : 0) }
 
             if canvas { canvasAdd } else if isAdd, !more { quick } else {
             Form {
@@ -179,16 +179,16 @@ struct TokenForm: View {
                         }
                     }
                     if isAdd && elsewhere || existing?.isElsewhere == true {
-                        TextField("Reference", text: $reference, prompt: Text(store.sources.first { $0.installed == true }?.example ?? store.sources.first?.example ?? "vault://secret/app#token")).font(.body.monospaced())
+                        TextField("Reference", text: $reference, prompt: Text(store.sources.first { $0.installed == true }?.example ?? store.sources.first?.example ?? "vault://secret/app#token")).font(.mono(size: 13))
                         if !store.sources.isEmpty { SourceHint(sources: store.sources, reference: $reference) }
                     } else if isAdd {
                         SecureField(pair?.this ?? "Value", text: secret, prompt: Text("Paste the key"))
                         if let p = pair {
                             halfField(p, prompt: "Paste the \(DetectResponse.Pair.said(p.other))")
-                            if let w = pairNote { Text(w.text).font(.caption).foregroundStyle(w.warn ? Theme.warn : .secondary) }
+                            if let w = pairNote { Text(w.text).font(.ui(size: 11.5)).foregroundStyle(w.warn ? Theme.warn : .secondary) }
                             if let x = p.extra {
                                 TextField(x.label, text: $extraValue, prompt: Text("Paste the \(DetectResponse.Pair.said(x.label))")).autocorrectionDisabled()
-                                if let w = extraNote { Text(w.text).font(.caption).foregroundStyle(w.warn ? Theme.warn : .secondary) }
+                                if let w = extraNote { Text(w.text).font(.ui(size: 11.5)).foregroundStyle(w.warn ? Theme.warn : .secondary) }
                             }
                             if p.one_hour == true { Toggle("Commands get a one-hour key", isOn: $oneHour).help(oneHourMeans) }
                         }
@@ -227,11 +227,11 @@ struct TokenForm: View {
                             Toggle(Agents.label(a), isOn: Binding(get: { chosenAgents.contains(a) }, set: { if $0 { chosenAgents.insert(a) } else { chosenAgents.remove(a) } }))
                         }
                         Text("Agents are recognised by the name they give themselves. Choose None for keys no agent should ever use.")
-                            .font(.caption).foregroundStyle(.secondary)
+                            .font(.ui(size: 11.5)).foregroundStyle(.secondary)
                     }
                 } header: { Text("Use") } footer: {
                     Text("These commands get the key by themselves, in every connected terminal. AI agents can run them too, without being shown the key.")
-                        .font(.caption).foregroundStyle(.secondary)
+                        .font(.ui(size: 11.5)).foregroundStyle(.secondary)
                 }
                 Section("Where") { whereBox.padding(.vertical, 4) }
                 Section("Reminders") {
@@ -271,7 +271,7 @@ struct TokenForm: View {
                     .buttonStyle(MainButton())
                     .disabled(!canSave)
             }
-            .padding(.horizontal, canvas ? 24 : 16).padding(.vertical, 16)
+            .padding(.horizontal, close == nil ? 24 : 16).padding(.vertical, 16)
         }
         .frame(width: close != nil ? S(348) : canvas ? S(620) : (isAdd && !more ? S(480) : 560), height: isAdd && !more ? nil : 620).fixedSize(horizontal: false, vertical: isAdd && !more)
         .background(Theme.paper)
@@ -286,7 +286,7 @@ struct TokenForm: View {
 
     /// Adding a key is a paste: Ocluso works out the rest.
     private var quick: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: 12) {
             SecureField("Key", text: secret, prompt: Text("Paste the key, or a reference like op://Private/GitHub/token")).focused($pasting).modifier(FieldLook(on: pasting)).accessibilityLabel(pair?.this ?? "Key")
             if let p = pair {
                 halfField(p, prompt: "Now the \(DetectResponse.Pair.said(p.other))").focused($halving).modifier(FieldLook(on: halving)).accessibilityLabel(p.other)
@@ -301,7 +301,7 @@ struct TokenForm: View {
             if let e = error { InlineError(text: e) }
         }
         .onSubmit { if canSave { Task { await save() } } }
-        .controlSize(.large).padding(.horizontal, close == nil ? 20 : 16).padding(.top, done == nil ? 12 : 20)
+        .controlSize(.large).padding(.horizontal, close == nil ? 24 : 16).padding(.top, done == nil ? 12 : 24)
         .task { pasting = true; try? await Task.sleep(for: .milliseconds(350)); pasting = pasting || name == suggestedName } // again, for a sheet that replaces another
     }
 
@@ -367,12 +367,11 @@ struct TokenForm: View {
     /// Under the row, once a manager is picked from Other: where in it the key goes.
     private func keepPlaceField(_ m: SourcesResponse.Source) -> some View {
         let wrong = !keepPlaceText.isEmpty && !placeFits(m)
-        return VStack(alignment: .leading, spacing: 5) {
+        return VStack(alignment: .leading, spacing: 4) {
             TextField("Place", text: $keepPlace, prompt: Text(m.place ?? m.id + "://")).textFieldStyle(.plain).font(.ui(size: 13, design: .monospaced)).autocorrectionDisabled()
                 .focused($placing).accessibilityLabel("Place in \(m.name)")
-                .padding(.horizontal, 10).frame(height: 30)
-                .background(Palette.window, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
-                .overlay(RoundedRectangle(cornerRadius: 7, style: .continuous).strokeBorder(placing ? Palette.mintFill : Palette.separator))
+                .padding(.horizontal, 12).frame(height: 30)
+                .fieldBox(on: placing)
             Text(wrong ? "A place in \(m.name) is written like \(m.place ?? m.id + "://")" : "Where in \(m.name) this key goes. Everyone who can read that place can read it.")
                 .font(.ui(size: 11.5)).foregroundStyle(wrong ? Palette.amber : Palette.faint).fixedSize(horizontal: false, vertical: true)
         }
@@ -381,78 +380,74 @@ struct TokenForm: View {
     private var canvasAdd: some View {
         VStack(alignment: .leading, spacing: 0) {
             Text(pair.map { "Add \($0.aTitle)" } ?? (suggestedName.isEmpty ? "Add a key" : "Add \(suggestedName)")).font(.ui(size: 17, weight: .semibold)).foregroundStyle(Palette.ink)
-            VStack(alignment: .leading, spacing: 5) {
+            VStack(alignment: .leading, spacing: 4) {
                 Text(pair?.this ?? "The key").font(.ui(size: 11.5)).foregroundStyle(Palette.faint)
                 HStack(spacing: 8) {
                     SecureField("Key", text: secret, prompt: Text("Paste the key, or a reference like op://Private/GitHub/token"))
                         .textFieldStyle(.plain).font(.ui(size: 13, design: .monospaced)).focused($pasting).accessibilityLabel("Key")
                     if let d = detectedLine { Text(d.text).font(.ui(size: 11.5)).foregroundStyle(d.tone).lineLimit(1).fixedSize() }
                 }
-                .padding(.horizontal, 10).frame(height: 34)
-                .background(Palette.window, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-                .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(pasting ? Palette.mintFill : Palette.separator, lineWidth: pasting ? 1.5 : 1))
+                .padding(.horizontal, 12).frame(height: 34)
+                .fieldBox(on: pasting)
             }
             .padding(.top, 16)
             if let p = pair {
-                VStack(alignment: .leading, spacing: 5) {
+                VStack(alignment: .leading, spacing: 4) {
                     Text(p.other).font(.ui(size: 11.5)).foregroundStyle(Palette.faint)
                     HStack(spacing: 8) {
                         halfField(p, prompt: "Paste the \(DetectResponse.Pair.said(p.other))")
                             .textFieldStyle(.plain).font(.ui(size: 13, design: .monospaced)).focused($halving).accessibilityLabel(p.other)
                         if let w = pairNote { Text(w.text).font(.ui(size: 11.5)).foregroundStyle(w.warn ? Palette.amber : Palette.green).lineLimit(1).fixedSize() }
                     }
-                    .padding(.horizontal, 10).frame(height: 34)
-                    .background(Palette.window, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-                    .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(halving ? Palette.mintFill : Palette.separator, lineWidth: halving ? 1.5 : 1))
+                    .padding(.horizontal, 12).frame(height: 34)
+                    .fieldBox(on: halving)
                 }
                 .padding(.top, 12)
                 .transition(.opacity)
                 if let x = p.extra {
-                    VStack(alignment: .leading, spacing: 5) {
+                    VStack(alignment: .leading, spacing: 4) {
                         Text(x.label).font(.ui(size: 11.5)).foregroundStyle(Palette.faint)
                         HStack(spacing: 8) {
                             TextField(x.label, text: $extraValue, prompt: Text("Paste the \(DetectResponse.Pair.said(x.label))")).autocorrectionDisabled()
                                 .textFieldStyle(.plain).font(.ui(size: 13, design: .monospaced)).focused($extring).accessibilityLabel(x.label)
                             if let w = extraNote { Text(w.text).font(.ui(size: 11.5)).foregroundStyle(w.warn ? Palette.amber : Palette.green).lineLimit(1).fixedSize() }
                         }
-                        .padding(.horizontal, 10).frame(height: 34)
-                        .background(Palette.window, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-                        .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(extring ? Palette.mintFill : Palette.separator, lineWidth: extring ? 1.5 : 1))
+                        .padding(.horizontal, 12).frame(height: 34)
+                        .fieldBox(on: extring)
                     }
                     .padding(.top, 12)
                     .transition(.opacity)
                 }
             }
             HStack(alignment: .top, spacing: 12) {
-                VStack(alignment: .leading, spacing: 5) {
+                VStack(alignment: .leading, spacing: 4) {
                     Text("Name").font(.ui(size: 11.5)).foregroundStyle(Palette.faint)
                     TextField("Name", text: safeName, prompt: Text("GITHUB_TOKEN")).textFieldStyle(.plain).font(.ui(size: 13, weight: .medium, design: .monospaced))
                         .focused($naming).accessibilityLabel("Name")
-                        .padding(.horizontal, 10).frame(height: 30)
-                        .background(Palette.window, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
-                        .overlay(RoundedRectangle(cornerRadius: 7, style: .continuous).strokeBorder(naming ? Palette.mintFill : Palette.separator))
+                        .padding(.horizontal, 12).frame(height: 30)
+                        .fieldBox(on: naming)
                 }
-                VStack(alignment: .leading, spacing: 5) {
+                VStack(alignment: .leading, spacing: 4) {
                     Text("Check").font(.ui(size: 11.5)).foregroundStyle(Palette.faint)
                     // The whole sentence, on as many lines as it needs: one line cut it off.
                     Text(checkLine).font(.ui(size: 13)).foregroundStyle(Palette.soft).lineLimit(4).fixedSize(horizontal: false, vertical: true)
-                        .padding(.horizontal, 10).padding(.vertical, 6).frame(maxWidth: .infinity, minHeight: 30, alignment: .leading)
-                        .background(Palette.field, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+                        .padding(.horizontal, 12).padding(.vertical, 6).frame(maxWidth: .infinity, minHeight: 30, alignment: .leading)
+                        .background(Palette.field, in: Palette.control)
                 }
             }
             .padding(.top, 12)
-            commandsBox.padding(.top, 14)
-            whereBox.padding(.top, 14)
+            commandsBox.padding(.top, 16)
+            whereBox.padding(.top, 16)
             HStack {
                 Text("Keep it in").font(.ui(size: 13)).foregroundStyle(Palette.ink).fixedSize()
                 Spacer(minLength: 8)
                 // Each store's whole name where the row has room, its short one where it has not.
                 ViewThatFits(in: .horizontal) { keepSegments(short: false); keepSegments(short: true) }.layoutPriority(1)
             }
-            .padding(.top, 14)
+            .padding(.top, 16)
             if let at = store.keepAt, keepChoice.wrappedValue == "place" {
                 Text(at).font(.ui(size: 11.5, design: .monospaced)).foregroundStyle(Palette.faint).lineLimit(1).truncationMode(.middle)
-                    .frame(maxWidth: .infinity, alignment: .trailing).padding(.top, 5)
+                    .frame(maxWidth: .infinity, alignment: .trailing).padding(.top, 4)
             }
             if let m = keptManager { keepPlaceField(m).padding(.top, 8).transition(.opacity) }
             HStack {
@@ -460,14 +455,14 @@ struct TokenForm: View {
                 Spacer()
                 SettingsChoice(options: [("all", "Can use it"), ("none", "Never")], value: $agentAccess)
             }
-            .padding(.top, 10)
+            .padding(.top, 12)
             if pair?.one_hour == true {
                 HStack {
                     Text("Commands get").font(.ui(size: 13)).foregroundStyle(Palette.ink)
                     Spacer()
                     SettingsChoice(options: [(true, "A one-hour key"), (false, "The key itself")], value: $oneHour)
                 }
-                .padding(.top, 10)
+                .padding(.top, 12)
                 .help(oneHourMeans).accessibilityHint(oneHourMeans)
                 .transition(.opacity)
                 if pair?.one_hour_touch == true, oneHour {
@@ -476,10 +471,10 @@ struct TokenForm: View {
                 }
             }
             Toggle("Clear the clipboard afterwards", isOn: $clearClip).toggleStyle(.checkbox).tint(Palette.mintFill)
-                .font(.ui(size: 13)).foregroundStyle(Palette.soft).padding(.top, 14)
-            if let e = error { InlineError(text: e).padding(.top, 10) }
+                .font(.ui(size: 13)).foregroundStyle(Palette.soft).padding(.top, 16)
+            if let e = error { InlineError(text: e).padding(.top, 12) }
         }
-        .padding(.horizontal, 24).padding(.top, 22)
+        .padding(.horizontal, 24).padding(.top, 24)
         .onSubmit { if canSave { Task { await save() } } }
         .task { pasting = true; try? await Task.sleep(for: .milliseconds(350)); pasting = pasting || name == suggestedName }
     }
@@ -552,16 +547,16 @@ struct TokenForm: View {
                     let on = !offCmds.contains(c)
                     Button { if on { offCmds.insert(c) } else { offCmds.remove(c) } } label: {
                         Text(c).font(.ui(size: 13, design: .monospaced)).foregroundStyle(on ? Palette.ink : Palette.faint)
-                            .padding(.horizontal, 10).frame(height: 26)
+                            .padding(.horizontal, 12).frame(height: 26)
                             .background(on ? Palette.mintBg : .clear, in: Capsule())
-                            .overlay(Capsule().strokeBorder(on ? Palette.mintFill : Palette.separator))
+                            .overlay(Capsule().strokeBorder(on ? Palette.mint : Palette.edge))
                     }
                     .buttonStyle(.plain).help(on ? "Gets the key. Click to leave it out" : "Left out. Click to give it the key")
                     .accessibilityAddTraits(on ? [.isButton, .isSelected] : .isButton)
                 }
                 Button { picking.toggle() } label: {
-                    Text("+ Add a command").font(.ui(size: 11.5)).foregroundStyle(Palette.soft).padding(.horizontal, 10).frame(height: 26)
-                        .overlay(Capsule().strokeBorder(Palette.separator, style: StrokeStyle(lineWidth: 1, dash: [3, 2])))
+                    Text("+ Add a command").font(.ui(size: 11.5)).foregroundStyle(Palette.soft).padding(.horizontal, 12).frame(height: 26)
+                        .overlay(Capsule().strokeBorder(Palette.edge, style: StrokeStyle(lineWidth: 1, dash: [3, 2])))
                         .contentShape(Capsule())
                 }
                 .buttonStyle(.plain)
@@ -591,16 +586,16 @@ struct TokenForm: View {
     private var commandPicker: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 6) {
-                Image(systemName: "magnifyingglass").font(.ui(size: 11, weight: .semibold)).foregroundStyle(Palette.faint)
+                Image(systemName: "magnifyingglass").font(.ui(size: 10, weight: .semibold)).foregroundStyle(Palette.faint)
                 TextField("Search commands", text: $pickQuery, prompt: Text("Search commands on this Mac")).textFieldStyle(.plain).font(.ui(size: 13, design: .monospaced))
                     .onSubmit { addCommand(pickQuery) }
             }
-            .padding(.horizontal, 8).frame(height: 28).background(Palette.field, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
-            Text("INSTALLED ON THIS MAC · \(onPath.count) IN YOUR PATH").font(.ui(size: 11.5, weight: .semibold)).tracking(0.5).foregroundStyle(Palette.faint)
+            .padding(.horizontal, 12).frame(height: 28).fieldBox()
+            Text("Installed on this Mac · \(onPath.count) in your PATH").font(.ui(size: 11.5, weight: .semibold)).foregroundStyle(Palette.faint)
                 .padding(.init(top: 8, leading: 4, bottom: 4, trailing: 4))
             ForEach(pickList, id: \.self) { n in
                 Button { addCommand(n) } label: {
-                    HStack(spacing: 10) {
+                    HStack(spacing: 8) {
                         Text(n).font(.ui(size: 13, design: .monospaced)).foregroundStyle(Palette.ink).frame(width: 120, alignment: .leading).lineLimit(1)
                         Text(PathCommands.note[n] ?? "").font(.ui(size: 11.5)).foregroundStyle(PathCommands.broad.contains(n) ? Palette.amber : Palette.faint).lineLimit(1)
                         Spacer()
@@ -614,8 +609,8 @@ struct TokenForm: View {
                 .padding(.init(top: 6, leading: 4, bottom: 0, trailing: 4))
         }
         .padding(8)
-        .background(Palette.window, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 9, style: .continuous).strokeBorder(Palette.separator))
+        .background(Palette.window, in: Palette.control)
+        .overlay(Palette.control.strokeBorder(Palette.separator))
         .task { if onPath.isEmpty { onPath = await PathCommands.load() } }
     }
 
@@ -834,7 +829,7 @@ private struct SourceHint: View {
         VStack(alignment: .leading, spacing: 6) {
             if !ready.isEmpty { FlowLayout { ForEach(ready) { s in Button(s.name) { reference = s.example ?? s.scheme }.controlSize(.small) } } }
             let rest = sources.filter { $0.installed != true }.map(\.name)
-            if !rest.isEmpty { Text("\(ready.isEmpty ? "Works" : "Also works") with \(rest.formatted(.list(type: .and))), once \(rest.count == 1 ? "its" : "their") command-line tool is installed.").font(.caption).foregroundStyle(.secondary) }
+            if !rest.isEmpty { Text("\(ready.isEmpty ? "Works" : "Also works") with \(rest.formatted(.list(type: .and))), once \(rest.count == 1 ? "its" : "their") command-line tool is installed.").font(.ui(size: 11.5)).foregroundStyle(.secondary) }
         }
     }
 }
@@ -856,7 +851,7 @@ struct AWSProfileForm: View {
         VStack(spacing: 0) {
             SheetTop(title: "Use an AWS profile", same: profile.isEmpty ? "ocluso add --aws-profile" : "ocluso add --aws-profile \(profile)",
                      intro: "Ocluso hands commands a key that lasts an hour, made from the profile. Nothing long-lived goes to a command.")
-                .padding([.horizontal, .top], 20)
+                .padding([.horizontal, .top], 24)
             Form {
                 Picker("Profile", selection: $profile) {
                     ForEach(store.awsProfiles) { Text($0.sso ? "\($0.name) (SSO)" : $0.name).tag($0.name) }

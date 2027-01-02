@@ -43,10 +43,10 @@ struct MonthlyReview: View {
                     if open {
                         VStack(spacing: 0) {
                             ForEach(Array(r.items.enumerated()), id: \.element.id) { i, item in
-                                row(item).overlay(alignment: .top) { if i > 0 { Palette.separator.frame(height: 1) } }
+                                row(item).overlay(alignment: .top) { if i > 0 { Hairline() } }
                             }
-                            Palette.separator.frame(height: 1)
-                            HStack(spacing: 10) {
+                            Hairline()
+                            HStack(spacing: 8) {
                                 if let e = error { InlineError(text: e) }
                                 else { Text([next(r) ?? (left.isEmpty ? "Nothing to tidy." : ""), (r.kept ?? 0) > 0 ? "\(r.kept ?? 0) kept for later." : ""].filter { !$0.isEmpty }.joined(separator: " ")).font(.ui(size: 13)).foregroundStyle(Palette.faint) }
                                 Spacer()
@@ -56,10 +56,9 @@ struct MonthlyReview: View {
                                 }
                                 Button("Done for this month") { Task { await done() } }.buttonStyle(MintButton()).disabled(working)
                             }
-                            .padding(.horizontal, 14).padding(.vertical, 10)
+                            .padding(.horizontal, 16).padding(.vertical, 12)
                         }
-                        .background(Palette.card.fill(Palette.box))
-                        .overlay(Palette.card.strokeBorder(Palette.separator))
+                        .boxed()
                     }
                 }
             } else if quiet, let r = review {
@@ -97,12 +96,12 @@ struct MonthlyReview: View {
 
     private func row(_ i: Review.Item) -> some View {
         HStack(alignment: .center, spacing: 12) {
-            VStack(alignment: .leading, spacing: 3) {
+            VStack(alignment: .leading, spacing: 4) {
                 Text(i.what).font(.ui(size: 13, weight: .semibold)).foregroundStyle(Palette.ink)
                 Text(i.why).font(.ui(size: 11.5)).foregroundStyle(Palette.soft).fixedSize(horizontal: false, vertical: true)
                 if let c = i.command, settled[i.id] == nil { Text(c).font(.ui(size: 11.5, design: .monospaced)).foregroundStyle(Palette.faint).textSelection(.enabled) }
             }
-            Spacer(minLength: 10)
+            Spacer(minLength: 8)
             if let s = settled[i.id] {
                 Text(s == "Done" ? Self.doneWords(i) : s).font(.ui(size: 13, weight: .medium)).foregroundStyle(s.hasPrefix("Kept") ? Palette.faint : Palette.green)
             } else {
@@ -110,7 +109,7 @@ struct MonthlyReview: View {
                 if i.argv != nil { Button(i.action ?? "Tidy") { Task { await act(i) } }.buttonStyle(MintButton()).disabled(working) }
             }
         }
-        .padding(.horizontal, 14).padding(.vertical, 11)
+        .padding(.horizontal, 16).padding(.vertical, 12)
     }
 
     private func load() async {

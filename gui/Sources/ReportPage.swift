@@ -113,11 +113,10 @@ struct ReportPage: View {
             if files > 0 {
                 Hairline()
                 sentence(Text(Fmt.count(files, "key file")).fontWeight(.semibold).foregroundColor(Palette.ink) + Text(" on this Mac that any program can read. Clean up lists \(files == 1 ? "it" : "them").").foregroundColor(Palette.soft), tone: Palette.amberFill)
-                    .padding(.horizontal, 16).padding(.vertical, 10)
+                    .padding(.horizontal, 16).padding(.vertical, 12)
             }
         }
-        .background(Palette.box, in: HomeTiles.shape)
-        .overlay(HomeTiles.shape.strokeBorder(Palette.separator))
+        .boxed()
     }
 
     /// What else the report found: sign-ins that tools keep for themselves, copies, history. Each says what puts it right.
@@ -129,8 +128,7 @@ struct ReportPage: View {
                 .padding(.horizontal, 16).padding(.vertical, 12)
             ForEach(rows) { r in Hairline(); row(r, tone: r.place.temporary == true ? Palette.track : Palette.amberFill) }
         }
-        .background(Palette.box, in: HomeTiles.shape)
-        .overlay(HomeTiles.shape.strokeBorder(Palette.separator))
+        .boxed()
     }
 
     /// A dot and one sentence.
@@ -161,9 +159,9 @@ struct ReportPage: View {
                 if let fix = r.fix, !fix.isEmpty, fix != c { SaidLine(text: KeyWords.sentence(Outside.text(fix, max: 300)), command: c.flatMap { fix.contains($0) ? $0 : nil }) }
                 if let c, r.fix?.contains(c) != true || r.fix == c { SaidLine(text: "Fix: \(Outside.text(c, max: 200))", command: c) }
             }
-            .padding(.leading, 21)
+            .padding(.leading, 9 + 12) // under the words, past the dot
         }
-        .padding(.horizontal, 16).padding(.vertical, 10)
+        .padding(.horizontal, 16).padding(.vertical, 12)
         .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityElement(children: .contain)
     }
@@ -181,14 +179,13 @@ struct ReportPage: View {
                     need(Fmt.count(off, "AI agent"), off == 1 ? "isn\u{2019}t guarded yet." : "aren\u{2019}t guarded yet.", button: "Open Agents") { nav.go(.integrations) }
                 }
             }
-            .background(Palette.box, in: HomeTiles.shape)
-            .overlay(HomeTiles.shape.strokeBorder(Palette.separator))
+            .boxed()
         }
     }
 
     private func need(_ name: String, _ says: String, button: String, act: @escaping () -> Void) -> some View {
         HStack(spacing: 12) {
-            sentence(Text(name).fontWeight(.semibold).foregroundColor(Palette.ink) + Text(" " + says).foregroundColor(Palette.soft), tone: Palette.amberFill)
+            sentence(Said(name, weight: .semibold).fontWeight(.semibold).foregroundColor(Palette.ink) + Said(" " + says).foregroundColor(Palette.soft), tone: Palette.amberFill)
             Button(button, action: act).buttonStyle(HomeButton()).accessibilityLabel("\(button): \(name) \(says)")
         }
         .padding(.horizontal, 16).padding(.vertical, 6).frame(minHeight: S(48))
@@ -201,9 +198,9 @@ struct ReportPage: View {
     @ViewBuilder private func fine(_ f: Full) -> some View {
         let lines = fineLines(f)
         if !lines.isEmpty {
-            VStack(alignment: .leading, spacing: 7) {
+            VStack(alignment: .leading, spacing: 8) {
                 ForEach(lines, id: \.self) { l in
-                    HStack(alignment: .firstTextBaseline, spacing: 10) {
+                    HStack(alignment: .firstTextBaseline, spacing: 8) {
                         Image(systemName: "checkmark").font(.ui(size: 10, weight: .bold)).foregroundStyle(Palette.green).frame(width: 11).accessibilityHidden(true)
                         Text(l).font(.ui(size: 13)).foregroundStyle(Palette.soft).fixedSize(horizontal: false, vertical: true)
                     }
@@ -211,7 +208,7 @@ struct ReportPage: View {
             }
             .padding(.horizontal, 16).padding(.vertical, 12)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .overlay(HomeTiles.shape.strokeBorder(Palette.separator))
+            .overlay(Palette.card.strokeBorder(Palette.separator))
             .accessibilityElement(children: .combine).accessibilityLabel("What is fine: " + lines.joined(separator: " "))
         }
     }
@@ -241,8 +238,7 @@ struct ReportPage: View {
             Hairline()
             line("pdf", "Save it", "One page: the counts, the weeks and those numbers.", button: "Save as PDF\u{2026}", act: { savePDF() }) { EmptyView() }
         }
-        .background(Palette.box, in: HomeTiles.shape)
-        .overlay(HomeTiles.shape.strokeBorder(Palette.separator))
+        .boxed()
     }
 
     /// "In plain text: 14 on 3 Oct, 7 now." The report's own count, which has sign-ins in it too.
@@ -289,22 +285,22 @@ struct ReportPage: View {
                 .frame(height: 72, alignment: .bottom)
             }
             .accessibilityElement().accessibilityLabel("Keys in plain text and in Ocluso, by week").accessibilityValue(w.map { "\($0.at.formatted(.dateTime.day().month())): \($0.plain) plain, \($0.stored) stored" }.joined(separator: "; "))
-            HStack(spacing: 14) {
-                HStack(spacing: 5) { RoundedRectangle(cornerRadius: 2).fill(Palette.amberFill).frame(width: 8, height: 8); Text("in plain text") }
-                HStack(spacing: 5) { RoundedRectangle(cornerRadius: 2).fill(Palette.mintFill).frame(width: 8, height: 8); Text("in Ocluso") }
+            HStack(spacing: 12) {
+                HStack(spacing: 6) { RoundedRectangle(cornerRadius: 2).fill(Palette.amberFill).frame(width: 8, height: 8); Text("in plain text") }
+                HStack(spacing: 6) { RoundedRectangle(cornerRadius: 2).fill(Palette.mintFill).frame(width: 8, height: 8); Text("in Ocluso") }
                 Spacer()
                 if let a = w.first, let b = w.last { Text("\(a.at.formatted(.dateTime.day().month(.abbreviated))) to \(b.at.formatted(.dateTime.day().month(.abbreviated)))") }
             }
             .font(.ui(size: 11.5)).foregroundStyle(Palette.faint)
         }
-        .padding(14).background(Palette.window, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+        .padding(16).background(Palette.window, in: Palette.control)
     }
 
     /// The shareable numbers as the CLI prints them, and the button that copies them.
     private var numbers: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: 12) {
             Text(sumText.isEmpty ? "\u{2026}" : sumText).font(.mono(size: 11.5)).foregroundStyle(Palette.soft).textSelection(.enabled)
-                .padding(12).frame(maxWidth: .infinity, alignment: .leading).background(Palette.window, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                .padding(12).frame(maxWidth: .infinity, alignment: .leading).background(Palette.window, in: Palette.control)
             Button(copied ? "Copied" : "Copy") {
                 NSPasteboard.general.clearContents(); NSPasteboard.general.setString(sumText, forType: .string)
                 copied = true
@@ -393,15 +389,15 @@ private struct PDFSheet: View {
     let weeks: [ReportPage.Week]
     let text: String
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            Text("ocluso report").font(.ui(size: 24, weight: .bold))
+        VStack(alignment: .leading, spacing: 16) {
+            Text("ocluso report").font(.ui(size: 24, weight: .semibold))
             Text(Date().formatted(date: .long, time: .shortened)).font(.ui(size: 11.5)).foregroundStyle(.secondary)
             Text(counts).font(.ui(size: 13)).fixedSize(horizontal: false, vertical: true)
             if weeks.count > 1 { Text("By week: " + weeks.map { "\($0.at.formatted(.dateTime.day().month())): \($0.plain) plain, \($0.stored) stored" }.joined(separator: " · ")).font(.ui(size: 11.5)) }
             Text(text).font(.ui(size: 11.5, design: .monospaced))
-            Text("Numbers only: no key, name, file, folder or computer. The same as ocluso report --summary.").font(.ui(size: 10)).foregroundStyle(.secondary)
+            Text("Numbers only: no key, name, file, folder or computer. The same as ocluso report --summary.").font(.ui(size: 11.5)).foregroundStyle(.secondary)
         }
-        .padding(40).frame(width: 612, alignment: .leading).background(.white).foregroundStyle(.black)
+        .padding(32).frame(width: 612, alignment: .leading).background(.white).foregroundStyle(.black)
         .environment(\.colorScheme, .light)
     }
 }

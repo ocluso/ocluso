@@ -12,7 +12,7 @@ struct ServerCards: View {
     @ObservedObject private var nav = Nav.shared
 
     var body: some View {
-        let width = min(nav.width, S(1120)) - 56
+        let width = min(nav.width, S(1120)) - 2 * Space.page
         let cols = servers.count > 1 && width >= 2 * S(400) + 12 ? 2 : 1 // a lone server has the row to itself
         let opened = servers.first { $0.id == open }
         let rest = servers.filter { $0.id != open }
@@ -51,7 +51,6 @@ struct ServerCard: View {
     @EnvironmentObject private var store: TokenStore
     @ObservedObject private var nav = Nav.shared
 
-    private static let shape = RoundedRectangle(cornerRadius: 12, style: .continuous)
     private var app: String { server.appName ?? "An app" }
     private var plain: Bool { server.status == "exposed" }
     private var needsYou: Bool { plain || server.status == "check" }
@@ -66,8 +65,7 @@ struct ServerCard: View {
             if isOpen { opened.padding(.horizontal, 16).padding(.bottom, 16).transition(.opacity) }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .background(Palette.box, in: Self.shape)
-        .overlay(Self.shape.strokeBorder(isOpen ? Palette.mintEdge : needsYou ? Palette.amberEdge : Palette.separator))
+        .boxed(edge: isOpen ? Palette.mintEdge : needsYou ? Palette.amberEdge : Palette.separator)
         .modifier(Lift(on: !isOpen))
     }
 
@@ -77,7 +75,7 @@ struct ServerCard: View {
         HStack(alignment: .top, spacing: 12) {
             // The app that starts it, as its mark.
             ToolMark(id: app.lowercased().replacingOccurrences(of: " ", with: "-"), size: 28).accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 5) {
+            VStack(alignment: .leading, spacing: 4) {
                 HStack(spacing: 8) {
                     Text(server.heading).font(.ui(size: 13, weight: .semibold)).foregroundStyle(Palette.ink).lineLimit(1).truncationMode(.middle)
                     StateChip(text: Self.state(server).0, tone: Self.state(server).1)
@@ -201,7 +199,7 @@ struct ServerCard: View {
             .frame(minWidth: 28, maxWidth: S(96)).frame(height: height).accessibilityHidden(true)
             VStack(spacing: gap) {
                 ForEach(top, id: \.self) { k in key(k, height: boxH) }
-                if more > 0 { Text("\(more) more").font(.ui(size: 11.5)).foregroundStyle(Palette.faint).frame(maxWidth: .infinity, minHeight: boxH, alignment: .leading).padding(.leading, 10) }
+                if more > 0 { Text("\(more) more").font(.ui(size: 11.5)).foregroundStyle(Palette.faint).frame(maxWidth: .infinity, minHeight: boxH, alignment: .leading).padding(.leading, 12) }
             }
             .frame(minWidth: 150, maxWidth: S(320))
         }
@@ -222,13 +220,13 @@ struct ServerCard: View {
     }
 
     private func box(_ name: String, _ says: String, mono: Bool, tone: Color, edge: Color, height: CGFloat) -> some View {
-        VStack(alignment: .leading, spacing: 1) {
+        VStack(alignment: .leading, spacing: 2) {
             Text(name).font(mono ? .mono(size: 13, weight: .semibold) : .ui(size: 13, weight: .semibold)).foregroundStyle(Palette.ink).lineLimit(1).truncationMode(.middle)
             Text(says).font(.ui(size: 11.5)).foregroundStyle(tone).lineLimit(1).truncationMode(.middle)
         }
-        .padding(.horizontal, 10).frame(maxWidth: .infinity, minHeight: height, maxHeight: height, alignment: .leading)
-        .background(Palette.window, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(edge))
+        .padding(.horizontal, 12).frame(maxWidth: .infinity, minHeight: height, maxHeight: height, alignment: .leading)
+        .background(Palette.window, in: Palette.control)
+        .overlay(Palette.control.strokeBorder(edge))
         .accessibilityElement(children: .combine)
     }
 }

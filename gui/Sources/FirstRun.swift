@@ -20,7 +20,7 @@ struct Welcome: View {
             GeometryReader { g in
                 Scroll {
                     VStack(alignment: .leading, spacing: 0) { page(wide: g.size.width > 860) }
-                        .padding(.horizontal, g.size.width > 860 ? 56 : 28).padding(.top, 32).padding(.bottom, 40)
+                        .padding(.horizontal, g.size.width > 860 ? 56 : 24).padding(.top, 32).padding(.bottom, 32)
                         .frame(maxWidth: 980, alignment: .leading).frame(maxWidth: .infinity)
                 }
             }
@@ -43,7 +43,7 @@ struct Welcome: View {
     private var header: some View {
         GeometryReader { g in
             let wide = g.size.width > 860
-            HStack(spacing: wide ? 18 : 8) {
+            HStack(spacing: wide ? 16 : 8) {
                 Text(run.again ? "Set up this Mac" : "Welcome to Ocluso").font(.ui(size: 13, weight: .semibold)).foregroundStyle(Palette.ink).lineLimit(1)
                 Spacer(minLength: 8)
                 ForEach(1...5, id: \.self) { i in
@@ -59,14 +59,14 @@ struct Welcome: View {
                     }
                 }
             }
-            .padding(.horizontal, 20).frame(maxHeight: .infinity)
+            .padding(.horizontal, 24).frame(maxHeight: .infinity)
             .accessibilityElement().accessibilityLabel("Step \(step) of 5: \(Self.names[step - 1])")
         }
         .frame(height: S(48))
     }
 
     private var footer: some View {
-        HStack(spacing: 10) {
+        HStack(spacing: 8) {
             if step < 5 {
                 Button(run.again ? "Close" : "Skip setup") { run.leave() }.buttonStyle(.plain).foregroundStyle(Palette.faint).disabled(store.settingUp)
                     .help(run.again ? "" : "Plain ocluso in a terminal starts it again")
@@ -74,11 +74,11 @@ struct Welcome: View {
             Spacer()
             if step == 1 { Text("Next it only looks. Nothing changes until you say so.").font(.ui(size: 13)).foregroundStyle(Palette.faint).lineLimit(2) }
             if step > 1, step != 4 || run.phase != .moving {
-                Button("Back") { step -= 1 }.buttonStyle(PillButton()).disabled(store.settingUp || step == 4 && run.phase == .moved)
+                Button("Back") { step -= 1 }.buttonStyle(MainButton(strong: false)).disabled(store.settingUp || step == 4 && run.phase == .moved)
             }
             main
         }
-        .padding(.horizontal, 20).padding(.vertical, 14)
+        .padding(.horizontal, 24).padding(.vertical, 12)
     }
 
     @ViewBuilder private var main: some View {
@@ -109,10 +109,10 @@ struct Welcome: View {
 
     private func title(_ t: Text, _ lead: String) -> some View {
         VStack(alignment: .leading, spacing: 6) {
-            t.font(.ui(size: 24, weight: .bold)).tracking(-0.3).fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader)
+            t.font(.ui(size: 24, weight: .semibold)).fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader)
             Text(lead).font(.ui(size: 13)).foregroundStyle(Palette.soft).fixedSize(horizontal: false, vertical: true)
         }
-        .padding(.bottom, 22)
+        .padding(.bottom, 24)
     }
 
     @ViewBuilder private func page(wide: Bool) -> some View {
@@ -166,7 +166,7 @@ struct Welcome: View {
                 HStack(spacing: 12) {
                     Group {
                         if !p.done { ProgressView().controlSize(.small) }
-                        else if p.found > 0 { Image(systemName: "exclamationmark.circle.fill").foregroundStyle(Palette.amberFill) }
+                        else if p.found > 0 { Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(Palette.amber) }
                         else if p.skipped { Image(systemName: "minus.circle").foregroundStyle(Palette.faint) }
                         else { Image(systemName: "checkmark.circle.fill").foregroundStyle(Palette.green) }
                     }
@@ -175,11 +175,11 @@ struct Welcome: View {
                     Spacer()
                     Text(p.result).font(.ui(size: 13)).foregroundStyle(p.found > 0 ? Palette.amber : Palette.faint)
                 }
-                .padding(.horizontal, 16).padding(.vertical, 11)
+                .padding(.horizontal, 16).padding(.vertical, 12)
                 .accessibilityElement(children: .combine)
             }
         }
-        .background(Palette.box, in: Palette.card).overlay(Palette.card.strokeBorder(Palette.separator))
+        .boxed()
         if let e = run.error { InlineError(text: e).padding(.top, 12); Button("Try again") { Task { await run.load() } }.buttonStyle(PillButton()).padding(.top, 8) }
     }
 
@@ -209,7 +209,7 @@ struct Welcome: View {
                   "Move \(run.exposed == 1 ? "it" : "them") into \(store.addedKeysLabel). Each goes only to the commands that need it, so your tools work as before.")
             // Where they go is chosen here, before anything moves: every store by its name.
             if run.phase == .plan { StoreChooser(label: "Keep keys in", plain: true).padding(.bottom, 16) }
-            if run.phase == .plan { CarePicker().padding(.bottom, 14) }
+            if run.phase == .plan { CarePicker().padding(.bottom, 16) }
             SetupRows(wide: wide)
             VStack(alignment: .leading, spacing: 12) {
                 if run.phase == .plan, !run.levelSummary.isEmpty {
@@ -224,8 +224,8 @@ struct Welcome: View {
                 // What the look covered, said where you decide: a key somewhere else is still there.
                 Text("Looked in your shell files, history, MCP settings and the projects Ocluso knows. Not in other folders, Documents or Desktop.")
                     .font(.ui(size: 11.5)).foregroundStyle(Palette.faint).fixedSize(horizontal: false, vertical: true)
-                    .padding(.horizontal, 14).padding(.vertical, 10).frame(maxWidth: .infinity, alignment: .leading)
-                    .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(Palette.separator, style: StrokeStyle(lineWidth: 1, dash: [4, 3])))
+                    .padding(.horizontal, 16).padding(.vertical, 12).frame(maxWidth: .infinity, alignment: .leading)
+                    .overlay(Palette.card.strokeBorder(Palette.separator, style: StrokeStyle(lineWidth: 1, dash: [4, 3])))
                 if run.phase == .plan { PageHint("firstrun-move", "Untick a key to leave it where it is.") }
                 Seatbelt()
             }
@@ -255,7 +255,7 @@ struct Welcome: View {
                 .padding(.horizontal, 16).padding(.vertical, 12)
             }
         }
-        .background(Palette.box, in: Palette.card).overlay(Palette.card.strokeBorder(Palette.separator))
+        .boxed()
         let absent = store.tools.filter { $0.status == "not_installed" }.map(\.name)
         if !absent.isEmpty {
             Text("Not on this Mac: \(absent.formatted(.list(type: .and))).")
@@ -277,11 +277,11 @@ struct Welcome: View {
         title(moved > 0 ? Text("\(Fmt.count(moved, "key")) out of plain text. ").foregroundColor(Palette.mint) + Text("See it work.") : Text("See it work."),
               "Kept in \(store.addedKeysLabel) now. Each goes only to what you chose.")
         if moved > 0, let name = run.rows.first(where: { $0.on })?.name {
-            HStack(alignment: .top, spacing: 14) {
+            HStack(alignment: .top, spacing: 12) {
                 shell("Before", "$ echo $\(name)", "the key itself  ← any program could read this", Palette.amber)
                 shell("Now", "$ echo $\(name)", "(empty)", Palette.mint)
             }
-            .padding(.bottom, 18)
+            .padding(.bottom, 16)
         }
         Proof(wide: wide, framed: true)
         // Optional, and last: nothing before it depends on it.
@@ -293,19 +293,19 @@ struct Welcome: View {
             Spacer(minLength: 8)
             Button("Set Up…") { plantingDecoys = true }.buttonStyle(MainButton(strong: false))
         }
-        .padding(16).background(Palette.box, in: Palette.card).overlay(Palette.card.strokeBorder(Palette.separator)).padding(.top, 22)
+        .padding(16).boxed().padding(.top, 24)
         .sheet(isPresented: $plantingDecoys) { DecoySetupSheet { plantingDecoys = false } }
     }
 
     private func shell(_ title: String, _ command: String, _ result: String, _ tone: Color) -> some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text(title).font(.ui(size: 11.5, weight: .semibold)).foregroundStyle(Palette.soft)
+            Text(title).font(.ui(size: 13, weight: .semibold)).foregroundStyle(Palette.ink)
             VStack(alignment: .leading, spacing: 4) {
                 Text(command).foregroundStyle(Palette.ink)
                 Text(result).foregroundStyle(tone)
             }
             .font(.mono(size: 13)).padding(12).frame(maxWidth: .infinity, alignment: .leading)
-            .background(Palette.field, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+            .background(Palette.field, in: Palette.control)
         }
         .frame(maxWidth: .infinity)
     }

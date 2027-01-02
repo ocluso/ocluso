@@ -78,7 +78,7 @@ struct CodeLines: View {
             Text(r.number.map(String.init) ?? "").foregroundStyle(Theme.faint).frame(width: S(CGFloat(digits) * 7.5 + 14), alignment: .trailing).accessibilityHidden(true)
             if signs { Text(r.op == "-" ? "\u{2212}" : r.op).foregroundStyle(r.op == "-" ? Theme.bad : Theme.good).frame(width: S(20)).accessibilityLabel(r.op == "-" ? "Removed" : (r.op == "+" ? "Added" : "")) }
             else { Spacer().frame(width: 12) }
-            Self.text(r.text.replacingOccurrences(of: "\t", with: "    ")).fixedSize().padding(.trailing, 14)
+            Self.text(r.text.replacingOccurrences(of: "\t", with: "    ")).fixedSize().padding(.trailing, 16)
             Spacer(minLength: 0)
         }
         .font(.ui(size: 11.5, design: .monospaced)).frame(height: S(Self.line)).frame(maxWidth: .infinity, alignment: .leading)
@@ -100,7 +100,7 @@ private struct FileBar<Trailing: View>: View {
     @ViewBuilder var trailing: Trailing
     var body: some View {
         HStack(spacing: 8) {
-            Image(systemName: "doc.text").font(.ui(size: 12)).foregroundStyle(Theme.soft).accessibilityHidden(true)
+            Image(systemName: "doc.text").font(.ui(size: 13)).foregroundStyle(Theme.soft).accessibilityHidden(true)
             Text(Folder.short(path)).font(.ui(size: 13, design: .monospaced)).foregroundStyle(Theme.ink).lineLimit(1).truncationMode(.middle).textSelection(.enabled).help(path)
             if !note.isEmpty { Text(note).font(.ui(size: 11.5)).foregroundStyle(Theme.soft).lineLimit(1).fixedSize() }
             Spacer(minLength: 8)
@@ -122,7 +122,7 @@ struct ChangeView: View {
             Hairline()
             CodeLines(rows: picked == 0 ? change.before : (picked == 1 ? change.after : change.changes), signs: picked == 2, maxHeight: maxHeight)
         }
-        .card()
+        .boxed()
     }
 }
 
@@ -155,7 +155,7 @@ struct FileCard: View {
             }
             if waits {
                 Hairline()
-                HStack(spacing: 10) {
+                HStack(spacing: 8) {
                     Text("macOS may ask before Ocluso looks in this folder.").font(.ui(size: 13)).foregroundStyle(Theme.soft)
                     Spacer(minLength: 8)
                     Button("Show the File") { asked = true }.buttonStyle(PillButton())
@@ -169,7 +169,7 @@ struct FileCard: View {
                 if view == 1, let c = s.changes, c.indices.contains(which) { changed(c) } else { file(s) }
             }
         }
-        .card()
+        .boxed()
         .task(id: "\(path) \(server ?? "") \(asked) \(store.activityRevision)") { if !waits { await load() } }
     }
 
@@ -186,7 +186,7 @@ struct FileCard: View {
         else { CodeLines(rows: lines.map { CodeRow(number: $0.n, text: $0.text) }, maxHeight: tall ? 520 : 380) }
         if part != nil, s.total > (part?.count ?? 0) || lines.count < s.total {
             Hairline()
-            HStack(spacing: 10) {
+            HStack(spacing: 8) {
                 if part != nil { Button(whole ? "Show only this server" : "Show the whole file (\(Fmt.count(s.total, "line")))") { whole.toggle() }.buttonStyle(LinkButton()) }
                 if whole || part == nil, lines.count < s.total { Text("Lines \(lines.first?.n ?? 0)\u{2013}\(lines.last?.n ?? 0) of \(s.total)").font(.ui(size: 11.5)).foregroundStyle(Theme.soft) }
                 Spacer(minLength: 0)
@@ -241,12 +241,12 @@ struct FileSheet: View {
     var server: String?
     @Environment(\.dismiss) private var dismiss
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
+        VStack(alignment: .leading, spacing: 16) {
             SheetTop(title: (path as NSString).lastPathComponent, same: "ocluso view \(Folder.short(path))", intro: "Keys show as dots. Nothing here changes the file.")
             FileCard(path: path, server: server, tall: true)
             HStack { Spacer(); Button("Done") { dismiss() }.keyboardShortcut(.cancelAction).buttonStyle(MintButton()) }
         }
-        .padding(.horizontal, 24).padding(.top, 22).padding(.bottom, 18).frame(width: 760).fixedSize(horizontal: false, vertical: true).background(Palette.window)
+        .padding(.horizontal, 24).padding(.top, 24).padding(.bottom, 16).frame(width: 760).fixedSize(horizontal: false, vertical: true).background(Palette.window)
     }
 }
 

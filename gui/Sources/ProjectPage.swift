@@ -70,8 +70,7 @@ struct ProjectTop: View {
                     Spacer(minLength: 8)
                 }
             }
-            if !lanes.isEmpty { BackToDetailed() }
-            let side = nav.width < 700 ? AnyLayout(VStackLayout(alignment: .leading, spacing: 14)) : AnyLayout(HStackLayout(alignment: .top, spacing: 14))
+            let side = nav.width < 700 ? AnyLayout(VStackLayout(alignment: .leading, spacing: 16)) : AnyLayout(HStackLayout(alignment: .top, spacing: 12))
             side {
                 group("Only for this project", "Refused in any other folder", k.own,
                       empty: "None. A key you add with “Only this project” is given here and refused everywhere else.")
@@ -91,7 +90,7 @@ struct ProjectTop: View {
         let sides = narrow ? AnyLayout(VStackLayout(alignment: .leading, spacing: 12)) : AnyLayout(HStackLayout(alignment: .top, spacing: 16))
         return sides {
             VStack(alignment: .leading, spacing: 8) {
-                HStack(spacing: 10) {
+                HStack(spacing: 8) {
                     Text(Folder.name(folder)).font(.ui(size: 24, weight: .semibold)).foregroundStyle(Palette.ink).lineLimit(1).truncationMode(.middle)
                         .textSelection(.enabled).accessibilityAddTraits(.isHeader)
                     stateChip
@@ -160,9 +159,8 @@ struct ProjectTop: View {
                 .font(.ui(size: 13)).foregroundStyle(Palette.soft).fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity, alignment: .leading)
             Button(button, action: act).buttonStyle(HomeButton(strong: true)).disabled(store.loadState == .cliMissing).help(help)
         }
-        .padding(.horizontal, 16).padding(.vertical, 10)
-        .background(Palette.box, in: HomeTiles.shape)
-        .overlay(HomeTiles.shape.strokeBorder(bad ? Palette.red.opacity(0.5) : Palette.amberEdge))
+        .padding(.horizontal, 16).padding(.vertical, 12)
+        .boxed(edge: bad ? Palette.red.opacity(0.5) : Palette.amberEdge)
         .accessibilityElement(children: .contain)
     }
 
@@ -188,8 +186,7 @@ struct ProjectTop: View {
                     talk(l, hot: hot)
                 }
             }
-            .background(Palette.box, in: HomeTiles.shape)
-            .overlay(HomeTiles.shape.strokeBorder(Palette.separator))
+            .boxed()
         }
     }
 
@@ -198,7 +195,7 @@ struct ProjectTop: View {
         let name = you ? "You, in Terminal" : names.name(l.session).map { "\(Agents.label(l.actor)) \u{00B7} \(Outside.text($0, max: 80))" } ?? Agents.label(l.actor)
         let used = l.reach.filter { $0.value.uses > 0 }.keys.sorted()
         let stopped = l.reach.values.reduce(0) { $0 + $1.stopped }
-        let did = Text(used.isEmpty ? " used no key." : " used \(AgentPage.names(used, max: 2)) \(Fmt.count(l.total, "time")).")
+        let did = Said(used.isEmpty ? " used no key." : " used \(AgentPage.names(used, max: 2)) \(Fmt.count(l.total, "time")).")
         let no = Text(stopped == 0 ? "" : stopped == 1 ? " 1 command was stopped or refused." : " \(stopped) commands were stopped or refused.").foregroundColor(Palette.red)
         let far = Text(hot.contains(l.id) ? " Far above its usual rate." : "").foregroundColor(Palette.amber)
         return HStack(spacing: 12) {
@@ -242,13 +239,12 @@ struct ProjectTop: View {
                 Text(empty).font(.ui(size: 11.5)).foregroundStyle(Palette.faint).fixedSize(horizontal: false, vertical: true).padding(16)
             }
             ForEach(Array(names.enumerated()), id: \.element) { i, k in
-                if i > 0 { Divider().padding(.leading, 34) }
+                if i > 0 { Divider().padding(.leading, 32) }
                 keyRow(k)
             }
         }
         .frame(maxWidth: .infinity, alignment: .topLeading)
-        .background(Palette.box, in: Palette.card)
-        .overlay(Palette.card.strokeBorder(Palette.separator))
+        .boxed()
     }
 
     private func keyRow(_ k: String) -> some View {
@@ -258,9 +254,9 @@ struct ProjectTop: View {
         let tone: Color = missing ? Palette.red : t?.rank == 0 ? Palette.red : t?.needsAttention == true ? Palette.amberFill : Palette.green
         let state = missing ? "not in Ocluso" : [p?.uses.flatMap { $0 > 0 ? Fmt.count($0, "time") : nil }, p?.last.map { Fmt.ago($0) }].compactMap { $0 }.joined(separator: ", ")
         return Button { if missing { store.show(sheet: .addNamed(k)) } else { nav.open(.key(k)) } } label: {
-            HStack(spacing: 10) {
+            HStack(spacing: 8) {
                 RoundedRectangle(cornerRadius: 2).fill(tone).frame(width: 8, height: 8)
-                VStack(alignment: .leading, spacing: 1) {
+                VStack(alignment: .leading, spacing: 2) {
                     Text(k).font(.mono(size: 11.5, weight: .semibold)).foregroundStyle(Palette.ink).lineLimit(1).truncationMode(.middle)
                     let how = p.map(FolderRow.how) ?? (listedKeys.contains(k) ? "listed in .ocluso.toml" : "")
                     if !how.isEmpty { Text(how).font(.ui(size: 11.5)).foregroundStyle(Palette.faint).lineLimit(1) }
@@ -268,7 +264,7 @@ struct ProjectTop: View {
                 Spacer(minLength: 8)
                 Text(missing ? "Add it" : state).font(.ui(size: 11.5)).foregroundStyle(missing ? Palette.mint : Palette.soft).fixedSize()
             }
-            .padding(.horizontal, 16).padding(.vertical, 9).contentShape(Rectangle())
+            .padding(.horizontal, 16).padding(.vertical, 8).contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .help(missing ? "Add \(k)" : "Open \(k)")
@@ -281,7 +277,7 @@ struct ProjectTop: View {
                 Text("What the repository asks for").font(.ui(size: 13, weight: .semibold)).foregroundStyle(Palette.ink)
                 ForEach(here) { p in
                     HStack(alignment: .firstTextBaseline, spacing: 8) {
-                        (Text(fileLabel(p)).font(.mono(size: 13)) + Text(" " + Self.asks(p)))
+                        (Text(fileLabel(p)).font(.mono(size: 13)) + Said(" " + Self.asks(p)))
                             .font(.ui(size: 13)).foregroundStyle(Palette.soft).fixedSize(horizontal: false, vertical: true)
                         Spacer(minLength: 8)
                         if p.waits, p.id != project?.id {
@@ -293,8 +289,7 @@ struct ProjectTop: View {
             }
             .padding(.horizontal, 16).padding(.vertical, 12)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Palette.box, in: Palette.card)
-            .overlay(Palette.card.strokeBorder(Palette.separator))
+            .boxed()
         }
     }
 

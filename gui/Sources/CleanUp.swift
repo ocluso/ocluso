@@ -156,17 +156,17 @@ struct SSHKeyGroups: View {
         return VStack(spacing: 0) {
             HStack(spacing: 12) {
                 Tick(on: on == l.count, some: on > 0, label: "All \(l.count): \(title)") { clean.toggle(l) }
-                VStack(alignment: .leading, spacing: 1) {
+                VStack(alignment: .leading, spacing: 2) {
                     Text("\(title) · \(l.count)").font(.ui(size: 13, weight: .semibold)).foregroundStyle(Theme.ink).accessibilityAddTraits(.isHeader)
                     Text(text).font(.ui(size: 11.5)).foregroundStyle(Theme.soft).fixedSize(horizontal: false, vertical: true)
                 }
                 Spacer(minLength: 0)
             }
-            .padding(.horizontal, 14).padding(.vertical, 10).background(Theme.pane)
+            .padding(.horizontal, 16).padding(.vertical, 12).background(Theme.pane)
             ForEach(l) { f in Hairline(); SSHKeyRow(file: f) }
         }
         .disabled(clean.progress != nil || store.loadState == .cliMissing)
-        .card()
+        .boxed()
     }
 }
 
@@ -178,9 +178,9 @@ private struct Tick: View {
     let act: () -> Void
     var body: some View {
         Button(action: act) {
-            RoundedRectangle(cornerRadius: 4).fill(on || some ? Theme.accent : Theme.field)
-                .overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(on || some ? Theme.accent : Theme.edge))
-                .overlay { if on || some { Image(systemName: on ? "checkmark" : "minus").font(.ui(size: 9, weight: .heavy)).foregroundStyle(Theme.bg) } }
+            Palette.mark.fill(on || some ? Theme.accent : Theme.field)
+                .overlay(Palette.mark.strokeBorder(on || some ? Theme.accent : Theme.edge))
+                .overlay { if on || some { Image(systemName: on ? "checkmark" : "minus").font(.ui(size: 10, weight: .heavy)).foregroundStyle(Theme.bg) } }
                 .frame(width: S(16), height: S(16)).contentShape(Rectangle().inset(by: -6))
         }
         .buttonStyle(.plain).accessibilityLabel(label).accessibilityValue(on ? "ticked" : (some ? "partly ticked" : "not ticked"))
@@ -214,7 +214,7 @@ private struct SSHKeyRow: View {
             Menu { menu } label: { Image(systemName: "ellipsis").foregroundStyle(Theme.faint).frame(width: S(22), height: S(22)).contentShape(Rectangle()) }
                 .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize().accessibilityLabel("More for \(file.file)")
         }
-        .padding(.horizontal, 14).padding(.vertical, 5).frame(minHeight: S(38))
+        .padding(.horizontal, 16).padding(.vertical, 4).frame(minHeight: S(38))
         .background(on ? Theme.selection : (over ? Theme.hover : .clear))
         .contentShape(Rectangle()).onTapGesture { clean.toggle(file) }.onHover { over = $0 }
         .contextMenu { menu }
@@ -240,10 +240,10 @@ struct CleanUpBar: View {
         if n > 0 || clean.progress != nil || clean.done != nil || !clean.problems.isEmpty {
             VStack(spacing: 0) {
                 Hairline()
-                HStack(spacing: 10) {
+                HStack(spacing: 8) {
                     VStack(alignment: .leading, spacing: 2) {
                         if let p = clean.progress { HStack(spacing: 8) { ProgressView().controlSize(.small); Text(p) } }
-                        else if let d = clean.done { Label(d.text, systemImage: clean.problems.isEmpty ? "checkmark" : "exclamationmark.triangle").foregroundStyle(clean.problems.isEmpty ? Theme.good : Theme.warn) }
+                        else if let d = clean.done { Label(d.text, systemImage: clean.problems.isEmpty ? "checkmark" : "exclamationmark.triangle.fill").foregroundStyle(clean.problems.isEmpty ? Theme.good : Theme.warn) }
                         else if n > 0 { Text("\(Fmt.count(n, "key")) selected") }
                         if clean.progress == nil, clean.done == nil, out > 0 { Text("\(out == n ? (n == 1 ? "It is" : "They are") : "\(out) of them \(out == 1 ? "is" : "are")") left out of Protect: another tool may need the file.").font(.ui(size: 11.5)).foregroundStyle(Theme.warn).fixedSize(horizontal: false, vertical: true) }
                         ForEach(clean.problems.prefix(4), id: \.self) { Text($0).font(.ui(size: 11.5)).foregroundStyle(Theme.bad).lineLimit(2).textSelection(.enabled) }
@@ -261,7 +261,7 @@ struct CleanUpBar: View {
                         Button("Protect…") { store.sheet = .cleanUp(trash: false) }.buttonStyle(MainButton()).disabled(out == n)
                     } else { Button("Done") { clean.leave() }.buttonStyle(MainButton(strong: false)) }
                 }
-                .padding(.horizontal, 28).padding(.vertical, 11).frame(maxWidth: S(1120)).frame(maxWidth: .infinity)
+                .padding(.horizontal, 24).padding(.vertical, 12).frame(maxWidth: S(1120)).frame(maxWidth: .infinity)
             }
             .background(Theme.pane)
         }
@@ -276,13 +276,13 @@ struct CleanUpSheet: View {
     @State private var files: [KeyFound] = []
     var body: some View {
         let one = files.count == 1, n = one ? files[0].file : Fmt.count(files.count, "key"), busy = files.filter { $0.use?.hosts?.isEmpty == false || $0.use?.auto == true || $0.use?.named?.isEmpty == false }.count
-        VStack(alignment: .leading, spacing: 14) {
+        VStack(alignment: .leading, spacing: 16) {
             Text(trash ? "Move \(n) to the Trash?" : "Protect \(n)?").font(.ui(size: 17, weight: .semibold)).foregroundStyle(Theme.ink).lineLimit(2).accessibilityAddTraits(.isHeader)
             say(trash ? "If a server accepts only \(one ? "this key" : "one of these"), you can't log in there without it. You can put \(one ? "it" : "them") back until you empty the Trash."
                 : "Ocluso stores \(one ? "the key" : "each key"), reads it back, and only then removes the file. ssh and git work as before. Tools that read the file itself, like Ansible, need it put back.")
             if trash, busy > 0 { Text(one ? "You may be using this key." : "You may be using \(busy == files.count ? "all" : "\(busy)") of these.").font(.ui(size: 13, weight: .medium)).foregroundStyle(Theme.warn) }
             ScrollView {
-                VStack(alignment: .leading, spacing: 4) { ForEach(files) { f in Text(([f.file] + (f.copies ?? []).map { ($0 as NSString).lastPathComponent }).joined(separator: ", and its copy ")).font(.ui(size: 13, design: .monospaced)).foregroundStyle(Theme.ink).lineLimit(1).truncationMode(.middle) } }.frame(maxWidth: .infinity, alignment: .leading).padding(10)
+                VStack(alignment: .leading, spacing: 4) { ForEach(files) { f in Text(([f.file] + (f.copies ?? []).map { ($0 as NSString).lastPathComponent }).joined(separator: ", and its copy ")).font(.ui(size: 13, design: .monospaced)).foregroundStyle(Theme.ink).lineLimit(1).truncationMode(.middle) } }.frame(maxWidth: .infinity, alignment: .leading).padding(12)
             }
             .frame(height: min(CGFloat(files.count) * S(20) + 22, 170)).background(Theme.field, in: Theme.shape)
             if trash { say("Servers go on accepting \(one ? "it" : "them"). Remove \(one ? "it" : "them") there too if you can.") }
@@ -293,7 +293,7 @@ struct CleanUpSheet: View {
                 else { Button("Protect") { dismiss(); Task { await clean.protect() } }.buttonStyle(MainButton()).keyboardShortcut(.defaultAction) }
             }
         }
-        .padding(22).frame(width: 460).background(Theme.paper)
+        .padding(24).frame(width: 460).background(Theme.paper)
         .onAppear { files = trash ? clean.keys : clean.protectable }
     }
     private func say(_ t: String) -> some View { Text(t).font(.ui(size: 13)).foregroundStyle(Theme.soft).fixedSize(horizontal: false, vertical: true) }

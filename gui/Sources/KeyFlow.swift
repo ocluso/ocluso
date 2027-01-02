@@ -44,7 +44,7 @@ struct KeyFlow: View {
     var title: String
     /// A lane that stays lit while the others dim, such as the conversation that went somewhere new.
     var lit: String?
-    var keyLine: String
+    var keyLine: Text
     var keyTone: Color = Palette.mint
     var now = Date()
     var openKey: (() -> Void)?
@@ -52,7 +52,7 @@ struct KeyFlow: View {
     @State private var focusLane: String?
 
     /// At most 8 places are drawn; the rest are counted in one more node.
-    init(key: String, lanes: [LaneData], hosts: [KeyHost], title: String, lit: String? = nil, keyLine: String, keyTone: Color = Palette.mint,
+    init(key: String, lanes: [LaneData], hosts: [KeyHost], title: String, lit: String? = nil, keyLine: Text, keyTone: Color = Palette.mint,
          now: Date = Date(), openKey: (() -> Void)? = nil, openHost: ((KeyHost) -> Void)? = nil) {
         (self.key, self.lanes, self.title, self.lit, self.keyLine, self.keyTone, self.now, self.openKey, self.openHost) = (key, lanes, title, lit, keyLine, keyTone, now, openKey, openHost)
         if hosts.count > 8 {
@@ -68,7 +68,7 @@ struct KeyFlow: View {
         }
     }
 
-    private var rowH: CGFloat { S(55) } // three lines of text, at any text size
+    private var rowH: CGFloat { S(58) } // three lines of text, at any text size
     private let label: CGFloat = 196, gap: CGFloat = 10, top: CGFloat = 28
     private let box = CGSize(width: 200, height: 96), hostW: CGFloat = 210
     /// From here the places it went are drawn; under it, chips below the picture say them.
@@ -89,8 +89,8 @@ struct KeyFlow: View {
                     keyBox.offset(x: boxX, y: keyY - box.height / 2)
                     ForEach(Array(hosts.enumerated()), id: \.element.id) { i, h in
                         Node(name: h.host, state: h.new ? "new place" + (h.uses > 0 ? " · \(Fmt.count(h.uses, "use"))" : "") : Fmt.count(h.uses, "use"),
-                             tone: h.new ? .new : .plain) { openHost?(h) }
-                            .frame(width: hostW).offset(x: boxX + box.width + lines, y: hostY(i))
+                             tone: h.new ? .new : .plain, width: hostW) { openHost?(h) }
+                            .offset(x: boxX + box.width + lines, y: hostY(i))
                     }
                 }
                 ForEach(Array(lanes.enumerated()), id: \.element.id) { i, l in
@@ -135,7 +135,7 @@ struct KeyFlow: View {
 
     private func header(track: CGFloat, lines: CGFloat, wide: Bool) -> some View {
         HStack(spacing: 0) {
-            Text(title.uppercased()).font(.ui(size: 10, weight: .medium)).tracking(0.8).foregroundStyle(Palette.dim).frame(width: label, alignment: .leading)
+            Text(title).font(.ui(size: 11.5, weight: .semibold)).foregroundStyle(Palette.faint).frame(width: label, alignment: .leading)
             HStack(spacing: 0) {
                 let all = axisLabels(lanes.first?.span ?? .day, now: now)
                 let axis = track < 220 ? [all.first, all.last].compactMap { $0 } : all
@@ -144,10 +144,10 @@ struct KeyFlow: View {
                     if i < axis.count - 1 { Spacer(minLength: 4) }
                 }
             }
-            .font(.ui(size: 10)).monospacedDigit().frame(width: track)
+            .font(.ui(size: 11.5)).monospacedDigit().frame(width: track)
             if wide {
                 Color.clear.frame(width: lines * 2 + box.width)
-                Text("WENT TO").font(.ui(size: 10, weight: .medium)).tracking(0.8).foregroundStyle(Palette.dim)
+                Text("Went to").font(.ui(size: 11.5, weight: .semibold)).foregroundStyle(Palette.faint)
             }
         }
         .frame(height: 16)
@@ -155,15 +155,15 @@ struct KeyFlow: View {
     }
 
     private func small(_ l: LaneData) -> some View {
-        VStack(alignment: .leading, spacing: 1) {
+        VStack(alignment: .leading, spacing: 2) {
             Text(l.title).font(.ui(size: 11.5, weight: .semibold)).foregroundStyle(Palette.ink).lineLimit(1)
-            Text(l.folder).font(.mono(size: 10)).foregroundStyle(Palette.faint).lineLimit(1).truncationMode(.middle)
-            Text(note(l)).font(.ui(size: 10, weight: .semibold)).foregroundStyle(l.id == lit ? Palette.blue : Palette.faint).lineLimit(1)
+            Text(l.folder).font(.mono(size: 11.5)).foregroundStyle(Palette.faint).lineLimit(1).truncationMode(.middle)
+            Text(note(l)).font(.ui(size: 11.5, weight: .semibold)).foregroundStyle(l.id == lit ? Palette.blue : Palette.faint).lineLimit(1)
         }
-        .padding(.horizontal, 10).padding(.vertical, 6)
+        .padding(.horizontal, 12).padding(.vertical, 6)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Palette.window.opacity(0.5), in: RoundedRectangle(cornerRadius: 9, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 9, style: .continuous).strokeBorder(l.id == lit ? Palette.blue : focusLane == l.id ? Palette.mint : Palette.separator))
+        .background(Palette.window.opacity(0.5), in: Palette.control)
+        .overlay(Palette.control.strokeBorder(l.id == lit ? Palette.blue : focusLane == l.id ? Palette.mint : Palette.separator))
         .padding(.trailing, 12)
         .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
@@ -180,12 +180,12 @@ struct KeyFlow: View {
         Button { openKey?() } label: {
             VStack(alignment: .leading, spacing: 4) {
                 Text(key).font(.mono(size: 13, weight: .semibold)).foregroundStyle(Palette.ink).lineLimit(2).truncationMode(.middle)
-                Text(keyLine).font(.ui(size: 11.5)).foregroundStyle(Palette.soft).lineLimit(2)
+                keyLine.font(.ui(size: 11.5)).foregroundStyle(Palette.soft).lineLimit(2)
             }
             .padding(16)
             .frame(width: box.width, height: box.height, alignment: .leading)
-            .background(keyTone.opacity(0.1), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(keyTone))
+            .background(keyTone.opacity(0.1), in: Palette.control)
+            .overlay(Palette.control.strokeBorder(keyTone))
         }
         .buttonStyle(.plain).allowsHitTesting(openKey != nil)
     }
@@ -243,21 +243,20 @@ struct KeyTop: View {
                 // Words first: what is unusual and its one action, then one picture of who used it and where it went.
                 KeyHotBar(token: t, now: now)
                 if let day = Lanes.keys(store.activity, span: .day, now: now)[t.name], !day.reach.isEmpty {
-                    let width = min(nav.width, S(1120)) - 56 - 36
+                    let width = min(nav.width, S(1120)) - 2 * Space.page - 2 * Space.box
                     KeyLine(key: t.name, day: day, hour: Lanes.keys(store.activity, span: .hour, now: now)[t.name], hosts: hosts,
                             times: usual.farAbove(t.name, uses: store.usesThisHour(t.name, now: now), at: now), width: width,
                             waiting: Pulse.waiting(t.name, store), openHost: { if let a = $0.alert { nav.open(.alert(a)) } })
-                        .padding(18).frame(maxWidth: .infinity, alignment: .leading)
-                        .background(Palette.box, in: HomeTiles.shape).overlay(HomeTiles.shape.strokeBorder(Palette.separator))
+                        .padding(16).frame(maxWidth: .infinity, alignment: .leading)
+                        .boxed()
                         .accessibilityElement(children: .contain).accessibilityLabel(sentence(lanes, hosts: hosts, total: total))
                 } else {
                     Text(sentence(lanes, hosts: hosts, total: total)).font(.ui(size: 13)).foregroundStyle(Palette.soft).fixedSize(horizontal: false, vertical: true)
                 }
-                if !lanes.isEmpty { BackToDetailed() }
             } else {
                 KeyHotBar(token: t, now: now)
                 MapBox {
-                    KeyFlow(key: t.name, lanes: allLanes ? lanes : Array(lanes.prefix(Self.shown)), hosts: hosts, title: "Conversations · 24 h", keyLine: "\(Fmt.count(total, "use")) today" + stops(lanes),
+                    KeyFlow(key: t.name, lanes: allLanes ? lanes : Array(lanes.prefix(Self.shown)), hosts: hosts, title: "Conversations · 24 h", keyLine: Text("\(Fmt.count(total, "use")) today" + stops(lanes)),
                             now: now, openHost: { if let a = $0.alert { nav.open(.alert(a)) } })
                 } foot: {
                     LegendItem(look: .used, text: "used · number = uses")
@@ -267,7 +266,6 @@ struct KeyTop: View {
                     if lanes.count > Self.shown { MapLink(title: allLanes ? "Show fewer" : "\(lanes.count - Self.shown) more") { allLanes.toggle() } }
                 }
                 if narrow { HostChips(hosts: hosts) { if let a = $0.alert { nav.open(.alert(a)) } } }
-                BackToDetailed()
             }
         }
     }
@@ -291,7 +289,7 @@ struct KeyTop: View {
     private func header(_ t: Token, now: Date) -> some View {
         let main = nav.mainAction(t)
         return HStack(alignment: .top, spacing: 16) {
-            VStack(alignment: .leading, spacing: 10) {
+            VStack(alignment: .leading, spacing: 12) {
                 Text(t.name).font(.mono(size: 24, weight: .semibold)).foregroundStyle(Palette.ink).lineLimit(2).truncationMode(.middle)
                     .textSelection(.enabled).accessibilityAddTraits(.isHeader)
                 FlowRow(spacing: 8) { ForEach(facts(t, now: now), id: \.0) { FactChip(text: $0.0, tone: $0.1) } }
@@ -349,7 +347,7 @@ struct FactChip: View {
     var tone: Tone = .plain
     var body: some View {
         Text(text).font(.ui(size: 11.5)).lineLimit(1).foregroundStyle(colour)
-            .padding(.horizontal, 10).padding(.vertical, 4)
+            .padding(.horizontal, 12).padding(.vertical, 4)
             .overlay(Capsule(style: .circular).strokeBorder(edge)) // the default capsule leaves a short straight line at each end
             .fixedSize()
     }
@@ -401,7 +399,7 @@ struct PlacePage: View {
                 if mode == .detailed, !lanes.isEmpty, !key.isEmpty {
                     MapBox {
                         KeyFlow(key: key, lanes: lanes, hosts: hosts, title: "\(key) · \(span == .hour ? "this hour" : "24 h")", lit: lit,
-                                keyLine: "Open the key →", keyTone: Palette.blue, now: now, openKey: { nav.open(.key(key)) })
+                                keyLine: Onward("Open the key"), keyTone: Palette.blue, now: now, openKey: { nav.open(.key(key)) })
                     } foot: {
                         LegendItem(look: .newPlace, text: "new place")
                         LegendItem(look: .stopped, text: "stopped or refused")
@@ -418,19 +416,19 @@ struct PlacePage: View {
 
     /// Who, what and where, with the answers: the same ones as before (That's fine, Not me, Ask Claude, Trace).
     private func question(_ a: AlertsResponse.Item, group: [AlertsResponse.Item]) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: 12) {
             (Text(a.name).fontWeight(.semibold) + Text(a.folder.map { " in \(Outside.name($0, max: 60))" } ?? ""))
                 .font(.ui(size: 13)).foregroundStyle(Palette.soft)
             if group.count > 1 {
-                AlertGroupDetail(items: group).padding(.leading, -40).padding(.trailing, -14)
+                AlertGroupDetail(items: group).padding(.leading, -40).padding(.trailing, -16)
             } else {
-                Text(a.reached).font(.ui(size: 17, weight: .semibold)).foregroundStyle(Palette.ink).fixedSize(horizontal: false, vertical: true)
-                AlertDetail(item: a).padding(.leading, -40).padding(.trailing, -14)
+                Said(a.reached, size: 17, weight: .semibold).font(.ui(size: 17, weight: .semibold)).foregroundStyle(Palette.ink).fixedSize(horizontal: false, vertical: true)
+                AlertDetail(item: a).padding(.leading, -40).padding(.trailing, -16)
             }
         }
-        .padding(18)
+        .padding(16)
         .frame(maxWidth: 860, alignment: .leading)
-        .background(Palette.blue.opacity(0.08), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Palette.blue.opacity(0.5)))
+        .background(Palette.blue.opacity(0.08), in: Palette.card)
+        .overlay(Palette.card.strokeBorder(Palette.blue.opacity(0.5)))
     }
 }

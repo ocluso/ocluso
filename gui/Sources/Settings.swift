@@ -6,15 +6,15 @@ import ServiceManagement
 struct SettingsView: View {
     @AppStorage("settingsTab") private var tab = "access"
 
-    /// The tabs as the canvas draws them: its own icons, the label under each, a raised box for the one open.
+    /// The tabs: a symbol, the label under each, a raised box for the one open.
     private static let tabs: [(id: String, title: String, icon: String)] = [
-        ("access", "Access", SVGShape.Canvas.shield),
-        ("projects", "Projects", SVGShape.Canvas.folder),
-        ("rules", "Rules", SVGShape.Canvas.rules),
-        ("alerts", "Alerts", SVGShape.Canvas.bell),
-        ("look", "Appearance", SVGShape.Canvas.appearance),
-        ("logs", "Logs", SVGShape.Canvas.logs),
-        ("general", "General", SVGShape.Canvas.gear),
+        ("access", "Access", "shield"),
+        ("projects", "Projects", "folder"),
+        ("rules", "Rules", "checklist"),
+        ("alerts", "Alerts", "bell"),
+        ("look", "Appearance", "circle.lefthalf.filled"),
+        ("logs", "Logs", "list.bullet.rectangle"),
+        ("general", "General", "gearshape"),
     ]
 
     var body: some View {
@@ -24,7 +24,7 @@ struct SettingsView: View {
                     let on = tab == t.id
                     Button { tab = t.id } label: {
                         VStack(spacing: 4) {
-                            SVGIcon(d: t.icon, lineWidth: 1.7).frame(width: 20, height: 20)
+                            Image(systemName: t.icon).font(.ui(size: 17)).frame(height: S(20)).accessibilityHidden(true)
                             Text(t.title).font(.ui(size: 11.5))
                         }
                         .foregroundStyle(on ? Palette.ink : Palette.faint)
@@ -52,7 +52,7 @@ struct SettingsView: View {
                     default: AccessSettings()
                     }
                 }
-                .padding(.horizontal, 32).padding(.top, 24).padding(.bottom, 32)
+                .padding(.horizontal, 24).padding(.top, 24).padding(.bottom, 32)
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
             .background(Palette.window)
@@ -67,38 +67,37 @@ struct SettingsView: View {
 private struct SettingsTabBox: View {
     @Environment(\.colorScheme) private var scheme
     var body: some View {
-        RoundedRectangle(cornerRadius: 8, style: .continuous).fill(scheme == .dark ? Color.white.opacity(0.12) : Color.white)
+        Palette.control.fill(scheme == .dark ? Color.white.opacity(0.12) : Color.white)
     }
 }
 
 // MARK: - Parts, as the canvas draws them
 
-/// A group of settings: a small uppercase title over a bordered box of rows.
+/// A group of settings: a title over a bordered box of rows.
 struct SettingsGroup<Content: View>: View {
-    let title: String
+    var title = "" // none where what is above names it
     var info: String?
     @ViewBuilder var content: Content
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 6) {
-                Text(title.uppercased()).font(.ui(size: 11.5, weight: .semibold)).tracking(0.7).foregroundStyle(Palette.soft)
+            if !title.isEmpty { HStack(spacing: 6) {
+                Text(title).font(.ui(size: 13, weight: .semibold)).foregroundStyle(Palette.ink)
                     .accessibilityAddTraits(.isHeader)
                 if let info { InfoDot(info) }
-            }
+            } }
             VStack(spacing: 0) {
                 _VariadicView.Tree(Separated()) { content }
             }
-            .background(Palette.box, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(Palette.separator))
+            .boxed()
         }
-        .padding(.bottom, 22)
+        .padding(.bottom, 24)
     }
 
     /// A line between rows.
     private struct Separated: _VariadicView_MultiViewRoot {
         func body(children: _VariadicView.Children) -> some View {
             ForEach(Array(children.enumerated()), id: \.element.id) { i, child in
-                if i > 0 { Rectangle().fill(Palette.separator).frame(height: 1) }
+                if i > 0 { Hairline() }
                 child
             }
         }
@@ -116,7 +115,7 @@ struct SettingsRow<Control: View>: View {
         HStack(alignment: .center, spacing: 16) {
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 6) {
-                    Text(label).font(.ui(size: 13)).foregroundStyle(Palette.ink).fixedSize(horizontal: false, vertical: true)
+                    Said(label).font(.ui(size: 13)).foregroundStyle(Palette.ink).fixedSize(horizontal: false, vertical: true)
                     if let info { InfoDot(info) }
                 }
                 if !help.isEmpty { Text(help).font(.ui(size: 11.5)).foregroundStyle(Palette.faint).fixedSize(horizontal: false, vertical: true) }
@@ -162,10 +161,7 @@ struct SettingsChoice<Value: Hashable, More: View>: View {
             }
             more
         }
-        .padding(2)
-        .background(Palette.field, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(Palette.separator))
-        .fixedSize()
+        .segmentGroup().fixedSize()
     }
 }
 
@@ -181,11 +177,8 @@ struct ChoiceSegment: View {
     var opens = false
     var body: some View {
         // One text, arrow and all: as two views, a menu's label is two buttons to a screen reader.
-        (opens ? Text(text).font(.ui(size: 11.5)) + Text("  \(Image(systemName: "chevron.down"))").font(.ui(size: 8.5, weight: .bold)) : Text(text).font(.ui(size: 11.5)))
-            .foregroundStyle(on ? Palette.ink : Palette.faint)
-        .padding(.horizontal, 10).frame(height: 26)
-        .background { if on { SettingsTabBox().clipShape(RoundedRectangle(cornerRadius: 6)) } }
-        .contentShape(Rectangle())
+        (opens ? Text(text + "\u{00A0}") + Text(Image(systemName: "chevron.down")).font(.ui(size: 10, weight: .semibold)).accessibilityLabel("") : Text(text))
+            .segment(on)
     }
 }
 
@@ -213,7 +206,7 @@ struct AccessSettings: View {
                 }
             }
             SettingsGroup(title: "Every key") {
-                VStack(alignment: .leading, spacing: 10) {
+                VStack(alignment: .leading, spacing: 12) {
                     SettingsRow(label: "Every key is at least", help: floorHelp)
                     LevelPicker(value: $floor, compact: true, kept: store.keptWhere == "the keychain" ? "your keychain" : store.keptWhere).disabled(floorBusy).padding(.horizontal, 16).padding(.bottom, 12)
                 }
@@ -266,7 +259,7 @@ struct ProjectsSettings: View {
             SettingsGroup(title: "Projects") {
                 if projects.isEmpty { SettingsRow(label: "No project asks for keys yet.") }
                 ForEach(projects) { p in
-                    HStack(spacing: 10) {
+                    HStack(spacing: 8) {
                         VStack(alignment: .leading, spacing: 2) {
                             Text(Folder.name(p.path)).font(.ui(size: 13, weight: .semibold)).foregroundStyle(Palette.ink)
                             Text(p.path).font(.ui(size: 11.5)).foregroundStyle(Palette.faint).lineLimit(1).truncationMode(.middle)
@@ -275,7 +268,7 @@ struct ProjectsSettings: View {
                         StateChip(text: state(p).0, tone: state(p).1)
                         action(p)
                     }
-                    .padding(.horizontal, 16).padding(.vertical, 11)
+                    .padding(.horizontal, 16).padding(.vertical, 12)
                 }
             }
         }
@@ -362,7 +355,7 @@ struct AppearanceSettings: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            Text("THEME").font(.ui(size: 11.5, weight: .semibold)).tracking(0.7).foregroundStyle(Palette.soft).padding(.bottom, 10)
+            Text("Theme").font(.ui(size: 13, weight: .semibold)).foregroundStyle(Palette.ink).padding(.bottom, 8).accessibilityAddTraits(.isHeader)
             HStack(spacing: 12) {
                 ForEach(AppTheme.allCases, id: \.self) { t in
                     Button { theme = t; AppTheme.apply() } label: { ThemePreview(theme: t, on: theme == t) }.buttonStyle(.plain)
@@ -370,31 +363,15 @@ struct AppearanceSettings: View {
                 }
             }
             .padding(.bottom, 24)
-            VStack(spacing: 0) {
-                line("Timeline and lines", "On Home, Projects, Keys and Agents. Also at the foot of each, and ⌘⇧S.") {
+            SettingsGroup {
+                SettingsRow(label: "Timeline and lines", help: "On Home, Projects, Keys and Agents. Also in the toolbar, and ⌘⇧S.") {
                     SettingsChoice(options: [(ViewMode.simple, "Hidden"), (ViewMode.detailed, "Shown")], value: $viewMode)
                 }
-                line("Text size", "Also ⌘+ and ⌘−.") {
+                SettingsRow(label: "Text size", help: "Also ⌘+ and ⌘−.") {
                     SettingsChoice(options: Theme.textSizes.map { ($0.id, $0.name) }, value: $store.textSize)
                 }
-                line("Motion and contrast", "Follow your Mac\u{2019}s Accessibility settings.") { EmptyView() }
+                SettingsRow(label: "Motion and contrast", help: "Follow your Mac\u{2019}s Accessibility settings.")
             }
-        }
-    }
-
-    /// The canvas's appearance rows: no box, a line under each.
-    private func line<C: View>(_ label: String, _ help: String, @ViewBuilder _ control: () -> C) -> some View {
-        VStack(spacing: 0) {
-            HStack(spacing: 16) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(label).font(.ui(size: 13)).foregroundStyle(Palette.ink)
-                    if !help.isEmpty { Text(help).font(.ui(size: 11.5)).foregroundStyle(Palette.faint).fixedSize(horizontal: false, vertical: true) }
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                control()
-            }
-            .padding(.vertical, 14)
-            Rectangle().fill(Palette.separator).frame(height: 1)
         }
     }
 }
@@ -413,13 +390,13 @@ struct ThemePreview: View {
                 }
             }
             .frame(height: 74)
-            .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+            .clipShape(Palette.control)
             Text(theme.title).font(.ui(size: 13, weight: .semibold)).foregroundStyle(Palette.ink)
         }
-        .padding(10)
+        .padding(12)
         .frame(maxWidth: .infinity)
-        .background(Palette.box, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(on ? Palette.mint : Palette.separator, lineWidth: 2))
+        .background(Palette.box, in: Palette.card)
+        .overlay(Palette.card.strokeBorder(on ? Palette.mint : Palette.edge, lineWidth: on ? EdgeWidth.on : EdgeWidth.rest))
         .contentShape(Rectangle())
     }
 
@@ -432,10 +409,10 @@ struct ThemePreview: View {
                 HStack {
                     Capsule().fill(Theme.hex(dark ? 0x48484A : 0xD1D1D6)).frame(width: 40, height: 6)
                     Spacer()
-                    RoundedRectangle(cornerRadius: 5).fill(Theme.hex(dark ? 0x5EEAD4 : 0x14B8A6)).frame(width: 34, height: 20)
+                    Palette.mark.fill(Theme.hex(dark ? 0x5EEAD4 : 0x14B8A6)).frame(width: 34, height: 20)
                 }
             }
-            .padding(10)
+            .padding(12)
         }
     }
 }
@@ -452,7 +429,7 @@ struct LogSettings: View {
                 if store.logTo?.on != true { SettingsRow(label: "Another tool", help: "Not sending.") }
             }
             // Where it goes, what is waiting or refused, Send now, Change and Switch off.
-            if let l = store.logTo, !l.places.isEmpty { LogCard(log: l).padding(.bottom, 18) } else {
+            if let l = store.logTo, !l.places.isEmpty { LogCard(log: l).padding(.bottom, 16) } else {
             SettingsGroup(title: "Send to a log tool") {
                 SettingsRow(label: "Splunk, Datadog, Grafana Loki, Elasticsearch or OTLP", info: "Its key is kept in Ocluso. In a terminal: ocluso log --to URL --level LEVEL.") {
                     Button("Set Up\u{2026}") { store.show(sheet: .sendLog) }
@@ -479,7 +456,7 @@ struct GeneralSettings: View {
         VStack(alignment: .leading, spacing: 0) {
             SettingsGroup(title: "Checks") {
                 SettingsRow(label: "Check that keys still work", help: "Every \(store.checkIntervalHours) hours, each key only with its own provider.") {
-                    HStack(spacing: 10) {
+                    HStack(spacing: 8) {
                         Stepper("Every \(store.checkIntervalHours) hours", value: $store.checkIntervalHours, in: 1...168).labelsHidden().disabled(!store.backgroundChecks)
                         SettingsSwitch(label: "Ask providers regularly", on: $store.backgroundChecks)
                     }

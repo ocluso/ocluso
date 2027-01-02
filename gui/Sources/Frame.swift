@@ -13,16 +13,7 @@ extension Nav {
             case .home: return "house"
             case .projects: return "folder"
             case .keys: return "key"
-            case .agents: return "terminal"
-            }
-        }
-        /// The canvas's own icon for it, in a 24-point grid.
-        var svg: String {
-            switch self {
-            case .home: return "M3 11 12 4l9 7v9h-6v-6H9v6H3z"
-            case .projects: return SVGShape.Canvas.folder
-            case .keys: return "M12 15a4 4 0 1 1-8 0 4 4 0 0 1 8 0z M11 12l9-9m-3 3 3 3m-6 0 2 2"
-            case .agents: return "M6 4h12a3 3 0 0 1 3 3v10a3 3 0 0 1-3 3H6a3 3 0 0 1-3-3V7a3 3 0 0 1 3-3z M7 9l3 3-3 3m5 0h5"
+            case .agents: return "sparkles"
             }
         }
         /// The page the section opens on.
@@ -58,6 +49,17 @@ extension Nav {
     }
 }
 
+extension Nav {
+    /// The page has a timeline as well as its cards, so the switch in the toolbar changes something.
+    var hasTimeline: Bool {
+        switch opened {
+        case nil: return [.keys, .vault, .projects, .integrations, .mcp].contains(page)
+        case .key, .folder, .tool, .server, .conversation, .alert: return true
+        default: return false
+        }
+    }
+}
+
 /// Simple shows cards and sentences; Detailed shows lanes and lines. One setting for every screen.
 enum ViewMode: String {
     case simple, detailed
@@ -90,13 +92,15 @@ struct MainToolbar: ToolbarContent {
     // behind toolbar items is turned off.
     var body: some ToolbarContent {
         if #available(macOS 26.0, *) {
-            ToolbarItem(placement: .navigation) { SectionSwitch(store: store, nav: nav).padding(.leading, 10) }.sharedBackgroundVisibility(.hidden)
+            ToolbarItem(placement: .navigation) { SectionSwitch(store: store, nav: nav).padding(.leading, 12) }.sharedBackgroundVisibility(.hidden)
             ToolbarSpacer(.flexible)
+            ToolbarItem(placement: .primaryAction) { ViewModeSwitch(nav: nav) }.sharedBackgroundVisibility(.hidden)
             ToolbarItem(placement: .primaryAction) { SettingsGear() }.sharedBackgroundVisibility(.hidden)
             ToolbarItem(placement: .primaryAction) { ToolbarSearch(nav: nav, busy: store.busy) }.sharedBackgroundVisibility(.hidden)
             ToolbarItem(placement: .primaryAction) { MainActionButton(store: store, section: nav.section) }.sharedBackgroundVisibility(.hidden)
         } else {
-            ToolbarItem(placement: .navigation) { SectionSwitch(store: store, nav: nav).padding(.leading, 10) }
+            ToolbarItem(placement: .navigation) { SectionSwitch(store: store, nav: nav).padding(.leading, 12) }
+            ToolbarItem(placement: .primaryAction) { ViewModeSwitch(nav: nav) }
             ToolbarItem(placement: .primaryAction) { SettingsGear() }
             ToolbarItem(placement: .primaryAction) { ToolbarSearch(nav: nav, busy: store.busy) }
             ToolbarItem(placement: .primaryAction) { MainActionButton(store: store, section: nav.section) }
@@ -113,8 +117,8 @@ struct SectionSwitch: View {
         HStack(spacing: 2) {
             ForEach(Nav.Section.allCases) { s in segment(s) }
         }
-        .fixedSize() // never squeezed: under 940 points the names go, they are not cut
-        .segmentGroup()
+        .fixedSize() // never squeezed: under 980 points the names go, they are not cut
+        .segmentGroup(edge: false)
         .accessibilityElement(children: .contain).accessibilityLabel("Sections")
     }
 
@@ -123,7 +127,7 @@ struct SectionSwitch: View {
         let n = count(s)
         return Button { store.show(); nav.go(section: s) } label: {
             HStack(spacing: 6) {
-                SVGIcon(d: s.svg, lineWidth: 1.8).frame(width: 15, height: 15)
+                Image(systemName: s.symbol).font(.system(size: 13, weight: .medium)).frame(width: 18).accessibilityHidden(true)
                 if nav.width >= Self.namesFrom {
                     // Always as wide as its medium weight, whichever section is chosen: the toolbar keeps the
                     // width it first measured, so a name that grew when chosen ("Projects", the longest) pushed
@@ -134,7 +138,7 @@ struct SectionSwitch: View {
                 if n > 0 { Text("\(n)").font(.system(size: 11, weight: .semibold)).monospacedDigit().foregroundStyle(Palette.amber) }
             }
             .foregroundStyle(on ? Palette.ink : Palette.soft)
-            .padding(.horizontal, 10).frame(height: 26)
+            .padding(.horizontal, 12).frame(height: 26)
             .background { if on { SelectedSegment() } }
             .contentShape(Rectangle())
         }
@@ -145,7 +149,7 @@ struct SectionSwitch: View {
     }
 
     /// Below this width the sections show their symbols only, so search and the main button stay in the toolbar.
-    static let namesFrom: CGFloat = 940
+    static let namesFrom: CGFloat = 980
 
     /// What needs you in each place. Home counts nothing of its own: everything on it is somewhere else too.
     private func count(_ s: Nav.Section) -> Int {
@@ -158,24 +162,6 @@ struct SectionSwitch: View {
     }
 }
 
-/// The chosen segment, as the canvas draws it: a raised 6-point box with a hairline and a small shadow.
-private struct SelectedSegment: View {
-    @Environment(\.colorScheme) private var scheme
-    var body: some View {
-        let shape = RoundedRectangle(cornerRadius: 6, style: .continuous)
-        shape.fill(scheme == .dark ? Color.white.opacity(0.12) : Color.white)
-            .overlay(shape.strokeBorder(scheme == .dark ? Color.white.opacity(0.18) : Color.black.opacity(0.12), lineWidth: 0.5))
-            .shadow(color: .black.opacity(0.2), radius: 1, y: 1)
-    }
-}
-
-extension View {
-    /// The field-coloured, 8-point box a group of segments sits in.
-    func segmentGroup() -> some View {
-        padding(2).background(Palette.field, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-    }
-}
-
 /// A plain gear: opens Settings on Access. ⌘, and the app menu do the same.
 struct SettingsGear: View {
     @Environment(\.openSettings) private var openSettings
@@ -185,7 +171,6 @@ struct SettingsGear: View {
             UserDefaults.standard.set("access", forKey: "settingsTab")
             openSettings()
         } label: {
-            // The system's cog, not the canvas's rayed gear: at this size that one reads as brightness.
             Image(systemName: "gearshape").font(.system(size: 15, weight: .regular))
                 .foregroundStyle(over ? Palette.ink : Palette.soft)
                 .frame(width: 30, height: 28).contentShape(Rectangle())
@@ -197,62 +182,35 @@ struct SettingsGear: View {
     }
 }
 
-/// Simple or Detailed: two symbols in one group. Detailed is lanes flowing into a line, as on the canvas.
+/// Cards, or the timeline and its lines: two symbols in one group, in the toolbar because it changes the whole page.
+/// It is always there, and dim on a page that has one view, so nothing beside it moves.
 struct ViewModeSwitch: View {
+    @ObservedObject var nav: Nav
     @AppStorage(ViewMode.key) private var mode = ViewMode.standard
     @AppStorage(ViewMode.hintKey) private var hintDone = false
     var body: some View {
         HStack(spacing: 2) {
-            button(.simple, "Simple view: cards and sentences") { SimpleGlyph() }
-            button(.detailed, "Detailed view: lanes and lines") { DetailedGlyph() }
+            button(.simple, "rectangle.grid.1x2", "Cards")
+            button(.detailed, "chart.bar.xaxis", "Timeline and lines")
         }
-        .segmentGroup()
+        .segmentGroup(edge: false)
+        .disabled(!nav.hasTimeline).opacity(nav.hasTimeline ? 1 : 0.45)
         .accessibilityElement(children: .contain).accessibilityLabel("View")
     }
 
-    private func button<G: View>(_ m: ViewMode, _ help: String, @ViewBuilder glyph: () -> G) -> some View {
+    private func button(_ m: ViewMode, _ symbol: String, _ name: String) -> some View {
         let on = mode == m
-        return Button { mode = m; hintDone = true } label: {
-            glyph().frame(width: 15, height: 15)
-                .foregroundStyle(on ? Palette.ink : Palette.faint)
-                .frame(width: 34, height: 26)
+        return Button { withMotion(.easeOut(duration: 0.2)) { mode = m }; hintDone = true } label: {
+            Image(systemName: symbol).font(.system(size: 13, weight: .medium))
+                .foregroundStyle(on ? Palette.ink : Palette.soft)
+                .frame(width: 30, height: 26)
                 .background { if on { SelectedSegment() } }
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .help(help + " (⌘⇧S)")
-        .accessibilityLabel(m == .simple ? "Simple view" : "Detailed view")
+        .help(nav.hasTimeline ? "\(name) (⌘⇧S)" : "This page has one view")
+        .accessibilityLabel(name)
         .accessibilityAddTraits(on ? [.isButton, .isSelected] : .isButton)
-    }
-}
-
-/// Two stacked rounded boxes (the canvas's Simple symbol), drawn in a 24-point grid.
-struct SimpleGlyph: View {
-    var body: some View {
-        Canvas { ctx, size in
-            let k = size.width / 24
-            for y in [4.0, 13.0] {
-                ctx.stroke(Path(roundedRect: CGRect(x: 3 * k, y: y * k, width: 18 * k, height: 7 * k), cornerRadius: 2 * k),
-                           with: .foreground, lineWidth: 1.8 * k)
-            }
-        }
-    }
-}
-
-/// Three lanes, one flowing into a line on the right (the canvas's Detailed symbol), in a 24-point grid.
-struct DetailedGlyph: View {
-    var body: some View {
-        Canvas { ctx, size in
-            let k = size.width / 24
-            func p(_ x: CGFloat, _ y: CGFloat) -> CGPoint { CGPoint(x: x * k, y: y * k) }
-            var path = Path()
-            path.move(to: p(3, 7)); path.addLine(to: p(9, 7))
-            path.move(to: p(3, 12)); path.addLine(to: p(12, 12))
-            path.move(to: p(3, 17)); path.addLine(to: p(8, 17))
-            path.move(to: p(14, 7)); path.addCurve(to: p(21, 17), control1: p(17, 7), control2: p(17, 17))
-            path.move(to: p(17, 12)); path.addLine(to: p(21, 12))
-            ctx.stroke(path, with: .foreground, style: StrokeStyle(lineWidth: 1.8 * k, lineCap: .round))
-        }
     }
 }
 
@@ -265,7 +223,7 @@ struct ToolbarSearch: View {
         if nav.searchFolded {
             Button { if nav.searching { nav.searching = false } else { nav.openSearch() } } label: {
                 Image(systemName: "magnifyingglass").font(.system(size: 13, weight: .medium)).foregroundStyle(Palette.soft).frame(width: 30, height: 28)
-                    .background(nav.searching ? Palette.field : .clear, in: RoundedRectangle(cornerRadius: 7, style: .continuous)).contentShape(Rectangle())
+                    .background(nav.searching ? Palette.field : .clear, in: Palette.control).contentShape(Rectangle())
             }
             .buttonStyle(.plain).help("Search, or paste a key to add it (⌘F)").accessibilityLabel("Search")
         } else {
@@ -275,8 +233,8 @@ struct ToolbarSearch: View {
                 if busy { ProgressView().controlSize(.mini).accessibilityLabel("Working") }
             }
             .padding(.horizontal, 8)
-            .frame(width: nav.width < 960 ? 160 : 200, height: 28)
-            .background(Palette.field, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+            .frame(width: nav.width < 1060 ? 160 : 200, height: 28)
+            .background(Palette.field, in: Palette.control)
             .help("Search, or paste a key to add it (⌘F)")
         }
     }
@@ -323,26 +281,14 @@ struct MainActionButton: View {
 struct MintButton: ButtonStyle {
     /// True in the toolbar, whose controls keep one size. In a page the button grows with the text size.
     var fixed = false
-    func makeBody(configuration c: Configuration) -> some View { Face(c: c, fixed: fixed) }
-    private struct Face: View {
-        let c: ButtonStyleConfiguration
-        let fixed: Bool
-        @Environment(\.isEnabled) private var enabled
-        @State private var over = false
-        var body: some View {
-            c.label.labelStyle(Tight(fixed: fixed)).font(fixed ? .system(size: 13, weight: .medium) : .ui(size: 13, weight: .medium)).lineLimit(1).fixedSize()
-                .foregroundStyle(Palette.onMint)
-                .padding(.horizontal, fixed ? 12 : S(12)).frame(height: fixed ? 28 : S(28))
-                .background(Palette.mintFill.opacity(c.isPressed ? 0.8 : over ? 0.92 : 1), in: RoundedRectangle(cornerRadius: 7, style: .continuous))
-                .opacity(enabled ? 1 : 0.45)
-                .contentShape(Rectangle()).onHover { over = $0 }
-        }
+    func makeBody(configuration c: Configuration) -> some View {
+        ButtonFace(c: c, role: .main, size: fixed ? .toolbar : .regular).labelStyle(Tight(fixed: fixed))
     }
     private struct Tight: LabelStyle {
         let fixed: Bool
         func makeBody(configuration: Configuration) -> some View {
-            HStack(spacing: 5) {
-                configuration.icon.font(fixed ? .system(size: 11, weight: .heavy) : .ui(size: 11, weight: .heavy))
+            HStack(spacing: 6) {
+                configuration.icon.font(fixed ? .system(size: 11, weight: .heavy) : .ui(size: 10, weight: .heavy))
                 configuration.title.font(fixed ? .system(size: 13, weight: .medium) : .ui(size: 13, weight: .medium))
             }
         }
@@ -380,7 +326,7 @@ struct SectionTabs: View {
         let tabs = Self.tabs(nav.section, plain: p.shell + p.env + p.mcp + p.files, mcp: p.mcp, alerts: AlertsPage.groups(alerts.items.filter { $0.open != false }).count)
         if !tabs.isEmpty {
             VStack(spacing: 0) {
-                HStack(spacing: 22) {
+                HStack(spacing: 24) {
                     ForEach(tabs) { tab($0) }
                     Spacer(minLength: 8)
                     if nav.section == .keys {
@@ -389,7 +335,7 @@ struct SectionTabs: View {
                             .help("Break-in: stop everything, then revoke and replace each key")
                     }
                 }
-                .padding(.horizontal, 22)
+                .padding(.horizontal, 24)
                 Divider()
             }
             .background(Palette.window)
@@ -400,12 +346,12 @@ struct SectionTabs: View {
     private func tab(_ t: Tab) -> some View {
         let on = nav.page == t.page
         return Button { nav.go(t.page) } label: {
-            HStack(spacing: 5) {
+            HStack(spacing: 6) {
                 Text(t.title).foregroundStyle(on ? Palette.ink : Palette.faint)
                 if t.count > 0 { Text("\(t.count)").foregroundStyle(Palette.amber) }
             }
             .font(.ui(size: 13, weight: .medium))
-            .padding(.vertical, 9)
+            .padding(.vertical, 8)
             .overlay(alignment: .bottom) { Rectangle().fill(on ? Palette.mint : Color.clear).frame(height: 2) }
             .contentShape(Rectangle())
         }
@@ -421,14 +367,14 @@ struct SimpleHint: View {
     @AppStorage(ViewMode.key) private var mode = ViewMode.standard
     @AppStorage(ViewMode.hintKey) private var done = false
     var body: some View {
-        HStack(spacing: 14) {
+        HStack(spacing: 12) {
             Text("Prefer cards to lanes?")
-                .font(.system(size: 13)).foregroundStyle(Palette.ink).fixedSize(horizontal: false, vertical: true)
+                .font(.ui(size: 13)).foregroundStyle(Palette.ink).fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 8)
             Button("Switch to Simple") { mode = .simple; done = true }.buttonStyle(MintButton())
             Button("Keep Detailed") { done = true }.buttonStyle(.plain).font(.ui(size: 13)).foregroundStyle(Palette.soft)
         }
-        .padding(.horizontal, 14).padding(.vertical, 10)
+        .padding(.horizontal, 16).padding(.vertical, 12)
         .background(Palette.mintBg, in: Palette.card)
         .overlay(Palette.card.strokeBorder(Palette.mintEdge))
         .accessibilityElement(children: .contain)
@@ -447,10 +393,10 @@ struct InfoDot: View {
     @State private var open = false
     init(_ text: String) { self.text = text }
     var body: some View {
-        Button { open.toggle() } label: { Image(systemName: "info.circle").font(.ui(size: 12)).foregroundStyle(Palette.faint).contentShape(Rectangle()) }
+        Button { open.toggle() } label: { Image(systemName: "info.circle").font(.ui(size: 13)).foregroundStyle(Palette.faint).contentShape(Rectangle()) }
             .buttonStyle(.plain).help(text).accessibilityLabel("How this works").accessibilityHint(text)
             .popover(isPresented: $open, arrowEdge: .bottom) {
-                Text(text).font(.ui(size: 13)).foregroundStyle(Palette.ink).fixedSize(horizontal: false, vertical: true).padding(14).frame(width: 300, alignment: .leading)
+                Text(text).font(.ui(size: 13)).foregroundStyle(Palette.ink).fixedSize(horizontal: false, vertical: true).padding(16).frame(width: 300, alignment: .leading)
             }
     }
 }
@@ -465,15 +411,15 @@ struct SheetTop: View {
     var intro: String?
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            HStack(alignment: .firstTextBaseline, spacing: 10) {
-                Text(title).font(.ui(size: 17, weight: .semibold)).foregroundStyle(Palette.ink).lineLimit(2).truncationMode(.middle).accessibilityAddTraits(.isHeader)
-                Spacer(minLength: 10)
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Said(title, size: 17, weight: .semibold).font(.ui(size: 17, weight: .semibold)).foregroundStyle(Palette.ink).lineLimit(2).truncationMode(.middle).accessibilityAddTraits(.isHeader)
+                Spacer(minLength: 8)
                 if let same {
                     Text(same).font(.ui(size: 13, design: .monospaced)).foregroundStyle(Palette.faint).lineLimit(1).truncationMode(.middle)
                         .textSelection(.enabled).help("The same, in a terminal")
                 }
             }
-            if let intro, !intro.isEmpty { Text(intro).font(.ui(size: 13)).foregroundStyle(Palette.soft).fixedSize(horizontal: false, vertical: true) }
+            if let intro, !intro.isEmpty { Said(intro).font(.ui(size: 13)).foregroundStyle(Palette.soft).fixedSize(horizontal: false, vertical: true) }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
@@ -488,13 +434,13 @@ struct SheetSteps: View {
             ForEach(labels.indices, id: \.self) { i in
                 let n = i + 1, done = n < current, on = n == current
                 HStack(spacing: 6) {
-                    Text(done ? "✓" : "\(n)").font(.ui(size: 10, weight: .bold)).frame(width: 18, height: 18)
+                    Group { if done { Image(systemName: "checkmark").font(.ui(size: 10, weight: .bold)) } else { Text("\(n)").font(.ui(size: 11.5, weight: .semibold)) } }.frame(width: S(18), height: S(18))
                         .foregroundStyle(done ? Color.white : on ? Palette.onMint : Palette.faint)
                         .background(Circle().fill(done ? Palette.green : on ? Palette.mintFill : Palette.field))
                     Text(labels[i]).font(.ui(size: 11.5, weight: on ? .semibold : .regular)).foregroundStyle(on ? Palette.ink : done ? Palette.soft : Palette.faint)
                 }
-                .padding(.leading, 4).padding(.trailing, 10).frame(height: 26)
-                .overlay(Capsule(style: .circular).strokeBorder(on ? Palette.mintFill : Palette.separator)) // as FactChip: the default leaves a short straight line at each end
+                .padding(.leading, 4).padding(.trailing, 12).frame(height: S(26))
+                .overlay(Capsule(style: .circular).strokeBorder(on ? Palette.mint : Palette.separator)) // as FactChip: the default leaves a short straight line at each end
                 .accessibilityElement(children: .combine).accessibilityValue(done ? "Done" : on ? "Now" : "")
             }
         }

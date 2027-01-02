@@ -154,7 +154,7 @@ struct HistoryTalks: View {
         VStack(spacing: 0) {
             if let lead {
                 Text(lead).font(.ui(size: 11.5)).foregroundStyle(Palette.faint).frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.horizontal, 14).padding(.vertical, 9)
+                    .padding(.horizontal, 16).padding(.vertical, 8)
             }
             ForEach(Array(talks.enumerated()), id: \.element.id) { i, t in
                 if i > 0 || lead != nil { Hairline() }
@@ -162,7 +162,7 @@ struct HistoryTalks: View {
                 if open.contains(t.id) { opened(t).transition(.opacity) }
             }
         }
-        .background(Palette.box, in: Palette.card).overlay(Palette.card.strokeBorder(Palette.separator))
+        .boxed()
         .onAppear {
             // A line someone sent you to opens its conversation, and shows.
             for t in talks {
@@ -196,7 +196,7 @@ struct HistoryTalks: View {
                 Text(t.times(wide: wide)).font(.ui(size: 11.5)).monospacedDigit().foregroundStyle(Palette.faint).fixedSize()
                 Image(systemName: isOpen ? "chevron.down" : "chevron.right").font(.ui(size: 10, weight: .semibold)).foregroundStyle(Palette.faint).frame(width: 12).accessibilityHidden(true)
             }
-            .padding(.horizontal, 14).frame(minHeight: S(38)).contentShape(Rectangle())
+            .padding(.horizontal, 16).frame(minHeight: S(38)).contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .accessibilityElement(children: .combine)
@@ -212,11 +212,11 @@ struct HistoryTalks: View {
         let same = t.kind == .agent && cmds.count > Self.first && cmds.count == t.entries.count && Set(cmds.map(MinutePopover.command)).count == 1 && count[t.id] == nil
         VStack(alignment: .leading, spacing: 0) {
             if same {
-                Text(Self.allSaid(cmds)).font(.ui(size: 13)).foregroundStyle(Palette.soft).fixedSize(horizontal: false, vertical: true)
-                    .padding(.leading, 46).padding(.trailing, 14).padding(.vertical, 8)
+                Said(Self.allSaid(cmds)).font(.ui(size: 13)).foregroundStyle(Palette.soft).fixedSize(horizontal: false, vertical: true)
+                    .padding(.leading, 48).padding(.trailing, 16).padding(.vertical, 8)
             } else {
                 ForEach(t.entries.prefix(shown)) { e in
-                    Hairline().padding(.leading, 46)
+                    Hairline().padding(.leading, 48)
                     command(e)
                 }
             }
@@ -229,7 +229,7 @@ struct HistoryTalks: View {
                 }
                 if let l = t.lane { Button("Open conversation") { nav.open(.conversation(l)) }.buttonStyle(HomeButton()) }
             }
-            .padding(.leading, 46).padding(.trailing, 14).padding(.top, same ? 0 : 8).padding(.bottom, 12)
+            .padding(.leading, 48).padding(.trailing, 16).padding(.top, same ? 0 : 8).padding(.bottom, 12)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(Palette.window.opacity(0.35))
@@ -260,7 +260,7 @@ struct HistoryTalks: View {
             Text(result.prefix(1).lowercased() + result.dropFirst()).font(.ui(size: 11.5)).foregroundStyle(tone == Palette.faint ? Palette.soft : tone).lineLimit(1).fixedSize()
                 .frame(minWidth: S(70), alignment: .trailing)
         }
-        .padding(.leading, 46).padding(.trailing, 14).padding(.vertical, 4).frame(minHeight: S(32)).contentShape(Rectangle())
+        .padding(.leading, 48).padding(.trailing, 16).padding(.vertical, 4).frame(minHeight: S(32)).contentShape(Rectangle())
         return VStack(alignment: .leading, spacing: 0) {
             if ref.isEmpty {
                 row.accessibilityElement(children: .combine)
@@ -269,7 +269,7 @@ struct HistoryTalks: View {
                     .accessibilityElement(children: .combine).accessibilityHint(isOpen ? "Hides what happened" : "Shows what happened and why")
                     .help(isOpen ? "Hide" : "What happened, and why")
             }
-            if isOpen, !ref.isEmpty { TraceWords(ref: ref, stopped: k == .stopped).padding(.leading, 96).padding(.trailing, 14).padding(.bottom, 10) }
+            if isOpen, !ref.isEmpty { TraceWords(ref: ref, stopped: k == .stopped).padding(.leading, 48 + S(38) + 12).padding(.trailing, 16).padding(.bottom, 12) }
         }
     }
 }
@@ -286,7 +286,7 @@ struct TraceWords: View {
             if let t = trace {
                 said(stopped ? "Why it was stopped." : "What happened.", stopped ? t.why : t.summary)
                 said(stopped ? "What came of it." : "Why.", stopped ? t.summary : t.why)
-                if let then = t.then, !then.isEmpty { Text(Outside.text(then, max: 240)).font(.ui(size: 13)).foregroundStyle(Palette.soft).fixedSize(horizontal: false, vertical: true) }
+                if let then = t.then, !then.isEmpty { Said(Outside.text(then, max: 240)).font(.ui(size: 13)).foregroundStyle(Palette.soft).fixedSize(horizontal: false, vertical: true) }
                 Text("ocluso log --trace \(ref)").font(.mono(size: 11.5)).foregroundStyle(Palette.faint).textSelection(.enabled)
                 if let s = t.started_by, !s.isEmpty { StartedBy(programs: s, unknown: t.unknown) }
             } else if let failed {
@@ -295,10 +295,10 @@ struct TraceWords: View {
                 ProgressView().controlSize(.small)
             }
         }
-        .padding(.horizontal, 14).padding(.vertical, 12)
+        .padding(.horizontal, 16).padding(.vertical, 12)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Palette.window, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(Palette.separator))
+        .background(Palette.window, in: Palette.control)
+        .overlay(Palette.control.strokeBorder(Palette.separator))
         .task {
             let r = await CLI.run(["log", "--trace", ref, "--json"], timeout: 20)
             if let t = r.json(TraceResponse.self) { trace = t } else { failed = r.message.isEmpty ? "Couldn\u{2019}t read the trace." : r.message }
@@ -308,7 +308,7 @@ struct TraceWords: View {
     @ViewBuilder private func said(_ lead: String, _ text: String) -> some View {
         let words = Prose.named(Outside.text(text, max: 240))
         if !words.isEmpty {
-            (Text(lead + " ").fontWeight(.semibold).foregroundColor(Palette.ink) + Text(words.hasSuffix(".") ? words : words + ".").foregroundColor(Palette.soft))
+            (Text(lead + " ").fontWeight(.semibold).foregroundColor(Palette.ink) + Said(words.hasSuffix(".") ? words : words + ".").foregroundColor(Palette.soft))
                 .font(.ui(size: 13)).fixedSize(horizontal: false, vertical: true)
         }
     }

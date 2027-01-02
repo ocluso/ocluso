@@ -102,12 +102,12 @@ struct LoginsCard: View {
                         Hairline()
                         ViewThatFits(in: .horizontal) {
                             HStack(spacing: 12) { note(open).frame(minWidth: S(260), idealWidth: S(420), maxWidth: .infinity, alignment: .leading); button(open) }
-                            VStack(alignment: .leading, spacing: 10) { note(open); button(open) }.frame(maxWidth: .infinity, alignment: .leading)
+                            VStack(alignment: .leading, spacing: 12) { note(open); button(open) }.frame(maxWidth: .infinity, alignment: .leading)
                         }
                         .padding(12)
                     }
                 }
-                .card()
+                .boxed()
                 if !logins.problem.isEmpty { InlineError(text: logins.problem) }
             }
         }
@@ -146,7 +146,7 @@ struct LoginsCard: View {
             default: Text("Left alone").font(.ui(size: 13, weight: .medium)).foregroundStyle(Theme.soft).fixedSize()
             }
         }
-        .padding(.horizontal, 12).padding(.vertical, 9).frame(minHeight: S(48)).accessibilityElement(children: .contain)
+        .padding(.horizontal, 12).padding(.vertical, 8).frame(minHeight: S(48)).accessibilityElement(children: .contain)
     }
 
     /// What `ocluso logins restore` calls this one.

@@ -93,7 +93,6 @@ struct AgentsMap: View {
                         LegendItem(look: .newPlace, text: "new place")
                         Spacer(minLength: 8)
                     }
-                    BackToDetailed()
                 }
             }
             .page()
@@ -133,7 +132,7 @@ struct AgentsMap: View {
         }
         servers
         MonthlyReview(quiet: true)
-        FlowRow(spacing: 18) {
+        FlowRow(spacing: 16) {
             Text("Agents name themselves, so these limits keep well-behaved agents apart.").fixedSize()
             HStack(spacing: 4) {
                 Text("Is one missing?")
@@ -144,7 +143,6 @@ struct AgentsMap: View {
         }
         .font(.ui(size: 11.5)).foregroundStyle(Palette.faint)
         if adding { AddAITool(open: $adding) }
-        BackToDetailed()
         if !list.isEmpty, !none { PageHint("agents", "Ask an agent to run a command that needs a key, such as gh pr list. It gets the result, never the key.") }
     }
 
@@ -194,8 +192,7 @@ struct AgentsMap: View {
                     NeedRow(need: .tip(t))
                 }
             }
-            .background(Palette.box, in: HomeTiles.shape)
-            .overlay(HomeTiles.shape.strokeBorder(Palette.separator))
+            .boxed()
         }
     }
 
@@ -256,7 +253,7 @@ struct AgentsMap: View {
                     .accessibilityLabel(expanded ? "Hide conversations" : "\(Fmt.count(mine.count, "conversation")) today")
                 }
                 if let t = a.tool {
-                    Button { nav.open(.tool(t.id)) } label: { Image(systemName: "chevron.right").font(.ui(size: 11, weight: .semibold)) }
+                    Button { nav.open(.tool(t.id)) } label: { Image(systemName: "chevron.right").font(.ui(size: 10, weight: .semibold)) }
                         .buttonStyle(IconButton()).help("Open \(a.name)").accessibilityLabel("Open \(a.name)")
                 }
             }
@@ -277,11 +274,11 @@ struct AgentsMap: View {
         let recent = last.map { now.timeIntervalSince($0) <= 3600 } ?? false // the hour slot that ends now
         let status = recent ? "active this hour" : last.map { "last use before \(f.string(from: $0.addingTimeInterval(3600)))" } ?? ""
         let label = HStack(spacing: 0) {
-            Rectangle().fill(Palette.separator).frame(width: 2).padding(.trailing, 14)
-            VStack(alignment: .leading, spacing: 1) {
-                (Text(title).font(.ui(size: 11.5, weight: .semibold)) + Text(" · " + status).font(.ui(size: 10)).foregroundColor(recent ? Palette.green : Palette.dim))
+            Rectangle().fill(Palette.separator).frame(width: 2).padding(.trailing, 16)
+            VStack(alignment: .leading, spacing: 2) {
+                (Text(title).font(.ui(size: 11.5, weight: .semibold)) + Text(" · " + status).font(.ui(size: 11.5)).foregroundColor(recent ? Palette.green : Palette.dim))
                     .foregroundStyle(Palette.ink).lineLimit(1).truncationMode(.middle)
-                Text("\(l.folder) · \(Fmt.count(l.total, "use"))").font(.ui(size: 10)).foregroundStyle(Palette.faint).lineLimit(1).truncationMode(.middle)
+                Text("\(l.folder) · \(Fmt.count(l.total, "use"))").font(.ui(size: 11.5)).foregroundStyle(Palette.faint).lineLimit(1).truncationMode(.middle)
             }
             Spacer(minLength: 0)
         }
@@ -299,7 +296,7 @@ struct AgentsMap: View {
             guard let t = store.tokens.first(where: { $0.name == k }) else { return MapNode(id: k, name: k, state: "not in Ocluso", tone: .quiet) }
             if t.needsAttention { return MapNode(id: k, name: k, state: KeyWords.short(t), tone: t.rank == 0 ? .bad : .warn, openTitle: "Open \(k)") }
             if r.uses == 0 { return MapNode(id: k, name: k, state: "refused \(Fmt.count(r.stopped, "time"))", tone: .bad, openTitle: "Open \(k)") }
-            return MapNode(id: k, name: k, state: "\(Fmt.count(r.uses, "use")) by agents today", tone: .good, openTitle: "Open \(k)")
+            return MapNode(id: k, name: k, state: "\(Fmt.count(r.uses, "use")) today", tone: .good, openTitle: "Open \(k)")
         }
     }
 

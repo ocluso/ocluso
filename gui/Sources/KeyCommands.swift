@@ -85,15 +85,15 @@ struct KeyCommands: View {
         let l = list
         VStack(alignment: .leading, spacing: 8) {
             HStack(alignment: .firstTextBaseline) {
-                Text("Commands that get it").font(.ui(size: bare ? 11.5 : 13, weight: .semibold)).foregroundStyle(bare ? Palette.faint : Palette.ink).accessibilityAddTraits(.isHeader)
+                Text("Commands that get it").font(.ui(size: 13, weight: .semibold)).foregroundStyle(Palette.ink).accessibilityAddTraits(.isHeader)
                 Spacer()
                 Text(summary(l)).font(.ui(size: 11.5)).foregroundStyle(l.contains(where: \.needsYou) ? Palette.amber : Palette.faint)
                 InfoDot("Ocluso remembers the program behind each name: the file itself, and who signed it. Updates in the same install and new versions from the same developer pass without a question. Another program under the name asks for Touch ID once.")
             }
-            .padding(.horizontal, bare ? 14 : 0)
+            .padding(.horizontal, bare ? 16 : 0)
             VStack(alignment: .leading, spacing: 0) {
                 if l.isEmpty {
-                    Text("No command gets it by itself. Use it with ocluso run.").font(.ui(size: 13)).foregroundStyle(Palette.faint).padding(14)
+                    Text("No command gets it by itself. Use it with ocluso run.").font(.ui(size: 13)).foregroundStyle(Palette.faint).padding(16)
                 } else {
                     ForEach(Array(l.enumerated()), id: \.element.id) { i, c in
                         if i > 0 { Hairline() }
@@ -106,9 +106,9 @@ struct KeyCommands: View {
                         Text("Your terminal isn't connected yet").font(.ui(size: 13)).foregroundStyle(Palette.amber)
                         Button("Connect") { store.sheet = .agents }.buttonStyle(PillButton())
                     }
-                    .padding(.horizontal, 14).padding(.vertical, 10)
+                    .padding(.horizontal, 16).padding(.vertical, 12)
                 }
-                if let e = error { Hairline(); InlineError(text: e).padding(.horizontal, 14).padding(.vertical, 10) }
+                if let e = error { Hairline(); InlineError(text: e).padding(.horizontal, 16).padding(.vertical, 12) }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(Palette.card.fill(bare ? Color.clear : Palette.box)).overlay(Palette.card.strokeBorder(bare ? Color.clear : Palette.separator))
@@ -138,7 +138,7 @@ struct KeyCommands: View {
             StateChip(text: c.chip.0, tone: c.chip.1)
             actions(c)
         }
-        .padding(.horizontal, 14).padding(.vertical, 10)
+        .padding(.horizontal, 16).padding(.vertical, 12)
     }
 
     @ViewBuilder private func actions(_ c: CommandProgram) -> some View {
