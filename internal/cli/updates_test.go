@@ -96,13 +96,14 @@ func TestNewVersionSilent(t *testing.T) {
 		args []string
 		set  func(t *testing.T, a *App)
 	}{
-		"an agent":            {[]string{"policy"}, func(_ *testing.T, a *App) { a.Agent, a.AgentName = true, "claude-code" }},
-		"CI":                  {[]string{"policy"}, func(t *testing.T, _ *App) { t.Setenv("CI", "true") }},
-		"no terminal":         {[]string{"policy"}, func(*testing.T, *App) { personAt = func(*App) bool { return false } }},
-		"JSON":                {[]string{"list", "--json"}, nil},
-		"quiet":               {[]string{"list", "--quiet"}, nil},
-		"run":                 {[]string{"run", "--", "true"}, nil},
-		"a shim":              {[]string{"shim-exec", "true"}, nil},
+		"an agent":    {[]string{"policy"}, func(_ *testing.T, a *App) { a.Agent, a.AgentName = true, "claude-code" }},
+		"CI":          {[]string{"policy"}, func(t *testing.T, _ *App) { t.Setenv("CI", "true") }},
+		"no terminal": {[]string{"policy"}, func(*testing.T, *App) { personAt = func(*App) bool { return false } }},
+		"JSON":        {[]string{"list", "--json"}, nil},
+		"quiet":       {[]string{"list", "--quiet"}, nil},
+		"run":         {[]string{"run", "--", "true"}, nil},
+		// Not a program that exists: ocluso would become it, and the tests would end there.
+		"a shim":              {[]string{"shim-exec", "no-such-program"}, nil},
 		"git's credentials":   {[]string{"git-login", "get"}, nil},
 		"a hook":              {[]string{"hook", "claude-code"}, nil},
 		"completion":          {[]string{"completion", "zsh"}, nil},
