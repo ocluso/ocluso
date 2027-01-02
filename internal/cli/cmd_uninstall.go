@@ -17,6 +17,7 @@ import (
 	"github.com/ocluso/ocluso/internal/keyfile"
 	"github.com/ocluso/ocluso/internal/lockdown"
 	"github.com/ocluso/ocluso/internal/project"
+	"github.com/ocluso/ocluso/internal/rcscan"
 	"github.com/ocluso/ocluso/internal/setup"
 	"github.com/ocluso/ocluso/internal/shims"
 	"github.com/ocluso/ocluso/internal/store"
@@ -513,7 +514,11 @@ func (a *App) lastWords(pl *uninstallPlan, dry bool) error {
 		}
 		a.printf("  Your stored keys, %s. To delete one, before the program is gone: ocluso rm NAME\n", where)
 	}
-	a.printf("  %s: the names of your keys, the activity log, and copies of files as they were before setup, which can hold old keys\n", tilde(config.Dir()))
+	what := "the names of your keys and the activity log"
+	if n := len(rcscan.Backups(config.BackupDir())); n > 0 { // of files that are gone
+		what = fmt.Sprintf("the names of your keys, the activity log, and %s of files as they were before setup. One can be the only copy of a file that is gone, and can hold a key", plural(n, "copy"))
+	}
+	a.printf("  %s: %s\n", tilde(config.Dir()), what)
 	if len(pl.left) > 0 {
 		a.printf("\nThese still need ocluso, as you were told:\n")
 		for _, it := range pl.left {

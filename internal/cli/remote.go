@@ -109,7 +109,7 @@ func (a *App) remoteGate(name string) error {
 	if a.Agent {
 		fix = ". Don't retry; ask the user"
 	}
-	return notApproved{msg: fmt.Sprintf("%s was not used: %s (this command came in %s)%s", name, msg, remoteText(w), fix)}
+	return notApproved{msg: fmt.Sprintf("%s was not used: %s (this command came in %s)%s", name, msg, remoteText(w), fix), unanswered: why == "touch-id"}
 }
 
 // watchRemote raises the alert for a use of a key in an SSH session, or for a

@@ -94,6 +94,7 @@ func TestUninstallPutsEverythingBack(t *testing.T) {
 	}
 
 	out := b.ok(b.home, "uninstall", "--yes")
+	must(t, strings.Contains(out, "the names of your keys and the activity log\n"), "it speaks of copies that are gone: %s", out)
 	sameFiles(t, home, homeFiles(b.home), hide)
 	sameFiles(t, repo, homeFiles(b.repo), hide)
 	for _, v := range []string{ant, stripe, quoted, pw, db, npm, mcpEnv, mcpArg} {

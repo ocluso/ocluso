@@ -227,7 +227,7 @@ func gatewayPlan(t *store.Token, cmd string, h broker.Held) []gateOp {
 //     back to Ask.
 //
 // done is false when t should be read as before.
-func (a *App) throughGateway(f *store.File, t *store.Token, cmd string, aliases map[string]string, kr *keyring.Router, r *resolved) (done bool, _ error) {
+func (a *App) throughGateway(f *store.File, t *store.Token, cmd string, aliases map[string]string, kr *keyring.Router, r *resolved) (done bool, fail error) {
 	src := a.sourceFor(f, t, kr)
 	if _, none := src.(noSource); none {
 		return false, nil // its store refuses it, and says why (holderBackend)
@@ -244,6 +244,13 @@ func (a *App) throughGateway(f *store.File, t *store.Token, cmd string, aliases 
 	var plan []gateOp
 	if held {
 		plan = gatewayPlan(t, cmd, h)
+	}
+	if src.Name() != "keychain" && a.Agent && held && !h.AgentAllowed {
+		defer func() {
+			if fail != nil { // its holder keeps it from agents
+				fail = withheldErr{fail}
+			}
+		}()
 	}
 	switch {
 	case src.Name() != "keychain":
@@ -268,7 +275,7 @@ func (a *App) throughGateway(f *store.File, t *store.Token, cmd string, aliases 
 				return false, nil
 			}
 			a.logRawRefused(t, cmd, r)
-			return true, rawRefused(t, cmd, src.Name())
+			return true, withheldErr{rawRefused(t, cmd, src.Name())}
 		}
 		if err := a.allow(t.Name); err != nil { // the keychain path asks this as it reads
 			return true, err
@@ -339,6 +346,16 @@ func gitInsteadOf(rep broker.Reply, n int, getenv func(string) string) map[strin
 		"GIT_CONFIG_KEY_" + strconv.Itoa(i):   "url." + rep.BaseURL + ".insteadOf",
 		"GIT_CONFIG_VALUE_" + strconv.Itoa(i): from,
 	}
+}
+
+// keptFromAgent reports whether this is an agent, and t's holder keeps it from
+// agents.
+func (a *App) keptFromAgent(f *store.File, t *store.Token, kr *keyring.Router) bool {
+	if !a.Agent {
+		return false
+	}
+	h, held := a.sourceFor(f, t, kr).Holds(t)
+	return held && !h.AgentAllowed
 }
 
 // logRawRefused logs that cmd was refused t because it needs the key itself,

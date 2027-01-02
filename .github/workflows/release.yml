@@ -40,19 +40,21 @@ on:
 permissions:
   contents: read
 
+# Every action is named by commit, with its version beside it, so a version tag that is
+# moved later changes nothing here: some of these jobs have the certificate or can write.
 jobs:
   linux:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
         with:
           go-version-file: go.mod
           cache: false # a release is not built from what another run left behind
       - name: test
-        run: go test ./...
+        run: go test -timeout 30m ./...
       - run: release/build-cli.sh "$GITHUB_REF_NAME" linux/amd64 linux/arm64
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: linux
           path: dist/*.tar.gz
@@ -62,8 +64,10 @@ jobs:
     runs-on: macos-latest
     environment: release
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
         with:
           go-version-file: go.mod
           cache: false
@@ -80,7 +84,7 @@ jobs:
       - name: remove the certificate
         if: always()
         run: security delete-keychain "$RUNNER_TEMP/release.keychain-db" 2>/dev/null || true
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: mac
           path: dist/*.tar.gz
@@ -88,8 +92,7 @@ jobs:
   # The Mac app: built, signed with the Developer ID, notarized by Apple and stapled, as
   # gui/release-app.sh does on a Mac. This job has the certificate and then the notary key.
   # It compiles, signs and packs, and runs nothing that it built: the version comes from the
-  # tag, and the checks only read signatures. Its actions are named by commit, so a version
-  # tag that is moved later changes nothing here.
+  # tag, and the checks only read signatures.
   app:
     runs-on: macos-latest
     timeout-minutes: 90
@@ -195,7 +198,7 @@ jobs:
       id-token: write
       attestations: write
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           path: dist
           merge-multiple: true

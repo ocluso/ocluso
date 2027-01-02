@@ -124,10 +124,17 @@ Other limits:
   also only sees what goes *through* ocluso: a direct `security find-generic-password`
   call that slips past the guard won't appear. For a trustworthy trail, ship entries
   off-host (see below).
-- **Setup's backups are plain copies.** The first time setup edits a file it keeps the
-  original in `~/.config/ocluso/backups` (mode 0600). If that file held a secret, so does
-  the copy. `ocluso cleanup` blanks stored values there once the live file no longer has
-  them; secrets ocluso doesn't store stay in the copy.
+- **Setup's backups can hold a secret ocluso doesn't recognise.** The first time setup edits a
+  file it keeps a copy in `~/.config/ocluso/backups` (mode 0600), with keys in a known format
+  blanked out. Passwords and keys in other formats stay in the copy; `ocluso cleanup` blanks the
+  stored ones once the live file no longer has them. A file that setup replaces whole, because it
+  has the name of one of ocluso's own, is copied as it is: the copy is all there is of it.
+  Copies made by 0.16.1 and before hold every key the file held. `cleanup` blanks known formats
+  there too, but asks about a key that is neither stored nor in the live file any more, because
+  the copy may be the only one, and `--yes` leaves it.
+  `ocluso teardown` deletes the copies of the files it restored or cleaned. It keeps the copy of a
+  file that is gone, and says so. Teardown in 0.16.1 and before left the whole folder: delete it
+  yourself. Neither reaches snapshots or backups of your disk.
 - **`cleanup` can't reach everything**: terminal scrollback, programs already running with the
   variable, history an open terminal writes back later, and copies in git or other backups.
   Rotating the value is the only complete fix.
@@ -214,6 +221,10 @@ Other limits:
   GUI's periodic check if enabled. The metadata file is not integrity-protected, so an
   attacker running as you could point `--api-url` at their server. Again: same-user
   attackers are out of scope.
+- **The look for a new version** asks GitHub once a day, in the background, and sends no key, version or id. The
+  answer is used only as a version number: three plain numbers in the address of a release of this project, or it
+  is ignored. Someone who controls GitHub's answer can make ocluso name a version that doesn't exist, or hide one
+  that does, and nothing more: the command it shows is fixed in ocluso, and it never downloads or installs.
 
 **A key file while a command has it.** Programs that take a key as a file need a path, so a copy is in a private
 temporary folder while the command runs, where your other programs can read it. If ocluso is killed, the copy goes the

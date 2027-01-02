@@ -280,7 +280,8 @@ func manPage() string {
 	}
 	b.WriteString(".SH EXIT STATUS\n.nf\n" + esc(exitCodes) + "\n.fi\n.SH ENVIRONMENT\n.TP\n.B NO_COLOR\nNo colours.\n.TP\n.B OCLUSO_HOME\nWhere ocluso keeps names and settings, never values (default: ~/.config/ocluso).\n" +
 		".TP\n.B OCLUSO_NO_START_HINT\nSet in your shell file: the terminal no longer says what to type when a program is started without ocluso in a folder whose .env has references.\n" +
-		".TP\n.B OCLUSO_NO_ENV_NOTE\nSet in your shell file: the terminal no longer says when a key was exported in it, nor that gh auth token gave gh's own login.\n")
+		".TP\n.B OCLUSO_NO_ENV_NOTE\nSet in your shell file: the terminal no longer says when a key was exported in it, nor that gh auth token gave gh's own login.\n" +
+		".TP\n.B OCLUSO_NO_UPDATE_CHECK\nSet it to 1 and ocluso doesn't look for new versions, whatever ocluso updates says.\n")
 	b.WriteString(".SH SEE ALSO\nhttps://github.com/ocluso/ocluso\n")
 	return b.String()
 }
@@ -417,7 +418,7 @@ func noToken(f *store.File, name string) error {
 }
 
 // subcommands are the first words of commands that have them.
-var subcommands = map[string][]string{"backend": {"set"}, "mcp-keys": {"move", "pin", "approve"}, "kube": {"move", "restore", "approve", "protect", "unprotect", "allow"}, "project": {"init", "check", "show"}, "decoy": {"plant", "list", "ls", "remove", "rm", "test"}, "formats": {"test"}, "shims": {"list", "sync", "add", "rm"}}
+var subcommands = map[string][]string{"backend": {"set"}, "mcp-keys": {"move", "pin", "approve"}, "kube": {"move", "restore", "approve", "protect", "unprotect", "allow"}, "project": {"init", "check", "show"}, "decoy": {"plant", "list", "ls", "remove", "rm", "test"}, "formats": {"test"}, "shims": {"list", "sync", "add", "rm", "optional", "required"}}
 
 func badSub(c *command, rest []string) error {
 	subs := subcommands[c.name]

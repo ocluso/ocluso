@@ -44,4 +44,6 @@ and issues in third-party tools (`op`, `security`, `secret-tool`, agents).
 
 ## Supported versions
 
-Before 1.0, only the latest release gets security fixes.
+Before 1.0, only the latest release gets security fixes. ocluso tells you when there is a newer one
+(`ocluso updates`). To do so it asks GitHub at most once a day for the latest release's number, sends nothing
+about you, and never installs anything itself. `ocluso updates off` or `OCLUSO_NO_UPDATE_CHECK=1` turns it off.

@@ -139,6 +139,9 @@ func (o *openAsks) take(id string) (q approve.Request, ok bool) {
 type notApproved struct {
 	msg  string
 	away bool // the server could not be asked
+	// unanswered: the key is for this command once somebody says yes, and nobody
+	// did. Otherwise it is not for this command at all.
+	unanswered bool
 }
 
 func (e notApproved) Error() string { return e.msg }
@@ -255,7 +258,7 @@ func (a *App) askApproval(pol *policy.Policy, name string) error {
 		if word == "declined" {
 			why = "declined " + why
 		}
-		return notApproved{fmt.Sprintf("%s was not used: %s%s", name, why, pol.Ask()), away}
+		return notApproved{msg: fmt.Sprintf("%s was not used: %s%s", name, why, pol.Ask()), away: away, unanswered: true}
 	}
 	ca, err := pol.CA()
 	if err != nil {

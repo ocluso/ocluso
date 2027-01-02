@@ -412,7 +412,7 @@ func (a *App) holderRaw(t *store.Token, cmd string) (value string, ok bool, _ er
 		return "", true, err
 	}
 	if a.starts == "" || filepath.Base(a.starts) != tool {
-		return "", true, fmt.Errorf("%s was not given to %s: ocluso can't tell which program would get it. Run it with ocluso run, or by its name", t.Name, tool)
+		return "", true, withheldErr{fmt.Errorf("%s was not given to %s: ocluso can't tell which program would get it. Run it with ocluso run, or by its name", t.Name, tool)}
 	}
 	line, _, cut := a.promptParts(340)
 	if f, isFile := a.Stderr.(*os.File); isFile && term.IsTerminal(int(f.Fd())) {

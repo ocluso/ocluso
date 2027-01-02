@@ -23,4 +23,8 @@ func testHolderSocket() string { return os.Getenv("OCLUSO_TEST_HOLDER_SOCKET") }
 // can be sealed. Only with OCLUSO_TEST_SEAL set does the test build seal any.
 func testSealStore() string { return "testfile" }
 
+// testReleases: the tests ask a server of their own for the newest release, and
+// without one there is no check, so no test asks GitHub.
+func testReleases() string { return os.Getenv("OCLUSO_TEST_RELEASES") }
+
 func testNoSeal() bool { return os.Getenv("OCLUSO_TEST_SEAL") == "" }

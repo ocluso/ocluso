@@ -584,7 +584,7 @@ func (a *App) startClean(ks []*startKey) error {
 		}
 	}
 	_, err = a.removeRC(lines)
-	_, err2 := rcscan.ScrubBackups(config.BackupDir(), config.Home(), stored, false)
+	_, err2 := rcscan.ScrubBackups(config.BackupDir(), config.Home(), rcscan.Scrub{Secrets: stored, Known: true, Ours: func(v string) bool { return hadKey(f, v) }})
 	return errors.Join(err, err2)
 }
 

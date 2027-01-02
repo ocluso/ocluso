@@ -514,6 +514,7 @@ final class Nav: ObservableObject {
                 store.succeeded("Copied. Run it in a terminal")
             })
         }
+        out += Updates.shared.tips
         out += HotTalk.now(store).map(\.tip)
         out += AlertWatch.shared.tips
         out += projectTips

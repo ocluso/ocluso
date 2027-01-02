@@ -496,6 +496,9 @@ type Removed struct {
 type Settings struct {
 	WarnDays   int      `json:"warn_days,omitempty"`   // default 14
 	ExtraShims []string `json:"extra_shims,omitempty"` // shim these even if no token binds them
+	// KeyOptional: commands that start without their key when it can't be had
+	// (ocluso shims optional), "*" for all. Others stop.
+	KeyOptional []string `json:"key_optional,omitempty"`
 	// Kubernetes: contexts off-limits to agents, the shims that watch over
 	// them, and extra programs that may sign in.
 	KubeProtected []KubeCluster `json:"kube_protected,omitempty"`
@@ -530,6 +533,8 @@ type Settings struct {
 	// They live here, not in the app's preferences, because agents can't
 	// change this file and every change is logged (ocluso notify).
 	Notify Notify `json:"notify,omitzero"`
+	// UpdatesOff: ocluso doesn't look for new releases (ocluso updates off).
+	UpdatesOff bool `json:"updates_off,omitempty"`
 	// Paused: agents, or single agent conversations, that get no keys for now.
 	// Kept in tokens-extra.json.
 	Paused *Paused `json:"paused,omitempty"`

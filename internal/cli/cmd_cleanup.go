@@ -37,6 +37,7 @@ type cleanupPlan struct {
 	History []rcscan.HistoryHit `json:"history"`
 	Saved   []savedCmd          `json:"saved_commands"` // in Claude Code's settings
 	Backups int                 `json:"backups"`        // ocluso's own copies of config files that hold a value
+	Lone    []string            `json:"backups_ask"`    // those with a key that is not in ocluso, nor in the file any more
 	Running []procscan.Proc     `json:"running"`
 	Skipped []string            `json:"skipped"` // what could not be checked
 	Checked []string            `json:"checked"` // history files read; empty when only named lines were asked for
@@ -64,7 +65,7 @@ func (a *App) cmdCleanup(in []string) error {
 	if err != nil {
 		return err
 	}
-	plan := cleanupPlan{RC: []rcLine{}, History: []rcscan.HistoryHit{}, Saved: []savedCmd{}, Running: []procscan.Proc{}, Skipped: []string{}, Checked: []string{}}
+	plan := cleanupPlan{RC: []rcLine{}, History: []rcscan.HistoryHit{}, Saved: []savedCmd{}, Running: []procscan.Proc{}, Skipped: []string{}, Checked: []string{}, Lone: []string{}}
 	// In a terminal, or for lines picked in the app, a person is waiting. Then
 	// values that may need an approval count too.
 	person := a.stdinTTY() || len(p.pos) > 0
@@ -104,7 +105,9 @@ func (a *App) cmdCleanup(in []string) error {
 			}
 		}
 	}
-	plan.Backups, _ = rcscan.ScrubBackups(config.BackupDir(), config.Home(), blank, true)
+	scrub := rcscan.Scrub{Secrets: blank, Known: all, DryRun: true, Ours: func(v string) bool { return hadKey(f, v) }}
+	found, _ := rcscan.ScrubBackups(config.BackupDir(), config.Home(), scrub)
+	plan.Backups, plan.Lone = found.Files, append(plan.Lone, found.Lone...)
 	vars := map[string]bool{}
 	for _, l := range plan.RC {
 		vars[l.Name] = true
@@ -154,8 +157,8 @@ func (a *App) cmdCleanup(in []string) error {
 		saved[c.Action]++
 	}
 	doRC, doHistory, doBackups, doUnset := remove > 0, len(plan.History) > 0, plan.Backups > 0, len(plan.unset) > 0
-	doSaved, doOther := saved["remove"] > 0, false // a key that is nowhere else is never deleted unasked
-	if !p.has("yes") && (doRC || doHistory || doBackups || len(plan.Saved) > 0) {
+	doSaved, doOther, doLone := saved["remove"] > 0, false, false // a key that is nowhere else is never deleted unasked
+	if !p.has("yes") && (doRC || doHistory || doBackups || len(plan.Saved)+len(plan.Lone) > 0) {
 		if !a.stdinTTY() {
 			return errors.New("nothing changed: review with `ocluso cleanup --dry-run`, then re-run with --yes")
 		}
@@ -165,6 +168,7 @@ func (a *App) cmdCleanup(in []string) error {
 		doSaved = doSaved && a.confirm(fmt.Sprintf("\nRemove %s from Claude Code's settings? It asks again the next time.", plural(saved["remove"], "saved command")))
 		doOther = saved["ask"] > 0 && a.confirm(fmt.Sprintf("\nAlso remove %s with a key that is not in ocluso? No copy is kept. To keep the key, say no and first: ocluso add NAME", plural(saved["ask"], "saved command")))
 		doBackups = doBackups && !doRC && a.confirm("\nBlank the values in ocluso's setup backups?")
+		doLone = len(plan.Lone) > 0 && (doRC || doBackups || plan.Backups == 0) && a.confirm(fmt.Sprintf("\nAlso blank keys that are not in ocluso in %s? It may be the only copy. To keep a key, say no and first: ocluso add NAME", plural(len(plan.Lone), "setup backup")))
 	}
 	// One file failing must not stop the rest.
 	var errs []error
@@ -209,8 +213,10 @@ func (a *App) cmdCleanup(in []string) error {
 	if savedDone > 0 && !p.has("json") {
 		a.printf("Removed %s from Claude Code's settings.\n", plural(savedDone, "saved command"))
 	}
-	if rcDone > 0 || doBackups {
-		n, err = rcscan.ScrubBackups(config.BackupDir(), config.Home(), blank, false)
+	if rcDone > 0 || doBackups || doLone {
+		scrub.DryRun, scrub.Lone = false, doLone
+		done, err := rcscan.ScrubBackups(config.BackupDir(), config.Home(), scrub)
+		n = done.Files
 		errs = append(errs, err)
 	}
 	plan.Applied = rcDone+histDone+savedDone+n > 0
@@ -231,6 +237,23 @@ func (a *App) cmdCleanup(in []string) error {
 		a.printf("These keys were in plain text: replace each at its provider: ocluso replace\n")
 	}
 	return errors.Join(errs...)
+}
+
+// hadKey reports whether v is a key ocluso has, or had before it was replaced,
+// by its fingerprint: the value itself may be one that can't be read now.
+func hadKey(f *store.File, v string) bool {
+	if t, _ := f.Retired(v); t != nil {
+		return true
+	}
+	if len(v) < 20 || !strings.ContainsAny(v, "0123456789") {
+		return false // Seen can't tell these apart
+	}
+	for _, t := range f.Tokens {
+		if f.Seen(t, v) {
+			return true
+		}
+	}
+	return false
 }
 
 const tooShort = " in history: its value is too short or too ordinary to search for safely"
@@ -436,7 +459,7 @@ func appendScrub(names []string) error {
 }
 
 func (a *App) printCleanup(plan cleanupPlan) {
-	if len(plan.RC)+len(plan.History)+len(plan.Saved)+plan.Backups == 0 {
+	if len(plan.RC)+len(plan.History)+len(plan.Saved)+plan.Backups+len(plan.Lone) == 0 {
 		a.printf("No stored keys in your shell files or history, or in commands Claude Code saved.\n")
 	}
 	if len(plan.RC) > 0 {
@@ -468,6 +491,13 @@ func (a *App) printCleanup(plan cleanupPlan) {
 	a.printSaved(plan.Saved)
 	if plan.Backups > 0 {
 		a.printf("Backups from setup: blanked in %s\n", plural(plan.Backups, "file"))
+	}
+	if len(plan.Lone) > 0 {
+		a.printf("Backups from setup with a key that is not in ocluso, nor in the file any more:\n")
+		for _, p := range plan.Lone {
+			a.printf("  ask     %s\n", printable(tilde(p)))
+		}
+		a.printf("  To keep such a key, first: ocluso add NAME\n")
 	}
 	a.printRunning(plan.Running)
 	for _, x := range plan.Skipped {

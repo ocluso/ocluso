@@ -210,6 +210,7 @@ func (a *App) cmdSetup(in []string, isSetup bool) error {
 			break
 		}
 	}
+	kept := rcscan.Backups(config.BackupDir())
 	if err := a.ownChange(nil, func() error { return setup.Apply(o, changes, isSetup) }); err != nil {
 		return err
 	}
@@ -220,7 +221,7 @@ func (a *App) cmdSetup(in []string, isSetup bool) error {
 	say := !p.has("json")
 	if isSetup {
 		if say {
-			a.printf("Done. Each file as it was before ocluso first changed it: %s\n", filepath.Join(config.Dir(), "backups"))
+			a.printf("Done. Copies of the files as they were, with the keys ocluso recognised blanked out: %s\n", filepath.Join(config.Dir(), "backups"))
 			if terminalLeft(o) {
 				a.printf("Quit and reopen your AI apps to pick it up. Undo everything: ocluso teardown\n")
 			} else {
@@ -234,6 +235,13 @@ func (a *App) cmdSetup(in []string, isSetup bool) error {
 	}
 	if say {
 		a.printf("Removed ocluso's shell/agent integration. Your tokens are still in the keychain.\n")
+		left := rcscan.Backups(config.BackupDir())
+		if n := len(kept) - len(left); n > 0 {
+			a.printf("Deleted %s setup had kept of these files.\n", plural(n, "copy"))
+		}
+		if len(o.Only) == 0 && len(left) > 0 {
+			a.printf("Still in %s: %s of files ocluso changed. One can be the only copy of a file that is gone, and can hold a key: look, then delete the folder.\n", tilde(config.BackupDir()), plural(len(left), "copy"))
+		}
 	}
 	// Whoever disconnects the terminal alone wants ocluso for their AI agents
 	// only: a plain `ocluso setup` must not put it back, and doctor must not
@@ -698,7 +706,7 @@ func (a *App) printSetupSummary(changes []setup.Change, isSetup bool) {
 	if isSetup {
 		a.printf("\nOnly ocluso's own lines are added or changed; the rest of each file stays as it is.\nBackups are kept, and `ocluso teardown` undoes all of it.\n")
 	} else {
-		a.printf("\nOnly what `ocluso setup` added is removed. Your tokens stay in the keychain.\n")
+		a.printf("\nOnly what `ocluso setup` added is removed, and then the copies it kept of these files. Your tokens stay in the keychain.\n")
 	}
 }
 
@@ -1038,7 +1046,11 @@ func (a *App) cmdShims(in []string) error {
 					}
 				}
 			}
-			a.printf("  %-14s %s\n", c, firstNonEmpty(strings.Join(by, ", "), "(project tokens only)"))
+			without := ""
+			if keyOptional(f, c) {
+				without = "   (key optional)"
+			}
+			a.printf("  %-14s %s%s\n", c, firstNonEmpty(strings.Join(by, ", "), "(project tokens only)"), without)
 		}
 		if !strings.Contains(":"+os.Getenv("PATH")+":", ":"+config.ShimDir()+":") {
 			a.printf("note: the shim dir is not on your PATH; run `ocluso setup` (or use `ocluso run`).\n")
@@ -1088,6 +1100,8 @@ func (a *App) cmdShims(in []string) error {
 				return err
 			})
 		})
+	case "optional", "required":
+		return a.cmdShimsOptional(in[0] == "optional", in[1:])
 	}
 	return usagef("unknown shims subcommand %q", in[0])
 }

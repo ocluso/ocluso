@@ -100,6 +100,7 @@
           <tr><td class="nw"><code>alerts cloud</code> / <code>alerts ask</code></td><td>Is an alert's cluster in your own cloud account? Claude Code's opinion on an alert. <a href="#alerts">More</a></td></tr>
           <tr><td class="nw"><code>alerts ok --group ID</code></td><td>Answer a group of new hosts at once. <code>alerts allowed</code> lists what you allowed that way. <a href="#alert-groups">More</a></td></tr>
           <tr><td class="nw"><code>notify</code></td><td>What the Mac app tells you about. AI agents can't change it.</td></tr>
+          <tr><td class="nw"><code>updates [on|off]</code></td><td>Whether ocluso tells you about a <a href="#new-versions">new version</a>, and the newest it knows of. People only.</td></tr>
           <tr><td class="nw"><code>log [--verify]</code></td><td>Read the audit trail, or check that nothing was removed from it.</td></tr>
           <tr><td class="nw"><code>where [NAME…]</code></td><td>Which folders, commands and MCP servers use each key.</td></tr>
           <tr><td class="nw"><code>impact NAME</code></td><td>What replacing a key touches, and the steps. <a href="#where">More</a></td></tr>
@@ -188,8 +189,9 @@ ocluso run -- make deploy</code></pre>
       <dt>shims/</dt><dd>The generated command wrappers.</dd>
       <dt>shell/init.sh</dt><dd>The shell integration script your rc file loads.</dd>
       <dt>trusted-projects.json</dt><dd>Repository files you have approved.</dd>
+      <dt>update-check.json</dt><dd>When GitHub was last asked for the latest release, its number, and when you were told.</dd>
       <dt>audit.log</dt><dd>The audit trail.</dd>
-      <dt>setup-manifest.json, backups/</dt><dd>What setup changed, and the originals, so teardown can undo it. An original is a plain copy, so it can hold a secret the file already held; <code>ocluso cleanup</code> blanks stored values there once the live file no longer has them.</dd>
+      <dt>setup-manifest.json, backups/</dt><dd>What setup changed, and copies of the files as they were, so teardown can undo it. Keys in a known format are blanked out in a copy, but it can hold another secret that was in the file; <code>ocluso cleanup</code> blanks stored values there once the live file no longer has them. Teardown deletes the copies of the files it puts back.</dd>
       <dt>shell/scrub</dt><dd>Names of variables that open terminals should unset after <code>cleanup</code> or <code>unset</code>, and a mark that tells them to load their history again.</dd>
     </dl>
     <h3 id="envvars">Environment variables</h3>
@@ -197,6 +199,7 @@ ocluso run -- make deploy</code></pre>
       <dt>OCLUSO_HOME</dt><dd>Use this directory instead of <code>~/.config/ocluso</code>.</dd>
       <dt>OCLUSO_AGENT</dt><dd>Marks the process as an agent session and names the agent. Setup sets it for the agents it configures. ocluso also recognises the markers agents set themselves, such as <code>CLAUDECODE</code> and <code>CODEX_CI</code>.</dd>
       <dt>OCLUSO_NO_SYSLOG</dt><dd>Set to <code>1</code> to stop mirroring audit events to the system log. Ignored for AI agents.</dd>
+      <dt>OCLUSO_NO_UPDATE_CHECK</dt><dd>Set to <code>1</code> so that ocluso doesn't <a href="#new-versions">look for new versions</a>, whatever <code>ocluso updates</code> says. For managed computers.</dd>
       <dt>OCLUSO_SERVICE</dt><dd>The keychain service name items are stored under. Default <code>ocluso</code>.</dd>
       <dt>OP_SERVICE_ACCOUNT_TOKEN</dt><dd>Read by the 1Password CLI, for the 1Password store in CI.</dd>
     </dl>

@@ -350,6 +350,7 @@ func (a *App) addEnvRefs(f *store.File, r *resolved, g envGate, typed, shim bool
 		if sel := envKeys(f, ".", cmd, want); len(sel.must) > 0 {
 			u, err := a.resolveTokens(f, sel.must, sel.aliases, strict, cmd)
 			if err == nil {
+				a.warnUnread(u)
 				err = sel.enforce(u)
 			}
 			if err != nil {
@@ -440,6 +441,7 @@ func (a *App) addEnvRefs(f *store.File, r *resolved, g envGate, typed, shim bool
 		}
 		if !ok {
 			var err error
+			tried := false // to read it
 			why := a.barred(t)
 			switch {
 			case t.Kube != nil || t.KeyFile != nil:
@@ -453,8 +455,11 @@ func (a *App) addEnvRefs(f *store.File, r *resolved, g envGate, typed, shim bool
 				a.audit(audit.Entry{Event: "denied", Via: "cli", Tokens: []string{t.Name}, Command: cmdline(), Result: why})
 			default:
 				raw := false
+				tried = true
 				if t.Store == holderStore {
-					val, raw, err = a.holderRaw(t, cmd)
+					if val, raw, err = a.holderRaw(t, cmd); err != nil && a.keptFromAgent(f, t, kr) {
+						err = withheldErr{err}
+					}
 				}
 				if raw || err != nil {
 					break
@@ -463,13 +468,20 @@ func (a *App) addEnvRefs(f *store.File, r *resolved, g envGate, typed, shim bool
 					if t.Store == holderStore && approvalErr(err) == nil {
 						a.logRawRefused(t, cmd, r)
 					}
-					err = firstErr(approvalErr(err), fmt.Errorf("cannot read %s from %s: %v", t.Name, storeLabel(kr.StoreName(t.Name)), err))
+					mine := a.withheld(err) || t.Store == holderStore || t.Store == brokerStore // those two never hand out the key itself
+					if err = firstErr(approvalErr(err), fmt.Errorf("cannot read %s from %s: %v", t.Name, storeLabel(kr.StoreName(t.Name)), err)); mine {
+						err = withheldErr{err}
+					}
 				} else if val == "" || dotenv.IsRef(val) {
 					err = fmt.Errorf("%s holds no key; store it again: ocluso rotate %s", t.Name, t.Name)
 				}
 			}
 			if err != nil && strict {
 				return fmt.Errorf("not run: %w", err)
+			}
+			if err != nil && tried && !a.withheld(err) {
+				r.miss(t.Name, fmt.Sprintf("$%s not set: %v", v, err))
+				continue
 			}
 			if err != nil {
 				a.eprintf("ocluso: $%s not set: %v\n", v, err)

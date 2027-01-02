@@ -861,6 +861,7 @@ final class TokenStore: ObservableObject {
             await refreshSetup()
             await refreshReports()
             PlainWatch.shared.start()
+            await Updates.shared.tick()
         }
         // Offline refresh every minute; network checks per the user's interval.
         DownloadsWatch.shared.update(on: watchDownloads)
@@ -876,6 +877,7 @@ final class TokenStore: ObservableObject {
         await LockdownWatch.shared.refresh() // a locked agent the sweep found loosened shows within the minute
         await refresh()
         await refreshTrusted()
+        await Updates.shared.tick()
         guard backgroundChecks else { return }
         let last = UserDefaults.standard.object(forKey: "lastBackgroundCheck") as? Date ?? .distantPast
         guard Date().timeIntervalSince(last) >= Double(checkIntervalHours) * 3600, Date().timeIntervalSince(lastAttempt) >= 600 else { return }

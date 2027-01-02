@@ -251,3 +251,13 @@ func TestStricterShortAt(t *testing.T) {
 		t.Fatalf("%q", why)
 	}
 }
+
+// Letting a command run without its key needs ocluso's own hand.
+func TestStricterOptionalKeys(t *testing.T) {
+	if s, why := StricterSettings(Settings{Optional: []string{"make"}}, Settings{Optional: []string{"make", "tofu"}}); len(s.Optional) != 1 || s.Optional[0] != "make" || len(why) != 1 {
+		t.Fatalf("%+v %q", s, why)
+	}
+	if s, why := StricterSettings(Settings{Optional: []string{"make"}}, Settings{}); len(s.Optional) != 0 || len(why) != 0 {
+		t.Fatalf("turning it back must pass: %+v %q", s, why)
+	}
+}

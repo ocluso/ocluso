@@ -61,6 +61,28 @@ git clone https://github.com/ocluso/ocluso && cd ocluso
 
 Use `./install.sh --no-gui` for the CLI only.
 
+### New versions
+
+Only the latest release gets security fixes ([SECURITY.md](SECURITY.md)), so ocluso says when there is a newer one: in
+your terminal after a command you typed, at most once a day, and in the app under **Needs you**. It names what updates
+the copy you have, and never downloads or installs anything itself:
+
+| Installed with | Update |
+|---|---|
+| `brew install ocluso/tap/ocluso` | `brew update && brew upgrade ocluso` |
+| `brew install --cask ocluso/tap/ocluso-app` | `brew upgrade --cask ocluso-app` |
+| `Ocluso.zip` or a CLI archive | download it again from [the latest release](https://github.com/ocluso/ocluso/releases/latest) |
+| `./install.sh` | `git pull && ./install.sh` in the folder you cloned |
+
+- **What it sends.** At most once a day, in the background, a request to GitHub for the page of the latest release. It
+  is the same for everybody: nothing about you, your keys or your computer, not even which version you have. As with
+  any web page, GitHub sees the address it comes from. Of the answer, only the version number is used.
+- Linked commands, `ocluso run`, scripts, CI, MCP and AI agents never ask and never show it. Offline, nothing is said.
+- `ocluso updates off`, or the app's Settings › General, turns it off. `ocluso updates` shows what is known.
+- For managed computers, `OCLUSO_NO_UPDATE_CHECK=1` turns it off whatever the setting says, for example in
+  `/etc/zshenv`. An app opened from the Dock doesn't read shell files: `launchctl setenv OCLUSO_NO_UPDATE_CHECK 1` at
+  login does it for the Mac app.
+
 **Uninstall.** Run `ocluso uninstall`. It shows a plan and asks first (`--dry-run` only shows it). Then it
 
 1. puts your keys back in plain text where they were: shell files, `.env` and other config files, MCP settings, the logins
@@ -81,7 +103,7 @@ Use `./install.sh --no-gui` for the CLI only.
 
 No stored key and no program is deleted. It ends by saying how: `brew uninstall --cask ocluso-app` and `brew uninstall ocluso`, or delete
 `~/.local/bin/ocluso` and `~/Applications/Ocluso.app`. Delete `~/.config/ocluso` last: it holds the list of your key names, the
-activity log and copies of files from before setup.
+activity log, and setup's copy of any file that is gone since.
 
 ### Coming from tokenward
 
@@ -173,7 +195,7 @@ secret managers, SSH keys, version managers, scripts and cron, and log tools:
 | `move --save` / `move FILE` | Set up your keys [on a new computer](#a-new-computer). Humans only |
 | `project init [KEY…]` / `project check` | `.ocluso.toml`: per-repo token names, safe to commit. Without names, `init` lists the keys the code reads and asks which to write down. `--agents-md` also adds a section to the repo's AGENTS.md |
 | `trust [DIR\|FILE] [--yes]` / `untrust [DIR\|FILE]` / `trust --list` | Approve a repo's `.ocluso.toml` and the references in its `.env` on this machine. Nothing they ask for is injected before that. Humans only |
-| `shims [list\|sync\|add CMD\|rm CMD]` | Commands that get tokens automatically |
+| `shims [list\|sync\|add CMD\|rm CMD]` | Commands that get tokens automatically. `shims optional CMD` lets one run [without a key that can't be read](#when-a-key-cant-be-read) |
 | `programs [allow CMD [PROGRAM]\|forget CMD]` | Which program each of those names is. Another one with that name asks once |
 | `setup` / `teardown` | Integrate shell + agents / undo that; keys stay in ocluso (to leave it: `uninstall`). Both list the files they would change and ask first; `--diff` (or `d` at the prompt) shows every changed line, `--dry-run` only previews. `setup --agents-only` (or `a` at the prompt) leaves your terminal as it is |
 | `uninstall [--dry-run] [--in-git] [--anyway]` | Put every key back where it was, then disconnect. Shows the plan and asks first. Humans only. See [Install](#install) |
@@ -190,6 +212,7 @@ secret managers, SSH keys, version managers, scripts and cron, and log tools:
 | `level --floor ask` | Every key is at least this; new keys start there. Anyone may raise it; lowering it is for people, with Touch ID from Ask up |
 | `edit NAME --level never-handed-out` | Choose one key's level. AI agents may raise it; lowering is for people, takes Touch ID from Ask up, and is logged |
 | `cleanup [FILE:LINE…] [--dry-run] [--yes] [--json]` | Remove shell-file lines, history entries and commands saved by Claude Code whose key ocluso already stores. Asks first. Humans only |
+| `cleanup --typed [HISTORY-FILE] [--dry-run] [--yes] [--json]` | Show the commands in your shell history that hold a key, as dots, also a key ocluso doesn't store, and delete them. Asks first; can't be undone. Humans only |
 | `running [--json]` | Programs and Docker containers, also stopped ones, holding keys ocluso didn't give them, with the fix for each. Names only. See [below](#what-holds-a-key-right-now) |
 | `unset NAME…` | Unset a key's variable in every open zsh and bash terminal, at its next prompt. For a key you exported by hand. Humans only |
 | `integrations [--json]` | Which tools and MCP servers are connected, and which are missing |
@@ -234,7 +257,8 @@ ocluso cleanup ~/.zshrc:19        # just this line
   asks again the next time. If a key in the command is not in ocluso, `cleanup` asks about it separately, and
   `--yes` leaves it alone. Passwords are found where the command names them (`PGPASSWORD=`, `--token`,
   an `Authorization` header); others can be missed. If git has the file, its history may keep the key.
-- **Setup's backups** of files it edited are blanked too.
+- **Setup's backups** of files it edited are blanked too, also of keys in a known format that ocluso doesn't
+  store. If such a key is no longer in the file either, `cleanup` asks first, and `--yes` leaves it alone.
 - **Open terminals** (zsh, bash) unset the variable at their next prompt. For one that was only set by
   a command in your history, `cleanup` asks first. To do just this: `ocluso unset NAME`. Close fish
   terminals, and any opened before an `ocluso setup` that includes this.
@@ -1162,6 +1186,44 @@ In a folder, the first of these decides: your choice (`ocluso use`), an approved
 themselves, and says what any other folder gets and where a project-only key is refused. `--json`
 is for scripts. Linked config files such as `.npmrc` are not looked at.
 
+### When a key can't be read
+
+A command linked to a key does not start when ocluso can't get that key: the keychain gives an error, the value is
+missing, you say no to Touch ID, a secret manager has signed you out, a key that ends by itself can't be made. Without its
+key, the program could go on with another login it finds, such as another cloud account in an old file.
+
+```console
+$ tofu apply
+ocluso: not run: tofu gets its key AWS_PROD from ocluso, which could not get it:
+  cannot read AWS_PROD from macOS Keychain: not found in keychain
+  Without it, tofu could go on with another login it finds.
+  See what is wrong:            ocluso check AWS_PROD
+  Run it without, this once:    OCLUSO_NO_INJECT=1 tofu ...
+  Always run it without then:   ocluso shims optional tofu
+```
+
+The exit code is 1. The same holds for the keys of an approved `.ocluso.toml`, an approved `.env` and linked config files.
+An AI agent is told to ask you, not how to go around it.
+
+**To have it as it was before**, with a warning only:
+
+```sh
+OCLUSO_NO_INJECT=1 tofu plan      # this once, without any of ocluso's keys
+ocluso shims optional make npm    # these run without a key that can't be read
+ocluso shims optional --all       # every command (undo: ocluso shims required --all)
+```
+
+Agents can't change this setting, and `ocluso shims` shows it. A key chosen with `ocluso use` or `--only` for a folder
+still has to be there.
+
+**These run anyway**, with the message they had before:
+
+- Commands that have no use for a key: `--help`, `--version`, `completion`, signing in (`aws sso login`, `vault login`), and what
+  works only on this computer, where ocluso knows the program (`git status`, `tofu fmt`, `gh config`).
+- Keys that ocluso decided not to give: off-limits to AI agents, refused by your rules, your company or `ocluso remote refuse`,
+  paused, kept to other folders, or held where this program can't use them.
+- What a project asks for and you have not approved or stored, and keys kept from package installs.
+
 ### Keys in MCP server settings
 
 Many MCP servers are set up with a key written in a file such as `~/.cursor/mcp.json`.
@@ -1936,7 +1998,7 @@ ocluso migrate --to keychain GITHUB_TOKEN                     # copy it into the
 - Put the reference in quotes. `#field` picks one field of a JSON secret (AWS, Google, Azure).
   For AWS, add `profile=` so that the same account is always used.
 - Ocluso never signs you in. If you are signed out, `run` stops before the command starts and says
-  what to type; a shim warns and runs the command without the key. A tool that does not answer is
+  what to type; a linked command [stops too](#when-a-key-cant-be-read). A tool that does not answer is
   stopped after 30 seconds (1Password: 60).
 - **Keeper** needs its Secrets Manager CLI (`ksm`, not Keeper Commander) with a profile made once by
   `ksm profile init`. **Proton Pass** needs `pass-cli login`; a session made with `pass-cli agent` is
@@ -2291,6 +2353,7 @@ and its middle line turns mint while an agent uses a key.
   the value is marked concealed so clipboard managers skip it.
 - Text size is in Settings (or ⌘+ and ⌘−). Light or dark, Increase Contrast, Reduce Transparency and
   Reduce Motion follow your Mac's own settings.
+- A newer version of Ocluso shows in **Needs you**, with [how to update](#new-versions).
 - Notifications when a key runs out, stops working or is due for replacement, and background
   checks every N hours (Settings; on by default, 12h).
 
@@ -2299,12 +2362,13 @@ The app never displays a stored value. It drives the CLI, and new values pass to
 ## Agents
 
 `ocluso setup` lists every file it would touch (what it keeps there and how many lines
-change), applies only after you confirm, and backs up originals. Press `d` at the prompt, or
+change), applies only after you confirm, and keeps a copy of each file as it was in
+`~/.config/ocluso/backups`, with keys in a known format blanked out. Press `d` at the prompt, or
 pass `--diff`, to read a unified diff of every changed line first; `--dry-run` previews
 without asking. Press `a` there, or pass `--agents-only`, to connect your AI tools and leave
 your shell file as it is ([what that means](#without-shims-in-your-terminal)). `ocluso teardown` undoes it. A file you haven't touched
 since is restored byte-for-byte; otherwise only ocluso's block or keys are removed and
-your later edits are kept. Running setup again is a no-op.
+your later edits are kept. The copies of those files are then deleted. Running setup again is a no-op.
 
 | Where | What setup adds |
 |---|---|

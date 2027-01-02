@@ -58,7 +58,7 @@ func (a *App) healShims() {
 
 // noteUpgrade runs after a command a person typed.
 func (a *App) noteUpgrade(cmd string) {
-	if c := findCommand(cmd); cmd != "_home" && (c == nil || c.group == "" || c.nested || c.name == "mcp" || c.name == "completion") || !a.atTerminal() {
+	if !typedCommand(cmd) || !a.atTerminal() {
 		return
 	}
 	if cmd == "uninstall" { // nothing may come back after it

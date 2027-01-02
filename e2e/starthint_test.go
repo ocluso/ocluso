@@ -183,6 +183,12 @@ func TestStartHintStartsNothing(t *testing.T) {
 // comparison are timed in turn, and the best of each counts: a machine that
 // slows down midway (a shared CI runner does) then slows both sides, where
 // timing one side after the other put the whole slowdown on the second.
+//
+// Per command typed, the limit grows with the machine: 500µs, or half of what the
+// shell needs for the same line without the check if that is more. bash runs the
+// check four times for each line (the line, and three commands of our own prompt
+// command), about 320µs on an M1 Pro with bash 5.2. A Mac runner on CI takes twice
+// as long for everything, which put the same check just over a fixed 500µs.
 func TestStartHintCost(t *testing.T) {
 	if testing.Short() {
 		t.Skip("timing")
@@ -212,7 +218,8 @@ func TestStartHintCost(t *testing.T) {
 			more, off, on := gap(b.env("OCLUSO_NO_START_HINT=1"), lines, b.env(), lines)
 			per := more / typed
 			t.Logf("%s: a command that starts no program: %v more per command (%d typed: %v with the check, %v without)", sh[0], per, typed, on, off)
-			must(t, per < 500*time.Microsecond, "the check costs %v per command", per)
+			limit := max(500*time.Microsecond, off/typed/2)
+			must(t, per < limit, "the check costs %v per command, and may cost %v here", per, limit)
 
 			loop := func(dir, call string) []string {
 				return []string{"cd " + dir, fmt.Sprintf("i=0; while [ $i -lt %d ]; do %s; i=$((i+1)); done", calls, call)}
