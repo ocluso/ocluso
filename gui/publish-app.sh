@@ -8,7 +8,7 @@
 # It attaches build/Ocluso.zip to the release of the app's version, then writes
 # Casks/ocluso-app.rb in ocluso/homebrew-tap, so that
 #   brew install --cask ocluso/tap/ocluso-app
-# installs the app and, through the formula, the CLI.
+# installs the app and links the CLI inside it.
 # A zip attached this way has no such statement: gh attestation verify finds nothing
 # for it, and the tap takes no cask from it by itself, which is why this writes one.
 # Keep the cask below the same as the one in the tap's update.sh.
@@ -46,10 +46,11 @@ cask "ocluso-app" do
   desc "Menu bar app that keeps API keys out of files, chats and logs"
   homepage "https://ocluso.com/"
 
-  depends_on formula: "ocluso/tap/ocluso"
   depends_on macos: :sonoma
 
   app "Ocluso.app"
+  # The CLI inside the app, so that the formula is not needed. If it is installed, its CLI stays.
+  binary "#{appdir}/Ocluso.app/Contents/Resources/ocluso"
 
   # ~/.config/ocluso is left alone: it lists the keys in your keychain.
   # Run ocluso teardown before you uninstall.
